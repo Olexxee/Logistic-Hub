@@ -16,7 +16,6 @@ CREATE TABLE "hub_additional_operation_charge_assessment_items" (
   "assessmentId" TEXT NOT NULL,
   "operationId" TEXT NOT NULL,
   "packageId" TEXT NOT NULL,
-  "parcelBookingId" TEXT NOT NULL,
   "tariffId" TEXT NOT NULL,
   "currency" TEXT NOT NULL,
   "customerChargeMinor" BIGINT NOT NULL,
@@ -64,3 +63,25 @@ ALTER TABLE "hub_additional_operation_charge_assessment_items"
 ALTER TABLE "hub_additional_operation_charge_assessments"
   ADD CONSTRAINT "hub_additional_operation_charge_assessments_nonnegative_amounts_check"
   CHECK ("customerChargeMinor" > 0 AND "platformChargeMinor" >= 0 AND "totalCustomerChargeMinor" = "customerChargeMinor" + "platformChargeMinor");
+
+-- Charge assessments are immutable evidence snapshots. Corrections require a
+-- separately governed reversal/reassessment lifecycle; records are not edited.
+CREATE FUNCTION prevent_hub_additional_operation_charge_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'Hub additional-operation charge assessments are immutable'
+    USING ERRCODE = '55000';
+END;
+$$;
+
+CREATE TRIGGER "hub_additional_operation_charge_assessments_immutable"
+  BEFORE UPDATE OR DELETE ON "hub_additional_operation_charge_assessments"
+  FOR EACH ROW
+  EXECUTE FUNCTION prevent_hub_additional_operation_charge_mutation();
+
+CREATE TRIGGER "hub_additional_operation_charge_assessment_items_immutable"
+  BEFORE UPDATE OR DELETE ON "hub_additional_operation_charge_assessment_items"
+  FOR EACH ROW
+  EXECUTE FUNCTION prevent_hub_additional_operation_charge_mutation();
