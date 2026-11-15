@@ -71,7 +71,7 @@ ALTER TABLE "partner_agreement_revisions"
   ADD CONSTRAINT "partner_agreement_revisions_approvedByUserId_fkey"
   FOREIGN KEY ("approvedByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
-CREATE FUNCTION validate_partner_beneficiary_identity_revision() RETURNS trigger AS $
+CREATE FUNCTION validate_partner_beneficiary_identity_revision() RETURNS trigger AS $fn$
 DECLARE
   partner_status "PartnerStatus";
   verification_status "VerificationStatus";
@@ -93,13 +93,13 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$ LANGUAGE plpgsql;
+$fn$ LANGUAGE plpgsql;
 
 CREATE TRIGGER "partner_beneficiary_identity_revisions_verified_partner"
   BEFORE INSERT ON "partner_beneficiary_identity_revisions"
   FOR EACH ROW EXECUTE FUNCTION validate_partner_beneficiary_identity_revision();
 
-CREATE FUNCTION validate_partner_agreement_revision_insert() RETURNS trigger AS $
+CREATE FUNCTION validate_partner_agreement_revision_insert() RETURNS trigger AS $fn$
 DECLARE
   agreement_row RECORD;
   identity_row RECORD;
@@ -144,18 +144,18 @@ BEGIN
 
   RETURN NEW;
 END;
-$ LANGUAGE plpgsql;
+$fn$ LANGUAGE plpgsql;
 
 CREATE TRIGGER "partner_agreement_revisions_approved_snapshot"
   BEFORE INSERT ON "partner_agreement_revisions"
   FOR EACH ROW EXECUTE FUNCTION validate_partner_agreement_revision_insert();
 
-CREATE FUNCTION prevent_partner_snapshot_mutation() RETURNS trigger AS $
+CREATE FUNCTION prevent_partner_snapshot_mutation() RETURNS trigger AS $fn$
 BEGIN
   RAISE EXCEPTION 'Verified beneficiary and approved agreement revisions are immutable'
     USING ERRCODE = 'check_violation';
 END;
-$$ LANGUAGE plpgsql;
+$fn$ LANGUAGE plpgsql;
 
 CREATE TRIGGER "partner_beneficiary_identity_revisions_immutable"
   BEFORE UPDATE OR DELETE ON "partner_beneficiary_identity_revisions"
