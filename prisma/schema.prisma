@@ -1798,6 +1798,7 @@ model TransportPartner {
   settlementBatches PartnerSettlementBatch[]
   hubPoints HubPoint[]
   hubApplications HubApplication[]
+  hubIntakePackageAttributions HubIntakePackageAttribution[]
 
   @@index([status, verificationStatus])
   @@map("transport_partners")
@@ -2302,7 +2303,7 @@ model HubIntakeRecord {
   disposition HubIntakeDisposition?
   packageAttributions HubIntakePackageAttribution[]
 
-  @@unique([id, parcelBookingId])
+  @@unique([id, parcelBookingId, hubPointId])
   @@index([hubPointId, status, receivedAt])
   @@index([parcelBookingId, hubPointId, status])
   @@index([deliveryLegId, hubPointId])
@@ -2313,6 +2314,8 @@ model HubIntakePackageAttribution {
   id                String                   @id @default(cuid())
   intakeRecordId    String
   parcelBookingId   String
+  hubPointId        String
+  partnerId         String?
   packageId         String
   decision          HubIntakePackageDecision
   recordedByUserId  String
@@ -2320,13 +2323,15 @@ model HubIntakePackageAttribution {
   rejectionReason   String?
   createdAt         DateTime                 @default(now())
 
-  intakeRecord HubIntakeRecord  @relation(fields: [intakeRecordId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict, map: "hub_intake_pkg_attr_intake_booking_fkey")
+  intakeRecord HubIntakeRecord  @relation(fields: [intakeRecordId, parcelBookingId, hubPointId], references: [id, parcelBookingId, hubPointId], onDelete: Restrict, map: "hub_intake_pkg_attr_intake_booking_hub_fkey")
   package      ParcelBookingPackage @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict, map: "hub_intake_pkg_attr_package_booking_fkey")
   recordedBy   User             @relation("HubIntakePackageAttributionRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict, map: "hub_intake_pkg_attr_recorded_by_fkey")
+  partner      TransportPartner? @relation(fields: [partnerId], references: [id], onDelete: Restrict, map: "hub_intake_pkg_attr_partner_fkey")
 
   @@unique([intakeRecordId, packageId], map: "hub_intake_pkg_attr_intake_package_key")
   @@index([packageId, decision, recordedAt], map: "hub_intake_pkg_attr_package_decision_idx")
   @@index([parcelBookingId, decision, recordedAt], map: "hub_intake_pkg_attr_booking_decision_idx")
+  @@index([partnerId, decision, recordedAt], map: "hub_intake_pkg_attr_partner_decision_idx")
   @@map("hub_intake_package_attributions")
 }
 
