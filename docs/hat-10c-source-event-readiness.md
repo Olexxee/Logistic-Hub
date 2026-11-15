@@ -280,3 +280,30 @@ Recommended order:
 - **C3-F:** PostgreSQL-backed concurrency, uniqueness, immutability and arithmetic tests.
 
 No assessment implementation should start by simply calling the current tariff resolver and inserting its returned rate. That would leave the legal payee and historical agreement revision under-specified.
+
+
+## HAT-10C3-B — verified beneficiary and immutable agreement revisions
+
+HAT-10C3-B implements the identity and contract snapshot prerequisites identified by C3-A. It deliberately does not create earning assessments.
+
+### Verified beneficiary identity revisions
+
+- Admins record a separately reviewed legal beneficiary identity through `POST /admin/transport-partners/:partnerId/beneficiary-identities`.
+- The endpoint requires an active, already-verified transport partner, a legal name, beneficiary type and an auditable verification-evidence reference. Registered entities additionally require registration type and registration reference.
+- Each submission creates a monotonically numbered identity revision with server-controlled verification/effective timestamps and the verifying admin actor. It does not infer identity from `TransportPartner.legalName`, display name, hub operator or contact person.
+- Revisions are append-only at the PostgreSQL boundary. Corrections or changed legal identity require a new revision; the prior verified revision remains available for historical event-time resolution.
+- The API stores evidence references, not uploaded identity documents or bank/payment credentials.
+
+### Agreement approval snapshot
+
+- Agreement activation now requires an eligible, previously verified beneficiary identity revision effective at activation time.
+- Activation creates `PartnerAgreementRevision` version 1 in the same serializable transaction as the ACTIVE status transition.
+- The revision captures the exact beneficiary identity revision, legal name and registration reference; agreement reference, currency, effective window and legacy typed contract-term fields; and the fixed 500-bps commission policy.
+- A JSON terms snapshot provides a self-contained audit representation. The typed columns remain queryable and relationally constrained.
+- Agreement revision rows and beneficiary identity revision rows are immutable through PostgreSQL triggers. Later partner profile edits or new identity revisions do not rewrite prior agreement snapshots.
+
+### Compatibility and fail-closed behavior
+
+Existing partners with only `verificationStatus = VERIFIED` but no beneficiary identity revision cannot activate a new agreement until an admin verifies and records the contracting beneficiary. This is intentional: historical legal identity cannot safely be fabricated from mutable profile fields. Existing active agreements are not backfilled or retroactively assigned an identity revision by this migration. They remain ineligible for C3 earning assessment until a separately reviewed, event-time-safe migration/backfill policy is approved.
+
+C3-B does not add earning assessments, commission accruals, payables, platform fees, payment/refund actions, ledger entries, payouts or settlements.
