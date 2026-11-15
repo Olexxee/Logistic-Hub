@@ -548,7 +548,6 @@ model User {
   reviewedHubApplications HubApplication[] @relation("HubApplicationReviewer")
   hubMemberships HubPointOperator[]
   initiatedHubDriverAssignmentRequests HubDriverAssignmentRequest[] @relation("HubDriverAssignmentRequestActor")
-  initiatedHubDriverAssignmentRequests HubDriverAssignmentRequest[] @relation("HubDriverAssignmentRequestActor")
   hubDriverAssignmentEvidence HubDriverAssignmentEvidence[] @relation("HubDriverAssignmentEvidenceActor")
   initiatedCustodyHandovers CustodyHandover[] @relation("CustodyHandoverInitiator")
   confirmedCustodyHandovers CustodyHandover[] @relation("CustodyHandoverConfirmer")
