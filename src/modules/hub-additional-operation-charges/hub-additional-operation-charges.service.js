@@ -74,10 +74,13 @@ export function createHubAdditionalOperationChargesService({ prismaClient, clock
 
           const assessedAt = clock();
           const serviceAt = operation.completedAt;
-          const acceptedQuotes = (operation.parcelBooking.quotes ?? []).filter(quote => quote.acceptedAt && quote.acceptedAt <= serviceAt);
+          const acceptedQuotes = (operation.parcelBooking.quotes ?? []).filter(quote => quote.acceptedAt && quote.acceptedAt < serviceAt);
           if (acceptedQuotes.length !== 1 || acceptedQuotes[0].currency !== operation.parcelBooking.currency) {
             throw conflict(acceptedQuotes.length > 1 ? "ACCEPTED_SHIPMENT_QUOTE_AMBIGUOUS" : "ACCEPTED_SHIPMENT_QUOTE_REQUIRED",
               "Exactly one accepted shipment quote in the booking currency must predate the additional operation completion.");
+          }
+          if (!(assessedAt instanceof Date) || Number.isNaN(assessedAt.getTime()) || assessedAt < serviceAt) {
+            throw conflict("ASSESSMENT_TIME_INVALID", "The assessment timestamp must be valid and cannot predate service completion.");
           }
           const acceptedShipmentQuote = acceptedQuotes[0];
           const acceptedShipmentQuoteSnapshot = {
