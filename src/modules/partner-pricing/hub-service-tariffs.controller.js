@@ -86,6 +86,7 @@ export function createHubServiceTariffsController({ prismaClient }) {
           CURRENCY_MISMATCH: ["CURRENCY_MISMATCH", "The card currency must match the agreement currency."],
           CARD_OUTSIDE_EFFECTIVE_DATES: ["CARD_OUTSIDE_EFFECTIVE_DATES", "The card is not currently within its effective dates."],
           NO_RATES: ["RATE_CARD_HAS_NO_RATES", "Add at least one rate before publishing."],
+          INVALID_RATE_SHAPE: ["INVALID_RATE_SHAPE", "One or more rates have an invalid service unit or package selector."],
           AMBIGUOUS_RATE_SELECTORS: ["AMBIGUOUS_RATE_SELECTORS", "The card contains overlapping rate selectors at the same scope."],
           HUB_NOT_ELIGIBLE: ["HUB_NOT_ELIGIBLE", "Every hub-specific rate must reference an active hub owned by the agreement partner."],
           ACTIVE_CARD_WINDOW_OVERLAP: ["ACTIVE_CARD_WINDOW_OVERLAP", "Another active card overlaps this effective window."],
