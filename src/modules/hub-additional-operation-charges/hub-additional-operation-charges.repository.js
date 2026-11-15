@@ -51,11 +51,14 @@ export function createHubAdditionalOperationChargesRepository({ prismaClient }) 
         orderBy: [{ parcelCategory: "asc" }, { version: "desc" }, { id: "asc" }],
       });
     },
-    createAssessment({ operationId, parcelBookingId, currency, customerChargeMinor, platformChargeMinor, totalCustomerChargeMinor, assessedAt, items }, tx = prismaClient) {
+    createAssessment({ operationId, parcelBookingId, hubPointId, operationType, serviceCompletedAt, currency, customerChargeMinor, platformChargeMinor, totalCustomerChargeMinor, assessedAt, items }, tx = prismaClient) {
       return tx.hubAdditionalOperationChargeAssessment.create({
         data: {
           operation: { connect: { id: operationId } },
           parcelBooking: { connect: { id: parcelBookingId } },
+          hubPointId,
+          operationType,
+          serviceCompletedAt,
           currency,
           customerChargeMinor,
           platformChargeMinor,
