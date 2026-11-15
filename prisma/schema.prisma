@@ -1129,7 +1129,9 @@ model ParcelBookingPackage {
   createdAt           DateTime                @default(now())
 
   parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
+  additionalOperations HubAdditionalOperationPackage[]
 
+  @@unique([id, parcelBookingId])
   @@unique([parcelBookingId, packageSequence])
   @@unique([parcelBookingId, externalPackageRef])
   @@index([parcelBookingId, createdAt])
@@ -2005,13 +2007,33 @@ model HubAdditionalOperation {
   authorizedBy User? @relation("HubAdditionalOperationAuthorizer", fields: [authorizedByUserId], references: [id], onDelete: Restrict)
   customerAuthorizedBy User? @relation("HubAdditionalOperationCustomerAuthorizer", fields: [customerAuthorizedByUserId], references: [id], onDelete: Restrict)
   completedBy User? @relation("HubAdditionalOperationCompleter", fields: [completedByUserId], references: [id], onDelete: Restrict)
+  packages HubAdditionalOperationPackage[]
 
+  @@unique([id, parcelBookingId])
   @@index([parcelBookingId, hubPointId, status])
   @@index([deliveryLegId, status])
   @@index([hubPointId, operationType, status])
   @@map("hub_additional_operations")
 }
 
+model HubAdditionalOperationPackage {
+  hubAdditionalOperationId String
+  packageId                String
+  parcelBookingId          String
+  packageCategorySnapshot  String
+  weightGramsSnapshot      Int
+  lengthMmSnapshot         Int?
+  widthMmSnapshot          Int?
+  heightMmSnapshot         Int?
+  attributedAt             DateTime @default(now())
+
+  operation HubAdditionalOperation @relation(fields: [hubAdditionalOperationId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
+  package   ParcelBookingPackage    @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
+
+  @@id([hubAdditionalOperationId, packageId])
+  @@index([parcelBookingId, packageId])
+  @@map("hub_additional_operation_packages")
+}
 model ManualOperationalSettlement {
   id               String                             @id @default(cuid())
   deliveryLegId    String                             @unique
