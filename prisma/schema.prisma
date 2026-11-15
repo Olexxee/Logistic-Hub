@@ -1489,6 +1489,9 @@ model HubDriverAssignmentRequest {
   partnerId         String?
   operatorUserId    String
   hubPointOperatorId String
+  operatorRole      HubOperatorRole
+  membershipActiveAtRequest Boolean
+  canDispatchAtRequest Boolean
   requestedAt       DateTime
   createdAt         DateTime @default(now())
 
