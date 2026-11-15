@@ -63,7 +63,6 @@ export function createHubAdditionalOperationChargesRepository({ prismaClient }) 
           assessedAt,
           items: {
             create: items.map(item => ({
-              parcelBookingId,
               currency,
               customerChargeMinor: item.customerChargeMinor,
               platformChargeMinor: item.platformChargeMinor,
