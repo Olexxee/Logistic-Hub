@@ -1,0 +1,175 @@
+import { rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
+
+function assessment(status, reason, options = []) {
+  return { status, reason, options };
+}
+
+/**
+ * Shared contracted END_TO_END partner-rate assessment.
+ *
+ * Callers must supply coordinate-resolved service-zone IDs and normalized
+ * package facts. This function is read-only; quote/session persistence and
+ * caller-specific response contracts remain with the caller.
+ */
+export async function assessEndToEndPartnerRates({
+  tx,
+  originServiceZoneId,
+  destinationServiceZoneId,
+  packages,
+  currency,
+  now,
+}) {
+  if (!tx?.pricingRule?.findMany || !tx?.partnerRate?.findMany) {
+    throw new TypeError("A transaction client with pricing-rule and partner-rate queries is required.");
+  }
+  if (typeof originServiceZoneId !== "string" || !originServiceZoneId.trim()
+    || typeof destinationServiceZoneId !== "string" || !destinationServiceZoneId.trim()
+    || originServiceZoneId === destinationServiceZoneId) {
+    throw new TypeError("Two distinct server-resolved service-zone identifiers are required.");
+  }
+  if (!Array.isArray(packages) || packages.length === 0) {
+    throw new TypeError("At least one package is required for contracted-rate assessment.");
+  }
+  if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) {
+    throw new TypeError("Currency must be a three-letter uppercase code.");
+  }
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new TypeError("A valid assessment timestamp is required.");
+  }
+  if (packages.some(pkg => !pkg || typeof pkg.packageCategory !== "string" || !pkg.packageCategory.trim())) {
+    throw new TypeError("Every package must have a resolved package category.");
+  }
+  if (packages.some(pkg => !Number.isInteger(pkg.weightGrams) || pkg.weightGrams <= 0)) {
+    return assessment(
+      "REQUIRES_MEASUREMENT",
+      "Every package needs a positive declared or measured weight in whole grams before a contracted rate can be matched. No estimated weight is generated.",
+    );
+  }
+
+  const pricingRules = await tx.pricingRule.findMany({
+    where: {
+      serviceType: "PARCEL_DELIVERY",
+      isActive: true,
+      currency,
+      effectiveFrom: { lte: now },
+      AND: [
+        { OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] },
+        { OR: [{ serviceZoneId: originServiceZoneId }, { serviceZoneId: null }] },
+      ],
+    },
+    orderBy: [{ serviceZoneId: "desc" }, { version: "desc" }],
+  });
+  const pricingRule = pricingRules.find(rule => rule.serviceZoneId === originServiceZoneId)
+    ?? pricingRules.find(rule => rule.serviceZoneId == null);
+  if (!pricingRule) {
+    return assessment(
+      "REQUIRES_OPERATIONAL_PRICING",
+      "A platform connection charge has not been configured for this contracted route.",
+    );
+  }
+
+  const rates = await tx.partnerRate.findMany({
+    where: {
+      originServiceZoneId,
+      destinationServiceZoneId,
+      serviceType: "PARCEL_DELIVERY",
+      isActive: true,
+      parcelCategory: { in: [...new Set(packages.map(pkg => pkg.packageCategory.trim()))] },
+      rateCard: {
+        status: "ACTIVE",
+        currency,
+        effectiveFrom: { lte: now },
+        AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }],
+        agreement: {
+          status: "ACTIVE",
+          currency,
+          effectiveFrom: { lte: now },
+          AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }],
+          partner: { status: "ACTIVE", verificationStatus: "VERIFIED" },
+        },
+      },
+    },
+    include: {
+      rateCard: {
+        include: {
+          agreement: { include: { partner: { select: { id: true, displayName: true } } } },
+        },
+      },
+    },
+    orderBy: [{ rateCardId: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  });
+
+  const byCard = new Map();
+  for (const rate of rates) {
+    const cardRates = byCard.get(rate.rateCardId) ?? [];
+    cardRates.push(rate);
+    byCard.set(rate.rateCardId, cardRates);
+  }
+
+  const candidates = [];
+  for (const [rateCardId, cardRates] of byCard) {
+    const matched = [];
+    let valid = true;
+    for (let index = 0; index < packages.length; index += 1) {
+      const pkg = packages[index];
+      const matches = cardRates.filter(rate =>
+        rate.parcelCategory === pkg.packageCategory.trim() && rateFitsPackage(rate, pkg));
+      if (matches.length !== 1) {
+        valid = false;
+        break;
+      }
+      matched.push({ packageSequence: index + 1, packageId: pkg.id ?? null, pkg, rate: matches[0] });
+    }
+    if (!valid) continue;
+
+    const transportChargeMinor = matched.reduce((sum, item) => sum + item.rate.transportChargeMinor, 0n);
+    const platformChargeMinor = pricingRule.fixedConnectionFeeMinor;
+    candidates.push({
+      rateCardId,
+      agreementId: cardRates[0].rateCard.agreementId,
+      partnerId: cardRates[0].rateCard.agreement.partnerId,
+      partnerName: cardRates[0].rateCard.agreement.partner.displayName,
+      partnerRateId: matched[0].rate.id,
+      rateCardVersion: cardRates[0].rateCard.version,
+      transportChargeMinor,
+      platformChargeMinor,
+      totalCustomerChargeMinor: transportChargeMinor + platformChargeMinor,
+      estimatedTransitMinutes: matched.map(item => item.rate.estimatedTransitMinutes)
+        .filter(Number.isInteger).reduce((max, value) => Math.max(max, value), 0) || null,
+      packageRateSnapshot: matched.map(item => ({
+        packageSequence: item.packageSequence,
+        packageId: item.packageId,
+        packageRef: item.pkg.externalPackageRef ?? `package-${item.packageSequence}`,
+        externalPackageRef: item.pkg.externalPackageRef ?? null,
+        packageCategory: item.pkg.packageCategory.trim(),
+        weightGrams: item.pkg.weightGrams,
+        lengthMm: item.pkg.lengthMm ?? null,
+        widthMm: item.pkg.widthMm ?? null,
+        heightMm: item.pkg.heightMm ?? null,
+        rateId: item.rate.id,
+        rateVersion: item.rate.version,
+        transportChargeMinor: item.rate.transportChargeMinor.toString(),
+        estimatedTransitMinutes: item.rate.estimatedTransitMinutes,
+      })),
+    });
+  }
+
+  candidates.sort((a, b) => a.totalCustomerChargeMinor < b.totalCustomerChargeMinor ? -1
+    : a.totalCustomerChargeMinor > b.totalCustomerChargeMinor ? 1
+      : a.rateCardId.localeCompare(b.rateCardId));
+
+  if (!candidates.length) {
+    return assessment(
+      "NO_COVERAGE",
+      "No single active verified partner rate card covers every package on this directed corridor.",
+    );
+  }
+
+  return {
+    status: "QUOTED",
+    reason: null,
+    pricingRuleId: pricingRule.id,
+    pricingRuleVersion: pricingRule.version,
+    options: candidates,
+  };
+}
