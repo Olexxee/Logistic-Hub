@@ -2,7 +2,7 @@
 
 **Workstream:** Hub-assisted operational tariffs (HAT)  
 **Current phase:** HAT-08 — operational acceptance and evidence  
-**Status:** HAT-01 through HAT-06 are merged. HAT-07 automated regression work is complete on backend `main`; the remaining HAT-07 operational-acceptance objective is carried forward as HAT-08. The current implementation and evidence boundaries are recorded in [HAT-08 acceptance and evidence plan](hat-08-acceptance.md). Additional handling remains fail-closed pending package-level attribution.
+**Status:** HAT-01 through HAT-06 are merged. HAT-07 automated regression work is complete on backend `main`; the remaining HAT-07 operational-acceptance objective is carried forward as HAT-08. The current implementation and evidence boundaries are recorded in [HAT-08 acceptance and evidence plan](hat-08-acceptance.md). Additional handling remains fail-closed pending package-level attribution. HAT-09 tracks the package-attribution foundation separately; see [HAT-09 package-attribution plan](hat-09-package-attribution.md).
 
 ## 1. Purpose
 
