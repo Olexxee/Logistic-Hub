@@ -27,7 +27,7 @@ const booking = overrides => ({
   ...overrides,
 });
 
-function createHarness({ bookingRecord = booking(), availability = true, rates = [] } = {}) {
+function createHarness({ bookingRecord = booking(), availability = true, parcelServiceability = true, rates = [] } = {}) {
   const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [] };
   const tx = {
     parcelBooking: {
@@ -35,10 +35,15 @@ function createHarness({ bookingRecord = booking(), availability = true, rates =
       updateMany: async args => { calls.bookingUpdate.push(args); return { count: 1 }; },
     },
     serviceZone: {
-      findMany: async () => [
-        { id: "zone-a", code: "A", name: "Zone A", stateId: "state-1" },
-        { id: "zone-b", code: "B", name: "Zone B", stateId: "state-1" },
-      ],
+      findMany: async ({ where } = {}) => {
+        if (where?.availability && !parcelServiceability) return [];
+        return [
+          { id: "zone-a", code: "A", name: "Zone A", stateId: "state-1",
+            boundaryGeoJson: { type: "Polygon", coordinates: [[[4.1, 7.3], [4.25, 7.3], [4.25, 7.45], [4.1, 7.45], [4.1, 7.3]]] } },
+          { id: "zone-b", code: "B", name: "Zone B", stateId: "state-1",
+            boundaryGeoJson: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.4, 7.45], [4.4, 7.6], [4.25, 7.6], [4.25, 7.45]]] } },
+        ].filter(zone => !where?.id?.in || where.id.in.includes(zone.id));
+      },
     },
     platformRouteAvailability: {
       findFirst: async () => availability ? { id: "availability-1" } : null,
@@ -139,5 +144,25 @@ test("requires a draft booking and package facts before quote assessment", async
   const result = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
 
   assert.equal(result.conflict.code, "BOOKING_NOT_QUOTABLE");
+  assert.equal(calls.quoteCreate.length, 0);
+});
+
+
+test("customer quote refuses endpoints after parcel serviceability is withdrawn", async () => {
+  const { service, calls } = createHarness({ parcelServiceability: false, rates: [platformRate] });
+  await assert.rejects(
+    service.createQuote({ bookingId: "booking-1", userId: "sender-1" }),
+    error => error.code === "SERVICE_ZONE_NOT_SERVICEABLE",
+  );
+  assert.equal(calls.quoteCreate.length, 0);
+});
+
+test("customer quote refuses coordinates that no longer resolve to the booking's stored zones", async () => {
+  const record = booking({ pickupServiceZoneId: "zone-b" });
+  const { service, calls } = createHarness({ bookingRecord: record, rates: [platformRate] });
+  await assert.rejects(
+    service.createQuote({ bookingId: "booking-1", userId: "sender-1" }),
+    error => error.code === "SERVICE_ZONE_RESOLUTION_MISMATCH",
+  );
   assert.equal(calls.quoteCreate.length, 0);
 });
