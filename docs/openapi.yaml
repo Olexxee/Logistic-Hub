@@ -2068,6 +2068,22 @@ paths:
                   type: string
                   minLength: 1
                   description: Optional legacy hint; the server resolves the zone from destination coordinates and rejects mismatches.
+                pickupStateId:
+                  type: string
+                  minLength: 1
+                  description: Optional sender assertion. Must match the State of the pickup coordinate-resolved service zone.
+                pickupLgaId:
+                  type: string
+                  minLength: 1
+                  description: Must belong to pickupStateId. Compared with the resolved zone only when that zone has an explicit LGA association.
+                destinationStateId:
+                  type: string
+                  minLength: 1
+                  description: Optional sender assertion. Must match the State of the destination coordinate-resolved service zone.
+                destinationLgaId:
+                  type: string
+                  minLength: 1
+                  description: Must belong to destinationStateId. Compared with the resolved zone only when that zone has an explicit LGA association.
                 pickupAddress:
                   type: string
                   minLength: 3
@@ -2125,7 +2141,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          description: Idempotency conflict, no matching service zone, ambiguous overlapping zones, invalid stored boundary, stale zone hint, or missing service coverage.
+          description: Idempotency conflict, no matching service zone, ambiguous overlapping zones, invalid stored boundary, stale zone hint, sender State/LGA mismatch, or missing service coverage.
           content:
             application/json:
               schema:
