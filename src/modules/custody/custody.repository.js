@@ -307,7 +307,7 @@ export function createCustodyRepository({ prismaClient }) {
             nextDeliveryLegId: true, approvedAt: true, releasedAt: true,
           } },
           packageAttributions: { select: {
-            id: true, packageId: true, decision: true, recordedByUserId: true, recordedAt: true, rejectionReason: true,
+            id: true, packageId: true, hubPointId: true, partnerId: true, decision: true, recordedByUserId: true, recordedAt: true, rejectionReason: true,
             package: { select: { packageSequence: true, externalPackageRef: true, packageCategory: true } },
           } },
         },
@@ -347,7 +347,7 @@ export function createCustodyRepository({ prismaClient }) {
     findHubIntakeConfig(hubPointId, tx = prismaClient) {
       return tx.hubPoint.findUnique({
         where: { id: hubPointId },
-        select: { id: true, status: true, serviceZoneId: true, acceptedParcelTypes: true, capacityConfig: true },
+        select: { id: true, partnerId: true, status: true, serviceZoneId: true, acceptedParcelTypes: true, capacityConfig: true },
       });
     },
     countReceivedHubIntakes(hubPointId, tx = prismaClient) {
