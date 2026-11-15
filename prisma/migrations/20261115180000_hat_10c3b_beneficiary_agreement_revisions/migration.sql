@@ -48,11 +48,11 @@ CREATE TABLE "partner_agreement_revisions" (
 
 CREATE UNIQUE INDEX "partner_beneficiary_identity_revisions_partnerId_revision_key"
   ON "partner_beneficiary_identity_revisions"("partnerId", "revision");
-CREATE INDEX "partner_beneficiary_identity_revisions_partnerId_effectiveFrom_revision_idx"
+CREATE INDEX "partner_beneficiary_identity_revisions_partnerId_effectiveF_idx"
   ON "partner_beneficiary_identity_revisions"("partnerId", "effectiveFrom", "revision");
 CREATE UNIQUE INDEX "partner_agreement_revisions_agreementId_version_key"
   ON "partner_agreement_revisions"("agreementId", "version");
-CREATE INDEX "partner_agreement_revisions_partnerId_effectiveFrom_effectiveUntil_idx"
+CREATE INDEX "partner_agreement_revisions_partnerId_effectiveFrom_effecti_idx"
   ON "partner_agreement_revisions"("partnerId", "effectiveFrom", "effectiveUntil");
 
 ALTER TABLE "partner_beneficiary_identity_revisions"
