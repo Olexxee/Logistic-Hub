@@ -547,8 +547,8 @@ model User {
   submittedHubApplications HubApplication[] @relation("HubApplicationApplicant")
   reviewedHubApplications HubApplication[] @relation("HubApplicationReviewer")
   hubMemberships HubPointOperator[]
-  hubDriverAssignmentRequests HubDriverAssignmentRequest[] @relation("HubDriverAssignmentRequestMembership")
-  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[] @relation("HubDriverAssignmentEvidenceMembership")
+  initiatedHubDriverAssignmentRequests HubDriverAssignmentRequest[] @relation("HubDriverAssignmentRequestActor")
+  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[] @relation("HubDriverAssignmentEvidenceActor")
   initiatedCustodyHandovers CustodyHandover[] @relation("CustodyHandoverInitiator")
   confirmedCustodyHandovers CustodyHandover[] @relation("CustodyHandoverConfirmer")
   reportedOperationalCases OperationalCase[] @relation("OperationalCaseReporter")
@@ -1117,9 +1117,7 @@ model ParcelBooking {
   pickupServiceZone      ServiceZone       @relation("ParcelPickupZone", fields: [pickupServiceZoneId], references: [id], onDelete: Restrict)
   destinationServiceZone ServiceZone       @relation("ParcelDestinationZone", fields: [destinationServiceZoneId], references: [id], onDelete: Restrict)
   offers                 DriverOffer[]
-  hubDriverAssignmentRequests HubDriverAssignmentRequest[]
   assignments            DriverAssignment[]
-  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
   assignmentRecoveries    DriverAssignmentRecovery[]
   hubCustodyRecoveries    DriverAssignmentHubRecovery[]
   hubIntakeDispositions HubIntakeDisposition[]
