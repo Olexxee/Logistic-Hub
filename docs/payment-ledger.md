@@ -247,3 +247,17 @@ Current schema boundaries:
 - DriverPayout remains exclusively separate from hub partner earnings.
 
 HAT-10A source policy and scope are recorded in [HAT-10A — Hub partner earnings and platform commission policy](hat-10a-hub-earnings-policy.md). Merchant-of-record, tax, processing-fee, refund/chargeback allocation and payment-provider settlement capabilities remain subject to legal/accounting review and provider confirmation. No Paystack calls, payment/refund/ledger/payable/payout records, feature-flag changes or environment migrations are authorized.
+
+
+## 13. HAT-10B partner hub-service tariff boundary
+
+HAT-10B defines a separate typed and versioned partner hub-service rate-card domain for receiving, custody and qualifying hub driver assignment. It must not reuse `PartnerRate` (directed transport pricing), `PlatformOperationalTariff` (customer/platform tariff), or untyped `PartnerAgreement.custodyClaimsTerms` as a source of payable amounts.
+
+The recommended default units are:
+- receiving: per accepted package with package-level source attribution;
+- custody: per completed custody interval/package, not uncapped per-day accrual;
+- hub assignment: per qualifying assignment event for a delivery leg, separate from driver fare/payout.
+
+Intermediate multi-leg custody remains partner-compensated but is not a separate sender storage charge. Customer platform fees, gross partner entitlement and the 5% partner commission remain separate financial facts. Published rate versions and future earning snapshots must be immutable and historically reproducible.
+
+See [HAT-10B — Partner hub-service tariff and agreement snapshot design](hat-10b-hub-service-rate-design.md). HAT-10B is documentation-only: no schema/API/runtime implementation, tariff publication, earning assessment, payment, commission remittance, payable, ledger, payout, settlement or migration is activated.
