@@ -896,10 +896,15 @@ test("PostgreSQL allows only one concurrent integration quote acceptance", { ski
   const service = createIntegrationQuoteService({ prismaClient: prisma, clock: () => now });
   let country;
   let state;
+  let destinationState;
   let originZone;
   let destinationZone;
   let client;
   let agreement;
+  let partner;
+  let partnerAgreement;
+  let rateCard;
+  let pricingRule;
   let quoteSessionId;
 
   try {
@@ -907,7 +912,10 @@ test("PostgreSQL allows only one concurrent integration quote acceptance", { ski
       data: { code: `T${tag}`, name: `Quote Race Country ${tag}`, isActive: true },
     });
     state = await prisma.state.create({
-      data: { countryId: country.id, code: `S${tag}`, name: `Quote Race State ${tag}`, isActive: true },
+      data: { countryId: country.id, code: `O${tag}`, name: `Quote Race Origin State ${tag}`, isActive: true },
+    });
+    destinationState = await prisma.state.create({
+      data: { countryId: country.id, code: `D${tag}`, name: `Quote Race Destination State ${tag}`, isActive: true },
     });
     const polygon = (west, east) => ({
       type: "Polygon",
@@ -921,7 +929,7 @@ test("PostgreSQL allows only one concurrent integration quote acceptance", { ski
     });
     destinationZone = await prisma.serviceZone.create({
       data: {
-        stateId: state.id, code: `D${tag}`, name: `Quote Race Destination ${tag}`,
+        stateId: destinationState.id, code: `D${tag}`, name: `Quote Race Destination ${tag}`,
         isActive: true, boundaryGeoJson: polygon(3.6, 4.1),
       },
     });
@@ -944,31 +952,56 @@ test("PostgreSQL allows only one concurrent integration quote acceptance", { ski
         currency: "NGN", effectiveFrom: new Date(now.getTime() - 60_000),
       },
     });
-    await prisma.platformRouteAvailability.create({
+    partner = await prisma.transportPartner.create({
       data: {
-        originServiceZoneId: originZone.id,
-        destinationServiceZoneId: destinationZone.id,
-        serviceType: "PARCEL_DELIVERY",
-        isEnabled: true,
+        displayName: `Quote Race Partner ${tag}`,
+        status: "ACTIVE",
+        verificationStatus: "VERIFIED",
+        verifiedAt: now,
       },
     });
-    await prisma.platformRouteRate.create({
+    partnerAgreement = await prisma.partnerAgreement.create({
       data: {
+        partnerId: partner.id,
+        reference: `quote-race-partner-agreement-${tag}`,
+        status: "ACTIVE",
+        currency: "NGN",
+        effectiveFrom: new Date(now.getTime() - 60_000),
+        approvedAt: now,
+      },
+    });
+    rateCard = await prisma.partnerRateCard.create({
+      data: {
+        agreementId: partnerAgreement.id,
+        version: 1,
+        status: "ACTIVE",
+        currency: "NGN",
+        effectiveFrom: new Date(now.getTime() - 60_000),
+        publishedAt: now,
+      },
+    });
+    await prisma.partnerRate.create({
+      data: {
+        rateCardId: rateCard.id,
         originServiceZoneId: originZone.id,
         destinationServiceZoneId: destinationZone.id,
         serviceType: "PARCEL_DELIVERY",
         parcelCategory: "box",
         minWeightGrams: 1,
         maxWeightGrams: 10000,
-        currency: "NGN",
-        customerTransportChargeMinor: 2500n,
-        platformChargeMinor: 300n,
-        driverPayoutMinor: 1800n,
+        transportChargeMinor: 2500n,
         estimatedTransitMinutes: 90,
-        version: 1,
-        status: "ACTIVE",
+        isActive: true,
+      },
+    });
+    pricingRule = await prisma.pricingRule.create({
+      data: {
+        serviceZoneId: null,
+        serviceType: "PARCEL_DELIVERY",
+        currency: "NGN",
+        fixedConnectionFeeMinor: 300n,
+        isActive: true,
         effectiveFrom: new Date(now.getTime() - 60_000),
-        publishedAt: now,
       },
     });
 
@@ -1062,25 +1095,18 @@ test("PostgreSQL allows only one concurrent integration quote acceptance", { ski
       await prisma.integrationBillingAgreement.deleteMany({ where: { clientId: client.id } });
       await prisma.integrationClient.deleteMany({ where: { id: client.id } });
     }
-    if (originZone && destinationZone) {
-      await prisma.platformRouteRate.deleteMany({
-        where: {
-          originServiceZoneId: originZone.id,
-          destinationServiceZoneId: destinationZone.id,
-        },
-      });
-      await prisma.platformRouteAvailability.deleteMany({
-        where: {
-          originServiceZoneId: originZone.id,
-          destinationServiceZoneId: destinationZone.id,
-        },
-      });
-      await prisma.serviceAvailability.deleteMany({
-        where: { serviceZoneId: { in: [originZone.id, destinationZone.id] } },
-      });
-      await prisma.serviceZone.deleteMany({ where: { id: { in: [originZone.id, destinationZone.id] } } });
+    if (pricingRule) await prisma.pricingRule.deleteMany({ where: { id: pricingRule.id } });
+    if (rateCard) await prisma.partnerRate.deleteMany({ where: { rateCardId: rateCard.id } });
+    if (rateCard) await prisma.partnerRateCard.deleteMany({ where: { id: rateCard.id } });
+    if (partnerAgreement) await prisma.partnerAgreement.deleteMany({ where: { id: partnerAgreement.id } });
+    if (partner) await prisma.transportPartner.deleteMany({ where: { id: partner.id } });
+    const zoneIds = [originZone?.id, destinationZone?.id].filter(Boolean);
+    if (zoneIds.length) {
+      await prisma.serviceAvailability.deleteMany({ where: { serviceZoneId: { in: zoneIds } } });
+      await prisma.serviceZone.deleteMany({ where: { id: { in: zoneIds } } });
     }
-    if (state) await prisma.state.deleteMany({ where: { id: state.id } });
+    const stateIds = [state?.id, destinationState?.id].filter(Boolean);
+    if (stateIds.length) await prisma.state.deleteMany({ where: { id: { in: stateIds } } });
     if (country) await prisma.country.deleteMany({ where: { id: country.id } });
   }
 });
