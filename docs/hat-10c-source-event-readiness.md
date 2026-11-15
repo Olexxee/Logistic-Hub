@@ -200,3 +200,83 @@ PostgreSQL foreign keys, unique source identities and integrity triggers enforce
 Recovery execution is explicitly excluded. An offer request, rejected/expired offer, driver proposal, retry, pending-payment reservation or custody-recovery action is not a qualifying hub assignment. A hub without a partner owner may have operational evidence, but it cannot produce a partner earning until beneficiary eligibility is established separately.
 
 This slice creates operational evidence only. It does not resolve a rate, assess an earning, create commission, payable, customer fee, ledger entry, payment, payout or settlement. HAT-10C3 remains gated on all C2 source categories and beneficiary readiness.
+
+## HAT-10C3-A — beneficiary and source-event readiness audit (2026-11-15)
+
+**Audit result: source evidence is now present for all three C2 categories, but partner earning assessment is not yet safe to implement.** The remaining hard blocker is a verifiable, historically stable legal beneficiary and contract snapshot. This audit is documentation-only; it does not add schema, runtime, API, migration, assessment, or financial side effects.
+
+### 1. Current source-event readiness
+
+| Category | Authoritative source | Evidence-supported earning unit | Current assessment gate |
+|---|---|---|---|
+| Receiving | `HubIntakePackageAttribution` | One accepted package per intake | ACCEPTED only; source partner snapshot must be non-null and match the event-time hub owner. REJECTED, legacy booking-only intake and recovery intake are excluded. |
+| Custody | `HubCustodyPackageEvent` OPENED + CLOSED | One completed interval per accepted package | Both events must reference the same accepted attribution, package, booking, leg, hub and partner snapshot; CLOSED must reference its OPENED event and a confirmed handover. |
+| Hub assignment | `HubDriverAssignmentRequest` + `HubDriverAssignmentEvidence` | One qualifying accepted assignment per request/offer/assignment | Evidence must exist; partner snapshot must be non-null; accepted offer and committed assignment must match. Recovery, retries, rejected/expired offers and pending-payment reservations are excluded. |
+
+The three source categories are now represented by stable database identities and append-only evidence. The database migrations add uniqueness and integrity triggers for package attribution, custody event pairing, and request/offer/assignment linkage. Source records remain operational evidence—not proof that a partner is entitled to money.
+
+### 2. Beneficiary audit — BLOCKED
+
+The current schema does not yet establish an immutable legal-payee identity:
+
+- `TransportPartner.legalName` is nullable and mutable; `displayName` is not a legal beneficiary identifier.
+- `verificationStatus = VERIFIED` and `verifiedAt` do not, by themselves, preserve which legal entity was verified or the evidence/revision supporting that verification.
+- C2 evidence stores `partnerId` snapshots, but does not store a legal-name/beneficiary identity snapshot. A nullable `partnerId` is intentional for company-operated hubs and must never be converted into an external partner earning.
+- The existing tariff resolver checks partner ACTIVE + VERIFIED, but does not require a non-empty legalName or resolve a versioned legal-beneficiary record.
+
+**C3 gate:** an external partner assessment may be created only when the source event's non-null partner ID resolves to the contracting partner under the event-time agreement, and an authoritative verified legal-beneficiary identity is available. The assessment must snapshot the legal entity name and stable beneficiary identity/reference. If the partner is company-operated, missing, unverified, suspended, or identity-ambiguous, do not create an external partner assessment; route it to the separately defined company/internal accounting path or operational review. Do not infer a payee from the hub operator, hub manager, contact person, or physical hub.
+
+### 3. Agreement and event-time contract audit — BLOCKED
+
+- `PartnerAgreement` has an ID/reference, status, currency, effective dates and approval timestamp, but no immutable agreement revision or immutable legal-beneficiary snapshot.
+- Its mutable status/effective dates and legacy JSON terms cannot alone prove which approved contract revision governed an event after later edits.
+- `PartnerHubServiceRateCard` is versioned and has published/effective timestamps. The resolver selects by source event time, but the assessment must retain the resolved agreement/card/rate identifiers and all calculation inputs; it must not depend on mutable current joins to reconstruct an old earning.
+- The current resolver returns the selected rate and matching dimensions, but it is not an earning assessment and does not return a complete immutable contract/beneficiary snapshot.
+
+**C3 gate:** freeze or version the approved agreement terms relevant to hub-service entitlement and commission. An assessment must capture the exact agreement revision/reference, partner, legal beneficiary identity, agreement effective window/currency, rate-card version, rate-row ID, service unit, matching selectors, unit amount, source event time and policy version. Amendments must not rewrite historical assessment inputs. If the effective contract revision cannot be established unambiguously at the source event time, no assessment is created.
+
+### 4. Category-specific eligibility gates
+
+**Receiving**
+- Require one ACCEPTED attribution for the exact package/intake.
+- Require a non-null partner owner snapshot that is eligible under the effective agreement at `recordedAt`.
+- Assess only the accepted package count proven by attribution rows; never multiply from booking package count without matching evidence.
+- Reject legacy booking-only and recovery intakes.
+
+**Custody**
+- Require exactly one matching OPENED and one matching CLOSED event for the same accepted attribution.
+- Use the CLOSED event's authoritative confirmed-handover timestamp as the completed-service event time; preserve the OPENED timestamp as interval evidence.
+- Require the partner snapshot on both events to match the attribution and event-time agreement.
+- Do not assess an open interval, rejected package, recovery intake, missing close, or partial release that the current booking-level release workflow cannot represent.
+- One completed interval/package is the default unit; no per-day accrual and no separate sender storage charge for intermediate multi-leg custody.
+
+**Hub-originated assignment**
+- Require the exact append-only evidence row, not a request, offer or generic driver assignment.
+- Require non-null partner snapshot for external partner entitlement.
+- Use `assignedAt` as the source event time only after confirming the assignment is committed in ACCEPTED state and linked to the accepted offer.
+- Exclude recovery execution, offers that were rejected/expired, retries, duplicates and pending-payment reservations.
+- Do not merge the hub coordination entitlement with driver fare or driver payout.
+
+### 5. Cross-cutting C3 implementation gates
+
+1. **Beneficiary gate:** verified, non-empty legal beneficiary identity with a stable identity/revision reference; partner and agreement ownership must match the C2 source snapshot.
+2. **Agreement gate:** one approved, effective agreement revision for the source event time; agreement currency must match the selected published hub-service rate card.
+3. **Tariff gate:** exactly one active published card and exactly one winning rate row for the category/unit/hub/package/weight dimensions at event time. Missing or ambiguous resolution means no assessment.
+4. **Evidence gate:** source-specific requirements above pass; source record IDs and timestamps are persisted in the assessment.
+5. **Arithmetic gate:** integer minor units only; quantity is derived from qualifying source records; gross entitlement = unit amount × proven quantity; commission = gross × 500 / 10,000 under a named deterministic rounding policy. Snapshot the 500-bps rate and rounding-policy version.
+6. **Idempotency gate:** database uniqueness must prevent more than one assessment for a source event + earning category + policy version, including concurrent workers and retries. A transaction must re-read/lock or otherwise safely claim the source and assessment identity.
+7. **Immutability gate:** assessments are append-only. Corrections require explicit superseding/compensating records; never update an assessed amount or beneficiary in place.
+8. **No-side-effect gate:** C3 creates only gross entitlement assessment records. No payable, commission balance, remittance, collection, payment, refund, customer platform fee, ledger, payout or settlement is activated.
+
+### 6. Decision and next implementation sequence
+
+**C3-A exit:** C2 evidence is available for all three categories, but beneficiary identity and agreement revision immutability are unresolved. Therefore C3-B schema design must include explicit beneficiary and contract snapshot strategy before any assessment table is added.
+
+Recommended order:
+- **C3-B:** design the legal-beneficiary identity/revision source and immutable agreement revision/snapshot contract; define database constraints and fail-closed cases.
+- **C3-C:** design the immutable earning-assessment schema and source uniqueness keys.
+- **C3-D:** implement receiving and completed-custody assessment paths.
+- **C3-E:** implement qualifying hub-assignment assessment.
+- **C3-F:** PostgreSQL-backed concurrency, uniqueness, immutability and arithmetic tests.
+
+No assessment implementation should start by simply calling the current tariff resolver and inserting its returned rate. That would leave the legal payee and historical agreement revision under-specified.
