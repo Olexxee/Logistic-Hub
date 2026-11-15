@@ -64,11 +64,11 @@ Current source candidates:
 |---|---|---|
 | HAT-10C1 | **Implementation in this PR:** typed persistence; ADMIN draft/create-rate/publish/retire/read API; inherited agreement currency; versioning; audit; serializable publication; selector ambiguity checks; deterministic read-only resolver | Published cards are immutable; exact hub scope wins; ambiguous or missing matches fail closed. CI and migration execution remain to be verified. |
 | HAT-10C2 | Add package-attributed receiving and custody evidence, plus a distinct hub-originated assignment event with actor, hub, delivery leg, outcome and qualifying milestone | Each source event has a stable identity, authoritative event time, immutable package/hub/partner attribution and auditable evidence |
-
-HAT-10C2 receiving package attribution is implemented in this PR slice. Package-level custody intervals and hub-originated assignment provenance remain outstanding.
 | HAT-10C3 | Implement immutable partner earning assessments and idempotent source-event uniqueness | Assessment snapshots source, beneficiary, agreement/card/rate, quantity, gross amount and 500-bps commission calculation; no financial posting |
 
 These are sequential gates, not parallel features. C3 must not begin until C1 and the relevant C2 source category have passed their own tests.
+
+HAT-10C2 receiving package attribution is implemented in this PR slice. Package-level custody intervals and hub-originated assignment provenance remain outstanding.
 
 ## 4. HAT-10C1 — tariff persistence requirements
 
