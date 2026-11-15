@@ -432,7 +432,7 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
       const payloadHash = hashPayload(input);
       const operation = `integration.quote.accept:${quoteSessionId}`;
       try {
-        return await prismaClient.$transaction(async tx => {
+        const result = await prismaClient.$transaction(async tx => {
           const replay = await replayOrConflict(tx, client.id, operation, idempotencyKey, payloadHash);
           if (replay) return replay;
           const session = await tx.integrationQuoteSession.findFirst({
@@ -447,6 +447,7 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
             if (session.expiresAt <= now && session.status === "QUOTED") {
               await tx.integrationQuoteSession.updateMany({ where: { id: session.id, status: "QUOTED" }, data: { status: "EXPIRED" } });
               await tx.integrationQuoteOption.updateMany({ where: { quoteSessionId: session.id, status: "AVAILABLE" }, data: { status: "EXPIRED" } });
+              return { expired: true };
             }
             throw new ConflictError("This quote session is expired or has already been selected.", "INTEGRATION_QUOTE_NOT_SELECTABLE");
           }
@@ -524,6 +525,10 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           await storeIdempotency(tx, { clientId: client.id, operation, key: idempotencyKey, payloadHash, responseStatus: 200, responseBody: body, now });
           return { statusCode: 200, body, replay: false };
         }, { isolationLevel: "Serializable" });
+        if (result?.expired) {
+          throw new ConflictError("This quote session is expired or has already been selected.", "INTEGRATION_QUOTE_NOT_SELECTABLE");
+        }
+        return result;
       } catch (error) {
         if (error?.code === "P2002") {
           const existing = await prismaClient.integrationIdempotencyRecord.findUnique({
