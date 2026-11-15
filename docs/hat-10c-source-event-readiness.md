@@ -1,0 +1,140 @@
+# HAT-10C-A — Earning source and implementation readiness audit
+
+**Status:** Source audit and implementation sequencing only. No schema, migration, runtime, API, tariff publication, earning assessment or financial activation is included in this slice.
+
+**Prerequisites:** HAT-10A commercial policy and HAT-10B typed tariff design are merged. This audit verifies whether the current operational records can support the immutable earning snapshots defined by HAT-10B.
+
+## 1. Decision
+
+Do not implement earning assessments against the current source records yet. The three earning categories are not currently backed by complete, authoritative source-event identity:
+
+- Receiving and custody records are booking/leg-level, not package-attributed.
+- Hub driver assignment recovery records identify a hub involved in a recovery, not a chargeable hub-originated driver-assignment service.
+- HAT-10B's typed partner hub-service rate-card domain is a design only; no persisted card/rate models or publication API exist.
+- A verified TransportPartner may still have no legalName, so verification status alone is insufficient to create a legal-beneficiary snapshot.
+
+Creating an assessment now would require inventing package quantities, inferring a hub assignment from a recovery, or resolving a rate that does not exist in persisted data. All are prohibited by HAT-10A/B.
+
+## 2. Source audit
+
+### 2.1 Receiving
+
+Current source: `HubIntakeRecord`.
+
+It records booking, delivery leg, hub, receiving user, measured weight/dimensions, status, evidence and received/released timestamps. It has no `packageId`, no relation to `ParcelBookingPackage`, and no package-level accepted/rejected disposition.
+
+`ParcelBookingPackage` exists, but it is not linked to an intake record. `HubIntakeDisposition` is one-to-one with an intake record and remains booking/leg-level.
+
+**Conclusion:** a per-accepted-package receiving entitlement cannot be calculated safely. Do not multiply an intake record by the booking's declared package count.
+
+### 2.2 Custody
+
+Current source: `CustodyHandover`.
+
+It records booking, delivery leg, optional hub, releasing and receiving parties, confirmation status, evidence and timestamps. It has no package attribution. `HubIntakeRecord.releasedAt` is also booking/leg/hub-level and is not a substitute for a verified package-level custody interval.
+
+**Conclusion:** a completed custody interval per package cannot be established. Do not infer a package count from booking data, and do not create a custody entitlement from an unconfirmed handover or a timestamp alone.
+
+### 2.3 Hub driver assignment
+
+Current source candidates:
+
+- `DriverAssignment` has delivery-leg and driver lifecycle timestamps, but no `hubPointId` or immutable hub actor/source attribution.
+- `HubPointOperator` identifies hub membership and `canDispatch`, but does not create an assignment event.
+- `DriverAssignmentHubRecovery` links a source assignment to a hub and records recovery receipt. This is a recovery/custody exception, not evidence that the hub sold or completed a driver-assignment coordination service.
+- `PartnerDeliveryAssignment` is a transport-partner leg assignment. It is not a hub-operated driver assignment and must not be repurposed.
+
+**Conclusion:** no existing record is a qualifying hub driver-assignment event. Do not create an earning from a hub recovery, assignment retry, driver offer or generic DriverAssignment row.
+
+### 2.4 Tariff and beneficiary
+
+- HAT-10B is documentation-only. `PartnerHubServiceRateCard` and `PartnerHubServiceRate` do not exist in the Prisma schema.
+- `PartnerAgreement` supplies partner, status, currency and effective dates, but `custodyClaimsTerms` is untyped JSON and is not a tariff source.
+- `PartnerRateCard/PartnerRate` is directed transport pricing; `PlatformOperationalTariff` is customer/platform pricing. Neither is a valid substitute.
+- `TransportPartner.legalName` is nullable. `verificationStatus = VERIFIED` without a non-empty legal-name/beneficiary snapshot is insufficient to identify the legal payee.
+- `HubPoint.partnerId` is nullable. A hub without a verified partner owner cannot produce an external partner earning.
+
+**Conclusion:** tariff resolution and beneficiary capture must be implemented before assessments. Missing legal beneficiary identity must fail closed.
+
+## 3. Required HAT-10C implementation sequence
+
+| Sub-slice | Scope | Exit condition |
+|---|---|---|
+| HAT-10C1 | Persist typed partner hub-service cards/rates; ADMIN draft/edit/publish/retire workflow; versioning, audit and concurrency protection | Published immutable rate cards resolve deterministically against agreement, partner, hub, service, unit, package selector and event time |
+| HAT-10C2 | Add package-attributed receiving and custody evidence, plus a distinct hub-originated assignment event with actor, hub, delivery leg, outcome and qualifying milestone | Each source event has a stable identity, authoritative event time, immutable package/hub/partner attribution and auditable evidence |
+| HAT-10C3 | Implement immutable partner earning assessments and idempotent source-event uniqueness | Assessment snapshots source, beneficiary, agreement/card/rate, quantity, gross amount and 500-bps commission calculation; no financial posting |
+
+These are sequential gates, not parallel features. C3 must not begin until C1 and the relevant C2 source category have passed their own tests.
+
+## 4. HAT-10C1 — tariff persistence requirements
+
+Implement the HAT-10B design as a separate domain:
+
+- Agreement-bound `PartnerHubServiceRateCard`, monotonically versioned per agreement, with DRAFT/ACTIVE/RETIRED lifecycle, currency and effective interval.
+- Typed `PartnerHubServiceRate` rows with category, unit, positive integer minor-unit amount, optional exact hub scope, package category and weight selector.
+- Exact hub-specific row wins over partner-wide row; ambiguity at the winning specificity fails closed.
+- Agreement, partner and hub must be active/eligible at the rate's effective event time.
+- Card currency must equal agreement currency; card effective interval must be contained by agreement interval.
+- Published cards and rows are immutable. Any change requires a new version.
+- ADMIN-only audited lifecycle operations; publication requires a reason and actor.
+- Prevent overlapping active cards and ambiguous matching rows transactionally; use database constraints for uniqueness that can be expressed structurally.
+- Do not add rate-card endpoints to customer, partner-member or hub-operator roles.
+
+No rate should be seeded or published as part of implementation. Empty tariff configuration must produce no earning.
+
+## 5. HAT-10C2 — operational evidence requirements
+
+### Receiving package evidence
+
+Add an explicit child attribution from one intake record to one or more `ParcelBookingPackage` rows. Each accepted package must be explicit; rejected/unaccepted packages must not earn. Enforce same-booking consistency and unique package attribution within an intake. Preserve legacy booking-level intake records as non-assessable until package attribution is recorded; do not backfill guessed package links.
+
+### Custody interval package evidence
+
+Add explicit package attribution to the custody interval's opening intake and closing confirmed handover/release. Require the same package, booking, hub and custody owner across the interval. A package interval can be assessed once only after valid completion. Intermediate multi-leg custody remains partner-compensated but must not create a sender storage charge.
+
+### Hub driver assignment event
+
+Create a distinct event record for hub-operated assignment coordination. It must bind the exact hub, authorized hub actor, partner owner, delivery leg, driver assignment and qualifying lifecycle milestone. Record prior assignment/reassignment references and reason where applicable. Offers, failed attempts, retries and recoveries are not qualifying events. A reassignment is not a second earning unless the agreement and event model explicitly establish a separate chargeable service.
+
+## 6. HAT-10C3 — immutable assessment requirements
+
+Every assessment must persist:
+
+- unique source type + source record identity (database-enforced idempotency);
+- booking, leg, hub and package identity where applicable;
+- authoritative source event time and evidence/approval references;
+- partner ID and non-empty legal beneficiary identity snapshot;
+- hub owner/partner snapshot;
+- agreement ID/reference/status/effective interval/currency;
+- rate-card ID/version/published time and rate-row ID/matching dimensions;
+- category, unit, unit amount, integer quantity and evidence basis;
+- gross partner entitlement in integer minor units;
+- commission rate in basis points (500), deterministic commission amount and rounding policy version;
+- immutable assessment timestamp and actor/system attribution.
+
+Use BigInt for money and exact integer arithmetic. The assessment is an immutable calculation record only. It must not create a payable, commission balance, remittance, platform fee, payment attempt, refund, ledger entry, payout or settlement batch.
+
+Concurrent duplicate assessment requests must return the existing assessment or a deterministic conflict; they must never create a second earning. Corrections require a separately audited superseding/reversal design, not mutation of the original snapshot.
+
+## 7. Test gates
+
+- Published card immutability and version sequencing.
+- Concurrent publication produces at most one active applicable card.
+- Agreement/card effective-window and currency mismatch rejection.
+- Exact-hub precedence; ambiguous exact-hub match fails even if a partner-wide row exists.
+- Wrong-owner hub, suspended partner, inactive hub and missing legalName fail closed.
+- Package attribution cannot cross bookings; one package cannot be accepted twice for the same intake event.
+- Custody completion requires matched package and confirmed release/handover; duplicate close/replay earns once.
+- Hub assignment event requires an authorized hub operator and the configured qualifying milestone; recovery, retries, rejected offers and reassignment duplicates do not earn.
+- Event-time rate selection remains stable after later card, partner or hub changes.
+- Gross amount and 500-bps commission use integer arithmetic.
+- Concurrent assessment requests for one source event create exactly one immutable assessment.
+- No payment, collection, payable, ledger, payout, settlement or provider side effects.
+
+PostgreSQL-backed concurrency and constraint tests are required for the relevant invariants; mocked unit tests alone are not sufficient.
+
+## 8. Explicit non-goals
+
+This audit and sequencing slice does not implement schema, migrations, APIs, Admin UI, source-event changes, tariff publication, assessments, commission subledger, partner remittance, customer platform-fee collection, payables, payouts, ledger posting, settlement, provider calls, staging or production changes.
+
+HAT-10A commercial policy remains unchanged: the 5% commission is separate from the customer platform fee; direct hub collection does not discharge the platform fee; intermediate multi-leg storage is not separately charged to the sender; and driver compensation remains separate from hub assignment entitlement.
