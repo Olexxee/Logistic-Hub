@@ -29,7 +29,7 @@ Money is represented as integer minor-unit strings (kobo for NGN), never floatin
 - LOCAL_DIRECT integration quotes now require explicit directed route availability and exactly one active matching platform tariff per package. No default price or partner-rate fallback is used.
 - The quote snapshots every tariff ID/version and its customer transport charge, platform charge and driver payout. The customer response excludes driver payout.
 - Shipment creation revalidates the directed availability, active tariff versions, package constraints and all totals. The accepted payout is copied into the internal booking pricing snapshot and legacy driver-fare amount; it is not recalculated from the customer charge.
-- A LOCAL_DIRECT shipment receives one LOCAL_PICKUP delivery leg. The existing END_TO_END partner quote path remains unchanged.
+- A LOCAL_DIRECT shipment receives one LOCAL_PICKUP delivery leg. END_TO_END contracted partner pricing is assessed by the shared service documented in [SFW-04D](sfw-04d-pricing-contract-and-workflow.md); it is a separate pricing engine.
 - HUB_ASSISTED remains unavailable until its actual pickup, transport, hub-handling and final-mile legs each have complete pricing.
 - **Dispatch limitation:** fixed-payout driver acceptance and settlement execution are not yet enabled by this integration. A platform-priced quote is not proof of driver capacity or permission to dispatch. Do not activate a corridor for customer booking until the fixed-payout dispatch/settlement workflow and operational driver capacity are verified.
 
