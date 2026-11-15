@@ -78,7 +78,7 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
     listActiveOffers(tx, legId, now) {
       return tx.deliveryLegOffer.findMany({
         where: { deliveryLegId: legId, status: "OFFERED", expiresAt: { gt: now } },
-        select: { id: true },
+        select: { id: true, hubDispatchRequestId: true },
       });
     },
     createOffers(tx, data) {
