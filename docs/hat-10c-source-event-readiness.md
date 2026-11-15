@@ -19,13 +19,15 @@ Creating an assessment now would require inventing package quantities, inferring
 
 ### 2.1 Receiving
 
-Current source: `HubIntakeRecord`.
+Current source: `HubIntakeRecord` plus `HubIntakePackageAttribution`.
 
-It records booking, delivery leg, hub, receiving user, measured weight/dimensions, status, evidence and received/released timestamps. It has no `packageId`, no relation to `ParcelBookingPackage`, and no package-level accepted/rejected disposition.
+The original audit found that `HubIntakeRecord` was booking/leg/hub-level and had no package identity. HAT-10C2's receiving slice now adds an explicit child attribution for every `ParcelBookingPackage` on a package-bearing booking. Each package receives exactly one ACCEPTED or REJECTED decision per intake, recorded with the receiving operator and server timestamp.
 
-`ParcelBookingPackage` exists, but it is not linked to an intake record. `HubIntakeDisposition` is one-to-one with an intake record and remains booking/leg-level.
+Composite foreign keys bind the attribution, intake and package to the same `parcelBookingId`; a unique intake/package key prevents duplicate decisions. A package-bearing booking cannot complete ordinary hub intake until every declared package has exactly one decision. Rejected packages require a reason and cannot qualify for a receiving entitlement. The database prevents silent update or deletion of attribution records.
 
-**Initial implementation (HAT-10C2 receiving slice):** `HubIntakePackageAttribution` now records one explicit ACCEPTED or REJECTED decision per package, with the receiving operator and recorded timestamp. Composite foreign keys enforce that the package and intake belong to the same booking; a unique intake/package key prevents duplicate decisions. Package-bearing bookings must provide a complete decision set before hub receipt is confirmed. Only ACCEPTED decisions are eligible evidence. Legacy bookings without package records remain operationally receivable but do not gain inferred package evidence.\n\n**Remaining:** the source event is now package-attributed, but no earning assessment or custody interval is implemented. Do not treat the intake alone as completed custody.
+Legacy bookings with no `ParcelBookingPackage` rows remain operationally receivable, but no package identity is inferred and no package-based earning evidence is created. Safety-recovery intake creation remains a separate recovery workflow and does not automatically create receiving earning evidence.
+
+**Remaining:** receiving evidence is not an earning assessment, and it does not prove a completed custody interval. Both remain separate C2/C3 gates.
 
 ### 2.2 Custody
 
@@ -61,7 +63,7 @@ Current source candidates:
 | Sub-slice | Scope | Exit condition |
 |---|---|---|
 | HAT-10C1 | **Implementation in this PR:** typed persistence; ADMIN draft/create-rate/publish/retire/read API; inherited agreement currency; versioning; audit; serializable publication; selector ambiguity checks; deterministic read-only resolver | Published cards are immutable; exact hub scope wins; ambiguous or missing matches fail closed. CI and migration execution remain to be verified. |
-| HAT-10C2 | Add package-attributed receiving and custody evidence, plus a distinct hub-originated assignment event with actor, hub, delivery leg, outcome and qualifying milestone | Each source event has a stable identity, authoritative event time, immutable package/hub/partner attribution and auditable evidence |\n\nHAT-10C2 receiving attribution is implemented in a separate PR slice. It adds accepted/rejected package decisions to hub intake; custody intervals and hub-originated assignment provenance remain outstanding.
+| HAT-10C2 | Add package-attributed receiving and custody evidence, plus a distinct hub-originated assignment event with actor, hub, delivery leg, outcome and qualifying milestone | Each source event has a stable identity, authoritative event time, immutable package/hub/partner attribution and auditable evidence |\n\nHAT-10C2 receiving package attribution is implemented in this PR slice. Package-level custody intervals and hub-originated assignment provenance remain outstanding.
 | HAT-10C3 | Implement immutable partner earning assessments and idempotent source-event uniqueness | Assessment snapshots source, beneficiary, agreement/card/rate, quantity, gross amount and 500-bps commission calculation; no financial posting |
 
 These are sequential gates, not parallel features. C3 must not begin until C1 and the relevant C2 source category have passed their own tests.
