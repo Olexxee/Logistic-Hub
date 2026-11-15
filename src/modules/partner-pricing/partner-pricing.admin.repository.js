@@ -32,6 +32,7 @@ export function createPartnerPricingAdminRepository({ prismaClient }) {
       where: { id },
       include: {
         partner: { select: { id: true, displayName: true, status: true, verificationStatus: true } },
+        revisions: { orderBy: [{ version: "desc" }], include: { beneficiaryIdentityRevision: true } },
         rateCards: { orderBy: [{ version: "desc" }, { createdAt: "desc" }], include: { _count: { select: { rates: true } } } },
         _count: { select: { deliveryAssignments: true, payables: true, quotes: true } },
       },
