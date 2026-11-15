@@ -2012,6 +2012,7 @@ model HubAdditionalOperation {
   completedBy User? @relation("HubAdditionalOperationCompleter", fields: [completedByUserId], references: [id], onDelete: Restrict)
   packages HubAdditionalOperationPackage[]
   chargeAssessment HubAdditionalOperationChargeAssessment?
+  chargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
   @@unique([id, parcelBookingId])
   @@index([parcelBookingId, hubPointId, status])
   @@index([deliveryLegId, status])
@@ -2051,7 +2052,6 @@ model HubAdditionalOperationChargeAssessment {
   createdAt DateTime @default(now())
 
   operation HubAdditionalOperation @relation(fields: [operationId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
-  chargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
   items HubAdditionalOperationChargeAssessmentItem[]
 
   @@index([parcelBookingId, assessedAt])
