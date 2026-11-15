@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js";
-import { assessPlatformRouteTariffs, rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
+import { assessPlatformRouteTariffs } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
+import { assessEndToEndPartnerRates } from "../partner-pricing/end-to-end-partner-rate-assessment.service.js";
 import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/http/app-error.js";
 import { assertParcelServiceableZoneIds, resolveParcelServiceZonesByCoordinates } from "../geography/parcel-service-zone-resolution.js";
@@ -228,90 +229,39 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
       };
     }
 
-    const pricingRules = await tx.pricingRule.findMany({
-      where: {
-        serviceType: "PARCEL_DELIVERY", isActive: true, currency: agreement.currency,
-        effectiveFrom: { lte: now },
-        AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }],
-        OR: [{ serviceZoneId: input.pickupServiceZoneId }, { serviceZoneId: null }],
-      },
-      orderBy: [{ serviceZoneId: "desc" }, { version: "desc" }],
+    const partnerAssessment = await assessEndToEndPartnerRates({
+      tx,
+      originServiceZoneId: input.pickupServiceZoneId,
+      destinationServiceZoneId: input.destinationServiceZoneId,
+      packages,
+      currency: agreement.currency,
+      now,
     });
-    const pricingRule = pricingRules.find(rule => rule.serviceZoneId === input.pickupServiceZoneId)
-      ?? pricingRules.find(rule => rule.serviceZoneId == null);
-    if (!pricingRule) throw new ConflictError("No active platform parcel pricing rule matches this billing agreement currency.", "INTEGRATION_PLATFORM_PRICING_UNAVAILABLE");
-
-    const rates = await tx.partnerRate.findMany({
-      where: {
-        originServiceZoneId: input.pickupServiceZoneId,
-        destinationServiceZoneId: input.destinationServiceZoneId,
-        serviceType: "PARCEL_DELIVERY", isActive: true,
-        parcelCategory: { in: [...new Set(packages.map(pkg => pkg.packageCategory))] },
-        rateCard: {
-          status: "ACTIVE", currency: agreement.currency,
-          effectiveFrom: { lte: now },
-          AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }],
-          agreement: {
-            status: "ACTIVE", currency: agreement.currency,
-            effectiveFrom: { lte: now },
-            AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }],
-            partner: { status: "ACTIVE", verificationStatus: "VERIFIED" },
-          },
-        },
-      },
-      include: {
-        rateCard: {
-          include: {
-            agreement: { include: { partner: { select: { id: true, displayName: true } } } },
-          },
-        },
-      },
-      orderBy: [{ rateCardId: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-    });
-
-    const byCard = new Map();
-    for (const rate of rates) {
-      const list = byCard.get(rate.rateCardId) ?? [];
-      list.push(rate);
-      byCard.set(rate.rateCardId, list);
+    if (partnerAssessment.status === "REQUIRES_OPERATIONAL_PRICING") {
+      throw new ConflictError(
+        "No active platform parcel pricing rule matches this billing agreement currency.",
+        "INTEGRATION_PLATFORM_PRICING_UNAVAILABLE",
+      );
     }
-    const candidates = [];
-    for (const [rateCardId, cardRates] of byCard) {
-      const packageMatches = [];
-      let valid = true;
-      for (const pkg of packages) {
-        const matches = cardRates.filter(rate => rate.parcelCategory === pkg.packageCategory && rateFitsPackage(rate, pkg));
-        if (matches.length !== 1) { valid = false; break; }
-        packageMatches.push({ packageRef: pkg.externalPackageRef ?? `package-${packages.indexOf(pkg) + 1}`, externalPackageRef: pkg.externalPackageRef ?? null, rate: matches[0] });
-      }
-      if (!valid) continue;
-      const logisticsCost = packageMatches.reduce((sum, item) => sum + item.rate.transportChargeMinor, 0n);
-      const platformCharge = pricingRule.fixedConnectionFeeMinor;
-      const customerCharge = logisticsCost + platformCharge;
-      const transit = packageMatches.map(item => item.rate.estimatedTransitMinutes).filter(Number.isInteger);
-      candidates.push({
-        rateCardId,
-        agreementId: cardRates[0].rateCard.agreementId,
-        currency: agreement.currency,
-        logisticsCost,
-        platformCharge,
-        customerCharge,
-        estimatedTransitMinutes: transit.length ? Math.max(...transit) : null,
-        rateSnapshot: packageMatches.map(item => ({
-          packageRef: item.packageRef, externalPackageRef: item.externalPackageRef,
-          rateId: item.rate.id, transportChargeMinor: item.rate.transportChargeMinor.toString(),
-          estimatedTransitMinutes: item.rate.estimatedTransitMinutes,
-        })),
-        partnerLabel: cardRates[0].rateCard.agreement.partner.displayName,
-        rateCardVersion: cardRates[0].rateCard.version,
-      });
+    if (partnerAssessment.status !== "QUOTED") {
+      return {
+        status: partnerAssessment.status,
+        options: [],
+        assessment: {
+          status: partnerAssessment.status,
+          reason: partnerAssessment.reason,
+          packageCount: packages.length,
+          source: "INTEGRATOR_DECLARED",
+          routeSnapshot,
+          assessedAt: now.toISOString(),
+        },
+      };
     }
-    candidates.sort((a, b) => a.customerCharge < b.customerCharge ? -1
-      : a.customerCharge > b.customerCharge ? 1 : a.rateCardId.localeCompare(b.rateCardId));
+    const candidates = partnerAssessment.options;
     return {
-      status: candidates.length ? "QUOTED" : "NO_COVERAGE",
+      status: "QUOTED",
       assessment: {
-        status: candidates.length ? "DECLARED" : "NO_COVERAGE",
+        status: "DECLARED",
         packageCount: packages.length,
         source: "INTEGRATOR_DECLARED",
         operationalPlanStatus: "FULLY_PRICED",
@@ -319,8 +269,25 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
         assessedAt: now.toISOString(),
       },
       options: candidates.slice(0, 10).map((candidate, index) => ({
-        ...candidate, optionCode: `OPTION-${String(index + 1).padStart(2, "0")}`,
-        routeSnapshot, expiresAt,
+        agreementId: candidate.agreementId,
+        rateCardId: candidate.rateCardId,
+        currency: agreement.currency,
+        logisticsCost: candidate.transportChargeMinor,
+        platformCharge: candidate.platformChargeMinor,
+        customerCharge: candidate.totalCustomerChargeMinor,
+        estimatedTransitMinutes: candidate.estimatedTransitMinutes,
+        rateSnapshot: candidate.packageRateSnapshot.map(item => ({
+          packageRef: item.packageRef,
+          externalPackageRef: item.externalPackageRef,
+          rateId: item.rateId,
+          transportChargeMinor: item.transportChargeMinor,
+          estimatedTransitMinutes: item.estimatedTransitMinutes,
+        })),
+        partnerLabel: candidate.partnerName,
+        rateCardVersion: candidate.rateCardVersion,
+        optionCode: `OPTION-${String(index + 1).padStart(2, "0")}`,
+        routeSnapshot,
+        expiresAt,
       })),
     };
   }
