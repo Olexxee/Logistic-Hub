@@ -62,7 +62,7 @@ Current source candidates:
 
 | Sub-slice | Scope | Exit condition |
 |---|---|---|
-| HAT-10C1 | **Implementation in this PR:** typed persistence; ADMIN draft/create-rate/publish/retire/read API; inherited agreement currency; versioning; audit; serializable publication; selector ambiguity checks; deterministic read-only resolver | Published cards are immutable; exact hub scope wins; ambiguous or missing matches fail closed. CI and migration execution remain to be verified. |
+| HAT-10C1 | **Implemented:** typed persistence; ADMIN draft/create-rate/publish/retire/read API; inherited agreement currency; versioning; audit; serializable publication; selector ambiguity checks; deterministic read-only resolver | Published cards are immutable; exact hub scope wins; ambiguous or missing matches fail closed. CI and migration execution remain to be verified. |
 | HAT-10C2 | Add package-attributed receiving and custody evidence, plus a distinct hub-originated assignment event with actor, hub, delivery leg, outcome and qualifying milestone | Each source event has a stable identity, authoritative event time, immutable package/hub/partner attribution and auditable evidence |
 | HAT-10C3 | Implement immutable partner earning assessments and idempotent source-event uniqueness | Assessment snapshots source, beneficiary, agreement/card/rate, quantity, gross amount and 500-bps commission calculation; no financial posting |
 
