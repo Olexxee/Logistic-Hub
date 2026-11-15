@@ -310,6 +310,18 @@ enum PartnerRateCardStatus {
   RETIRED
 }
 
+enum PartnerHubServiceCategory {
+  RECEIVING
+  CUSTODY
+  DRIVER_ASSIGNMENT
+}
+
+enum PartnerHubServiceUnit {
+  PER_ACCEPTED_PACKAGE
+  PER_CUSTODY_INTERVAL_PACKAGE
+  PER_QUALIFYING_ASSIGNMENT
+}
+
 enum PlatformRouteRateStatus {
   DRAFT
   ACTIVE
@@ -935,6 +947,7 @@ model HubPoint {
   updatedAt           DateTime       @updatedAt
 
   partner TransportPartner? @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  hubServiceRates PartnerHubServiceRate[]
   serviceZone ServiceZone @relation(fields: [serviceZoneId], references: [id], onDelete: Restrict)
   originDeliveryLegs DeliveryLeg[] @relation("DeliveryLegOriginHub")
   destinationDeliveryLegs DeliveryLeg[] @relation("DeliveryLegDestinationHub")
@@ -1794,6 +1807,7 @@ model PartnerAgreement {
 
   partner   TransportPartner   @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   rateCards PartnerRateCard[]
+  hubServiceRateCards PartnerHubServiceRateCard[]
   quotes    ShipmentQuote[]
   integrationQuoteOptions IntegrationQuoteOption[]
   deliveryAssignments PartnerDeliveryAssignment[]
@@ -1823,6 +1837,47 @@ model PartnerRateCard {
   @@unique([agreementId, version])
   @@index([status, effectiveFrom, effectiveUntil])
   @@map("partner_rate_cards")
+}
+
+model PartnerHubServiceRateCard {
+  id             String                @id @default(cuid())
+  agreementId    String
+  version        Int
+  status         PartnerRateCardStatus @default(DRAFT)
+  currency       String                @default("NGN")
+  effectiveFrom  DateTime              @default(now())
+  effectiveUntil DateTime?
+  publishedAt    DateTime?
+  retiredAt      DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  agreement PartnerAgreement        @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  rates     PartnerHubServiceRate[]
+
+  @@unique([agreementId, version])
+  @@index([agreementId, status, effectiveFrom, effectiveUntil])
+  @@map("partner_hub_service_rate_cards")
+}
+
+model PartnerHubServiceRate {
+  id                  String                   @id @default(cuid())
+  rateCardId          String
+  serviceCategory     PartnerHubServiceCategory
+  serviceUnit         PartnerHubServiceUnit
+  unitAmountMinor     BigInt
+  hubPointId          String?
+  packageCategory     String?
+  minWeightGrams      Int?
+  maxWeightGrams      Int?
+  createdAt           DateTime                 @default(now())
+
+  rateCard PartnerHubServiceRateCard @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
+  hubPoint HubPoint?                 @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
+
+  @@index([rateCardId, serviceCategory, serviceUnit])
+  @@index([hubPointId])
+  @@map("partner_hub_service_rates")
 }
 
 model PartnerRate {
