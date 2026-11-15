@@ -115,7 +115,7 @@ test("a user who is not the receiving driver cannot confirm a handover", async (
 
 test("confirmed hub release closes every accepted package custody interval", async () => {
   const handover = {
-    id: "handover-hub-release", parcelBookingId: "booking-1", deliveryLegId: "leg-1",
+    id: "handover-hub-release", parcelBookingId: "booking-1", deliveryLegId: "leg-2",
     initiatedByUserId: "hub-operator-1", fromPartyType: "HUB", fromPartyId: "hub-1",
     toPartyType: "DRIVER", toPartyId: "driver-1", status: "PENDING_CONFIRMATION",
     expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
@@ -148,6 +148,7 @@ test("confirmed hub release closes every accepted package custody interval", asy
       findMany: async () => [opening],
       createMany: async ({ data }) => { calls.custodyEvents.push(...data); return { count: data.length }; },
     },
+    deliveryLeg: { findUnique: async ({ where }) => ({ ...leg, id: where.id, originHubPointId: "hub-1" }) },
     operationalCase: { findFirst: async () => null },
     driverProfile: {
       findUnique: async () => ({ id: "driver-1", userId: "driver-user-1", verificationStatus: "VERIFIED" }),
@@ -170,6 +171,7 @@ test("confirmed hub release closes every accepted package custody interval", asy
   assert.equal(calls.custodyEvents[0].packageId, "package-1");
   assert.equal(calls.custodyEvents[0].handoverId, handover.id);
   assert.equal(calls.custodyEvents[0].eventAt.getTime(), now.getTime());
+  assert.equal(calls.custodyEvents[0].deliveryLegId, "leg-2");
   assert.equal(calls.intakeUpdates[0].status, "RELEASED");
 });
 
