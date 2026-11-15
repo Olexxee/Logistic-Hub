@@ -59,7 +59,9 @@ export function createHubAdditionalOperationChargesService({ prismaClient, clock
           if (operation.status !== "COMPLETED"
             || !operation.authorizedByUserId || !operation.authorizedAt
             || !operation.customerAuthorizedByUserId || !operation.customerAuthorizedAt
-            || !operation.completedByUserId || !operation.completedAt) {
+            || !operation.completedByUserId || !operation.completedAt
+            || operation.authorizedAt > operation.completedAt
+            || operation.customerAuthorizedAt > operation.completedAt) {
             throw conflict("ADDITIONAL_OPERATION_NOT_BILLABLE", "Only a completed operation with recorded manager approval and sender consent can be assessed.");
           }
           if (operation.hubPoint?.status !== "ACTIVE") {
