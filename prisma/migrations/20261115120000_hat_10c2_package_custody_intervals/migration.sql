@@ -53,7 +53,7 @@ BEGIN
   ELSE
     SELECT * INTO opening FROM "hub_custody_package_events" WHERE "id" = NEW."openingEventId";
     IF NOT FOUND OR opening."eventType" <> 'OPENED' OR opening."intakeAttributionId" <> NEW."intakeAttributionId"
-      OR opening."parcelBookingId" <> NEW."parcelBookingId" OR opening."deliveryLegId" <> NEW."deliveryLegId"
+      OR opening."parcelBookingId" <> NEW."parcelBookingId"
       OR opening."hubPointId" <> NEW."hubPointId" OR opening."partnerId" IS DISTINCT FROM NEW."partnerId"
       OR opening."packageId" <> NEW."packageId" OR handover."fromPartyType" <> 'HUB'
       OR handover."fromPartyId" <> NEW."hubPointId" OR NEW."eventAt" < opening."eventAt" THEN
