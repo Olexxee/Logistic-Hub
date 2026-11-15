@@ -43,3 +43,49 @@ test("public state lookup defaults to Nigeria and validates country code", () =>
   assert.deepEqual(publicStatesQuerySchema.parse({}), { countryCode: "NG" });
   assert.equal(publicStatesQuerySchema.safeParse({ countryCode: "nigeria" }).success, false);
 });
+
+import { createPublicGeographyController } from "../src/modules/geography/geography.public.controller.js";
+
+function responseMock() {
+  return {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+}
+
+test("public LGA controller rejects a missing stateId without querying the database", async () => {
+  let queried = false;
+  const controller = createPublicGeographyController({
+    prismaClient: {
+      state: { findMany: async () => [] },
+      lGA: { findMany: async () => { queried = true; return []; } },
+    },
+  });
+  const res = responseMock();
+  let nextError;
+  await controller.listLgas({ query: {} }, res, error => { nextError = error; });
+
+  assert.equal(nextError, undefined);
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error.code, "VALIDATION_ERROR");
+  assert.equal(queried, false);
+});
+
+test("public state controller returns the normalized reference list", async () => {
+  const controller = createPublicGeographyController({
+    prismaClient: {
+      state: { findMany: async () => [{ id: "state-1", code: "NG-LA", name: "Lagos" }] },
+      lGA: { findMany: async () => [] },
+    },
+  });
+  const res = responseMock();
+  await controller.listStates({ query: {} }, res, error => { throw error; });
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, {
+    success: true,
+    data: { items: [{ id: "state-1", code: "NG-LA", name: "Lagos" }] },
+  });
+});
