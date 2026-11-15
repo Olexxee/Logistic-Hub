@@ -81,7 +81,8 @@ A passing migration-validation or CI run proves schema/test correctness only. It
 
 The Admin-only endpoint is `POST /api/v1/hub-operations/additional-operations/:operationId/assess-charge`.
 
-- Assessment is permitted only after the operation is COMPLETED and all three actor/timestamp pairs are present: manager authorization, sender consent and operator completion.
+- Assessment is permitted only after the operation is COMPLETED and all three actor/timestamp pairs are present: manager authorization, sender consent and operator completion. Manager approval and sender consent must predate or coincide with completion.
+- Exactly one accepted shipment quote in the booking currency must have been accepted strictly before operation completion. The immutable assessment records the accepted quote ID, version, currency, accepted timestamp and original total; it does not fold the additional amount into that quote.
 - Tariff applicability is evaluated at the operation's `completedAt` timestamp, not the later administrative assessment time. This prevents a tariff published after the service was performed from being applied retroactively.
 - The matching locator is exact: `HUB_HANDLING`, `PARCEL_DELIVERY`, the operation's hub and operation type, package category, booking currency, effective window, weight band and configured dimension ceilings. All route/zone locators must be null.
 - Exactly one active availability record and exactly one matching tariff must exist for every attributed package. Missing or overlapping matches fail closed; no alternate hub, scope, currency or manual amount is substituted.
