@@ -55,10 +55,11 @@ export function createHubAdditionalOperationsRepository({ prismaClient }) {
       });
     },
     createOperation(data, tx = prismaClient) {
+      const { packageSnapshots, ...operationData } = data;
       return tx.hubAdditionalOperation.create({
         data: {
-          ...data,
-          packages: { create: data.packageSnapshots },
+          ...operationData,
+          packages: { create: packageSnapshots },
         },
         include: { packages: true },
       });
