@@ -1,6 +1,6 @@
 # HAT-09 — Package-attributed additional hub operations
 
-**Status:** HAT-09A, HAT-09B and HAT-09C are merged. HAT-09D financial-boundary audit is documented in the current review branch. No additional-handling charge collection or financial posting is enabled.
+**Status:** HAT-09A through HAT-09D are merged. HAT-10A separately defines hub partner earnings and platform commission. No additional-handling charge collection or financial posting is enabled.
 **Relationship to HAT-08:** HAT-08B/HAT-08D staging acceptance remains deferred. Existing ER-05 implementation and CI coverage provide source-level evidence for the execution/dispatch boundaries, but do not constitute operational acceptance. HAT-09 proceeds independently so the remaining domain gap can be implemented without waiting on staging connectivity.
 **Production impact:** None. This work does not authorize production migration, tariff publication, customer charge collection, payment/refund activation, payout, partner payable or settlement.
 
@@ -18,7 +18,7 @@ Both ordinary customer and integration quote paths currently pass an empty handl
 4. Attribution stores the package category, measured weight and available dimensions as a snapshot. Future pricing must use that snapshot, not mutable current package fields.
 5. The operation's existing lifecycle remains mandatory: operational authorization, explicit customer authorization, then completion by identified actors. Incomplete, cancelled or unauthorized operations are never chargeable.
 6. Tariff matching is exact to HUB_HANDLING, hub, operation type, package category, currency, effective window, weight band and any configured dimensions. Each attributed package is matched independently. The charge is the sum of the matched per-package amounts using BigInt minor units; no proportional allocation or per-booking averaging is allowed.
-7. Ordinary intake, inspection, normal storage, custody handover and release remain non-billable. Only the explicitly catalogued SPECIAL_SORTING and REPACKAGING operations can enter this additional-operation flow.
+7. Ordinary intake, inspection, normal storage, custody handover and release are not additional-operation charges to the sender and cannot enter this HAT-09 flow. HAT-10A separately defines partner earning entitlements for receiving and custody/storage; a partner entitlement does not make the same event an additional customer charge. Only the explicitly catalogued SPECIAL_SORTING and REPACKAGING operations can enter this additional-operation flow.
 8. A missing or ambiguous tariff, missing package measurement, missing attribution, or incomplete evidence fails closed and routes to operational review.
 9. An additional operation creates a separate post-acceptance charge proposal/snapshot. It must not rewrite the accepted shipment quote. Customer disclosure and authorization are required before any later collection workflow.
 10. This workstream does not activate collection, ledger posting, refunds, driver payouts, partner payables or settlement.
@@ -53,7 +53,7 @@ HAT-09A establishes only the attribution schema and database integrity. HAT-09B 
 - An operation from another booking cannot be paired with the package.
 - Blank category, non-positive weight and invalid dimensions are rejected by database constraints.
 - UPDATE and DELETE of attribution rows are rejected.
-- Existing ordinary intake/custody remains non-billable.
+- Ordinary intake/custody is not an HAT-09 additional-operation charge; partner compensation for receiving/custody is defined separately by HAT-10A.
 - Existing completed-but-unattributed operations remain REQUIRES_OPERATIONAL_REVIEW.
 - Existing customer and integration quote snapshots remain unchanged.
 - No payment, ledger, refund, payout or settlement records are created.
