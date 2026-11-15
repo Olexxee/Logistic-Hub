@@ -36,8 +36,6 @@ CREATE TABLE "hub_additional_operation_charge_assessment_items" (
 
 CREATE UNIQUE INDEX "hub_additional_operation_charge_assessments_operationId_key"
   ON "hub_additional_operation_charge_assessments"("operationId");
-CREATE UNIQUE INDEX "hub_additional_operation_charge_assessments_id_operationId_key"
-  ON "hub_additional_operation_charge_assessments"("id", "operationId");
 CREATE INDEX "hub_additional_operation_charge_assessments_parcelBookingId_assessedAt_idx"
   ON "hub_additional_operation_charge_assessments"("parcelBookingId", "assessedAt");
 CREATE UNIQUE INDEX "hub_additional_operation_charge_assessment_items_assessmentId_packageId_key"
@@ -52,10 +50,12 @@ ALTER TABLE "hub_additional_operation_charge_assessments"
   FOREIGN KEY ("operationId", "parcelBookingId") REFERENCES "hub_additional_operations"("id", "parcelBookingId") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "hub_additional_operation_charge_assessment_items"
-  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_assessmentId_operationId_fkey"
-  FOREIGN KEY ("assessmentId", "operationId") REFERENCES "hub_additional_operation_charge_assessments"("id", "operationId") ON DELETE RESTRICT ON UPDATE CASCADE,
-  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_operationId_packageId_fkey"
-  FOREIGN KEY ("operationId", "packageId") REFERENCES "hub_additional_operation_packages"("hubAdditionalOperationId", "packageId") ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_assessmentId_fkey"
+  FOREIGN KEY ("assessmentId") REFERENCES "hub_additional_operation_charge_assessments"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_operationId_fkey"
+  FOREIGN KEY ("operationId") REFERENCES "hub_additional_operations"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_packageId_fkey"
+  FOREIGN KEY ("packageId") REFERENCES "parcel_booking_packages"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_tariffId_fkey"
   FOREIGN KEY ("tariffId") REFERENCES "platform_operational_tariffs"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_nonnegative_amounts_check"
@@ -88,3 +88,35 @@ CREATE TRIGGER "hub_additional_operation_charge_assessment_items_immutable"
   BEFORE UPDATE OR DELETE ON "hub_additional_operation_charge_assessment_items"
   FOR EACH ROW
   EXECUTE FUNCTION prevent_hub_additional_operation_charge_mutation();
+
+-- Ensure an assessment item belongs to the assessed operation and to a package
+-- explicitly attributed to that same operation. Prisma models the individual
+-- foreign keys; this trigger enforces the cross-table association invariant.
+CREATE FUNCTION validate_hub_additional_operation_charge_item()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM "hub_additional_operation_charge_assessments" assessment
+    JOIN "hub_additional_operations" operation
+      ON operation."id" = assessment."operationId"
+     AND operation."parcelBookingId" = assessment."parcelBookingId"
+    JOIN "hub_additional_operation_packages" attribution
+      ON attribution."hubAdditionalOperationId" = operation."id"
+     AND attribution."packageId" = NEW."packageId"
+    WHERE assessment."id" = NEW."assessmentId"
+      AND operation."id" = NEW."operationId"
+  ) THEN
+    RAISE EXCEPTION 'Charge assessment item must reference a package attributed to the assessed operation'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER "hub_additional_operation_charge_assessment_items_valid_attribution"
+  BEFORE INSERT ON "hub_additional_operation_charge_assessment_items"
+  FOR EACH ROW
+  EXECUTE FUNCTION validate_hub_additional_operation_charge_item();
