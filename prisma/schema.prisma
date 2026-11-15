@@ -2042,6 +2042,9 @@ model HubAdditionalOperationChargeAssessment {
   id String @id @default(cuid())
   operationId String @unique
   parcelBookingId String
+  hubPointId String
+  operationType HubAdditionalOperationType
+  serviceCompletedAt DateTime
   currency String
   customerChargeMinor BigInt
   platformChargeMinor BigInt
@@ -2053,6 +2056,7 @@ model HubAdditionalOperationChargeAssessment {
   parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
   items HubAdditionalOperationChargeAssessmentItem[]
 
+  @@unique([id, operationId])
   @@index([parcelBookingId, assessedAt])
   @@map("hub_additional_operation_charge_assessments")
 }
@@ -2075,7 +2079,7 @@ model HubAdditionalOperationChargeAssessmentItem {
   tariffSnapshot Json
   createdAt DateTime @default(now())
 
-  assessment HubAdditionalOperationChargeAssessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  assessment HubAdditionalOperationChargeAssessment @relation(fields: [assessmentId, operationId], references: [id, operationId], onDelete: Restrict)
   operationPackage HubAdditionalOperationPackage @relation(fields: [operationId, packageId], references: [hubAdditionalOperationId, packageId], onDelete: Restrict)
   tariff PlatformOperationalTariff @relation(fields: [tariffId], references: [id], onDelete: Restrict)
 
