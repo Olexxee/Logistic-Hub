@@ -89,11 +89,9 @@ export function createHubServiceTariffsService({ prismaClient, clock = () => new
           effectiveFrom: input.effectiveFrom, effectiveUntil: input.effectiveUntil,
         }, tx);
         await repository.audit({
-          data: {
             actorUserId, entityType: "PARTNER_HUB_SERVICE_RATE_CARD", entityId: rateCard.id,
             action: "PARTNER_HUB_SERVICE_RATE_CARD_CREATED",
             after: { agreementId, version: rateCard.version, status: rateCard.status, currency: rateCard.currency },
-          },
         }, tx);
         return { rateCard };
       });
@@ -127,7 +125,6 @@ export function createHubServiceTariffsService({ prismaClient, clock = () => new
           rateCardId, ...candidate, unitAmountMinor: BigInt(input.unitAmountMinor),
         }, tx);
         await repository.audit({
-          data: {
             actorUserId, entityType: "PARTNER_HUB_SERVICE_RATE_CARD", entityId: rateCardId,
             action: "PARTNER_HUB_SERVICE_RATE_ADDED",
             after: {
@@ -136,7 +133,6 @@ export function createHubServiceTariffsService({ prismaClient, clock = () => new
               packageCategory: rate.packageCategory, minWeightGrams: rate.minWeightGrams,
               maxWeightGrams: rate.maxWeightGrams,
             },
-          },
         }, tx);
         return { rate: { ...rate, unitAmountMinor: rate.unitAmountMinor.toString() } };
       });
@@ -181,11 +177,9 @@ export function createHubServiceTariffsService({ prismaClient, clock = () => new
           where: { id: card.id }, data: { status: "ACTIVE", publishedAt: now },
         });
         await repository.audit({
-          data: {
             actorUserId, entityType: "PARTNER_HUB_SERVICE_RATE_CARD", entityId: card.id,
             action: "PARTNER_HUB_SERVICE_RATE_CARD_PUBLISHED", reason,
             before: { status: card.status }, after: { status: published.status, publishedAt: now.toISOString(), version: published.version },
-          },
         }, tx);
         return { rateCard: published };
       });
@@ -200,11 +194,9 @@ export function createHubServiceTariffsService({ prismaClient, clock = () => new
           where: { id: rateCardId }, data: { status: "RETIRED", retiredAt: now },
         });
         await repository.audit({
-          data: {
             actorUserId, entityType: "PARTNER_HUB_SERVICE_RATE_CARD", entityId: card.id,
             action: "PARTNER_HUB_SERVICE_RATE_CARD_RETIRED", reason,
             before: { status: card.status }, after: { status: retired.status, retiredAt: now.toISOString() },
-          },
         }, tx);
         return { rateCard: retired };
       });
