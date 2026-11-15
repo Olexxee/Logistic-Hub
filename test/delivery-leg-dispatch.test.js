@@ -1024,7 +1024,7 @@ test("delegated HAT hub dispatch persists request-time authority and links every
     findLeg: async () => hatLeg,
     findActiveServiceZones: async () => [{ id: "zone_ikeja" }],
     listActiveOffers: async () => [],
-    findEligibleDrivers: async () => [validDriver("driver_1")],
+    findEligibleDrivers: async () => [validDriver("profile_1")],
     createOffers: async (_tx, data) => { offers = data; return { count: data.length }; },
     recordEvent: async () => {},
   };
