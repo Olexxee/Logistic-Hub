@@ -306,6 +306,10 @@ export function createCustodyRepository({ prismaClient }) {
             destinationServiceZoneId: true, destinationHubPointId: true,
             nextDeliveryLegId: true, approvedAt: true, releasedAt: true,
           } },
+          packageAttributions: { select: {
+            id: true, packageId: true, decision: true, recordedByUserId: true, recordedAt: true, rejectionReason: true,
+            package: { select: { packageSequence: true, externalPackageRef: true, packageCategory: true } },
+          } },
         },
       });
     },
@@ -420,6 +424,10 @@ export function createCustodyRepository({ prismaClient }) {
           deliveryLeg: { select: { id: true, sequence: true, type: true, status: true } },
           hubPoint: { select: { id: true, name: true, address: true } },
           driverAssignmentHubRecovery: { select: { id: true, status: true, operationalCaseId: true } },
+          packageAttributions: { select: {
+            id: true, packageId: true, decision: true, recordedByUserId: true, recordedAt: true, rejectionReason: true,
+            package: { select: { packageSequence: true, externalPackageRef: true, packageCategory: true } },
+          } },
           disposition: { select: {
             id: true, decision: true, status: true, reason: true,
             destinationServiceZoneId: true, destinationHubPointId: true,
