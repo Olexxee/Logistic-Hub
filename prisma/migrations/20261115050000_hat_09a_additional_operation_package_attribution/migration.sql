@@ -61,3 +61,14 @@ CREATE TRIGGER "hub_additional_operation_packages_immutable"
   BEFORE UPDATE OR DELETE ON "hub_additional_operation_packages"
   FOR EACH ROW
   EXECUTE FUNCTION prevent_hub_additional_operation_package_mutation();
+
+-- Match Prisma's PostgreSQL-truncated default object names so migrate diff
+-- reports no schema drift after applying the committed migration.
+ALTER TABLE "hub_additional_operation_packages"
+  RENAME CONSTRAINT "hub_additional_operation_packages_operation_booking_fkey"
+  TO "hub_additional_operation_packages_hubAdditionalOperationId_fkey";
+ALTER TABLE "hub_additional_operation_packages"
+  RENAME CONSTRAINT "hub_additional_operation_packages_package_booking_fkey"
+  TO "hub_additional_operation_packages_packageId_parcelBookingI_fkey";
+ALTER INDEX "hub_additional_operation_packages_booking_package_idx"
+  RENAME TO "hub_additional_operation_packages_parcelBookingId_packageId_idx";
