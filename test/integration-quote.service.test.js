@@ -445,7 +445,9 @@ test("hub-assisted integration quote cannot be selected after expiry", async () 
     }),
     error => error.code === "INTEGRATION_QUOTE_NOT_SELECTABLE",
   );
-  assert.notEqual(state.sessions[0].status, "SELECTED");
+  assert.equal(state.sessions[0].status, "EXPIRED");
+  assert.ok(state.options.length > 0);
+  assert.ok(state.options.every(option => option.status === "EXPIRED"));
 });
 
 test("hub-assisted integration acceptance replay does not select or write twice", async () => {
