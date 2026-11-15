@@ -53,31 +53,45 @@ function partnerRate({ id, cardId, agreementId, partnerId, partnerName, minWeigh
 }
 
 function createRates({ complete = true } = {}) {
-  const rates = [
+  const cardARates = [
     partnerRate({
       id: "card-a-rate-1", cardId: "card-a", agreementId: "agreement-a",
       partnerId: "partner-a", partnerName: "Carrier A",
       minWeightGrams: 1, maxWeightGrams: 1000, amount: 1200,
     }),
-    partnerRate({
-      id: "card-a-rate-2", cardId: "card-a", agreementId: "agreement-a",
-      partnerId: "partner-a", partnerName: "Carrier A",
-      minWeightGrams: 1001, maxWeightGrams: 2000, amount: 1800,
-    }),
+  ];
+  const cardBRates = [
     partnerRate({
       id: "card-b-rate-1", cardId: "card-b", agreementId: "agreement-b",
       partnerId: "partner-b", partnerName: "Carrier B",
       minWeightGrams: 1, maxWeightGrams: 1000, amount: 1000,
     }),
   ];
+
   if (complete) {
-    rates.push(partnerRate({
+    cardARates.push(partnerRate({
+      id: "card-a-rate-2", cardId: "card-a", agreementId: "agreement-a",
+      partnerId: "partner-a", partnerName: "Carrier A",
+      minWeightGrams: 1001, maxWeightGrams: 2000, amount: 1800,
+    }));
+    cardBRates.push(partnerRate({
       id: "card-b-rate-2", cardId: "card-b", agreementId: "agreement-b",
       partnerId: "partner-b", partnerName: "Carrier B",
       minWeightGrams: 1001, maxWeightGrams: 2000, amount: 1400,
     }));
+    return [...cardARates, ...cardBRates];
   }
-  return rates;
+
+  // Deliberately split package coverage across cards: neither card covers
+  // both the 500g and 1500g packages on its own.
+  return [
+    cardARates[0],
+    partnerRate({
+      id: "card-b-rate-2", cardId: "card-b", agreementId: "agreement-b",
+      partnerId: "partner-b", partnerName: "Carrier B",
+      minWeightGrams: 1001, maxWeightGrams: 2000, amount: 1400,
+    }),
+  ];
 }
 
 function createSharedTx({ rates = createRates(), pricingRules = [{
@@ -240,7 +254,7 @@ test("customer and integration END_TO_END quotes produce the same contracted pri
   assert.equal(integrationResult.body.quoteSession.status, "QUOTED");
   assert.equal(integrationResult.body.options[0].routeMode, "END_TO_END");
 
-  const customerQuote = customer.quoteCreate[0];
+  const customerQuote = customer.calls.quoteCreate[0];
   const integrationOption = integration.state.options[0];
 
   assert.equal(customerQuote.currency, integrationOption.currency);
