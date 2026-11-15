@@ -1509,7 +1509,6 @@ model HubDriverAssignmentRequest {
   operator User @relation("HubDriverAssignmentRequestActor", fields: [operatorUserId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_requests_operator_fkey")
   membership HubPointOperator @relation("HubDriverAssignmentRequestMembership", fields: [hubPointOperatorId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_requests_membership_fkey")
   offers DeliveryLegOffer[]
-  earningAssessments PartnerEarningAssessment[] @relation("EarningAssessmentAssignmentSource")
   evidence HubDriverAssignmentEvidence?
 
   @@index([hubPointId, requestedAt], map: "hub_driver_assignment_requests_hub_requested_idx")
@@ -1545,6 +1544,7 @@ model HubDriverAssignmentEvidence {
   membership HubPointOperator @relation("HubDriverAssignmentEvidenceMembership", fields: [hubPointOperatorId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_membership_fkey")
   driverProfile DriverProfile @relation(fields: [driverProfileId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_driver_fkey")
   vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_vehicle_fkey")
+  earningAssessments PartnerEarningAssessment[] @relation("EarningAssessmentAssignmentSource")
 
   @@index([partnerId, assignedAt], map: "hub_driver_assignment_evidence_partner_assigned_idx")
   @@index([hubPointId, assignedAt], map: "hub_driver_assignment_evidence_hub_assigned_idx")
@@ -1883,7 +1883,6 @@ model TransportPartner {
   updatedAt          DateTime           @updatedAt
 
   agreements PartnerAgreement[]
-  earningAssessments PartnerEarningAssessment[]
   beneficiaryIdentityRevisions PartnerBeneficiaryIdentityRevision[]
   earningAssessments PartnerEarningAssessment[]
   agreementRevisions PartnerAgreementRevision[]
@@ -1948,6 +1947,7 @@ model PartnerBeneficiaryIdentityRevision {
   partner       TransportPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   verifiedBy    User             @relation("PartnerBeneficiaryIdentityVerifier", fields: [verifiedByUserId], references: [id], onDelete: Restrict)
   agreementRevisions PartnerAgreementRevision[]
+  earningAssessments PartnerEarningAssessment[]
 
   @@unique([partnerId, revision])
   @@index([partnerId, effectiveFrom, revision])
@@ -1977,7 +1977,6 @@ model PartnerAgreementRevision {
   partner TransportPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   beneficiaryIdentityRevision PartnerBeneficiaryIdentityRevision @relation(fields: [beneficiaryIdentityRevisionId], references: [id], onDelete: Restrict)
   earningAssessments PartnerEarningAssessment[]
-  approvedBy User @relation("PartnerAgreementRevisionApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
   approvedBy User @relation("PartnerAgreementRevisionApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
 
   @@unique([agreementId, version])
@@ -2092,7 +2091,6 @@ model PartnerHubServiceRate {
 
   rateCard PartnerHubServiceRateCard @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
   earningAssessments PartnerEarningAssessment[]
-  hubPoint HubPoint?                 @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
   hubPoint HubPoint?                 @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
 
   @@index([rateCardId, serviceCategory, serviceUnit], map: "partner_hub_service_rates_rateCardId_serviceCategory_serviceUni")
