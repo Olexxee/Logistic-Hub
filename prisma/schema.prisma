@@ -2361,14 +2361,16 @@ model HubCustodyPackageEvent {
   toPartyId           String?
   createdAt           DateTime                    @default(now())
 
-  intakeAttribution HubIntakePackageAttribution @relation(fields: [intakeAttributionId], references: [id], onDelete: Restrict)
-  openingEvent      HubCustodyPackageEvent? @relation("HubCustodyPackageEventChain", fields: [openingEventId], references: [id], onDelete: Restrict)
+  intakeAttribution HubIntakePackageAttribution @relation(fields: [intakeAttributionId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_attribution_fkey")
+  openingEvent      HubCustodyPackageEvent? @relation("HubCustodyPackageEventChain", fields: [openingEventId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_opening_fkey")
   closingEvents     HubCustodyPackageEvent[] @relation("HubCustodyPackageEventChain")
-  handover          CustodyHandover? @relation(fields: [handoverId], references: [id], onDelete: Restrict)
-  actor             User @relation("HubCustodyPackageEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  handover          CustodyHandover? @relation(fields: [handoverId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_handover_fkey")
+  actor             User @relation("HubCustodyPackageEventActor", fields: [actorUserId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_actor_fkey")
 
-  @@index([parcelBookingId, packageId, eventAt])
-  @@index([partnerId, eventType, eventAt])
+  @@unique([intakeAttributionId, eventType], map: "hub_custody_package_events_attribution_type_key")
+  @@unique([openingEventId], map: "hub_custody_package_events_opening_key")
+  @@index([parcelBookingId, packageId, eventAt], map: "hub_custody_package_events_package_event_idx")
+  @@index([partnerId, eventType, eventAt], map: "hub_custody_package_events_partner_event_idx")
   @@map("hub_custody_package_events")
 }
 
