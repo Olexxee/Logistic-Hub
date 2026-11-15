@@ -110,7 +110,7 @@ const handoverDecisionSchema = z.object({
     packageId: id,
     decision: z.enum(["ACCEPTED", "REJECTED"]),
     rejectionReason: z.string().trim().min(3).max(1000).optional(),
-  }).strict().refine(item => item.decision !== "REJECTED" || Boolean(item.rejectionReason), {
+  }).strict().refine(item => item.decision === "REJECTED" ? Boolean(item.rejectionReason) : item.rejectionReason === undefined, {
     message: "A rejection reason is required for rejected packages.",
     path: ["rejectionReason"],
   })).min(1).max(100).optional(),
