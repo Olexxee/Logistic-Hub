@@ -108,6 +108,8 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     });
     assert.equal(missingBeneficiaryActivation.status, 409);
     assert.equal(missingBeneficiaryActivation.json.error.code, "VERIFIED_BENEFICIARY_REQUIRED");
+    await prisma.partnerAgreement.delete({ where: { id: blockedAgreement.id } });
+    blockedAgreement = null;
 
     const beneficiaryIdentity = await call(`/admin/transport-partners/${partner.id}/beneficiary-identities`, {
       method: "POST",
