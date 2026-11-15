@@ -1,6 +1,6 @@
 # HAT-09 — Package-attributed additional hub operations
 
-**Status:** HAT-09A merged with schema, migration and database integrity checks. HAT-09B lifecycle API is under implementation. No additional-handling charge is enabled.
+**Status:** HAT-09A and HAT-09B merged. HAT-09C package-level tariff assessment is implemented on a feature branch for CI review. No additional-handling charge collection or financial posting is enabled.
 **Relationship to HAT-08:** HAT-08B/HAT-08D staging acceptance remains deferred. Existing ER-05 implementation and CI coverage provide source-level evidence for the execution/dispatch boundaries, but do not constitute operational acceptance. HAT-09 proceeds independently so the remaining domain gap can be implemented without waiting on staging connectivity.
 **Production impact:** None. This work does not authorize production migration, tariff publication, customer charge collection, payment/refund activation, payout, partner payable or settlement.
 
@@ -43,7 +43,7 @@ Composite unique keys on (id, parcelBookingId) for both the operation and packag
 
 PostgreSQL rejects UPDATE and DELETE of attribution rows. A correction requires cancellation and a new operation rather than rewriting evidence. The database checks reject blank categories, non-positive weights and non-positive supplied dimensions.
 
-HAT-09A establishes only the attribution schema and database integrity. HAT-09B adds a lifecycle API without calculating or collecting a charge. HAT-09C will assess the immutable package snapshots against exact operational tariffs.
+HAT-09A establishes only the attribution schema and database integrity. HAT-09B adds a lifecycle API without calculating or collecting a charge. HAT-09C assesses the immutable package snapshots against exact operational tariffs and persists a separate incremental charge snapshot.
 
 ## 5. Required regression coverage
 
@@ -76,3 +76,19 @@ Completion does not create a charge, amend the accepted quote, post a ledger ent
 ## 7. Release boundary
 
 A passing migration-validation or CI run proves schema/test correctness only. It does not prove that the migration has been applied to staging or production. No environment migration or production operation is part of this PR.
+
+## 8. HAT-09C assessment contract
+
+The Admin-only endpoint is `POST /api/v1/hub-operations/additional-operations/:operationId/assess-charge`.
+
+- Assessment is permitted only after the operation is COMPLETED and all three actor/timestamp pairs are present: manager authorization, sender consent and operator completion. Manager approval and sender consent must predate or coincide with completion.
+- Exactly one accepted shipment quote in the booking currency must have been accepted strictly before operation completion. The immutable assessment records the accepted quote ID, version, currency, accepted timestamp and original total; it does not fold the additional amount into that quote.
+- Tariff applicability is evaluated at the operation's `completedAt` timestamp, not the later administrative assessment time. This prevents a tariff published after the service was performed from being applied retroactively.
+- The matching locator is exact: `HUB_HANDLING`, `PARCEL_DELIVERY`, the operation's hub and operation type, package category, booking currency, effective window, weight band and configured dimension ceilings. All route/zone locators must be null.
+- Exactly one active availability record and exactly one matching tariff must exist for every attributed package. Missing or overlapping matches fail closed; no alternate hub, scope, currency or manual amount is substituted.
+- The assessment and per-package items are immutable records. Each item stores the exact tariff ID/version snapshot, measured package snapshot and separately calculated customer/platform minor-unit amounts.
+- Database uniqueness permits only one assessment per operation and one assessment item per operation/package. The assessment transaction uses SERIALIZABLE isolation; uniqueness is the final duplicate-assessment guard.
+- The endpoint is restricted to ADMIN. Repeated requests return the existing assessment and do not create another audit or charge snapshot.
+- Assessment does not alter `ShipmentQuote`, `ParcelBooking.customerPayableMinor`, payment state or the original accepted price. It creates no payment, ledger, refund, payout, partner payable or settlement record.
+- The assessment is a calculated incremental charge snapshot, not yet a customer collection authorization or a collectible receivable. HAT-09D must define disclosure, collection, ledger and reconciliation before any financial activation.
+
