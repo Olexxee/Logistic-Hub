@@ -327,7 +327,10 @@ export function createCustodyRepository({ prismaClient }) {
           fromPartyType: true, fromPartyId: true, toPartyType: true, toPartyId: true,
           status: true, conditionAtRelease: true, conditionAtReceipt: true, evidence: true,
           expiresAt: true, initiatedAt: true, confirmedAt: true, rejectedAt: true, rejectionReason: true,
-          parcelBooking: { select: { publicReference: true, parcelCategory: true, parcelSize: true, handlingInstructions: true, status: true } },
+          parcelBooking: { select: {
+            publicReference: true, parcelCategory: true, parcelSize: true, handlingInstructions: true, status: true,
+            parcelPackages: { select: { id: true, packageSequence: true, externalPackageRef: true, packageCategory: true, description: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true } },
+          } },
           deliveryLeg: {
             select: {
               id: true, sequence: true, type: true, status: true,
