@@ -9176,7 +9176,7 @@ paths:
       tags: [Hub additional operations]
       operationId: assessHubAdditionalOperationCharge
       summary: Assess completed package-attributed hub handling against its effective tariff
-      description: Admin-only assessment. Uses immutable package attribution and the operation completion timestamp for exact hub, operation, category, weight, dimensions, currency and effective-window matching. Creates one immutable incremental charge snapshot per operation. It does not amend the accepted shipment quote, collect payment or create ledger, payout or settlement records. Repeated requests return the existing assessment.
+      description: Admin-only assessment. Requires an accepted shipment quote in the booking currency that predates operation completion, plus manager approval and sender consent before completion. Uses immutable package attribution and the completion timestamp for exact hub, operation, category, weight, dimensions, currency and effective-window matching. Creates one immutable incremental charge snapshot per operation. It does not amend the accepted shipment quote, collect payment or create ledger, payout or settlement records. Repeated requests return the existing assessment.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
