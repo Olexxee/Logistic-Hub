@@ -135,9 +135,9 @@ BEGIN
     OR agreement_row."currency" IS DISTINCT FROM NEW."currency"
     OR agreement_row."effectiveFrom" IS DISTINCT FROM NEW."effectiveFrom"
     OR agreement_row."effectiveUntil" IS DISTINCT FROM NEW."effectiveUntil"
-    OR agreement_row."volumeCommitment" IS DISTINCT FROM NEW."volumeCommitment"
-    OR agreement_row."serviceStandards" IS DISTINCT FROM NEW."serviceStandards"
-    OR agreement_row."custodyClaimsTerms" IS DISTINCT FROM NEW."custodyClaimsTerms" THEN
+    OR COALESCE(agreement_row."volumeCommitment", 'null'::jsonb) IS DISTINCT FROM COALESCE(NEW."volumeCommitment", 'null'::jsonb)
+    OR COALESCE(agreement_row."serviceStandards", 'null'::jsonb) IS DISTINCT FROM COALESCE(NEW."serviceStandards", 'null'::jsonb)
+    OR COALESCE(agreement_row."custodyClaimsTerms", 'null'::jsonb) IS DISTINCT FROM COALESCE(NEW."custodyClaimsTerms", 'null'::jsonb) THEN
     RAISE EXCEPTION 'Agreement revision must snapshot the approved agreement terms exactly'
       USING ERRCODE = 'check_violation';
   END IF;
