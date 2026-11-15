@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { createDriverAssignmentExpiryWorker } from "../src/shared/jobs/driver-assignment-expiry.service.js";
 import { createPaymentsRepository } from "../src/modules/payments/payments.repository.js";
 import { createIntegrationWebhookOperationsService } from "../src/modules/integrations/integration-webhook-operations.service.js";
+import { createIntegrationQuoteService } from "../src/modules/integrations/integration-quote.service.js";
 
 const enabled = process.env.RUN_POSTGRES_INTEGRITY_TESTS === "true";
 const prisma = new PrismaClient();
@@ -883,6 +884,185 @@ test("PostgreSQL protects execution snapshot idempotency, version uniqueness, an
     if (booking) await prisma.parcelBooking.deleteMany({ where: { id: booking.id } });
     if (sender) await prisma.user.deleteMany({ where: { id: sender.id } });
     if (zone) await prisma.serviceZone.deleteMany({ where: { id: zone.id } });
+    if (state) await prisma.state.deleteMany({ where: { id: state.id } });
+    if (country) await prisma.country.deleteMany({ where: { id: country.id } });
+  }
+});
+
+
+test("PostgreSQL allows only one concurrent integration quote acceptance", { skip: !enabled }, async () => {
+  const tag = suffix();
+  const now = new Date();
+  const service = createIntegrationQuoteService({ prismaClient: prisma, clock: () => now });
+  let country;
+  let state;
+  let originZone;
+  let destinationZone;
+  let client;
+  let agreement;
+  let quoteSessionId;
+
+  try {
+    country = await prisma.country.create({
+      data: { code: `T${tag}`, name: `Quote Race Country ${tag}`, isActive: true },
+    });
+    state = await prisma.state.create({
+      data: { countryId: country.id, code: `S${tag}`, name: `Quote Race State ${tag}`, isActive: true },
+    });
+    const polygon = (west, east) => ({
+      type: "Polygon",
+      coordinates: [[[west, 6.0], [east, 6.0], [east, 7.0], [west, 7.0], [west, 6.0]]],
+    });
+    originZone = await prisma.serviceZone.create({
+      data: {
+        stateId: state.id, code: `O${tag}`, name: `Quote Race Origin ${tag}`,
+        isActive: true, boundaryGeoJson: polygon(3.0, 3.5),
+      },
+    });
+    destinationZone = await prisma.serviceZone.create({
+      data: {
+        stateId: state.id, code: `D${tag}`, name: `Quote Race Destination ${tag}`,
+        isActive: true, boundaryGeoJson: polygon(3.6, 4.1),
+      },
+    });
+    await prisma.serviceAvailability.createMany({
+      data: [originZone, destinationZone].map(zone => ({
+        serviceZoneId: zone.id, serviceType: "PARCEL_DELIVERY", isEnabled: true,
+      })),
+    });
+    client = await prisma.integrationClient.create({
+      data: {
+        code: `quote-race-${tag.toLowerCase()}`,
+        name: `Quote Race Client ${tag}`,
+        scopes: ["quotes:write", "quotes:read"],
+      },
+    });
+    agreement = await prisma.integrationBillingAgreement.create({
+      data: {
+        clientId: client.id, reference: `quote-race-agreement-${tag}`,
+        version: 1, status: "ACTIVE", billingModel: "PLATFORM_COLLECTED",
+        currency: "NGN", effectiveFrom: new Date(now.getTime() - 60_000),
+      },
+    });
+    await prisma.platformRouteAvailability.create({
+      data: {
+        originServiceZoneId: originZone.id,
+        destinationServiceZoneId: destinationZone.id,
+        serviceType: "PARCEL_DELIVERY",
+        isEnabled: true,
+      },
+    });
+    await prisma.platformRouteRate.create({
+      data: {
+        originServiceZoneId: originZone.id,
+        destinationServiceZoneId: destinationZone.id,
+        serviceType: "PARCEL_DELIVERY",
+        parcelCategory: "box",
+        minWeightGrams: 1,
+        maxWeightGrams: 10000,
+        currency: "NGN",
+        customerTransportChargeMinor: 2500n,
+        platformChargeMinor: 300n,
+        driverPayoutMinor: 1800n,
+        estimatedTransitMinutes: 90,
+        version: 1,
+        status: "ACTIVE",
+        effectiveFrom: new Date(now.getTime() - 60_000),
+        publishedAt: now,
+      },
+    });
+
+    const quote = await service.createQuote({
+      client,
+      idempotencyKey: `quote-create-${tag}`,
+      input: {
+        billingAgreementReference: agreement.reference,
+        externalReference: `external-order-${tag}`,
+        pickupServiceZoneId: originZone.id,
+        destinationServiceZoneId: destinationZone.id,
+        pickupAddress: "PostgreSQL race pickup",
+        pickup: { latitude: 6.5, longitude: 3.3 },
+        destinationAddress: "PostgreSQL race destination",
+        destination: { latitude: 6.5, longitude: 3.8 },
+        recipientName: "Race Test Recipient",
+        recipientPhone: "+2348000000000",
+        packages: [{
+          externalPackageRef: `package-${tag}`,
+          packageCategory: "box",
+          weightGrams: 1000,
+        }],
+        expiresInMinutes: 60,
+      },
+    });
+    assert.equal(quote.statusCode, 201);
+    assert.equal(quote.body.quoteSession.status, "QUOTED");
+    assert.equal(quote.body.options.length, 1);
+    quoteSessionId = quote.body.quoteSession.id;
+    const optionId = quote.body.options[0].id;
+
+    const attempts = await Promise.allSettled([
+      service.acceptOption({
+        client, quoteSessionId, optionId, idempotencyKey: `quote-accept-a-${tag}`,
+      }),
+      service.acceptOption({
+        client, quoteSessionId, optionId, idempotencyKey: `quote-accept-b-${tag}`,
+      }),
+    ]);
+
+    assert.equal(attempts.filter(result => result.status === "fulfilled").length, 1);
+    assert.equal(attempts.filter(result => result.status === "rejected").length, 1);
+
+    const [session, options, acceptanceRecords] = await Promise.all([
+      prisma.integrationQuoteSession.findUnique({ where: { id: quoteSessionId } }),
+      prisma.integrationQuoteOption.findMany({ where: { quoteSessionId } }),
+      prisma.integrationIdempotencyRecord.findMany({
+        where: {
+          clientId: client.id,
+          operation: `integration.quote.accept:${quoteSessionId}`,
+        },
+      }),
+    ]);
+    assert.equal(session.status, "SELECTED");
+    assert.equal(session.selectedOptionId, optionId);
+    assert.equal(options.filter(option => option.status === "SELECTED").length, 1);
+    assert.equal(options.find(option => option.id === optionId)?.status, "SELECTED");
+    assert.equal(acceptanceRecords.length, 1);
+    assert.equal(acceptanceRecords[0].responseStatus, 200);
+    assert.equal(acceptanceRecords[0].responseBody.status, "SELECTED");
+  } finally {
+    if (quoteSessionId) {
+      await prisma.integrationIdempotencyRecord.deleteMany({
+        where: { clientId: client?.id, operation: `integration.quote.accept:${quoteSessionId}` },
+      });
+      await prisma.integrationPaymentAttestation.deleteMany({ where: { quoteSessionId } });
+      await prisma.integrationQuoteOption.deleteMany({ where: { quoteSessionId } });
+      await prisma.integrationQuotePackage.deleteMany({ where: { quoteSessionId } });
+      await prisma.integrationQuoteSession.deleteMany({ where: { id: quoteSessionId } });
+    }
+    if (client) {
+      await prisma.integrationExternalReference.deleteMany({ where: { clientId: client.id } });
+      await prisma.integrationIdempotencyRecord.deleteMany({ where: { clientId: client.id } });
+      await prisma.integrationBillingAgreement.deleteMany({ where: { clientId: client.id } });
+      await prisma.integrationClient.deleteMany({ where: { id: client.id } });
+    }
+    if (originZone && destinationZone) {
+      await prisma.platformRouteRate.deleteMany({
+        where: {
+          originServiceZoneId: originZone.id,
+          destinationServiceZoneId: destinationZone.id,
+        },
+      });
+      await prisma.platformRouteAvailability.deleteMany({
+        where: {
+          originServiceZoneId: originZone.id,
+          destinationServiceZoneId: destinationZone.id,
+        },
+      });
+      await prisma.serviceAvailability.deleteMany({
+        where: { serviceZoneId: { in: [originZone.id, destinationZone.id] } },
+      });
+      await prisma.serviceZone.deleteMany({ where: { id: { in: [originZone.id, destinationZone.id] } } });
+    }
     if (state) await prisma.state.deleteMany({ where: { id: state.id } });
     if (country) await prisma.country.deleteMany({ where: { id: country.id } });
   }
