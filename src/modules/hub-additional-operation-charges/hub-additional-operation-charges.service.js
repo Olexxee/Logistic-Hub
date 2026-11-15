@@ -139,6 +139,9 @@ export function createHubAdditionalOperationChargesService({ prismaClient, clock
           const assessment = await repo.createAssessment({
             operationId,
             parcelBookingId: operation.parcelBookingId,
+            hubPointId: operation.hubPointId,
+            operationType: operation.operationType,
+            serviceCompletedAt: serviceAt,
             currency: operation.parcelBooking.currency,
             customerChargeMinor,
             platformChargeMinor,
