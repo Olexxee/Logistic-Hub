@@ -261,3 +261,24 @@ CREATE CONSTRAINT TRIGGER "hub_additional_operation_charge_assessment_items_tota
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW
   EXECUTE FUNCTION validate_hub_additional_operation_charge_assessment_totals();
+
+-- Align PostgreSQL's 63-character-truncated object names with Prisma's
+-- generated names so migrate diff reports no schema drift.
+ALTER TABLE "hub_additional_operation_charge_assessment_items"
+  RENAME CONSTRAINT "hub_additional_operation_charge_assessment_items_assessmentId_f"
+  TO "hub_additional_operation_charge_assessment_items_assessmen_fkey";
+ALTER TABLE "hub_additional_operation_charge_assessment_items"
+  RENAME CONSTRAINT "hub_additional_operation_charge_assessment_items_operationId_fk"
+  TO "hub_additional_operation_charge_assessment_items_operation_fkey";
+ALTER TABLE "hub_additional_operation_charge_assessments"
+  RENAME CONSTRAINT "hub_additional_operation_charge_assessments_operationId_parcelB"
+  TO "hub_additional_operation_charge_assessments_operationId_pa_fkey";
+
+ALTER INDEX "hub_additional_operation_charge_assessment_items_assessmentId_p"
+  RENAME TO "hub_additional_operation_charge_assessment_items_assessment_key";
+ALTER INDEX "hub_additional_operation_charge_assessment_items_operationId_pa"
+  RENAME TO "hub_additional_operation_charge_assessment_items_operationI_key";
+ALTER INDEX "hub_additional_operation_charge_assessments_operationId_parcelB"
+  RENAME TO "hub_additional_operation_charge_assessments_operationId_par_key";
+ALTER INDEX "hub_additional_operation_charge_assessments_parcelBookingId_ass"
+  RENAME TO "hub_additional_operation_charge_assessments_parcelBookingId_idx";
