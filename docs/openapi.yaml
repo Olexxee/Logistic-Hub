@@ -3570,6 +3570,57 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Closed partners cannot be modified. }
+  /admin/transport-partners/{partnerId}/beneficiary-identities:
+    get:
+      tags: [Admin]
+      operationId: listPartnerBeneficiaryIdentityRevisions
+      summary: List immutable verified legal beneficiary identity revisions
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: partnerId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200': { description: Historical verified beneficiary identity revisions. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Admin]
+      operationId: createPartnerBeneficiaryIdentityRevision
+      summary: Record a separately reviewed legal beneficiary identity revision
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: partnerId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [beneficiaryType, legalName, verificationEvidenceReference]
+              properties:
+                beneficiaryType: { type: string, enum: [REGISTERED_ENTITY, INDIVIDUAL] }
+                legalName: { type: string, minLength: 2, maxLength: 200 }
+                registrationType: { type: string, minLength: 2, maxLength: 40 }
+                registrationReference: { type: string, minLength: 2, maxLength: 100 }
+                verificationEvidenceReference: { type: string, minLength: 3, maxLength: 200 }
+      responses:
+        '201': { description: Immutable verified beneficiary identity revision created. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Partner is not eligible or registered-entity details are missing. }
   /admin/transport-partners/{partnerId}/status:
     patch:
       tags: [Admin]
