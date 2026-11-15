@@ -513,7 +513,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           }, tx);
           if (packageDecisions?.length) {
             const recordedAt = clock();
-            await repo.createHubIntakePackageAttributions(packageDecisions.map(item => ({
+            const attributionRows = packageDecisions.map(item => ({
               intakeRecordId: createdIntakeRecord.id,
               parcelBookingId: handover.parcelBookingId,
               packageId: item.packageId,
@@ -521,7 +521,9 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               recordedByUserId: userId,
               recordedAt,
               ...(item.decision === "REJECTED" ? { rejectionReason: item.rejectionReason } : {}),
-            })), tx);
+            }));
+            await repo.createHubIntakePackageAttributions(attributionRows, tx);
+            createdIntakeRecord = { ...createdIntakeRecord, packageAttributions: attributionRows };
             await repo.createAudit({
               actorUserId: userId,
               entityType: "HUB_INTAKE_RECORD",
