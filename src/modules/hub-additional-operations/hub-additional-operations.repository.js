@@ -59,7 +59,14 @@ export function createHubAdditionalOperationsRepository({ prismaClient }) {
       return tx.hubAdditionalOperation.create({
         data: {
           ...operationData,
-          packages: { create: packageSnapshots },
+          packages: {
+            create: packageSnapshots.map(({ packageId, parcelBookingId, ...snapshot }) => ({
+              ...snapshot,
+              package: {
+                connect: { id_parcelBookingId: { id: packageId, parcelBookingId } },
+              },
+            })),
+          },
         },
         include: { packages: true },
       });
