@@ -1,8 +1,7 @@
 CREATE TYPE "HubIntakePackageDecision" AS ENUM ('ACCEPTED', 'REJECTED');
 
-ALTER TABLE "hub_intake_records"
-  ADD CONSTRAINT "hub_intake_records_id_parcelBookingId_key"
-  UNIQUE ("id", "parcelBookingId");
+CREATE UNIQUE INDEX "hub_intake_records_id_parcelBookingId_key"
+  ON "hub_intake_records"("id", "parcelBookingId");
 
 CREATE TABLE "hub_intake_package_attributions" (
   "id" TEXT NOT NULL,
@@ -18,11 +17,11 @@ CREATE TABLE "hub_intake_package_attributions" (
   CONSTRAINT "hub_intake_package_attributions_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "hub_intake_package_attributions_intakeRecordId_packageId_key"
+CREATE UNIQUE INDEX "hub_intake_pkg_attr_intake_package_key"
   ON "hub_intake_package_attributions"("intakeRecordId", "packageId");
-CREATE INDEX "hub_intake_package_attributions_packageId_decision_recordedAt_idx"
+CREATE INDEX "hub_intake_pkg_attr_package_decision_idx"
   ON "hub_intake_package_attributions"("packageId", "decision", "recordedAt");
-CREATE INDEX "hub_intake_package_attributions_parcelBookingId_decision_recordedAt_idx"
+CREATE INDEX "hub_intake_pkg_attr_booking_decision_idx"
   ON "hub_intake_package_attributions"("parcelBookingId", "decision", "recordedAt");
 
 ALTER TABLE "hub_intake_package_attributions"
@@ -37,3 +36,15 @@ ALTER TABLE "hub_intake_package_attributions"
   ADD CONSTRAINT "hub_intake_package_attributions_recordedByUserId_fkey"
     FOREIGN KEY ("recordedByUserId") REFERENCES "users"("id")
     ON DELETE RESTRICT ON UPDATE CASCADE;
+
+CREATE FUNCTION prevent_hub_intake_package_attribution_mutation()
+RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'Hub intake package attribution is immutable; create a separately audited correction instead.'
+    USING ERRCODE = '55000';
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER "hub_intake_package_attributions_immutable"
+  BEFORE UPDATE OR DELETE ON "hub_intake_package_attributions"
+  FOR EACH ROW EXECUTE FUNCTION prevent_hub_intake_package_attribution_mutation();
