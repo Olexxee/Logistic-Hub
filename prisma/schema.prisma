@@ -2012,8 +2012,6 @@ model HubAdditionalOperation {
   completedBy User? @relation("HubAdditionalOperationCompleter", fields: [completedByUserId], references: [id], onDelete: Restrict)
   packages HubAdditionalOperationPackage[]
   chargeAssessment HubAdditionalOperationChargeAssessment?
-  chargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
-
   @@unique([id, parcelBookingId])
   @@index([parcelBookingId, hubPointId, status])
   @@index([deliveryLegId, status])
