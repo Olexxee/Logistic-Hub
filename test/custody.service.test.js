@@ -189,7 +189,7 @@ test("hub intake records immutable accepted and rejected package attribution", a
     parcelBooking: booking,
     conditionAtRelease: "Sealed",
   };
-  const calls = { attributions: [], audits: [] };
+  const calls = { attributions: [], audits: [], custodyEvents: [] };
   const { db } = tx({
     custodyHandover: {
       findUnique: async () => handover,
@@ -213,7 +213,15 @@ test("hub intake records immutable accepted and rejected package attribution", a
       ],
     },
     hubIntakePackageAttribution: {
-      createMany: async ({ data }) => { calls.attributions.push(...data); return { count: data.length }; },
+      createManyAndReturn: async ({ data }) => {
+        const rows = data.map((item, index) => ({ id: `intake-attribution-${index + 1}`, ...item }));
+        calls.attributions.push(...rows);
+        return rows;
+      },
+    },
+    hubCustodyPackageEvent: {
+      createMany: async ({ data }) => { calls.custodyEvents.push(...data); return { count: data.length }; },
+      findMany: async () => [],
     },
     operationalAuditEvent: {
       create: async ({ data }) => { calls.audits.push(data); return data; },
@@ -240,6 +248,11 @@ test("hub intake records immutable accepted and rejected package attribution", a
   assert.equal(calls.audits[0].action, "HUB_INTAKE_PACKAGE_ATTRIBUTIONS_RECORDED");
   assert.deepEqual(calls.audits[0].after.acceptedPackageIds, ["package-1"]);
   assert.deepEqual(calls.audits[0].after.rejectedPackageIds, ["package-2"]);
+  assert.equal(calls.custodyEvents.length, 1);
+  assert.equal(calls.custodyEvents[0].eventType, "OPENED");
+  assert.equal(calls.custodyEvents[0].packageId, "package-1");
+  assert.equal(calls.custodyEvents[0].handoverId, handover.id);
+  assert.equal(calls.custodyEvents[0].eventAt.getTime(), now.getTime());
 });
 
 test("hub intake refuses package-bearing bookings without explicit package decisions", async () => {
