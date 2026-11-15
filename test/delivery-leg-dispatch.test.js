@@ -1011,7 +1011,7 @@ test("delegated HAT hub dispatch persists request-time authority and links every
   const tx = {
     hubPoint: { findUnique: async () => ({ id: "hub_1", status: "ACTIVE", partnerId: "partner_1" }) },
     hubPointOperator: { findUnique: async () => ({
-      id: "membership_1", hubPointId: "hub_1", userId: "hub_operator_1", isActive: true, canDispatch: true,
+      id: "membership_1", hubPointId: "hub_1", userId: "hub_operator_1", role: "OPERATOR", isActive: true, canDispatch: true,
     }) },
     deliveryLegExecutionSnapshot: { findFirst: async () => snapshot },
     hubDriverAssignmentRequest: { create: async ({ data }) => {
