@@ -1097,6 +1097,7 @@ model ParcelBooking {
   operationalCases       OperationalCase[]
   hubIntakeRecords       HubIntakeRecord[]
   additionalOperations   HubAdditionalOperation[]
+  additionalOperationChargeAssessments HubAdditionalOperationChargeAssessment[]
   parcelPackages         ParcelBookingPackage[]
   integrationPaymentAttestation IntegrationPaymentAttestation?
   integrationEvents              IntegrationShipmentEvent[]
@@ -1942,6 +1943,7 @@ model PlatformOperationalTariff {
   destinationHub HubPoint? @relation("OperationalTariffDestinationHub", fields: [destinationHubPointId], references: [id], onDelete: Restrict)
   hubPoint HubPoint? @relation("OperationalTariffHandlingHub", fields: [hubPointId], references: [id], onDelete: Restrict)
   createdBy User? @relation("OperationalTariffCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  additionalHandlingChargeItems HubAdditionalOperationChargeAssessmentItem[]
 
   @@index([scope, serviceType, parcelCategory, status])
   @@index([serviceZoneId, legType, status])
@@ -2009,6 +2011,8 @@ model HubAdditionalOperation {
   customerAuthorizedBy User? @relation("HubAdditionalOperationCustomerAuthorizer", fields: [customerAuthorizedByUserId], references: [id], onDelete: Restrict)
   completedBy User? @relation("HubAdditionalOperationCompleter", fields: [completedByUserId], references: [id], onDelete: Restrict)
   packages HubAdditionalOperationPackage[]
+  chargeAssessment HubAdditionalOperationChargeAssessment?
+  chargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
 
   @@unique([id, parcelBookingId])
   @@index([parcelBookingId, hubPointId, status])
@@ -2030,11 +2034,60 @@ model HubAdditionalOperationPackage {
 
   operation HubAdditionalOperation @relation(fields: [hubAdditionalOperationId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
   package   ParcelBookingPackage    @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
+  chargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
 
   @@id([hubAdditionalOperationId, packageId])
   @@index([parcelBookingId, packageId])
   @@map("hub_additional_operation_packages")
 }
+model HubAdditionalOperationChargeAssessment {
+  id String @id @default(cuid())
+  operationId String @unique
+  parcelBookingId String
+  currency String
+  customerChargeMinor BigInt
+  platformChargeMinor BigInt
+  totalCustomerChargeMinor BigInt
+  assessedAt DateTime
+  createdAt DateTime @default(now())
+
+  operation HubAdditionalOperation @relation(fields: [operationId], references: [id], onDelete: Restrict)
+  parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
+  items HubAdditionalOperationChargeAssessmentItem[]
+
+  @@index([parcelBookingId, assessedAt])
+  @@map("hub_additional_operation_charge_assessments")
+}
+
+model HubAdditionalOperationChargeAssessmentItem {
+  id String @id @default(cuid())
+  assessmentId String
+  operationId String
+  packageId String
+  parcelBookingId String
+  tariffId String
+  currency String
+  customerChargeMinor BigInt
+  platformChargeMinor BigInt
+  totalCustomerChargeMinor BigInt
+  packageCategorySnapshot String
+  weightGramsSnapshot Int
+  lengthMmSnapshot Int?
+  widthMmSnapshot Int?
+  heightMmSnapshot Int?
+  tariffSnapshot Json
+  createdAt DateTime @default(now())
+
+  assessment HubAdditionalOperationChargeAssessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  operationPackage HubAdditionalOperationPackage @relation(fields: [operationId, packageId], references: [hubAdditionalOperationId, packageId], onDelete: Restrict)
+  tariff PlatformOperationalTariff @relation(fields: [tariffId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, packageId])
+  @@unique([operationId, packageId])
+  @@index([tariffId])
+  @@map("hub_additional_operation_charge_assessment_items")
+}
+
 model ManualOperationalSettlement {
   id               String                             @id @default(cuid())
   deliveryLegId    String                             @unique
