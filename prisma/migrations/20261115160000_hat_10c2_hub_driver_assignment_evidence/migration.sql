@@ -8,6 +8,9 @@ CREATE TABLE "hub_driver_assignment_requests" (
   "partnerId" TEXT,
   "operatorUserId" TEXT NOT NULL,
   "hubPointOperatorId" TEXT NOT NULL,
+  "operatorRole" "HubOperatorRole" NOT NULL,
+  "membershipActiveAtRequest" BOOLEAN NOT NULL,
+  "canDispatchAtRequest" BOOLEAN NOT NULL,
   "requestedAt" TIMESTAMP(3) NOT NULL,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "hub_driver_assignment_requests_pkey" PRIMARY KEY ("id")
@@ -92,6 +95,8 @@ BEGIN
     OR hub."status" <> 'ACTIVE' OR hub."partnerId" IS DISTINCT FROM NEW."partnerId"
     OR membership."hubPointId" <> NEW."hubPointId" OR membership."userId" <> NEW."operatorUserId"
     OR membership."isActive" <> TRUE OR membership."canDispatch" <> TRUE
+    OR NEW."membershipActiveAtRequest" <> TRUE OR NEW."canDispatchAtRequest" <> TRUE
+    OR NEW."operatorRole" IS DISTINCT FROM membership."role"
     OR COALESCE(leg."metadata"->>'pricingSource', '') <> 'PLATFORM_OPERATIONAL_TARIFF'
     OR COALESCE(leg."metadata"->>'requiresOperationalReview', 'false') <> 'true'
     OR COALESCE(leg."metadata"->>'source', '') = 'DRV-05C-D2_HUB_RECOVERY' THEN
