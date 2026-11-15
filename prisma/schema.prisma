@@ -2324,9 +2324,9 @@ model HubIntakePackageAttribution {
   package      ParcelBookingPackage @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
   recordedBy   User             @relation("HubIntakePackageAttributionRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
 
-  @@unique([intakeRecordId, packageId])
-  @@index([packageId, decision, recordedAt])
-  @@index([parcelBookingId, decision, recordedAt])
+  @@unique([intakeRecordId, packageId], map: "hub_intake_pkg_attr_intake_package_key")
+  @@index([packageId, decision, recordedAt], map: "hub_intake_pkg_attr_package_decision_idx")
+  @@index([parcelBookingId, decision, recordedAt], map: "hub_intake_pkg_attr_booking_decision_idx")
   @@map("hub_intake_package_attributions")
 }
 
