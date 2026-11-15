@@ -1883,6 +1883,7 @@ model TransportPartner {
 
   agreements PartnerAgreement[]
   beneficiaryIdentityRevisions PartnerBeneficiaryIdentityRevision[]
+  agreementRevisions PartnerAgreementRevision[]
   members TransportPartnerMember[]
   deliveryAssignments PartnerDeliveryAssignment[]
   operationalCases OperationalCase[]
