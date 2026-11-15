@@ -90,7 +90,7 @@ BEGIN
     AND OLD."currency" = NEW."currency"
     AND OLD."effectiveFrom" = NEW."effectiveFrom"
     AND OLD."effectiveUntil" IS NOT DISTINCT FROM NEW."effectiveUntil"
-    AND OLD."publishedAt" IS NOT DISTINCT FROM NEW."publishedAt"
+    AND OLD."publishedAt" IS NULL
     AND NEW."publishedAt" IS NOT NULL
     AND OLD."retiredAt" IS NOT DISTINCT FROM NEW."retiredAt" THEN
     RETURN NEW;
