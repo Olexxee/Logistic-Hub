@@ -9193,6 +9193,177 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /admin/partner-agreements/{agreementId}/hub-service-rate-cards:
+    get:
+      tags: [Admin]
+      operationId: listPartnerHubServiceRateCards
+      summary: List typed hub-service rate-card versions for an agreement
+      x-implementation-status: implemented
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: agreementId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - in: query
+          name: status
+          schema: { type: string, enum: [DRAFT, ACTIVE, RETIRED] }
+      responses:
+        '200': { description: Paginated hub-service rate cards. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Partner agreement not found. }
+    post:
+      tags: [Admin]
+      operationId: createPartnerHubServiceRateCard
+      summary: Create a draft hub-service rate card
+      description: Currency is inherited from the agreement; publication is a separate explicit action.
+      x-implementation-status: implemented
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: agreementId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [effectiveFrom]
+              properties:
+                effectiveFrom: { type: string, format: date-time }
+                effectiveUntil: { type: string, format: date-time }
+      responses:
+        '201': { description: Draft card created. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Partner agreement not found. }
+        '409': { description: Agreement is not editable or card dates exceed agreement dates. }
+  /admin/hub-service-rate-cards/{rateCardId}:
+    get:
+      tags: [Admin]
+      operationId: getPartnerHubServiceRateCard
+      summary: Get a hub-service rate card and its typed rates
+      x-implementation-status: implemented
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: rateCardId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200': { description: Hub-service rate card and rate rows. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Hub-service rate card not found. }
+  /admin/hub-service-rate-cards/{rateCardId}/rates:
+    post:
+      tags: [Admin]
+      operationId: createPartnerHubServiceRate
+      summary: Add a typed rate to a draft hub-service rate card
+      description: Amounts are integer minor-unit strings. Hub-specific rows must belong to the agreement partner.
+      x-implementation-status: implemented
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: rateCardId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [serviceCategory, serviceUnit, unitAmountMinor]
+              properties:
+                serviceCategory: { type: string, enum: [RECEIVING, CUSTODY, DRIVER_ASSIGNMENT] }
+                serviceUnit: { type: string, enum: [PER_ACCEPTED_PACKAGE, PER_CUSTODY_INTERVAL_PACKAGE, PER_QUALIFYING_ASSIGNMENT] }
+                unitAmountMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                hubPointId: { type: string, minLength: 1, maxLength: 128 }
+                packageCategory: { type: string, minLength: 2, maxLength: 80 }
+                minWeightGrams: { type: integer, minimum: 0, maximum: 100000000 }
+                maxWeightGrams: { type: integer, minimum: 1, maximum: 100000000 }
+      responses:
+        '201': { description: Typed rate created and audited. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Rate card not found. }
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/hub-service-rate-cards/{rateCardId}/publish:
+    post:
+      tags: [Admin]
+      operationId: publishPartnerHubServiceRateCard
+      summary: Publish a complete hub-service rate card
+      description: Publication creates no partner earnings or financial records.
+      x-implementation-status: implemented
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: rateCardId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 1000 }
+      responses:
+        '200': { description: Card published. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Rate card not found. }
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/hub-service-rate-cards/{rateCardId}/retire:
+    post:
+      tags: [Admin]
+      operationId: retirePartnerHubServiceRateCard
+      summary: Retire an active hub-service rate card
+      x-implementation-status: implemented
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: rateCardId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 1000 }
+      responses:
+        '200': { description: Card retired and audit event recorded. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Rate card not found. }
+        '409': { description: Only active cards can be retired. }
 components:
   securitySchemes:
     bearerAuth:

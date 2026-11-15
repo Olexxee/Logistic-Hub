@@ -10,7 +10,7 @@ Do not implement earning assessments against the current source records yet. The
 
 - Receiving and custody records are booking/leg-level, not package-attributed.
 - Hub driver assignment recovery records identify a hub involved in a recovery, not a chargeable hub-originated driver-assignment service.
-- HAT-10B's typed partner hub-service rate-card domain is a design only; no persisted card/rate models or publication API exist.
+- HAT-10C1 now persists the typed partner hub-service rate-card domain and ADMIN governance API. HAT-10C2 source attribution and HAT-10C3 earning assessment remain unimplemented.
 - A verified TransportPartner may still have no legalName, so verification status alone is insufficient to create a legal-beneficiary snapshot.
 
 Creating an assessment now would require inventing package quantities, inferring a hub assignment from a recovery, or resolving a rate that does not exist in persisted data. All are prohibited by HAT-10A/B.
@@ -48,7 +48,7 @@ Current source candidates:
 
 ### 2.4 Tariff and beneficiary
 
-- HAT-10B is documentation-only. `PartnerHubServiceRateCard` and `PartnerHubServiceRate` do not exist in the Prisma schema.
+- HAT-10B was documentation-only. HAT-10C1 adds `PartnerHubServiceRateCard` and `PartnerHubServiceRate` as separate Prisma models, with a dedicated lifecycle enum and PostgreSQL migration.
 - `PartnerAgreement` supplies partner, status, currency and effective dates, but `custodyClaimsTerms` is untyped JSON and is not a tariff source.
 - `PartnerRateCard/PartnerRate` is directed transport pricing; `PlatformOperationalTariff` is customer/platform pricing. Neither is a valid substitute.
 - `TransportPartner.legalName` is nullable. `verificationStatus = VERIFIED` without a non-empty legal-name/beneficiary snapshot is insufficient to identify the legal payee.
@@ -60,7 +60,7 @@ Current source candidates:
 
 | Sub-slice | Scope | Exit condition |
 |---|---|---|
-| HAT-10C1 | Persist typed partner hub-service cards/rates; ADMIN draft/edit/publish/retire workflow; versioning, audit and concurrency protection | Published immutable rate cards resolve deterministically against agreement, partner, hub, service, unit, package selector and event time |
+| HAT-10C1 | **Implementation in this PR:** typed persistence; ADMIN draft/create-rate/publish/retire/read API; inherited agreement currency; versioning; audit; serializable publication; selector ambiguity checks; deterministic read-only resolver | Published cards are immutable; exact hub scope wins; ambiguous or missing matches fail closed. CI and migration execution remain to be verified. |
 | HAT-10C2 | Add package-attributed receiving and custody evidence, plus a distinct hub-originated assignment event with actor, hub, delivery leg, outcome and qualifying milestone | Each source event has a stable identity, authoritative event time, immutable package/hub/partner attribution and auditable evidence |
 | HAT-10C3 | Implement immutable partner earning assessments and idempotent source-event uniqueness | Assessment snapshots source, beneficiary, agreement/card/rate, quantity, gross amount and 500-bps commission calculation; no financial posting |
 
@@ -138,3 +138,23 @@ PostgreSQL-backed concurrency and constraint tests are required for the relevant
 This audit and sequencing slice does not implement schema, migrations, APIs, Admin UI, source-event changes, tariff publication, assessments, commission subledger, partner remittance, customer platform-fee collection, payables, payouts, ledger posting, settlement, provider calls, staging or production changes.
 
 HAT-10A commercial policy remains unchanged: the 5% commission is separate from the customer platform fee; direct hub collection does not discharge the platform fee; intermediate multi-leg storage is not separately charged to the sender; and driver compensation remains separate from hub assignment entitlement.
+
+
+## 7. HAT-10C1 implementation boundary
+
+HAT-10C1 adds a dedicated `PartnerHubServiceRateCard` and `PartnerHubServiceRate` schema domain. It does not reuse `PartnerRateCard`, `PartnerRate`, `PlatformOperationalTariff` or the legacy `custodyClaimsTerms` JSON.
+
+The Admin API is mounted under `/api/v1/admin`:
+- `GET/POST /partner-agreements/:agreementId/hub-service-rate-cards`
+- `GET /hub-service-rate-cards/:rateCardId`
+- `POST /hub-service-rate-cards/:rateCardId/rates`
+- `POST /hub-service-rate-cards/:rateCardId/publish`
+- `POST /hub-service-rate-cards/:rateCardId/retire`
+
+Currency is inherited from the agreement. The canonical service units are enforced by the service layer: receiving uses `PER_ACCEPTED_PACKAGE`, custody uses `PER_CUSTODY_INTERVAL_PACKAGE`, and driver assignment uses `PER_QUALIFYING_ASSIGNMENT`. Driver-assignment rates cannot carry package selectors.
+
+Hub-specific rates must reference a hub owned by the agreement partner. Publication requires an active, verified partner and active agreement, an effective card window contained within the agreement, matching currency, at least one rate, active hub ownership for hub-scoped rows, and no overlapping selectors at the same hub specificity. Concurrent publication uses serializable transactions and rejects overlapping active card windows. Publication never retires a non-overlapping future or historical card.
+
+The exported read-only resolver selects exactly one active card for the supplied partner and event time, prefers one matching exact-hub row over partner-wide rows, and fails closed for missing or ambiguous matches. It returns the agreement/card/rate identifiers and integer-minor-unit amount. It creates no earning assessment, commission accrual, payable, ledger entry, payment, refund, payout or settlement.
+
+HAT-10C1 does not solve the source-readiness gaps in section 5. Receiving/custody package attribution and hub-originated assignment evidence remain mandatory HAT-10C2 prerequisites; no earning assessment may be built directly on booking-level intake or recovery records.
