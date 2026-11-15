@@ -25,6 +25,17 @@ export const partnerInputSchema = z.object({
   contactEmail: z.string().trim().email().max(254).optional(),
   contactPhone: z.string().trim().min(7).max(32).optional(),
 }).strict();
+export const beneficiaryIdentityRevisionInputSchema = z.object({
+  beneficiaryType: z.enum(["REGISTERED_ENTITY", "INDIVIDUAL"]),
+  legalName: z.string().trim().min(2).max(200),
+  registrationType: z.string().trim().min(2).max(40).optional(),
+  registrationReference: z.string().trim().min(2).max(100).optional(),
+  verificationEvidenceReference: z.string().trim().min(3).max(200),
+}).strict().refine(value => value.beneficiaryType !== "REGISTERED_ENTITY" ||
+  (Boolean(value.registrationType) && Boolean(value.registrationReference)), {
+  message: "Registered entities require a registration type and registration reference.",
+  path: ["registrationReference"],
+});
 export const partnerStatusInputSchema = z.object({
   status: z.enum(["PENDING", "ACTIVE", "SUSPENDED", "CLOSED"]),
   verificationStatus: z.enum(["NOT_SUBMITTED", "PENDING", "VERIFIED", "REJECTED", "EXPIRED"]).optional(),
