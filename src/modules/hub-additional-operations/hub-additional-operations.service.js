@@ -191,6 +191,15 @@ export function createHubAdditionalOperationsService({ prismaClient, clock = () 
         if (current.status !== "AUTHORIZED" || !current.authorizedAt || !current.customerAuthorizedAt) {
           throw conflict("OPERATION_AUTHORIZATIONS_REQUIRED", "Operational manager approval and explicit sender authorization are both required before completion.");
         }
+        if (["COMPLETED", "FAILED", "CANCELLED"].includes(current.deliveryLeg?.status)) {
+          throw conflict("DELIVERY_LEG_TERMINAL", "The delivery leg became terminal before this operation could be completed.");
+        }
+        const intake = await repo.findHubIntake({
+          parcelBookingId: current.parcelBookingId,
+          deliveryLegId: current.deliveryLegId,
+          hubPointId: current.hubPointId,
+        }, tx);
+        if (!intake) throw conflict("HUB_CUSTODY_NOT_CONFIRMED", "The hub must retain active custody until the additional operation is completed.");
         if (!evidence?.length) throw conflict("COMPLETION_EVIDENCE_REQUIRED", "Completion evidence is required.");
         const updated = await repo.updateOperation(operationId, {
           status: "COMPLETED",
