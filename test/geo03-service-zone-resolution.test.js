@@ -91,3 +91,68 @@ test("parcel booking rejects a client zone hint that conflicts with coordinate r
     },
   }), error => error.code === "SERVICE_ZONE_RESOLUTION_MISMATCH");
 });
+
+
+test("sender State and LGA assertions must match coordinate-resolved geography", async () => {
+  const zones = [
+    { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" } },
+    { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: null },
+  ];
+  const lookups = [];
+  const service = createParcelBookingsService({ repository: {
+    findByIdempotencyKey: async () => null,
+    findServiceableParcelZones: async () => zones,
+    findActiveLgaInState: async assertion => {
+      lookups.push(assertion);
+      return { id: assertion.lgaId, stateId: assertion.stateId };
+    },
+    findApplicablePricingRules: async () => [],
+    createWithEvent: async (data, event) => ({ ...data, id: "booking-geo-assertions", createdAt: new Date(), updatedAt: new Date(), event }),
+  } });
+  const input = {
+    pickupStateId: "state-a", pickupLgaId: "lga-a",
+    destinationStateId: "state-b", destinationLgaId: "lga-b",
+    pickupAddress: "Ikeja, Lagos", pickup: { latitude: 6.5, longitude: 3.5 },
+    destinationAddress: "Ogun", destination: { latitude: 6.5, longitude: 5.5 },
+    recipientName: "Recipient", recipientPhone: "+2348000000000", parcelCategory: "documents", parcelSize: "small",
+  };
+  const result = await service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-create-geography", input });
+  assert.equal(lookups.length, 2);
+  assert.equal(result.booking.pickupServiceZoneId, "pickup-zone");
+});
+
+test("sender geography rejects State mismatch and explicit ServiceZone LGA mismatch", async () => {
+  const base = {
+    findByIdempotencyKey: async () => null,
+    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-actual" }, lga: { id: "lga-actual" } }],
+    findActiveLgaInState: async assertion => ({ id: assertion.lgaId, stateId: assertion.stateId }),
+    findApplicablePricingRules: async () => [],
+  };
+  const service = createParcelBookingsService({ repository: base });
+  const makeInput = (stateId, lgaId) => ({
+    pickupStateId: stateId, pickupLgaId: lgaId,
+    destinationStateId: stateId, destinationLgaId: lgaId,
+    pickupAddress: "Test address", pickup: { latitude: 6.5, longitude: 3.5 },
+    destinationAddress: "Test address", destination: { latitude: 6.5, longitude: 3.5 },
+    recipientName: "Recipient", recipientPhone: "+2348000000000", parcelCategory: "documents", parcelSize: "small",
+  });
+  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-state-mismatch", input: makeInput("state-forged", "lga-actual") }), error => error.code === "SENDER_GEOGRAPHY_MISMATCH");
+  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-lga-mismatch", input: makeInput("state-actual", "lga-other") }), error => error.code === "SENDER_GEOGRAPHY_MISMATCH");
+});
+
+test("sender LGA must be an active Nigerian LGA belonging to the submitted State", async () => {
+  const service = createParcelBookingsService({ repository: {
+    findByIdempotencyKey: async () => null,
+    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: null }],
+    findActiveLgaInState: async () => null,
+    findApplicablePricingRules: async () => [],
+  } });
+  const input = {
+    pickupStateId: "state-a", pickupLgaId: "lga-invalid",
+    destinationStateId: "state-a", destinationLgaId: "lga-invalid",
+    pickupAddress: "Test address", pickup: { latitude: 6.5, longitude: 3.5 },
+    destinationAddress: "Test address", destination: { latitude: 6.5, longitude: 3.5 },
+    recipientName: "Recipient", recipientPhone: "+2348000000000", parcelCategory: "documents", parcelSize: "small",
+  };
+  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-invalid-lga", input }), error => error.code === "VALIDATION_ERROR");
+});
