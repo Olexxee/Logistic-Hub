@@ -9171,6 +9171,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /hub-operations/additional-operations/{operationId}/assess-charge:
+    post:
+      tags: [Hub additional operations]
+      operationId: assessHubAdditionalOperationCharge
+      summary: Assess completed package-attributed hub handling against its effective tariff
+      description: Admin-only assessment. Uses immutable package attribution and the operation completion timestamp for exact hub, operation, category, weight, dimensions, currency and effective-window matching. Creates one immutable incremental charge snapshot per operation. It does not amend the accepted shipment quote, collect payment or create ledger, payout or settlement records. Repeated requests return the existing assessment.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: operationId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '201': { $ref: '#/components/responses/Success' }
+        '200': { description: Existing immutable assessment returned on replay. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 components:
   securitySchemes:
     bearerAuth:
