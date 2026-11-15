@@ -310,6 +310,12 @@ enum PartnerRateCardStatus {
   RETIRED
 }
 
+enum PartnerHubServiceRateCardStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
 enum PartnerHubServiceCategory {
   RECEIVING
   CUSTODY
@@ -1822,7 +1828,7 @@ model PartnerRateCard {
   id             String                @id @default(cuid())
   agreementId    String
   version        Int
-  status         PartnerRateCardStatus @default(DRAFT)
+  status         PartnerHubServiceRateCardStatus @default(DRAFT)
   currency       String                @default("NGN")
   effectiveFrom  DateTime              @default(now())
   effectiveUntil DateTime?
