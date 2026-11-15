@@ -103,7 +103,7 @@ BEGIN
     AND OLD."effectiveFrom" = NEW."effectiveFrom"
     AND OLD."effectiveUntil" IS NOT DISTINCT FROM NEW."effectiveUntil"
     AND OLD."publishedAt" IS NOT DISTINCT FROM NEW."publishedAt"
-    AND OLD."retiredAt" IS NOT DISTINCT FROM NEW."retiredAt"
+    AND OLD."retiredAt" IS NULL
     AND NEW."retiredAt" IS NOT NULL THEN
     RETURN NEW;
   END IF;
