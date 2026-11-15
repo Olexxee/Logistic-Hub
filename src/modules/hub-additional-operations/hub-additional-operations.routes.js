@@ -25,6 +25,7 @@ const requestSchema = z.object({
 const authorizationSchema = z.object({
   reason: z.string().trim().min(5).max(1000),
 }).strict();
+const customerAuthorizationSchema = z.object({ accepted: z.literal(true) }).strict();
 const completionSchema = z.object({
   evidence: evidence.min(1),
 }).strict();
@@ -91,7 +92,7 @@ export function createHubAdditionalOperationsRouter({ prismaClient = prisma, aut
     return next();
   }, asyncWrapper(controller.create));
   router.post("/hub-operations/additional-operations/:operationId/authorize", authMiddleware, validateParams, validateBody(authorizationSchema), asyncWrapper(controller.authorize));
-  router.post("/hub-operations/additional-operations/:operationId/customer-authorization", authMiddleware, validateParams, asyncWrapper(controller.authorizeByCustomer));
+  router.post("/hub-operations/additional-operations/:operationId/customer-authorization", authMiddleware, validateParams, validateBody(customerAuthorizationSchema), asyncWrapper(controller.authorizeByCustomer));
   router.post("/hub-operations/additional-operations/:operationId/complete", authMiddleware, validateParams, validateBody(completionSchema), asyncWrapper(controller.complete));
   router.post("/hub-operations/additional-operations/:operationId/cancel", authMiddleware, validateParams, validateBody(cancellationSchema), asyncWrapper(controller.cancel));
 
