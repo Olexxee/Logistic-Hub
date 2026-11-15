@@ -115,6 +115,8 @@ BEGIN
     OR request_row."hubPointOperatorId" <> NEW."hubPointOperatorId"
     OR offer_row."hubDispatchRequestId" <> request_row."id"
     OR offer_row."deliveryLegId" <> NEW."deliveryLegId"
+    OR offer_row."driverProfileId" <> NEW."driverProfileId"
+    OR offer_row."vehicleId" IS DISTINCT FROM NEW."vehicleId"
     OR offer_row."status" <> 'ACCEPTED'
     OR assignment_row."deliveryLegId" <> NEW."deliveryLegId"
     OR assignment_row."parcelBookingId" <> NEW."parcelBookingId"
