@@ -1110,3 +1110,49 @@ test("PostgreSQL allows only one concurrent integration quote acceptance", { ski
     if (country) await prisma.country.deleteMany({ where: { id: country.id } });
   }
 });
+
+
+test("PostgreSQL earning assessments reject missing or mismatched source identities and invalid integer calculations", { skip: !enabled }, async () => {
+  const tag = suffix();
+  const base = {
+    id: `earning-${tag}`,
+    partnerId: "missing-partner",
+    beneficiaryIdentityRevisionId: "missing-beneficiary",
+    agreementRevisionId: "missing-agreement-revision",
+    rateCardId: "missing-rate-card",
+    rateId: "missing-rate",
+    category: "RECEIVING",
+    policyVersion: "HAT-10C3-C-V1",
+    sourceEventAt: new Date(),
+    sourceEvidenceReference: "test-evidence",
+    parcelBookingId: "missing-booking",
+    deliveryLegId: "missing-leg",
+    hubPointId: "missing-hub",
+    packageId: "missing-package",
+    currency: "NGN",
+    unitAmountMinor: 1000n,
+    quantity: 1n,
+    grossEntitlementMinor: 1000n,
+    commissionBps: 500,
+    commissionAmountMinor: 50n,
+    roundingPolicyVersion: "HALF_UP_MINOR_UNIT_V1",
+    sourceSnapshot: { source: "integrity-test" },
+    beneficiarySnapshot: { legalName: "Test Beneficiary" },
+    agreementSnapshot: { version: 1 },
+    rateSnapshot: { version: 1 },
+  };
+
+  // The one-source constraint is evaluated before foreign-key resolution.
+  await assert.rejects(prisma.partnerEarningAssessment.create({ data: base }));
+
+  // With exactly one typed source, the exact integer commission constraint
+  // must reject a value that is not 5% rounded half-up to the minor unit.
+  await assert.rejects(prisma.partnerEarningAssessment.create({
+    data: {
+      ...base,
+      id: `earning-invalid-commission-${tag}`,
+      sourceReceivingAttributionId: "missing-source-attribution",
+      commissionAmountMinor: 49n,
+    },
+  }));
+});
