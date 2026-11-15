@@ -1044,6 +1044,9 @@ test("delegated HAT hub dispatch persists request-time authority and links every
   assert.equal(requestData.partnerId, "partner_1");
   assert.equal(requestData.operatorUserId, "hub_operator_1");
   assert.equal(requestData.hubPointOperatorId, "membership_1");
+  assert.equal(requestData.operatorRole, "OPERATOR");
+  assert.equal(requestData.membershipActiveAtRequest, true);
+  assert.equal(requestData.canDispatchAtRequest, true);
   assert.equal(requestData.requestedAt, now);
   assert.equal(offers[0].hubDispatchRequestId, "hub-dispatch-request-1");
 });
