@@ -127,7 +127,7 @@ CREATE TRIGGER "hub_additional_operation_charge_assessment_items_valid_attributi
 CREATE FUNCTION validate_hub_additional_operation_charge_accepted_quote()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -148,7 +148,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER "hub_additional_operation_charge_assessments_valid_accepted_quote"
   BEFORE INSERT ON "hub_additional_operation_charge_assessments"
