@@ -25,7 +25,7 @@ These are separate tariff engines. Do not consolidate their underlying rate mode
 
 ## 3. END_TO_END contracted partner-rate assessment
 
-The shared read-only service is `src/modules/partner-pricing/end-to-end-partner-rate-assessment.service.js`. Both ordinary customer shipment quotes and generic integration quote sessions call `assessEndToEndPartnerRates` with the server-resolved directed corridor, normalized package facts, currency and evaluation timestamp.
+The shared read-only service is `src/modules/partner-pricing/end-to-end-partner-rate-assessment.service.js`. Both ordinary customer shipment quotes and generic integration quote sessions call `assessEndToEndPartnerRates` with the server-resolved directed corridor, normalized package facts, currency and evaluation timestamp. The parity test compares the selected agreement/card, currency, transport/platform/customer totals, and normalized per-package rate references/amounts/transit estimates; it does not assert byte-identical persistence snapshots or response DTOs.
 
 ### Partner eligibility and matching
 
@@ -50,7 +50,7 @@ If neither the exact-origin nor global rule exists, the assessment returns `REQU
 - Its customer total is transport charge plus the platform connection fee, applied once per quote.
 - Candidates are ordered by total customer charge, then rate-card ID for deterministic ties.
 - The shared assessment returns all complete candidates in that order. The integration caller exposes at most ten options; the ordinary customer caller offers the first (lowest-priced) candidate.
-- Package snapshots retain package identity/reference, category, weight/dimensions, rate ID/version, transport amount and transit estimate. The caller also pins partner agreement, rate-card ID/version, platform PricingRule ID/version, route snapshot, currency and quote expiry in its persisted quote contract.
+- The shared assessment builds a full package snapshot including package facts, matched rate ID/version, amount and transit estimate. The customer quote persists that full snapshot plus partner/rate-card and platform PricingRule identifiers/versions. The integration session persists package facts separately and its option stores the rate-linkage/amount subset needed for revalidation, alongside agreement/card IDs and the route snapshot. Do not describe the two persisted DTOs as identical.
 
 ## 4. Caller-specific lifecycle
 
@@ -61,7 +61,7 @@ If neither the exact-origin nor global rule exists, the assessment returns `REQU
 3. For `END_TO_END`, it persists the first deterministic shared candidate as an `OFFERED` versioned `ShipmentQuote`. The customer assessment is `DECLARED`; the persisted quote is the commercial offer.
 4. Acceptance requires an unexpired offered quote and a draft booking. The service resolves the route again and reruns the shared partner assessment.
 5. The current best candidate must still match the quote's agreement, partner rate, total and package-rate snapshot. If the underlying commercial terms changed or coverage disappeared, acceptance fails with `PARTNER_RATE_CHANGED`; the customer must request a fresh quote.
-6. The accepted booking stores a pricing snapshot. It does not expose internal payout values for the partner-rate path.
+6. The accepted booking stores a pricing snapshot including the full matched package snapshot and partner/platform pricing identifiers and versions. It does not expose internal payout values for the partner-rate path.
 
 Customer quote and acceptance behavior remains customer-authenticated and customer-owned. The shared service does not own customer authorization, quote versioning, persistence, or response DTOs.
 
@@ -69,7 +69,7 @@ Customer quote and acceptance behavior remains customer-authenticated and custom
 
 1. The integration service validates the client/billing agreement and package facts, resolves the route, then invokes the same route-mode engine.
 2. For `END_TO_END`, it persists up to ten ordered partner-rate options in the integration quote session. Integration-specific billing agreement, external reference, idempotency, response DTO and option lifecycle remain in the integration module.
-3. Option acceptance revalidates the billing agreement version/currency, expiry, coordinate-resolved service zones, route snapshot, package snapshots, selected partner agreement/rate card and all charge totals.
+3. Option acceptance revalidates the billing agreement version/currency, expiry, coordinate-resolved service zones, route snapshot, persisted package facts, selected partner agreement/rate card, per-package rate references/amounts and all charge totals. It rebuilds the shared assessment; do not imply that the integration option stores the same full internal snapshot as a customer ShipmentQuote.
 4. A changed route or commercial snapshot rejects selection and requires a fresh quote. Idempotent replay remains scoped to the integration client's operation and key.
 
 The integration caller's public contract is not made identical to the customer API. Parity means equivalent route/package/currency/time inputs produce the same END_TO_END candidate economics and package snapshots—not identical response shapes or lifecycle state.
@@ -77,7 +77,7 @@ The integration caller's public contract is not made identical to the customer A
 ## 5. What SFW-04A/B/C establishes
 
 - **04A/B — shared assessment:** the duplicate END_TO_END partner-rate matching and arithmetic were consolidated into one read-only service.
-- **04C — caller parity:** tests verify equivalent customer and integration inputs select the same contracted card/agreement, currency, transport charge, platform fee, customer total and package snapshots.
+- **04C — caller parity:** tests verify equivalent customer and integration inputs select the same contracted card/agreement, currency, transport charge, platform fee, customer total and normalized package rate references/amounts/transit estimates. The caller-specific persisted snapshots remain different.
 - **Fail-closed regression:** tests verify both callers reject a scenario where package coverage is split across different cards and no single card covers the complete shipment.
 - **Non-regression boundary:** `LOCAL_DIRECT` and `HUB_ASSISTED` tariff engines remain separate and are not rewritten by SFW-04A/B/C.
 
