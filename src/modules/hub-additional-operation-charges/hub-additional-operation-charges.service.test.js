@@ -93,3 +93,14 @@ test("returns the existing assessment on replay without creating another snapsho
   assert.equal(result.assessment.id, "assessment-existing");
   assert.equal(f.calls.create.length, 0);
 });
+
+test("requires the accepted shipment quote to predate service completion", async () => {
+  const missing = fixture({ operation: { } });
+  missing.stored.parcelBooking.quotes = [];
+  await assert.rejects(missing.service.assess({ operationId: "operation-1", actorUserId: "admin-1" }),
+    error => error.code === "ACCEPTED_SHIPMENT_QUOTE_REQUIRED");
+  const late = fixture();
+  late.stored.parcelBooking.quotes[0].acceptedAt = new Date("2026-11-14T10:00:00.000Z");
+  await assert.rejects(late.service.assess({ operationId: "operation-1", actorUserId: "admin-1" }),
+    error => error.code === "ACCEPTED_SHIPMENT_QUOTE_REQUIRED");
+});
