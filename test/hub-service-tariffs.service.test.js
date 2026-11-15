@@ -129,10 +129,22 @@ test("rate resolution fails closed when the winning hub-specific scope is ambigu
   assert.equal(result.blocker, "AMBIGUOUS_RATE");
 });
 
-test("driver assignment tariffs reject package selectors", () => {
+test("request schema accepts the enum shape; semantic selector rules live in the service", () => {
   const result = hubServiceRateInputSchema.safeParse({
     serviceCategory: "DRIVER_ASSIGNMENT", serviceUnit: "PER_QUALIFYING_ASSIGNMENT",
     unitAmountMinor: "1000", packageCategory: "BOX",
   });
   assert.equal(result.success, true);
+});
+
+test("service rejects package selectors on driver-assignment rates", async () => {
+  const tx = {
+    partnerHubServiceRateCard: { findUnique: async () => ({ id: "card-1", status: "DRAFT", agreement, rates: [] }) },
+    partnerHubServiceRate: { create: async () => { throw new Error("must not create"); } },
+  };
+  const result = await fakeService(tx).createRate({
+    rateCardId: "card-1", actorUserId: "admin-1",
+    input: { serviceCategory: "DRIVER_ASSIGNMENT", serviceUnit: "PER_QUALIFYING_ASSIGNMENT", unitAmountMinor: "1000", packageCategory: "BOX" },
+  });
+  assert.equal(result.blocker, "PACKAGE_SELECTOR_NOT_ALLOWED");
 });
