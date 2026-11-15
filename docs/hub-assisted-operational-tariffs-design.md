@@ -195,6 +195,7 @@ The frontend must display scope-specific selectors and must never expose interna
 - **HAT-04:** customer quote lifecycle integration.
 - **HAT-05:** integration quote lifecycle integration.
 - **HAT-06:** admin UI extension.
-- **HAT-07:** regression, operational acceptance and documentation.
+- **HAT-07:** automated lifecycle regression coverage and pricing-contract reconciliation.
+- **HAT-08:** controlled staging quote acceptance, execution/dispatch boundary verification and operational lifecycle evidence.
 
 HAT-01 through HAT-06 are merged. HAT-06 Admin UI extension is merged in `Olexxee/logistic-frontend` PR #67. HAT-04's reviewed customer lifecycle implementation and regression tests are on backend `main` through PR #170. HAT-07 automated regression work is complete: the shared END_TO_END assessment parity contract is covered; integration quote expiry transitions commit before the conflict response (PR #192); and PostgreSQL concurrency coverage proves only one competing integration quote acceptance wins (PR #193). Route, tariff, availability and billing-agreement changes are revalidated before acceptance. These are code/CI regression claims, not staging acceptance. HAT-08 now owns controlled staging and operational evidence. Additional handling remains fail-closed pending package-level attribution for `HubAdditionalOperation`.
