@@ -82,6 +82,100 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReadinessErrorResponse'
+  /geography/states:
+    get:
+      tags: [Geography]
+      operationId: listPublicStates
+      summary: List active states for a country
+      description: Public read-only administrative reference data. This endpoint does not indicate service-zone coverage or parcel availability.
+      x-implementation-status: implemented
+      security: []
+      parameters:
+        - in: query
+          name: countryCode
+          required: false
+          description: ISO 3166-1 alpha-2 country code. Defaults to NG.
+          schema:
+            type: string
+            pattern: '^[A-Z]{2}$'
+            default: NG
+      responses:
+        '200':
+          description: Active states under an active country, sorted by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [id, code, name]
+                          properties:
+                            id: { type: string }
+                            code: { type: string }
+                            name: { type: string }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /geography/lgas:
+    get:
+      tags: [Geography]
+      operationId: listPublicLgas
+      summary: List LGAs or FCT Area Councils for a selected state
+      description: Public read-only reference data scoped to one active state in an active country. An LGA's presence does not imply serviceability.
+      x-implementation-status: implemented
+      security: []
+      parameters:
+        - in: query
+          name: stateId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - in: query
+          name: countryCode
+          required: false
+          description: ISO 3166-1 alpha-2 country code. Defaults to NG.
+          schema:
+            type: string
+            pattern: '^[A-Z]{2}$'
+            default: NG
+      responses:
+        '200':
+          description: LGAs belonging only to the selected active state, sorted by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [id, stateId, code, name]
+                          properties:
+                            id: { type: string }
+                            stateId: { type: string }
+                            code: { type: [string, 'null'] }
+                            name: { type: string }
+        '400':
+          $ref: '#/components/responses/ValidationError'
   /service-zones:
     get:
       tags: [Geography]
