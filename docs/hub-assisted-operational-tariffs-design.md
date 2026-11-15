@@ -70,9 +70,9 @@ No tariff field may represent driver payout, partner execution cost, executor ID
 
 Ordinary hub operations are not independent HAT-09 additional-operation charges to the sender. Their customer-facing treatment remains within the applicable delivery pricing, while partner compensation for receiving and custody is a separate HAT-10 earning/contract question. In particular, the following are operational evidence or workflow transitions, not HAT-09 additional-operation charges:
 
-- Confirmed hub intake / receiving.
+- Confirmed hub intake / receiving. HAT-10A may assess a separate partner entitlement from this evidence under the active partner agreement, without creating a duplicate HAT-09 customer charge.
 - Custody handover, whether driver-to-hub, hub-to-driver or partner-to-hub.
-- Normal hub custody while the parcel awaits its next planned delivery leg.
+- Normal hub custody while the parcel awaits its next planned delivery leg. Multi-leg intermediate custody is not separately charged to the sender, but the partner earns its contracted custody entitlement under HAT-10A.
 - Normal hub release to the next executor.
 
 A hub visit or custody event must never create a handling charge by itself. Rejected, cancelled, expired or unconfirmed handovers are never chargeable.
