@@ -516,6 +516,8 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
             const attributionRows = packageDecisions.map(item => ({
               intakeRecordId: createdIntakeRecord.id,
               parcelBookingId: handover.parcelBookingId,
+              hubPointId: handover.toPartyId,
+              partnerId: hub.partnerId ?? null,
               packageId: item.packageId,
               decision: item.decision,
               recordedByUserId: userId,
@@ -532,6 +534,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               after: {
                 parcelBookingId: handover.parcelBookingId,
                 hubPointId: handover.toPartyId,
+                partnerId: hub.partnerId ?? null,
                 recordedAt: recordedAt.toISOString(),
                 acceptedPackageIds: packageDecisions.filter(item => item.decision === "ACCEPTED").map(item => item.packageId),
                 rejectedPackageIds: packageDecisions.filter(item => item.decision === "REJECTED").map(item => item.packageId),
