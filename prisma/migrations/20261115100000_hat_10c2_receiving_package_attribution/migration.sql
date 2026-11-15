@@ -14,7 +14,11 @@ CREATE TABLE "hub_intake_package_attributions" (
   "rejectionReason" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-  CONSTRAINT "hub_intake_package_attributions_pkey" PRIMARY KEY ("id")
+  CONSTRAINT "hub_intake_package_attributions_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "hub_intake_package_attributions_decision_reason_check" CHECK (
+    ("decision" = 'REJECTED' AND "rejectionReason" IS NOT NULL AND length(btrim("rejectionReason")) >= 3)
+    OR ("decision" = 'ACCEPTED' AND "rejectionReason" IS NULL)
+  )
 );
 
 CREATE UNIQUE INDEX "hub_intake_pkg_attr_intake_package_key"
