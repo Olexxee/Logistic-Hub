@@ -3,6 +3,7 @@ import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js
 import { assessPlatformRouteTariffs, rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
 import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/http/app-error.js";
+import { assertParcelServiceableZoneIds, resolveParcelServiceZonesByCoordinates } from "../geography/parcel-service-zone-resolution.js";
 
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
@@ -334,14 +335,26 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           const replay = await replayOrConflict(tx, client.id, operation, idempotencyKey, payloadHash);
           if (replay) return replay;
           const agreement = await activeAgreement(tx, client.id, input.billingAgreementReference, now);
+          const resolvedZones = await resolveParcelServiceZonesByCoordinates(tx, {
+            pickup: input.pickup,
+            destination: input.destination,
+            pickupZoneHint: input.pickupServiceZoneId,
+            destinationZoneHint: input.destinationServiceZoneId,
+            now,
+          });
+          const resolvedInput = { ...input, ...resolvedZones };
+          await assertParcelServiceableZoneIds(tx, [
+            resolvedInput.pickupServiceZoneId,
+            resolvedInput.destinationServiceZoneId,
+          ], now);
           const expiresAt = new Date(now.getTime() + input.expiresInMinutes * 60_000);
-          const assessment = await buildOptions(tx, { packages: input.packages, input, agreement, now, expiresAt });
+          const assessment = await buildOptions(tx, { packages: input.packages, input: resolvedInput, agreement, now, expiresAt });
           const session = await tx.integrationQuoteSession.create({
             data: {
               clientId: client.id, billingAgreementId: agreement.id, billingAgreementVersion: agreement.version,
               externalReference: input.externalReference, idempotencyKey, payloadHash,
               status: assessment.status, currency: agreement.currency,
-              pickupServiceZoneId: input.pickupServiceZoneId, destinationServiceZoneId: input.destinationServiceZoneId,
+              pickupServiceZoneId: resolvedInput.pickupServiceZoneId, destinationServiceZoneId: resolvedInput.destinationServiceZoneId,
               pickupAddress: input.pickupAddress, pickupLatitude: input.pickup.latitude, pickupLongitude: input.pickup.longitude,
               destinationAddress: input.destinationAddress, destinationLatitude: input.destination.latitude, destinationLongitude: input.destination.longitude,
               recipientName: input.recipientName, recipientPhone: input.recipientPhone,
