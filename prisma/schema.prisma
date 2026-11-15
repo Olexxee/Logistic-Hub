@@ -549,8 +549,6 @@ model User {
   hubMemberships HubPointOperator[]
   hubDriverAssignmentRequests HubDriverAssignmentRequest[] @relation("HubDriverAssignmentRequestMembership")
   hubDriverAssignmentEvidence HubDriverAssignmentEvidence[] @relation("HubDriverAssignmentEvidenceMembership")
-  initiatedHubDriverAssignmentRequests HubDriverAssignmentRequest[] @relation("HubDriverAssignmentRequestActor")
-  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[] @relation("HubDriverAssignmentEvidenceActor")
   initiatedCustodyHandovers CustodyHandover[] @relation("CustodyHandoverInitiator")
   confirmedCustodyHandovers CustodyHandover[] @relation("CustodyHandoverConfirmer")
   reportedOperationalCases OperationalCase[] @relation("OperationalCaseReporter")
@@ -976,8 +974,6 @@ model HubPoint {
   originDeliveryLegs DeliveryLeg[] @relation("DeliveryLegOriginHub")
   destinationDeliveryLegs DeliveryLeg[] @relation("DeliveryLegDestinationHub")
   operators HubPointOperator[]
-  hubDriverAssignmentRequests HubDriverAssignmentRequest[]
-  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
   application HubApplication?
   custodyHandovers CustodyHandover[]
   operationalCases OperationalCase[]
@@ -1140,8 +1136,6 @@ model ParcelBooking {
   operationalCases       OperationalCase[]
   hubIntakeRecords       HubIntakeRecord[]
   additionalOperations   HubAdditionalOperation[]
-  hubDriverAssignmentRequests HubDriverAssignmentRequest[]
-  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
   parcelPackages         ParcelBookingPackage[]
   integrationPaymentAttestation IntegrationPaymentAttestation?
   integrationEvents              IntegrationShipmentEvent[]
