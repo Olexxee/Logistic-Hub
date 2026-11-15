@@ -62,7 +62,13 @@ ALTER TABLE "hub_additional_operation_charge_assessment_items"
   ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_nonnegative_amounts_check"
   CHECK ("customerChargeMinor" > 0 AND "platformChargeMinor" >= 0 AND "totalCustomerChargeMinor" = "customerChargeMinor" + "platformChargeMinor"),
   ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_positive_weight_check"
-  CHECK ("weightGramsSnapshot" > 0);
+  CHECK ("weightGramsSnapshot" > 0),
+  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_positive_dimensions_check"
+  CHECK (
+    ("lengthMmSnapshot" IS NULL OR "lengthMmSnapshot" > 0)
+    AND ("widthMmSnapshot" IS NULL OR "widthMmSnapshot" > 0)
+    AND ("heightMmSnapshot" IS NULL OR "heightMmSnapshot" > 0)
+  );
 
 ALTER TABLE "hub_additional_operation_charge_assessments"
   ADD CONSTRAINT "hub_additional_operation_charge_assessments_nonnegative_amounts_check"
