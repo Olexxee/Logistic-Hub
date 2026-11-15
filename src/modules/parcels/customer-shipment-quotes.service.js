@@ -282,7 +282,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         });
         if (lock.count !== 1) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
 
-        const route = await resolveDeliveryRoute({ tx, booking: { ...booking, packages } });
+        const route = await resolveDeliveryRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
         let assessment;
         let candidate;
