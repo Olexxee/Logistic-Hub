@@ -381,7 +381,7 @@ test("hub-assisted integration quote rejects acceptance when the resolved hub ro
       client, quoteSessionId: quote.body.quoteSession.id, optionId: state.options[0].id,
       idempotencyKey: "quote-hub-assisted-route-change-accept",
     }),
-    error => error.code === "OPERATIONAL_ROUTE_CHANGED",
+    error => error.code === "INTEGRATION_QUOTE_ROUTE_CHANGED",
   );
   assert.equal(state.sessions[0].status, "QUOTED");
 });
