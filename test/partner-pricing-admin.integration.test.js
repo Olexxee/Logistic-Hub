@@ -117,6 +117,7 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
         registrationType: "CAC_RC",
         registrationReference: `RC-${tag}`,
         verificationEvidenceReference: `KYC-CASE-${tag}`,
+        reason: "Reviewed corporate registration evidence against the partner record.",
       },
     });
     assert.equal(beneficiaryIdentity.status, 201);
@@ -144,6 +145,10 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
       where: { id: beneficiaryIdentity.json.data.identity.id }, data: { legalName: "Tampered" },
     }).catch(error => error);
     assert.ok(immutableIdentityUpdate instanceof Error);
+    const immutableAgreementUpdate = await prisma.partnerAgreementRevision.updateMany({
+      where: { id: activatedAgreement.json.data.revision.id }, data: { reference: "TAMPERED" },
+    }).catch(error => error);
+    assert.ok(immutableAgreementUpdate instanceof Error);
 
     const agreementList = await call(`/admin/transport-partners/${partner.id}/agreements?status=ACTIVE&page=1&limit=10`);
     assert.equal(agreementList.status, 200);
@@ -214,10 +219,12 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
 
     const updatedProfile = await call(`/admin/transport-partners/${partner.id}`, {
       method: "PATCH",
-      body: { contactName: "Updated Contact", reason: "Corrected partner contact record." },
+      body: { contactName: "Updated Contact", legalName: "Mutable Profile Name", reason: "Corrected partner contact record." },
     });
     assert.equal(updatedProfile.status, 200);
     assert.equal(updatedProfile.json.data.partner.contactName, "Updated Contact");
+    const persistedAgreementRevision = await prisma.partnerAgreementRevision.findUnique({ where: { id: activatedAgreement.json.data.revision.id } });
+    assert.equal(persistedAgreementRevision.termsSnapshot.beneficiary.legalName, `Integration Legal Entity ${tag}`);
     const profileAudit = await prisma.operationalAuditEvent.findFirst({
       where: { entityType: "TRANSPORT_PARTNER", entityId: partner.id, action: "PARTNER_PROFILE_UPDATED" },
     });
