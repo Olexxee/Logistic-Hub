@@ -2,6 +2,8 @@
 
 ## Geography and serviceability
 
+- [Sender-to-Delivery Workflow](docs/sender-to-delivery-workflow-readme.md) — end-to-end operating model from Admin geography/service configuration through sender location capture, quoting, dispatch, custody, delivery, exceptions and financial close-out. Records the State → LGA sender-selection gap and the remaining SFW implementation sections.
+
 - [Hub-assisted operational tariffs design](docs/hub-assisted-operational-tariffs-design.md) — HAT-01 through HAT-06 are merged. HAT-04 ordinary customer quote lifecycle is now on backend `main` (PR #170 fixed the earlier stacked-branch merge gap); HAT-05 integration quoting and HAT-06 Admin UI are merged. HAT-07 is adding regression coverage for stale routes, tariff/availability/agreement changes, expiry and idempotent acceptance. Additional handling remains fail-closed pending package-level attribution; ordinary intake/custody remains non-billable.
 
 - [Platform-operated route pricing](docs/platform-operated-route-pricing.md) — explicit corridor approval, versioned customer tariffs and independent driver payouts.
