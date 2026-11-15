@@ -160,6 +160,7 @@ export function createHubServiceTariffsService({ prismaClient, clock = () => new
         }
         if (card.effectiveFrom > now || (card.effectiveUntil && card.effectiveUntil <= now)) return { blocker: "CARD_OUTSIDE_EFFECTIVE_DATES" };
         if (!card.rates.length) return { blocker: "NO_RATES" };
+        if (card.rates.some(rate => validateRateShape(rate))) return { blocker: "INVALID_RATE_SHAPE" };
         if (assertNoAmbiguousRows(card.rates)) return { blocker: "AMBIGUOUS_RATE_SELECTORS" };
         for (const rate of card.rates) {
           if (rate.hubPointId) {
