@@ -2,7 +2,8 @@ import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js
 import { createMultiLegPlan } from "../delivery-legs/delivery-plan.service.js";
 import { ConflictError } from "../../shared/http/app-error.js";
 import { resolveParcelServiceZonesByCoordinates } from "../geography/parcel-service-zone-resolution.js";
-import { assessPlatformRouteTariffs, rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
+import { assessPlatformRouteTariffs } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
+import { assessEndToEndPartnerRates } from "../partner-pricing/end-to-end-partner-rate-assessment.service.js";
 import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
 
 function conflict(code, message) {
@@ -42,156 +43,6 @@ function packageFacts(booking) {
   }));
 }
 
-async function assessEndToEndPartnerRates(tx, { booking, packages, routeSnapshot, now, expiresAt }) {
-  if (packages.some(pkg => !Number.isInteger(pkg.weightGrams) || pkg.weightGrams <= 0)) {
-    return {
-      status: "REQUIRES_MEASUREMENT",
-      reason: "Every package needs a declared or measured weight before a contracted rate can be matched. No estimated weight is generated.",
-      options: [],
-    };
-  }
-
-  const pricingRules = await tx.pricingRule.findMany({
-    where: {
-      serviceType: "PARCEL_DELIVERY",
-      isActive: true,
-      currency: booking.currency,
-      effectiveFrom: { lte: now },
-      AND: [
-        { OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] },
-        { OR: [{ serviceZoneId: booking.pickupServiceZoneId }, { serviceZoneId: null }] },
-      ],
-    },
-    orderBy: [{ serviceZoneId: "desc" }, { version: "desc" }],
-  });
-  const pricingRule = pricingRules.find(rule => rule.serviceZoneId === booking.pickupServiceZoneId)
-    ?? pricingRules.find(rule => rule.serviceZoneId == null);
-  if (!pricingRule) {
-    return {
-      status: "REQUIRES_OPERATIONAL_PRICING",
-      reason: "A platform charge has not been configured for this contracted route.",
-      options: [],
-    };
-  }
-
-  const rates = await tx.partnerRate.findMany({
-    where: {
-      originServiceZoneId: booking.pickupServiceZoneId,
-      destinationServiceZoneId: booking.destinationServiceZoneId,
-      serviceType: "PARCEL_DELIVERY",
-      isActive: true,
-      parcelCategory: { in: [...new Set(packages.map(pkg => pkg.packageCategory))] },
-      rateCard: {
-        status: "ACTIVE",
-        currency: booking.currency,
-        effectiveFrom: { lte: now },
-        AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }],
-        agreement: {
-          status: "ACTIVE",
-          currency: booking.currency,
-          effectiveFrom: { lte: now },
-          AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }],
-          partner: { status: "ACTIVE", verificationStatus: "VERIFIED" },
-        },
-      },
-    },
-    include: {
-      rateCard: {
-        include: {
-          agreement: { include: { partner: { select: { id: true, displayName: true } } } },
-        },
-      },
-    },
-    orderBy: [{ rateCardId: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-  });
-
-  const byCard = new Map();
-  for (const rate of rates) {
-    const cardRates = byCard.get(rate.rateCardId) ?? [];
-    cardRates.push(rate);
-    byCard.set(rate.rateCardId, cardRates);
-  }
-
-  const candidates = [];
-  for (const [rateCardId, cardRates] of byCard) {
-    const matched = [];
-    let valid = true;
-    for (let index = 0; index < packages.length; index += 1) {
-      const pkg = packages[index];
-      const matches = cardRates.filter(rate => rate.parcelCategory === pkg.packageCategory && rateFitsPackage(rate, pkg));
-      if (matches.length !== 1) {
-        valid = false;
-        break;
-      }
-      matched.push({
-        packageSequence: index + 1,
-        packageId: pkg.id,
-        rate: matches[0],
-      });
-    }
-    if (!valid) continue;
-    const transport = matched.reduce((sum, item) => sum + item.rate.transportChargeMinor, 0n);
-    const platform = pricingRule.fixedConnectionFeeMinor;
-    candidates.push({
-      rateCardId,
-      agreementId: cardRates[0].rateCard.agreementId,
-      partnerId: cardRates[0].rateCard.agreement.partnerId,
-      partnerName: cardRates[0].rateCard.agreement.partner.displayName,
-      partnerRateId: matched[0].rate.id,
-      transport,
-      platform,
-      total: transport + platform,
-      rateCardVersion: cardRates[0].rateCard.version,
-      packageRateSnapshot: matched.map(item => ({
-        packageSequence: item.packageSequence,
-        packageId: item.packageId,
-        rateId: item.rate.id,
-        transportChargeMinor: item.rate.transportChargeMinor.toString(),
-        estimatedTransitMinutes: item.rate.estimatedTransitMinutes,
-      })),
-      estimatedTransitMinutes: matched.map(item => item.rate.estimatedTransitMinutes)
-        .filter(Number.isInteger).reduce((max, value) => Math.max(max, value), 0) || null,
-    });
-  }
-
-  candidates.sort((a, b) => a.total < b.total ? -1 : a.total > b.total ? 1 : a.rateCardId.localeCompare(b.rateCardId));
-  if (!candidates.length) {
-    return {
-      status: "NO_COVERAGE",
-      reason: "No single active verified partner rate card covers every package on this directed corridor.",
-      options: [],
-    };
-  }
-  const selected = candidates[0];
-  return {
-    status: "QUOTED",
-    reason: null,
-    options: [{
-      source: "PARTNER_RATE_CARD",
-      partnerAgreementId: selected.agreementId,
-      partnerRateId: selected.partnerRateId,
-      currency: booking.currency,
-      transportChargeMinor: selected.transport,
-      platformChargeMinor: selected.platform,
-      totalCustomerChargeMinor: selected.total,
-      estimatedTransitMinutes: selected.estimatedTransitMinutes,
-      packageRateSnapshot: selected.packageRateSnapshot,
-      routeSnapshot,
-      expiresAt,
-      inputSnapshot: {
-        source: "PARTNER_RATE_CARD",
-        routeSnapshot,
-        partnerId: selected.partnerId,
-        partnerName: selected.partnerName,
-        partnerRateCardId: selected.rateCardId,
-        partnerRateCardVersion: selected.rateCardVersion,
-        partnerRateSnapshots: selected.packageRateSnapshot,
-        pricingRuleId: pricingRule.id,
-        pricingRuleVersion: pricingRule.version,
-      },
-    }],
-  };
-}
 
 function customerOperationalLegBreakdown(legs) {
   return legs.map(leg => ({
@@ -368,7 +219,14 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             },
           };
         } else {
-          const result = await assessEndToEndPartnerRates(tx, { booking, packages, routeSnapshot, now, expiresAt });
+          const result = await assessEndToEndPartnerRates({
+            tx,
+            originServiceZoneId: booking.pickupServiceZoneId,
+            destinationServiceZoneId: booking.destinationServiceZoneId,
+            packages,
+            currency: booking.currency,
+            now,
+          });
           if (result.status !== "QUOTED") {
             return {
               assessment: {
@@ -382,7 +240,31 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
               quote: null,
             };
           }
-          candidate = result.options[0];
+          const selected = result.options[0];
+          candidate = {
+            source: "PARTNER_RATE_CARD",
+            partnerAgreementId: selected.agreementId,
+            partnerRateId: selected.partnerRateId,
+            currency: booking.currency,
+            transportChargeMinor: selected.transportChargeMinor,
+            platformChargeMinor: selected.platformChargeMinor,
+            totalCustomerChargeMinor: selected.totalCustomerChargeMinor,
+            estimatedTransitMinutes: selected.estimatedTransitMinutes,
+            packageRateSnapshot: selected.packageRateSnapshot,
+            routeSnapshot,
+            expiresAt,
+            inputSnapshot: {
+              source: "PARTNER_RATE_CARD",
+              routeSnapshot,
+              partnerId: selected.partnerId,
+              partnerName: selected.partnerName,
+              partnerRateCardId: selected.rateCardId,
+              partnerRateCardVersion: selected.rateCardVersion,
+              partnerRateSnapshots: selected.packageRateSnapshot,
+              pricingRuleId: result.pricingRuleId,
+              pricingRuleVersion: result.pricingRuleVersion,
+            },
+          };
           assessment = {
             status: "DECLARED",
             source: "PARTNER_RATE_CARD",
