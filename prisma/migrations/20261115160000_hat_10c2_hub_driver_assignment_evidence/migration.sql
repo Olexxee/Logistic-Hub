@@ -75,7 +75,7 @@ BEGIN
   SELECT * INTO hub FROM "hub_points" WHERE "id" = NEW."hubPointId";
   SELECT * INTO membership FROM "hub_point_operators" WHERE "id" = NEW."hubPointOperatorId";
   SELECT * INTO leg FROM "delivery_legs" WHERE "id" = NEW."deliveryLegId";
-  IF NOT FOUND OR leg."parcelBookingId" <> NEW."parcelBookingId" OR leg."originHubPointId" <> NEW."hubPointId"
+  IF hub."id" IS NULL OR membership."id" IS NULL OR leg."id" IS NULL OR leg."parcelBookingId" <> NEW."parcelBookingId" OR leg."originHubPointId" <> NEW."hubPointId"
     OR hub."status" <> 'ACTIVE' OR hub."partnerId" IS DISTINCT FROM NEW."partnerId"
     OR membership."hubPointId" <> NEW."hubPointId" OR membership."userId" <> NEW."operatorUserId"
     OR membership."isActive" <> TRUE OR membership."canDispatch" <> TRUE
@@ -104,7 +104,7 @@ BEGIN
   SELECT * INTO leg FROM "delivery_legs" WHERE "id" = NEW."deliveryLegId";
   SELECT * INTO hub FROM "hub_points" WHERE "id" = NEW."hubPointId";
   SELECT * INTO membership FROM "hub_point_operators" WHERE "id" = NEW."hubPointOperatorId";
-  IF request_row."id" IS NULL OR offer_row."id" IS NULL OR assignment_row."id" IS NULL OR leg."id" IS NULL THEN
+  IF request_row."id" IS NULL OR offer_row."id" IS NULL OR assignment_row."id" IS NULL OR leg."id" IS NULL OR hub."id" IS NULL OR membership."id" IS NULL THEN
     RAISE EXCEPTION 'Hub assignment evidence references a missing source record.' USING ERRCODE = '23503';
   END IF;
   IF request_row."parcelBookingId" <> NEW."parcelBookingId"
@@ -122,6 +122,7 @@ BEGIN
     OR assignment_row."vehicleId" <> NEW."vehicleId"
     OR assignment_row."status" <> 'ACCEPTED'
     OR assignment_row."acceptedAt" IS DISTINCT FROM NEW."assignedAt"
+    OR NEW."assignedAt" < request_row."requestedAt"
     OR leg."originHubPointId" <> NEW."hubPointId"
     OR hub."status" <> 'ACTIVE'
     OR hub."partnerId" IS DISTINCT FROM NEW."partnerId"
