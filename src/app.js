@@ -31,6 +31,7 @@ import { platformOperationalTariffRouter } from "./modules/platform-operational-
 import { platformDriverPayoutRouter } from "./modules/platform-operational-pricing/platform-driver-payout.routes.js";
 import { partnerExecutionRouter } from "./modules/partner-execution/partner-execution.routes.js";
 import { custodyRouter } from "./modules/custody/custody.routes.js";
+import { hubAdditionalOperationsRouter } from "./modules/hub-additional-operations/hub-additional-operations.routes.js";
 import { operationalCasesRouter } from "./modules/operational-cases/operational-cases.routes.js";
 import { operationsControlRouter } from "./modules/operations-control/operations-control.routes.js";
 import { partnerSettlementRouter } from "./modules/partner-settlement/partner-settlement.routes.js";
@@ -152,6 +153,7 @@ app.use("/api/v1/finance", financeRouter);
 app.use("/api/v1", partnerPricingRouter);
 app.use("/api/v1", partnerExecutionRouter);
 app.use("/api/v1", custodyRouter);
+app.use("/api/v1", hubAdditionalOperationsRouter);
 app.use("/api/v1", operationalCasesRouter);
 app.use("/api/v1", operationsControlRouter);
 app.use("/api/v1", partnerSettlementRouter);
