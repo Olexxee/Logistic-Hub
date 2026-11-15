@@ -358,6 +358,16 @@ export function createCustodyRepository({ prismaClient }) {
     createHubIntakeRecord(data, tx = prismaClient) {
       return tx.hubIntakeRecord.create({ data });
     },
+    findParcelBookingPackages(parcelBookingId, tx = prismaClient) {
+      return tx.parcelBookingPackage.findMany({
+        where: { parcelBookingId },
+        select: { id: true, parcelBookingId: true, packageSequence: true },
+        orderBy: [{ packageSequence: "asc" }, { id: "asc" }],
+      });
+    },
+    createHubIntakePackageAttributions(data, tx = prismaClient) {
+      return tx.hubIntakePackageAttribution.createMany({ data });
+    },
     findActiveHubOperationalCase({ deliveryLegId, hubPointId, type }, tx = prismaClient) {
       return tx.operationalCase.findFirst({
         where: {
