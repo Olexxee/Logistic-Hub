@@ -87,10 +87,7 @@ export function createHubAdditionalOperationsRouter({ prismaClient = prisma, aut
     }
     req.idempotencyKey = key.trim();
     return next();
-  }, validateBody(requestSchema), (req, _res, next) => {
-    req.body.idempotencyKey = req.idempotencyKey;
-    return next();
-  }, asyncWrapper(controller.create));
+  }, validateBody(requestSchema), asyncWrapper(controller.create));
   router.post("/hub-operations/additional-operations/:operationId/authorize", authMiddleware, validateParams, validateBody(authorizationSchema), asyncWrapper(controller.authorize));
   router.post("/hub-operations/additional-operations/:operationId/customer-authorization", authMiddleware, validateParams, validateBody(customerAuthorizationSchema), asyncWrapper(controller.authorizeByCustomer));
   router.post("/hub-operations/additional-operations/:operationId/complete", authMiddleware, validateParams, validateBody(completionSchema), asyncWrapper(controller.complete));
