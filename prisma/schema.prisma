@@ -1862,7 +1862,7 @@ model PartnerHubServiceRateCard {
   rates     PartnerHubServiceRate[]
 
   @@unique([agreementId, version])
-  @@index([agreementId, status, effectiveFrom, effectiveUntil], map: "partner_hub_service_rate_cards_agreementId_status_effectiveFrom_effectiveUntil_idx")
+  @@index([agreementId, status, effectiveFrom, effectiveUntil], map: "partner_hub_service_rate_cards_agreementId_status_effectiveFrom")
   @@map("partner_hub_service_rate_cards")
 }
 
@@ -1881,7 +1881,7 @@ model PartnerHubServiceRate {
   rateCard PartnerHubServiceRateCard @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
   hubPoint HubPoint?                 @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
 
-  @@index([rateCardId, serviceCategory, serviceUnit], map: "partner_hub_service_rates_rateCardId_serviceCategory_serviceUnit_idx")
+  @@index([rateCardId, serviceCategory, serviceUnit], map: "partner_hub_service_rates_rateCardId_serviceCategory_serviceUni")
   @@index([hubPointId])
   @@map("partner_hub_service_rates")
 }
