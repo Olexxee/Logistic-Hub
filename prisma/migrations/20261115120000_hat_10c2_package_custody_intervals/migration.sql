@@ -2,11 +2,11 @@ CREATE TYPE "HubCustodyPackageEventType" AS ENUM ('OPENED', 'CLOSED');
 
 CREATE TABLE "hub_custody_package_events" (
   "id" TEXT NOT NULL, "eventType" "HubCustodyPackageEventType" NOT NULL,
-  "intakeAttributionId" TEXT NOT NULL, "openingEventId" TEXT, "handoverId" TEXT,
+  "intakeAttributionId" TEXT NOT NULL, "openingEventId" TEXT, "handoverId" TEXT NOT NULL,
   "parcelBookingId" TEXT NOT NULL, "deliveryLegId" TEXT NOT NULL, "hubPointId" TEXT NOT NULL,
   "partnerId" TEXT, "packageId" TEXT NOT NULL, "actorUserId" TEXT NOT NULL,
-  "eventAt" TIMESTAMP(3) NOT NULL, "fromPartyType" "CustodyPartyType", "fromPartyId" TEXT,
-  "toPartyType" "CustodyPartyType", "toPartyId" TEXT, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "eventAt" TIMESTAMP(3) NOT NULL, "fromPartyType" "CustodyPartyType" NOT NULL, "fromPartyId" TEXT NOT NULL,
+  "toPartyType" "CustodyPartyType" NOT NULL, "toPartyId" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "hub_custody_package_events_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "hub_custody_package_events_shape_check" CHECK (
     ("eventType" = 'OPENED' AND "openingEventId" IS NULL AND "handoverId" IS NOT NULL AND "toPartyType" = 'HUB' AND "toPartyId" = "hubPointId")
@@ -37,11 +37,17 @@ BEGIN
   END IF;
   SELECT * INTO handover FROM "custody_handovers" WHERE "id" = NEW."handoverId";
   IF NOT FOUND OR handover."status" <> 'CONFIRMED' OR handover."parcelBookingId" <> NEW."parcelBookingId"
-    OR handover."deliveryLegId" <> NEW."deliveryLegId" THEN
-    RAISE EXCEPTION 'Custody event must reference a confirmed matching handover.' USING ERRCODE = '23514';
+    OR handover."deliveryLegId" <> NEW."deliveryLegId" OR handover."hubPointId" <> NEW."hubPointId"
+    OR handover."confirmedByUserId" <> NEW."actorUserId"
+    OR NEW."fromPartyType" IS DISTINCT FROM handover."fromPartyType"
+    OR NEW."fromPartyId" IS DISTINCT FROM handover."fromPartyId"
+    OR NEW."toPartyType" IS DISTINCT FROM handover."toPartyType"
+    OR NEW."toPartyId" IS DISTINCT FROM handover."toPartyId"
+    OR NEW."eventAt" <> handover."confirmedAt" THEN
+    RAISE EXCEPTION 'Custody event must match the confirmed handover, actor and event time.' USING ERRCODE = '23514';
   END IF;
   IF NEW."eventType" = 'OPENED' THEN
-    IF handover."toPartyType" <> 'HUB' OR handover."toPartyId" <> NEW."hubPointId" OR NEW."eventAt" <> handover."confirmedAt" THEN
+    IF handover."toPartyType" <> 'HUB' OR handover."toPartyId" <> NEW."hubPointId" OR NEW."openingEventId" IS NOT NULL THEN
       RAISE EXCEPTION 'Opening event must match the confirmed receiving hub handover.' USING ERRCODE = '23514';
     END IF;
   ELSE
@@ -50,8 +56,7 @@ BEGIN
       OR opening."parcelBookingId" <> NEW."parcelBookingId" OR opening."deliveryLegId" <> NEW."deliveryLegId"
       OR opening."hubPointId" <> NEW."hubPointId" OR opening."partnerId" IS DISTINCT FROM NEW."partnerId"
       OR opening."packageId" <> NEW."packageId" OR handover."fromPartyType" <> 'HUB'
-      OR handover."fromPartyId" <> NEW."hubPointId" OR NEW."eventAt" <> handover."confirmedAt"
-      OR NEW."eventAt" < opening."eventAt" THEN
+      OR handover."fromPartyId" <> NEW."hubPointId" OR NEW."eventAt" < opening."eventAt" THEN
       RAISE EXCEPTION 'Closing event must close its matching open package custody event.' USING ERRCODE = '23514';
     END IF;
   END IF;
