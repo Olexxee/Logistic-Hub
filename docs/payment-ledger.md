@@ -203,3 +203,20 @@ Every exception creates a durable reconciliation record or support case, with a 
 - Customer cannot access another customer's payment.
 - Driver cannot change fare, connection fee or payout amount.
 - Manual adjustments require permission, reason and audit record.
+
+
+## 11. HAT-09 additional-operation financial boundary
+
+A HAT-09C assessment is not a payment authorization, receivable collection, platform revenue posting or hub payable. It is an immutable calculation snapshot tied to a completed, authorized additional operation and the original accepted shipment quote snapshot.
+
+Do not route it through the ordinary booking payment initializer: that flow derives its amount from the booking's existing `customerPayableMinor` and creates a `PaymentAttempt` linked to the booking. Changing the accepted quote or booking payable to include a later service would rewrite the historical commercial agreement.
+
+A future collection implementation must use a separate assessment-linked disclosure and collection identity, with independent idempotency, provider reference, expected amount/currency, verification, refund balance and reconciliation. Refunds must be bounded by the additional collection, not accidentally consume or reverse the original shipment payment.
+
+Ledger posting must separately identify gross customer collection, provider clearing and fees, platform revenue, and any approved hub liability. A hub beneficiary and payable must not be inferred from the current `platformChargeMinor` field. Existing `PartnerPayable` is assignment-scoped and is not a generic hub payable. Driver payout must remain separate and must not be used to route hub-handling proceeds.
+
+The current `LedgerEntry` model groups rows by `journalReference` but has no journal parent or database-enforced aggregate balance. A dedicated immutable journal-posting boundary and independent balance/reconciliation tests are required before additional-operation financial posting.
+
+Integration-owned shipments remain blocked until the buyer-consent contract explicitly identifies who may authorize an incremental charge. An integration client’s API credential or shipment-creation authority is not buyer consent.
+
+No HAT-09 financial activation is approved by this design note. Payment/refund feature flags remain unchanged, no provider call is made, and no environment migration is authorized.
