@@ -180,11 +180,11 @@ The exact Prisma models, relations, indexes, constraints and migration sequence 
 
 ## 10. Scope boundaries and next slices
 
-HAT-10A establishes the earning/commission policy and source-event mapping only.
+HAT-10A establishes the earning/commission policy and source-event mapping. HAT-10B defines the typed partner hub-service tariff and agreement snapshot design in [HAT-10B](hat-10b-hub-service-rate-design.md); implementation remains gated.
 
 | Slice | Scope | Not authorized by HAT-10A |
 |---|---|---|
-| HAT-10B | Typed partner service tariffs and agreement snapshots for receiving, custody/storage and hub assignment | No live tariff publication or charge activation |
+| HAT-10B | Typed partner hub-service rate-card and agreement snapshot design (documented in a separate phase) | No schema/API/runtime implementation or tariff publication |
 | HAT-10C | Source-event earning assessment and idempotent gross partner entitlement records | No collection, payout or settlement |
 | HAT-10D | 5% commission subledger, direct-collection remittance and partner statements | No bank transfer or automatic account restriction |
 | HAT-10E | Customer platform-fee disclosure/assessment and collection boundary | No live payment-provider calls |
