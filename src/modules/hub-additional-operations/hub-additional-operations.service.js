@@ -162,9 +162,10 @@ export function createHubAdditionalOperationsService({ prismaClient, clock = () 
       });
     },
 
-    async authorizeByCustomer({ operationId, actorUserId }) {
+    async authorizeByCustomer({ operationId, actorUserId, accepted }) {
       return serializableTransaction(prismaClient, async tx => {
         const current = await requireOperation(tx, operationId);
+        if (accepted !== true) throw conflict("CUSTOMER_CONFIRMATION_REQUIRED", "The sender must explicitly accept the additional operation.");
         if (current.parcelBooking.senderId !== actorUserId) throw forbidden();
         if (current.status === "CANCELLED" || current.status === "COMPLETED") {
           throw conflict("INVALID_OPERATION_STATE", "This additional operation is no longer awaiting customer authorization.");
