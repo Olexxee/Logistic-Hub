@@ -1030,14 +1030,31 @@ test("PostgreSQL allows only one concurrent integration quote acceptance", { ski
     assert.equal(acceptanceRecords[0].responseStatus, 200);
     assert.equal(acceptanceRecords[0].responseBody.status, "SELECTED");
   } finally {
-    if (quoteSessionId) {
-      await prisma.integrationIdempotencyRecord.deleteMany({
-        where: { clientId: client?.id, operation: `integration.quote.accept:${quoteSessionId}` },
+    if (agreement) {
+      const relatedSessions = await prisma.integrationQuoteSession.findMany({
+        where: { billingAgreementId: agreement.id },
+        select: { id: true },
       });
-      await prisma.integrationPaymentAttestation.deleteMany({ where: { quoteSessionId } });
-      await prisma.integrationQuoteOption.deleteMany({ where: { quoteSessionId } });
-      await prisma.integrationQuotePackage.deleteMany({ where: { quoteSessionId } });
-      await prisma.integrationQuoteSession.deleteMany({ where: { id: quoteSessionId } });
+      const relatedSessionIds = relatedSessions.map(session => session.id);
+      if (relatedSessionIds.length) {
+        await prisma.integrationPaymentAttestation.deleteMany({
+          where: { quoteSessionId: { in: relatedSessionIds } },
+        });
+        await prisma.integrationQuoteOption.deleteMany({
+          where: { quoteSessionId: { in: relatedSessionIds } },
+        });
+        await prisma.integrationQuotePackage.deleteMany({
+          where: { quoteSessionId: { in: relatedSessionIds } },
+        });
+        await prisma.integrationQuoteSession.deleteMany({
+          where: { id: { in: relatedSessionIds } },
+        });
+      }
+    }
+    if (quoteSessionId && client) {
+      await prisma.integrationIdempotencyRecord.deleteMany({
+        where: { clientId: client.id, operation: `integration.quote.accept:${quoteSessionId}` },
+      });
     }
     if (client) {
       await prisma.integrationExternalReference.deleteMany({ where: { clientId: client.id } });
