@@ -307,3 +307,14 @@ HAT-10C3-B implements the identity and contract snapshot prerequisites identifie
 Existing partners with only `verificationStatus = VERIFIED` but no beneficiary identity revision cannot activate a new agreement until an admin verifies and records the contracting beneficiary. This is intentional: historical legal identity cannot safely be fabricated from mutable profile fields. Existing active agreements are not backfilled or retroactively assigned an identity revision by this migration. They remain ineligible for C3 earning assessment until a separately reviewed, event-time-safe migration/backfill policy is approved.
 
 C3-B does not add earning assessments, commission accruals, payables, platform fees, payment/refund actions, ledger entries, payouts or settlements.
+
+
+## HAT-10C3-C — immutable earning assessment foundation
+
+The assessment foundation adds `PartnerEarningAssessment` as a calculation-only, append-only record. It uses three typed nullable source relations—accepted package attribution, completed custody closing event, or committed hub assignment evidence—and a database check requires exactly one source whose category matches the relation. This avoids a polymorphic source ID that cannot be protected by ordinary foreign keys.
+
+Each record snapshots the partner, verified beneficiary revision, approved agreement revision, published service rate card and exact rate row. The source event timestamp is checked against the beneficiary, agreement and rate-card effective windows. The source relation is checked against its authoritative package/hub/booking/leg/partner identity. The assessment stores integer minor-unit unit amount, quantity, gross entitlement, 500-basis-point commission, the `HALF_UP_MINOR_UNIT_V1` rounding policy and immutable JSON snapshots.
+
+Database uniqueness protects each source identity and policy version; source-specific composite unique indexes prevent duplicate assessments for the same evidence and policy version while leaving room for a future, explicitly versioned reassessment policy. Updates and deletes are rejected. Corrections must be introduced through a future explicit compensating-assessment design, not by editing history.
+
+This slice creates no assessment processors, commission balances, partner payables, remittance records, platform fees, payment attempts, refunds, ledger entries, payouts or settlements. No existing agreement or source event is backfilled. All three source categories remain gated on an explicit assessment service and PostgreSQL concurrency/integrity tests before any operational use.

@@ -1509,6 +1509,7 @@ model HubDriverAssignmentRequest {
   operator User @relation("HubDriverAssignmentRequestActor", fields: [operatorUserId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_requests_operator_fkey")
   membership HubPointOperator @relation("HubDriverAssignmentRequestMembership", fields: [hubPointOperatorId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_requests_membership_fkey")
   offers DeliveryLegOffer[]
+  earningAssessments PartnerEarningAssessment[] @relation("EarningAssessmentAssignmentSource")
   evidence HubDriverAssignmentEvidence?
 
   @@index([hubPointId, requestedAt], map: "hub_driver_assignment_requests_hub_requested_idx")
@@ -1882,7 +1883,9 @@ model TransportPartner {
   updatedAt          DateTime           @updatedAt
 
   agreements PartnerAgreement[]
+  earningAssessments PartnerEarningAssessment[]
   beneficiaryIdentityRevisions PartnerBeneficiaryIdentityRevision[]
+  earningAssessments PartnerEarningAssessment[]
   agreementRevisions PartnerAgreementRevision[]
   members TransportPartnerMember[]
   deliveryAssignments PartnerDeliveryAssignment[]
@@ -1973,11 +1976,63 @@ model PartnerAgreementRevision {
   agreement PartnerAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
   partner TransportPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   beneficiaryIdentityRevision PartnerBeneficiaryIdentityRevision @relation(fields: [beneficiaryIdentityRevisionId], references: [id], onDelete: Restrict)
+  earningAssessments PartnerEarningAssessment[]
+  approvedBy User @relation("PartnerAgreementRevisionApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
   approvedBy User @relation("PartnerAgreementRevisionApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
 
   @@unique([agreementId, version])
   @@index([partnerId, effectiveFrom, effectiveUntil])
   @@map("partner_agreement_revisions")
+}
+
+
+model PartnerEarningAssessment {
+  id                              String   @id @default(cuid())
+  partnerId                       String
+  beneficiaryIdentityRevisionId   String
+  agreementRevisionId             String
+  rateCardId                      String
+  rateId                          String
+  category                        PartnerHubServiceCategory
+  policyVersion                   String
+  sourceReceivingAttributionId    String?
+  sourceCustodyClosingEventId     String?
+  sourceAssignmentEvidenceId      String?
+  sourceEventAt                   DateTime
+  sourceEvidenceReference          String
+  parcelBookingId                 String
+  deliveryLegId                   String
+  hubPointId                      String
+  packageId                       String?
+  currency                        String
+  unitAmountMinor                 BigInt
+  quantity                        BigInt
+  grossEntitlementMinor           BigInt
+  commissionBps                   Int      @default(500)
+  commissionAmountMinor           BigInt
+  roundingPolicyVersion           String
+  sourceSnapshot                  Json
+  beneficiarySnapshot             Json
+  agreementSnapshot               Json
+  rateSnapshot                    Json
+  assessedAt                      DateTime @default(now())
+  createdAt                       DateTime @default(now())
+
+  partner TransportPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  beneficiaryIdentityRevision PartnerBeneficiaryIdentityRevision @relation(fields: [beneficiaryIdentityRevisionId], references: [id], onDelete: Restrict)
+  agreementRevision PartnerAgreementRevision @relation(fields: [agreementRevisionId], references: [id], onDelete: Restrict)
+  rateCard PartnerHubServiceRateCard @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
+  rate PartnerHubServiceRate @relation(fields: [rateId], references: [id], onDelete: Restrict)
+  receivingSource HubIntakePackageAttribution? @relation("EarningAssessmentReceivingSource", fields: [sourceReceivingAttributionId], references: [id], onDelete: Restrict)
+  custodySource HubCustodyPackageEvent? @relation("EarningAssessmentCustodySource", fields: [sourceCustodyClosingEventId], references: [id], onDelete: Restrict)
+  assignmentSource HubDriverAssignmentEvidence? @relation("EarningAssessmentAssignmentSource", fields: [sourceAssignmentEvidenceId], references: [id], onDelete: Restrict)
+
+  @@unique([sourceReceivingAttributionId, policyVersion], map: "partner_earning_assessments_receiving_policy_key")
+  @@unique([sourceCustodyClosingEventId, policyVersion], map: "partner_earning_assessments_custody_policy_key")
+  @@unique([sourceAssignmentEvidenceId, policyVersion], map: "partner_earning_assessments_assignment_policy_key")
+  @@index([partnerId, assessedAt], map: "partner_earning_assessments_partner_assessed_idx")
+  @@index([category, sourceEventAt], map: "partner_earning_assessments_category_event_idx")
+  @@map("partner_earning_assessments")
 }
 
 model PartnerRateCard {
@@ -2015,6 +2070,7 @@ model PartnerHubServiceRateCard {
   updatedAt      DateTime              @updatedAt
 
   agreement PartnerAgreement        @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  earningAssessments PartnerEarningAssessment[]
   rates     PartnerHubServiceRate[]
 
   @@unique([agreementId, version])
@@ -2035,6 +2091,8 @@ model PartnerHubServiceRate {
   createdAt           DateTime                 @default(now())
 
   rateCard PartnerHubServiceRateCard @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
+  earningAssessments PartnerEarningAssessment[]
+  hubPoint HubPoint?                 @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
   hubPoint HubPoint?                 @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
 
   @@index([rateCardId, serviceCategory, serviceUnit], map: "partner_hub_service_rates_rateCardId_serviceCategory_serviceUni")
@@ -2477,6 +2535,7 @@ model HubIntakePackageAttribution {
   package      ParcelBookingPackage @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict, map: "hub_intake_pkg_attr_package_booking_fkey")
   recordedBy   User             @relation("HubIntakePackageAttributionRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict, map: "hub_intake_pkg_attr_recorded_by_fkey")
   partner      TransportPartner? @relation(fields: [partnerId], references: [id], onDelete: Restrict, map: "hub_intake_pkg_attr_partner_fkey")
+  earningAssessments PartnerEarningAssessment[] @relation("EarningAssessmentReceivingSource")
   custodyPackageEvents HubCustodyPackageEvent[]
 
   @@unique([intakeRecordId, packageId], map: "hub_intake_pkg_attr_intake_package_key")
@@ -2507,6 +2566,7 @@ model HubCustodyPackageEvent {
 
   intakeAttribution HubIntakePackageAttribution @relation(fields: [intakeAttributionId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_attribution_fkey")
   openingEvent      HubCustodyPackageEvent? @relation("HubCustodyPackageEventChain", fields: [openingEventId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_opening_fkey")
+  earningAssessments PartnerEarningAssessment[] @relation("EarningAssessmentCustodySource")
   closingEvents     HubCustodyPackageEvent[] @relation("HubCustodyPackageEventChain")
   handover          CustodyHandover @relation(fields: [handoverId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_handover_fkey")
   actor             User @relation("HubCustodyPackageEventActor", fields: [actorUserId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_actor_fkey")
