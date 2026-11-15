@@ -373,7 +373,16 @@ export function createCustodyRepository({ prismaClient }) {
       });
     },
     createHubIntakePackageAttributions(data, tx = prismaClient) {
-      return tx.hubIntakePackageAttribution.createMany({ data });
+      return tx.hubIntakePackageAttribution.createManyAndReturn({ data });
+    },
+    createHubCustodyPackageEvents(data, tx = prismaClient) {
+      return tx.hubCustodyPackageEvent.createMany({ data });
+    },
+    findOpenHubCustodyPackageEvents(intakeAttributionIds, tx = prismaClient) {
+      return tx.hubCustodyPackageEvent.findMany({
+        where: { eventType: "OPENED", intakeAttributionId: { in: intakeAttributionIds }, closingEvents: { none: {} } },
+        orderBy: [{ eventAt: "asc" }, { id: "asc" }],
+      });
     },
     findActiveHubOperationalCase({ deliveryLegId, hubPointId, type }, tx = prismaClient) {
       return tx.operationalCase.findFirst({
@@ -407,6 +416,7 @@ export function createCustodyRepository({ prismaClient }) {
         include: {
           driverAssignmentHubRecovery: { select: { id: true } },
           disposition: { select: { id: true, status: true, nextDeliveryLegId: true } },
+          packageAttributions: true,
         },
       });
     },

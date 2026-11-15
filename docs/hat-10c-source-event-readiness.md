@@ -177,3 +177,10 @@ The receiving slice introduces `HubIntakePackageAttribution` as an append-only o
 - No earning assessment, tariff resolution, commission, payable, customer fee, payment or settlement is created.
 
 This is only the first C2 source category. Package-level custody intervals and explicit hub-originated driver assignment provenance remain separate implementation gates.
+
+
+## HAT-10C2 package-level custody interval implementation
+
+The custody interval slice adds append-only OPENED/CLOSED package events. OPENED is recorded only for ACCEPTED package attributions and shares the transaction that confirms the receiving hub intake. CLOSED is recorded only when a confirmed outbound hub handover releases the active intake. Both events retain package, booking, delivery leg, hub and partner-owner snapshot identifiers, the event actor, source handover and authoritative handover confirmation timestamp.
+
+A hub release fails closed if any accepted package attribution is missing its unmatched opening event. Rejected packages never open custody intervals. Recovery intakes and legacy booking-level intakes without package attribution remain outside package-based custody assessment. Because outbound release is currently booking-level, all accepted packages in that intake close together; partial-package release is not represented. This is source evidence only and creates no tariff resolution, earning assessment, commission, payable, customer storage charge or payment.

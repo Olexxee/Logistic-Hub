@@ -32,7 +32,8 @@ function tx(overrides = {}) {
     bookingEvent: { create: async ({ data }) => ({ id: "booking-event-custody", createdAt: now, ...data }) },
     integrationShipmentEvent: { findUnique: async () => null },
     parcelBookingPackage: { findMany: async () => [] },
-    hubIntakePackageAttribution: { createMany: async ({ data }) => ({ count: data.length }) },
+    hubIntakePackageAttribution: { createManyAndReturn: async ({ data }) => data.map((item, index) => ({ id: `intake-attribution-${index + 1}`, ...item })) },
+    hubCustodyPackageEvent: { createMany: async ({ data }) => ({ count: data.length }), findMany: async () => [] },
     parcelBooking: { findUnique: async () => ({ id: "booking-1", integrationClientId: null, senderId: "sender-1" }), update: async () => ({}) },
     driverAssignment: { findFirst: async () => null, updateMany: async () => ({ count: 1 }) },
     driverPayout: { upsert: async () => ({ id: "driver-payout-1" }) },
@@ -112,6 +113,68 @@ test("a user who is not the receiving driver cannot confirm a handover", async (
   await assert.rejects(service.confirmHandover({ handoverId: "handover-1", userId: "intruder-1" }), error => error.statusCode === 403);
 });
 
+test("confirmed hub release closes every accepted package custody interval", async () => {
+  const handover = {
+    id: "handover-hub-release", parcelBookingId: "booking-1", deliveryLegId: "leg-2",
+    initiatedByUserId: "hub-operator-1", fromPartyType: "HUB", fromPartyId: "hub-1",
+    toPartyType: "DRIVER", toPartyId: "driver-1", status: "PENDING_CONFIRMATION",
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
+  };
+  const intake = {
+    id: "intake-active-1",
+    packageAttributions: [{
+      id: "intake-attribution-1", parcelBookingId: "booking-1", hubPointId: "hub-1",
+      partnerId: "partner-1", packageId: "package-1", decision: "ACCEPTED",
+    }],
+    driverAssignmentHubRecovery: null,
+    disposition: null,
+  };
+  const opening = {
+    id: "custody-open-1", eventType: "OPENED", intakeAttributionId: "intake-attribution-1",
+    parcelBookingId: "booking-1", deliveryLegId: "leg-1", hubPointId: "hub-1",
+    partnerId: "partner-1", packageId: "package-1", eventAt: new Date("2026-10-30T11:00:00.000Z"),
+  };
+  const calls = { custodyEvents: [], intakeUpdates: [], audits: [] };
+  const { db } = tx({
+    custodyHandover: {
+      findUnique: async () => handover,
+      update: async ({ where, data }) => ({ id: where.id, ...handover, ...data }),
+    },
+    hubIntakeRecord: {
+      findFirst: async () => intake,
+      update: async ({ where, data }) => { calls.intakeUpdates.push(data); return { id: where.id, ...data }; },
+    },
+    hubCustodyPackageEvent: {
+      findMany: async () => [opening],
+      createMany: async ({ data }) => { calls.custodyEvents.push(...data); return { count: data.length }; },
+    },
+    deliveryLeg: { findUnique: async ({ where }) => ({ ...leg, id: where.id, originHubPointId: "hub-1" }) },
+    operationalCase: { findFirst: async () => null },
+    driverProfile: {
+      findUnique: async () => ({ id: "driver-1", userId: "driver-user-1", verificationStatus: "VERIFIED" }),
+      update: async () => ({}),
+    },
+    driverAssignment: {
+      findFirst: async () => ({ id: "assignment-1", status: "ARRIVED_AT_PICKUP" }),
+      updateMany: async () => ({ count: 1 }),
+    },
+    operationalAuditEvent: {
+      create: async ({ data }) => { calls.audits.push(data); return data; },
+    },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  const result = await service.confirmHandover({ handoverId: handover.id, userId: "driver-user-1" });
+  assert.equal(result.handover.status, "CONFIRMED");
+  assert.equal(calls.custodyEvents.length, 1);
+  assert.equal(calls.custodyEvents[0].eventType, "CLOSED");
+  assert.equal(calls.custodyEvents[0].openingEventId, opening.id);
+  assert.equal(calls.custodyEvents[0].packageId, "package-1");
+  assert.equal(calls.custodyEvents[0].handoverId, handover.id);
+  assert.equal(calls.custodyEvents[0].eventAt.getTime(), now.getTime());
+  assert.equal(calls.custodyEvents[0].deliveryLegId, "leg-2");
+  assert.equal(calls.intakeUpdates[0].status, "RELEASED");
+});
+
 test("releasing user cannot confirm their own handover", async () => {
   const handover = {
     id: "handover-1", parcelBookingId: "booking-1", deliveryLegId: "leg-1",
@@ -188,7 +251,7 @@ test("hub intake records immutable accepted and rejected package attribution", a
     parcelBooking: booking,
     conditionAtRelease: "Sealed",
   };
-  const calls = { attributions: [], audits: [] };
+  const calls = { attributions: [], audits: [], custodyEvents: [] };
   const { db } = tx({
     custodyHandover: {
       findUnique: async () => handover,
@@ -212,7 +275,15 @@ test("hub intake records immutable accepted and rejected package attribution", a
       ],
     },
     hubIntakePackageAttribution: {
-      createMany: async ({ data }) => { calls.attributions.push(...data); return { count: data.length }; },
+      createManyAndReturn: async ({ data }) => {
+        const rows = data.map((item, index) => ({ id: `intake-attribution-${index + 1}`, ...item }));
+        calls.attributions.push(...rows);
+        return rows;
+      },
+    },
+    hubCustodyPackageEvent: {
+      createMany: async ({ data }) => { calls.custodyEvents.push(...data); return { count: data.length }; },
+      findMany: async () => [],
     },
     operationalAuditEvent: {
       create: async ({ data }) => { calls.audits.push(data); return data; },
@@ -239,6 +310,11 @@ test("hub intake records immutable accepted and rejected package attribution", a
   assert.equal(calls.audits[0].action, "HUB_INTAKE_PACKAGE_ATTRIBUTIONS_RECORDED");
   assert.deepEqual(calls.audits[0].after.acceptedPackageIds, ["package-1"]);
   assert.deepEqual(calls.audits[0].after.rejectedPackageIds, ["package-2"]);
+  assert.equal(calls.custodyEvents.length, 1);
+  assert.equal(calls.custodyEvents[0].eventType, "OPENED");
+  assert.equal(calls.custodyEvents[0].packageId, "package-1");
+  assert.equal(calls.custodyEvents[0].handoverId, handover.id);
+  assert.equal(calls.custodyEvents[0].eventAt.getTime(), now.getTime());
 });
 
 test("hub intake refuses package-bearing bookings without explicit package decisions", async () => {
