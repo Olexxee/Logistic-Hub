@@ -22,7 +22,7 @@ function fixture({ operation = {}, availability = [{}], tariffs = null } = {}) {
       packageId: "package-1", packageCategorySnapshot: "DOCUMENTS", weightGramsSnapshot: 500,
       lengthMmSnapshot: null, widthMmSnapshot: null, heightMmSnapshot: null,
     }],
-    parcelBooking: { id: "booking-1", currency: "NGN" },
+    parcelBooking: { id: "booking-1", currency: "NGN", quotes: [{ id: "quote-1", version: 2, currency: "NGN", totalCustomerChargeMinor: 15000n, acceptedAt: new Date("2026-11-13T10:00:00.000Z") }] },
     deliveryLeg: { id: "leg-1", status: "IN_TRANSIT" },
     hubPoint: { id: "hub-1", status: "ACTIVE" },
     chargeAssessment: null,
