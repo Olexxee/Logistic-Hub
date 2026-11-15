@@ -131,17 +131,17 @@ AS $
 BEGIN
   IF NOT EXISTS (
     SELECT 1
-    FROM "shipment_quotes" quote
-    WHERE quote."id" = NEW."acceptedShipmentQuoteSnapshot"->>'id'
-      AND quote."parcelBookingId" = NEW."parcelBookingId"
-      AND quote."status" = 'ACCEPTED'
-      AND quote."acceptedAt" IS NOT NULL
-      AND quote."acceptedAt" <= NEW."serviceCompletedAt"
-      AND quote."acceptedAt" = (NEW."acceptedShipmentQuoteSnapshot"->>'acceptedAt')::timestamp
-      AND quote."version" = (NEW."acceptedShipmentQuoteSnapshot"->>'version')::integer
-      AND quote."currency" = NEW."currency"
-      AND quote."currency" = NEW."acceptedShipmentQuoteSnapshot"->>'currency'
-      AND quote."totalCustomerChargeMinor" = (NEW."acceptedShipmentQuoteSnapshot"->>'totalCustomerChargeMinor')::bigint
+    FROM "shipment_quotes" accepted_quote
+    WHERE accepted_accepted_quote."id" = NEW."acceptedShipmentQuoteSnapshot"->>'id'
+      AND accepted_quote."parcelBookingId" = NEW."parcelBookingId"
+      AND accepted_quote."status" = 'ACCEPTED'
+      AND accepted_quote."acceptedAt" IS NOT NULL
+      AND accepted_quote."acceptedAt" <= NEW."serviceCompletedAt"
+      AND accepted_quote."acceptedAt" = (NEW."acceptedShipmentQuoteSnapshot"->>'acceptedAt')::timestamp
+      AND accepted_quote."version" = (NEW."acceptedShipmentQuoteSnapshot"->>'version')::integer
+      AND accepted_quote."currency" = NEW."currency"
+      AND accepted_quote."currency" = NEW."acceptedShipmentQuoteSnapshot"->>'currency'
+      AND accepted_quote."totalCustomerChargeMinor" = (NEW."acceptedShipmentQuoteSnapshot"->>'totalCustomerChargeMinor')::bigint
   ) THEN
     RAISE EXCEPTION 'Charge assessment must preserve the accepted shipment quote that predates the handling operation'
       USING ERRCODE = '23514';
