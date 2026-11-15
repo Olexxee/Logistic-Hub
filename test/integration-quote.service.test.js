@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createIntegrationQuoteService } from "../src/modules/integrations/integration-quote.service.js";
 
-function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState = false, platformAvailability = null, platformRates = [], operationalAvailability = false, operationalTariffs = [] } = {}) {
+function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState = false, platformAvailability = null, platformRates = [], operationalAvailability = false, operationalTariffs = [], parcelServiceabilityEnabled = true } = {}) {
   const state = { idempotency: [], sessions: [], packages: [], options: [], externalRefs: [] };
   const agreement = {
     id: "billing_1", reference: "marketplace-default", version: 1, status: "ACTIVE",
     currency: "NGN", billingModel, effectiveFrom: new Date("2026-01-01T00:00:00Z"), effectiveUntil: null,
   };
   const availability = { enabled: operationalAvailability };
+  const parcelServiceability = { enabled: parcelServiceabilityEnabled };
   const rateCard = {
     id: "card_1", version: 3, agreementId: "partner_agreement_1", status: "ACTIVE", currency: "NGN",
     agreement: { id: "partner_agreement_1", partner: { id: "partner_1", displayName: "Contracted carrier" } },
@@ -37,10 +38,16 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
       create: async ({ data }) => { state.idempotency.push(data); return data; },
     },
     integrationBillingAgreement: { findFirst: async () => agreement },
-    serviceZone: { findMany: async ({ where }) => [
-      { id: "zone_a", code: "A", name: "Zone A", stateId: "state_a", isActive: true },
-      { id: "zone_b", code: "B", name: "Zone B", stateId: sameState ? "state_a" : "state_b", isActive: true },
-    ].filter(z => where.id.in.includes(z.id)) },
+    serviceZone: { findMany: async ({ where }) => {
+      const zones = [
+        { id: "zone_a", code: "A", name: "Zone A", stateId: "state_a", isActive: true,
+          boundaryGeoJson: { type: "Polygon", coordinates: [[[3.0, 6.0], [3.6, 6.0], [3.6, 7.0], [3.0, 7.0], [3.0, 6.0]]] } },
+        { id: "zone_b", code: "B", name: "Zone B", stateId: sameState ? "state_a" : "state_b", isActive: true,
+          boundaryGeoJson: { type: "Polygon", coordinates: [[[3.7, 7.0], [4.2, 7.0], [4.2, 8.0], [3.7, 8.0], [3.7, 7.0]]] } },
+      ];
+      if (where.availability && !parcelServiceability.enabled) return [];
+      return zones.filter(z => !where.id?.in || where.id.in.includes(z.id));
+    } },
     hubPoint: { findMany: async () => hubs },
     platformRouteAvailability: { findFirst: async () => platformAvailability },
     platformRouteRate: { findMany: async () => platformRates },
@@ -107,7 +114,7 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     integrationExternalReference: { create: async ({ data }) => { state.externalRefs.push(data); return data; } },
   };
   const prismaClient = { ...tx, $transaction: work => work(tx) };
-  return { prismaClient, state, agreement, hubs, operationalTariffs, availability };
+  return { prismaClient, state, agreement, hubs, operationalTariffs, availability, parcelServiceability, rates };
 }
 
 const client = { id: "client_1", code: "market_iq", scopes: ["quotes:write", "quotes:read"] };
@@ -374,7 +381,7 @@ test("hub-assisted integration quote rejects acceptance when the resolved hub ro
       client, quoteSessionId: quote.body.quoteSession.id, optionId: state.options[0].id,
       idempotencyKey: "quote-hub-assisted-route-change-accept",
     }),
-    error => error.code === "OPERATIONAL_ROUTE_CHANGED",
+    error => error.code === "INTEGRATION_QUOTE_ROUTE_CHANGED",
   );
   assert.equal(state.sessions[0].status, "QUOTED");
 });
@@ -464,4 +471,63 @@ test("hub-assisted integration acceptance replay does not select or write twice"
   assert.equal(state.sessions[0].status, "SELECTED");
   assert.equal(state.options.filter(option => option.status === "SELECTED").length, 1);
   assert.equal(state.idempotency.filter(record => record.operation === `integration.quote.accept:${quote.body.quoteSession.id}`).length, 1);
+});
+
+
+test("integration quote resolves service zones from coordinates and rejects mismatched client hints", async () => {
+  const { prismaClient } = mockPrisma();
+  const service = createIntegrationQuoteService({ prismaClient });
+  await assert.rejects(
+    service.createQuote({
+      client, idempotencyKey: "quote-zone-hint-mismatch",
+      input: { ...baseInput, pickupServiceZoneId: "zone_b" },
+    }),
+    error => error.code === "SERVICE_ZONE_RESOLUTION_MISMATCH",
+  );
+});
+
+test("integration quote accepts omitted service-zone hints and persists server-resolved zones", async () => {
+  const { prismaClient, state } = mockPrisma();
+  const service = createIntegrationQuoteService({ prismaClient });
+  const input = { ...baseInput, pickupServiceZoneId: undefined, destinationServiceZoneId: undefined };
+  const result = await service.createQuote({ client, idempotencyKey: "quote-zone-hints-omitted", input });
+  assert.equal(result.body.quoteSession.status, "QUOTED");
+  assert.equal(state.sessions[0].pickupServiceZoneId, "zone_a");
+  assert.equal(state.sessions[0].destinationServiceZoneId, "zone_b");
+});
+
+test("integration quote acceptance revalidates parcel serviceability for END_TO_END routes", async () => {
+  const { prismaClient, state, parcelServiceability } = mockPrisma();
+  const service = createIntegrationQuoteService({ prismaClient });
+  const quote = await service.createQuote({
+    client, idempotencyKey: "quote-end-to-end-serviceability",
+    input: { ...baseInput, externalReference: "order-end-to-end-serviceability" },
+  });
+  parcelServiceability.enabled = false;
+  await assert.rejects(
+    service.acceptOption({
+      client, quoteSessionId: quote.body.quoteSession.id, optionId: state.options[0].id,
+      idempotencyKey: "quote-end-to-end-serviceability-accept",
+    }),
+    error => error.code === "SERVICE_ZONE_NOT_SERVICEABLE",
+  );
+  assert.equal(state.sessions[0].status, "QUOTED");
+});
+
+test("integration quote acceptance revalidates END_TO_END partner rates", async () => {
+  const { prismaClient, state, rates } = mockPrisma();
+  const service = createIntegrationQuoteService({ prismaClient });
+  const quote = await service.createQuote({
+    client, idempotencyKey: "quote-end-to-end-rate-change",
+    input: { ...baseInput, externalReference: "order-end-to-end-rate-change" },
+  });
+  rates[0].transportChargeMinor += 100n;
+  await assert.rejects(
+    service.acceptOption({
+      client, quoteSessionId: quote.body.quoteSession.id, optionId: state.options[0].id,
+      idempotencyKey: "quote-end-to-end-rate-change-accept",
+    }),
+    error => error.code === "PARTNER_RATE_CHANGED",
+  );
+  assert.equal(state.sessions[0].status, "QUOTED");
 });

@@ -69,7 +69,7 @@ A quote request returns zero or more complete delivery options, not one arbitrar
 - currency, billing agreement reference/version and expiry;
 - parcel assessment snapshot and any assumptions requiring confirmation.
 
-A route option is offered only when all required legs have eligible coverage and a valid commercial pricing source. GIL-04A now shares one operational route resolver between integration quoting and delivery-plan creation. Until local-driver pickup/final-mile pricing is fixed before collection, the integration quote engine offers only `END_TO_END` interstate options (one contracted partner leg plus the platform fee). `LOCAL_DIRECT` and `HUB_ASSISTED` routes return `REQUIRES_OPERATIONAL_PRICING` with no selectable options. It must not synthesize a price when a leg has no contracted/approved rate.
+A route option is offered only when all required legs have eligible coverage and a valid commercial pricing source. GIL-04A now shares one operational route resolver between integration quoting and delivery-plan creation. The integration quote engine supports `LOCAL_DIRECT` through approved platform route tariffs, `HUB_ASSISTED` through approved per-leg operational tariffs, and `END_TO_END` through contracted partner rate cards plus the platform fee. A route mode is selectable only when every required leg has an effective approved pricing source. It must not synthesize a price when a leg has no contracted/approved rate.
 
 The buyer sees whole-shipment options and totals. Per-leg detail is retained for audit and operations; it is not necessary to expose partner cost or internal margin to the buyer.
 
@@ -116,7 +116,7 @@ The integration quote endpoints are mounted at `/api/v1/integrations` and use th
 - `GET /quotes/:quoteSessionId` — requires `quotes:read`; client ownership is enforced from authenticated credential context.
 - `POST /quotes/:quoteSessionId/options/:optionId/accept` — requires `quotes:write` and a fresh `Idempotency-Key`.
 
-Quote creation requires an active, effective billing agreement reference owned by the authenticated client. Client-supplied client IDs, agreement IDs, rates, prices, partners, route plans and statuses are not accepted.
+Quote creation requires an active, effective billing agreement reference owned by the authenticated client. Client-supplied client IDs, agreement IDs, rates, prices, partners, route plans and statuses are not accepted. Pickup and destination coordinates are authoritative for route resolution. `pickupServiceZoneId` and `destinationServiceZoneId` are optional compatibility hints only; when supplied, each must match the service zone resolved by Logistic Hub from its active boundary data. Omitted hints are resolved server-side. Missing, ambiguous, inactive or non-serviceable endpoints are rejected.
 
 ### Package assessment and quote rules
 
@@ -127,7 +127,7 @@ Quote creation requires an active, effective billing agreement reference owned b
 - Quote options are grouped by one active, verified partner rate card and require exactly one matching rate per package. Overlapping rate definitions are treated as ambiguous and excluded rather than choosing arbitrarily.
 - The logistics amount is the sum of contracted partner rates across packages. The platform charge is the active parcel PricingRule fixed connection fee, applied once per consignment. Customer charge is logistics + platform charge + other charges (currently zero).
 - Only options with complete contracted coverage are returned. No fallback or invented rate is used. Up to 10 lowest-charge eligible options are returned.
-- Same-state zones are labeled `LOCAL_DIRECT`; cross-state zones are labeled `INTERSTATE_CONTRACTED`. This is a quote-level pricing route label, not a promise of the actual operational hub/leg plan. Logistic Hub determines execution legs after shipment creation.
+- Route mode is resolved by Logistic Hub from the authoritative endpoint zones and eligible hubs: `LOCAL_DIRECT`, `HUB_ASSISTED` or `END_TO_END`. The selected route topology and leg snapshots are persisted with each option.
 - Option acceptance selects one option and expires/rejects the alternatives. It does not create a booking or trigger payment; GIL-04 handles that bridge.
 
 ## 9. GIL-02 administration and authentication contract
@@ -180,3 +180,8 @@ The generic integration shipment API exposes two client-scoped commands under /a
 Both request bodies contain a required reason (5–500 characters). The external fulfilment reference is resolved only within the authenticated integration client. Same-key/different-payload reuse conflicts. Repeated return requests do not create duplicate request events.
 
 A return-request acknowledgement is not physical return execution. It does not create a reverse delivery leg, stop a moving partner, complete custody transfer, cancel the shipment, or authorize a refund. Return-route planning, partner instructions, custody milestones and terminal return confirmation are a separate operational implementation slice. Integrators retain responsibility for their customer order and refund decisions.
+
+
+## Pricing and route integrity remediation
+
+The current implementation resolves endpoint zones from coordinates against active service-zone boundaries and effective parcel-delivery availability. The same policy is applied to customer and integration quote issuance and acceptance. Integration option acceptance rebuilds the applicable route and pricing assessment for all three route modes; changes to route, agreement, rate-card or tariff state require a fresh quote. See [Pricing and Route Integrity Remediation](../pricing-route-integrity-remediation.md) for the regression matrix and remaining partner-rate consolidation work.

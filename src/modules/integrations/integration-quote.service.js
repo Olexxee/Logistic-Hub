@@ -3,6 +3,7 @@ import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js
 import { assessPlatformRouteTariffs, rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
 import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/http/app-error.js";
+import { assertParcelServiceableZoneIds, resolveParcelServiceZonesByCoordinates } from "../geography/parcel-service-zone-resolution.js";
 
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
@@ -334,14 +335,26 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           const replay = await replayOrConflict(tx, client.id, operation, idempotencyKey, payloadHash);
           if (replay) return replay;
           const agreement = await activeAgreement(tx, client.id, input.billingAgreementReference, now);
+          const resolvedZones = await resolveParcelServiceZonesByCoordinates(tx, {
+            pickup: input.pickup,
+            destination: input.destination,
+            pickupZoneHint: input.pickupServiceZoneId,
+            destinationZoneHint: input.destinationServiceZoneId,
+            now,
+          });
+          const resolvedInput = { ...input, ...resolvedZones };
+          await assertParcelServiceableZoneIds(tx, [
+            resolvedInput.pickupServiceZoneId,
+            resolvedInput.destinationServiceZoneId,
+          ], now);
           const expiresAt = new Date(now.getTime() + input.expiresInMinutes * 60_000);
-          const assessment = await buildOptions(tx, { packages: input.packages, input, agreement, now, expiresAt });
+          const assessment = await buildOptions(tx, { packages: input.packages, input: resolvedInput, agreement, now, expiresAt });
           const session = await tx.integrationQuoteSession.create({
             data: {
               clientId: client.id, billingAgreementId: agreement.id, billingAgreementVersion: agreement.version,
               externalReference: input.externalReference, idempotencyKey, payloadHash,
               status: assessment.status, currency: agreement.currency,
-              pickupServiceZoneId: input.pickupServiceZoneId, destinationServiceZoneId: input.destinationServiceZoneId,
+              pickupServiceZoneId: resolvedInput.pickupServiceZoneId, destinationServiceZoneId: resolvedInput.destinationServiceZoneId,
               pickupAddress: input.pickupAddress, pickupLatitude: input.pickup.latitude, pickupLongitude: input.pickup.longitude,
               destinationAddress: input.destinationAddress, destinationLatitude: input.destination.latitude, destinationLongitude: input.destination.longitude,
               recipientName: input.recipientName, recipientPhone: input.recipientPhone,
@@ -475,45 +488,59 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           });
           if (!option) throw new ConflictError("The selected quote option is no longer available.", "INTEGRATION_QUOTE_OPTION_UNAVAILABLE");
 
-          if (option.routeMode === "HUB_ASSISTED") {
-            const agreement = await activeAgreement(tx, client.id, session.billingAgreement.reference, now);
-            if (agreement.version !== session.billingAgreementVersion || agreement.currency !== session.currency) {
-              throw new ConflictError("The integration billing agreement changed after quote issuance. Request a fresh quote.", "INTEGRATION_BILLING_AGREEMENT_CHANGED");
-            }
-            const packages = session.packages.map(pkg => ({
-              externalPackageRef: pkg.externalPackageRef,
-              packageCategory: pkg.packageCategory,
-              weightGrams: pkg.weightGrams,
-              lengthMm: pkg.lengthMm,
-              widthMm: pkg.widthMm,
-              heightMm: pkg.heightMm,
-            }));
-            const fresh = await buildOptions(tx, {
-              packages,
-              input: {
-                pickupServiceZoneId: session.pickupServiceZoneId,
-                destinationServiceZoneId: session.destinationServiceZoneId,
-                pickup: { latitude: Number(session.pickupLatitude), longitude: Number(session.pickupLongitude) },
-                destination: { latitude: Number(session.destinationLatitude), longitude: Number(session.destinationLongitude) },
-              },
-              agreement,
-              now,
-              expiresAt: session.expiresAt,
-            });
-            const refreshed = fresh.options?.find(candidate => candidate.optionCode === option.optionCode);
-            if (!refreshed || fresh.status !== "QUOTED") {
-              throw new ConflictError("Operational tariff coverage changed after quote issuance. Request a fresh quote.", "OPERATIONAL_TARIFF_CHANGED");
-            }
-            if (hashPayload(option.routeSnapshot) !== hashPayload(refreshed.routeSnapshot)) {
-              throw new ConflictError("The resolved hub-assisted route changed after quote issuance. Request a fresh quote.", "OPERATIONAL_ROUTE_CHANGED");
-            }
-            if (hashPayload(option.packageRateSnapshot) !== hashPayload(refreshed.rateSnapshot)
-              || option.currency !== refreshed.currency
-              || option.logisticsCostMinor.toString() !== refreshed.logisticsCost.toString()
-              || option.platformChargeMinor.toString() !== refreshed.platformCharge.toString()
-              || option.customerChargeMinor.toString() !== refreshed.customerCharge.toString()) {
-              throw new ConflictError("Operational tariff amounts or versions changed after quote issuance. Request a fresh quote.", "OPERATIONAL_TARIFF_CHANGED");
-            }
+          const agreement = await activeAgreement(tx, client.id, session.billingAgreement.reference, now);
+          if (agreement.version !== session.billingAgreementVersion || agreement.currency !== session.currency) {
+            throw new ConflictError("The integration billing agreement changed after quote issuance. Request a fresh quote.", "INTEGRATION_BILLING_AGREEMENT_CHANGED");
+          }
+          const packages = session.packages.map(pkg => ({
+            externalPackageRef: pkg.externalPackageRef,
+            packageCategory: pkg.packageCategory,
+            weightGrams: pkg.weightGrams,
+            lengthMm: pkg.lengthMm,
+            widthMm: pkg.widthMm,
+            heightMm: pkg.heightMm,
+          }));
+          const pickup = { latitude: Number(session.pickupLatitude), longitude: Number(session.pickupLongitude) };
+          const destination = { latitude: Number(session.destinationLatitude), longitude: Number(session.destinationLongitude) };
+          const resolvedZones = await resolveParcelServiceZonesByCoordinates(tx, {
+            pickup, destination,
+            pickupZoneHint: session.pickupServiceZoneId,
+            destinationZoneHint: session.destinationServiceZoneId,
+            now,
+          });
+          await assertParcelServiceableZoneIds(tx, [
+            resolvedZones.pickupServiceZoneId,
+            resolvedZones.destinationServiceZoneId,
+          ], now);
+          const fresh = await buildOptions(tx, {
+            packages,
+            input: { ...resolvedZones, pickup, destination },
+            agreement,
+            now,
+            expiresAt: session.expiresAt,
+          });
+          const refreshed = fresh.options?.find(candidate => candidate.optionCode === option.optionCode
+            && candidate.routeSnapshot.routeMode === option.routeMode);
+          if (!refreshed || fresh.status !== "QUOTED") {
+            const code = option.routeMode === "HUB_ASSISTED" ? "OPERATIONAL_TARIFF_CHANGED"
+              : option.routeMode === "LOCAL_DIRECT" ? "PLATFORM_TARIFF_CHANGED"
+                : "PARTNER_RATE_CHANGED";
+            throw new ConflictError("Route availability or pricing changed after quote issuance. Request a fresh quote.", code);
+          }
+          if (hashPayload(option.routeSnapshot) !== hashPayload(refreshed.routeSnapshot)) {
+            throw new ConflictError("The resolved route changed after quote issuance. Request a fresh quote.", "INTEGRATION_QUOTE_ROUTE_CHANGED");
+          }
+          if (hashPayload(option.packageRateSnapshot) !== hashPayload(refreshed.rateSnapshot)
+            || option.currency !== refreshed.currency
+            || option.logisticsCostMinor.toString() !== refreshed.logisticsCost.toString()
+            || option.platformChargeMinor.toString() !== refreshed.platformCharge.toString()
+            || option.customerChargeMinor.toString() !== refreshed.customerCharge.toString()
+            || (option.partnerAgreementId ?? null) !== (refreshed.agreementId ?? null)
+            || (option.partnerRateCardId ?? null) !== (refreshed.rateCardId ?? null)) {
+            const code = option.routeMode === "HUB_ASSISTED" ? "OPERATIONAL_TARIFF_CHANGED"
+              : option.routeMode === "LOCAL_DIRECT" ? "PLATFORM_TARIFF_CHANGED"
+                : "PARTNER_RATE_CHANGED";
+            throw new ConflictError("The selected route's commercial terms changed after quote issuance. Request a fresh quote.", code);
           }
 
           const updatedSession = await tx.integrationQuoteSession.updateMany({
