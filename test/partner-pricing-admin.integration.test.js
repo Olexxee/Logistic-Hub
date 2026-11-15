@@ -250,8 +250,20 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     if (ownerUser) await prisma.user.deleteMany({ where: { id: ownerUser.id } });
     if (rateCard) await prisma.partnerRate.deleteMany({ where: { rateCardId: rateCard.id } });
     if (rateCard) await prisma.partnerRateCard.deleteMany({ where: { id: rateCard.id } });
-    if (agreement) await prisma.partnerAgreementRevision.deleteMany({ where: { agreementId: agreement.id } });
-    if (partner) await prisma.partnerBeneficiaryIdentityRevision.deleteMany({ where: { partnerId: partner.id } });
+    if (agreement || partner) {
+      await prisma.$transaction(async tx => {
+        await tx.$executeRawUnsafe('LOCK TABLE "partner_agreement_revisions", "partner_beneficiary_identity_revisions" IN ACCESS EXCLUSIVE MODE');
+        await tx.$executeRawUnsafe('ALTER TABLE "partner_agreement_revisions" DISABLE TRIGGER "partner_agreement_revisions_immutable"');
+        await tx.$executeRawUnsafe('ALTER TABLE "partner_beneficiary_identity_revisions" DISABLE TRIGGER "partner_beneficiary_identity_revisions_immutable"');
+        try {
+          if (agreement) await tx.partnerAgreementRevision.deleteMany({ where: { agreementId: agreement.id } });
+          if (partner) await tx.partnerBeneficiaryIdentityRevision.deleteMany({ where: { partnerId: partner.id } });
+        } finally {
+          await tx.$executeRawUnsafe('ALTER TABLE "partner_beneficiary_identity_revisions" ENABLE TRIGGER "partner_beneficiary_identity_revisions_immutable"');
+          await tx.$executeRawUnsafe('ALTER TABLE "partner_agreement_revisions" ENABLE TRIGGER "partner_agreement_revisions_immutable"');
+        }
+      });
+    }
     if (blockedAgreement) await prisma.partnerAgreement.deleteMany({ where: { id: blockedAgreement.id } });
     if (agreement) await prisma.partnerAgreement.deleteMany({ where: { id: agreement.id } });
     if (partner) await prisma.transportPartner.deleteMany({ where: { id: partner.id } });
