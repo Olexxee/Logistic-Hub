@@ -524,8 +524,8 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               recordedAt,
               ...(item.decision === "REJECTED" ? { rejectionReason: item.rejectionReason } : {}),
             }));
-            await repo.createHubIntakePackageAttributions(attributionRows, tx);
-            createdIntakeRecord = { ...createdIntakeRecord, packageAttributions: attributionRows };
+            const persistedAttributions = await repo.createHubIntakePackageAttributions(attributionRows, tx);
+            createdIntakeRecord = { ...createdIntakeRecord, packageAttributions: persistedAttributions };
             await repo.createAudit({
               actorUserId: userId,
               entityType: "HUB_INTAKE_RECORD",
@@ -548,6 +548,25 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           conditionAtReceipt: conditionAtReceipt ?? handover.conditionAtRelease,
           evidence: evidence ?? handover.evidence ?? undefined,
         }, tx);
+
+        if (createdIntakeRecord?.packageAttributions?.length) {
+          const openedAt = updated.confirmedAt ?? clock();
+          const openingEvents = createdIntakeRecord.packageAttributions.filter(item => item.decision === "ACCEPTED").map(item => ({
+            eventType: "OPENED", intakeAttributionId: item.id, handoverId: handover.id,
+            parcelBookingId: item.parcelBookingId, deliveryLegId: handover.deliveryLegId,
+            hubPointId: item.hubPointId, partnerId: item.partnerId ?? null, packageId: item.packageId,
+            actorUserId: userId, eventAt: openedAt,
+            fromPartyType: handover.fromPartyType, fromPartyId: handover.fromPartyId,
+            toPartyType: handover.toPartyType, toPartyId: handover.toPartyId,
+          }));
+          if (openingEvents.length) {
+            await repo.createHubCustodyPackageEvents(openingEvents, tx);
+            await repo.createAudit({ actorUserId: userId, entityType: "HUB_INTAKE_RECORD", entityId: createdIntakeRecord.id,
+              action: "HUB_CUSTODY_PACKAGE_INTERVALS_OPENED",
+              after: { handoverId: handover.id, eventAt: openedAt.toISOString(), packageIds: openingEvents.map(item => item.packageId) },
+            }, tx);
+          }
+        }
 
         const confirmedLeg = await repo.findBookingLeg(handover.deliveryLegId, tx);
 
@@ -572,7 +591,29 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               status: "RELEASED", releasedAt: clock(), releasedByUserId: handover.initiatedByUserId,
             }, tx);
           }
-          await repo.updateHubIntakeRecord(intake.id, { status: "RELEASED", releasedAt: clock() }, tx);
+          const acceptedAttributions = (intake.packageAttributions ?? []).filter(item => item.decision === "ACCEPTED");
+          if (acceptedAttributions.length) {
+            const openingEvents = await repo.findOpenHubCustodyPackageEvents(acceptedAttributions.map(item => item.id), tx);
+            if (openingEvents.length !== acceptedAttributions.length
+              || new Set(openingEvents.map(item => item.intakeAttributionId)).size !== acceptedAttributions.length) {
+              throw fail(409, "HUB_CUSTODY_PACKAGE_INTERVAL_EVIDENCE_INCOMPLETE",
+                "The hub cannot release accepted packages because their package-level custody opening evidence is incomplete.");
+            }
+            const closedAt = updated.confirmedAt ?? clock();
+            await repo.createHubCustodyPackageEvents(openingEvents.map(opening => ({
+              eventType: "CLOSED", intakeAttributionId: opening.intakeAttributionId, openingEventId: opening.id,
+              handoverId: handover.id, parcelBookingId: opening.parcelBookingId, deliveryLegId: handover.deliveryLegId,
+              hubPointId: opening.hubPointId, partnerId: opening.partnerId ?? null, packageId: opening.packageId,
+              actorUserId: userId, eventAt: closedAt,
+              fromPartyType: handover.fromPartyType, fromPartyId: handover.fromPartyId,
+              toPartyType: handover.toPartyType, toPartyId: handover.toPartyId,
+            })), tx);
+            await repo.createAudit({ actorUserId: userId, entityType: "HUB_INTAKE_RECORD", entityId: intake.id,
+              action: "HUB_CUSTODY_PACKAGE_INTERVALS_CLOSED",
+              after: { handoverId: handover.id, eventAt: closedAt.toISOString(), packageIds: openingEvents.map(item => item.packageId) },
+            }, tx);
+          }
+          await repo.updateHubIntakeRecord(intake.id, { status: "RELEASED", releasedAt: updated.confirmedAt ?? clock() }, tx);
         }
 
         // Hub release to a driver is the pickup custody confirmation for that assignment.
