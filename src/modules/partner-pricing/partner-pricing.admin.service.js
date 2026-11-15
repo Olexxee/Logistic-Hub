@@ -164,6 +164,46 @@ export function createPartnerPricingAdminService({ prismaClient, clock = () => n
         return { partner: updated };
       });
     },
+    async listBeneficiaryIdentityRevisions({ partnerId }) {
+      const partner = await prismaClient.transportPartner.findUnique({ where: { id: partnerId }, select: { id: true } });
+      if (!partner) return { notFound: true };
+      const items = await prismaClient.partnerBeneficiaryIdentityRevision.findMany({
+        where: { partnerId }, orderBy: [{ revision: "desc" }],
+      });
+      return { items };
+    },
+    async createBeneficiaryIdentityRevision({ partnerId, input, actorUserId }) {
+      return serializableTransaction(prismaClient, async tx => {
+        const partner = await tx.transportPartner.findUnique({ where: { id: partnerId } });
+        if (!partner) return { notFound: true };
+        if (partner.status !== "ACTIVE" || partner.verificationStatus !== "VERIFIED") return { blocker: "PARTNER_NOT_ELIGIBLE" };
+        if (input.beneficiaryType === "REGISTERED_ENTITY" && (!input.registrationType || !input.registrationReference)) {
+          return { blocker: "REGISTRATION_DETAILS_REQUIRED" };
+        }
+        const latest = await tx.partnerBeneficiaryIdentityRevision.findFirst({
+          where: { partnerId }, orderBy: { revision: "desc" },
+        });
+        const verifiedAt = clock();
+        const identity = await tx.partnerBeneficiaryIdentityRevision.create({ data: {
+          partnerId, revision: (latest?.revision ?? 0) + 1,
+          beneficiaryType: input.beneficiaryType, legalName: input.legalName,
+          registrationType: input.registrationType ?? null,
+          registrationReference: input.registrationReference ?? null,
+          verificationEvidenceReference: input.verificationEvidenceReference,
+          verifiedByUserId: actorUserId, verifiedAt, effectiveFrom: verifiedAt,
+        } });
+        await audit(tx, {
+          actorUserId, entityType: "PARTNER_BENEFICIARY_IDENTITY_REVISION", entityId: identity.id,
+          action: "PARTNER_BENEFICIARY_IDENTITY_VERIFIED",
+          after: { partnerId, revision: identity.revision, beneficiaryType: identity.beneficiaryType,
+            legalName: identity.legalName, registrationType: identity.registrationType,
+            registrationReference: identity.registrationReference,
+            verificationEvidenceReference: identity.verificationEvidenceReference,
+            verifiedAt: identity.verifiedAt.toISOString(), effectiveFrom: identity.effectiveFrom.toISOString() },
+        });
+        return { identity };
+      });
+    },
     async createAgreement({ partnerId, input, actorUserId }) {
       return serializableTransaction(prismaClient, async tx => {
         const partner = await tx.transportPartner.findUnique({ where: { id: partnerId }, select: { id: true, status: true } });
@@ -187,11 +227,36 @@ export function createPartnerPricingAdminService({ prismaClient, clock = () => n
         if (agreement.status !== "DRAFT") return { blocker: "NOT_DRAFT" };
         if (agreement.partner.status !== "ACTIVE" || agreement.partner.verificationStatus !== "VERIFIED") return { blocker: "PARTNER_NOT_ELIGIBLE" };
         if (agreement.effectiveFrom > now || (agreement.effectiveUntil && agreement.effectiveUntil <= now)) return { blocker: "OUTSIDE_EFFECTIVE_DATES" };
+        const beneficiary = await tx.partnerBeneficiaryIdentityRevision.findFirst({
+          where: { partnerId: agreement.partnerId, effectiveFrom: { lte: now } },
+          orderBy: [{ effectiveFrom: "desc" }, { revision: "desc" }],
+        });
+        if (!beneficiary) return { blocker: "VERIFIED_BENEFICIARY_REQUIRED" };
         const existing = await tx.partnerAgreement.findFirst({ where: { partnerId: agreement.partnerId, status: "ACTIVE", id: { not: agreement.id } }, select: { id: true } });
         if (existing) return { blocker: "ACTIVE_AGREEMENT_EXISTS" };
         const updated = await tx.partnerAgreement.update({ where: { id: agreement.id }, data: { status: "ACTIVE", approvedAt: now } });
-        await audit(tx, { actorUserId, entityType: "PARTNER_AGREEMENT", entityId: agreement.id, action: "PARTNER_AGREEMENT_ACTIVATED", reason, before: { status: agreement.status }, after: { status: updated.status, approvedAt: now.toISOString() } });
-        return { agreement: updated };
+        const revision = await tx.partnerAgreementRevision.create({ data: {
+          agreementId: agreement.id, version: 1, partnerId: agreement.partnerId,
+          beneficiaryIdentityRevisionId: beneficiary.id, reference: agreement.reference,
+          currency: agreement.currency.toUpperCase(), effectiveFrom: agreement.effectiveFrom,
+          effectiveUntil: agreement.effectiveUntil, volumeCommitment: agreement.volumeCommitment,
+          serviceStandards: agreement.serviceStandards, custodyClaimsTerms: agreement.custodyClaimsTerms,
+          commissionBps: 500,
+          termsSnapshot: {
+            agreementId: agreement.id, reference: agreement.reference, partnerId: agreement.partnerId,
+            beneficiary: { identityRevisionId: beneficiary.id, revision: beneficiary.revision,
+              beneficiaryType: beneficiary.beneficiaryType, legalName: beneficiary.legalName,
+              registrationType: beneficiary.registrationType, registrationReference: beneficiary.registrationReference,
+              verificationEvidenceReference: beneficiary.verificationEvidenceReference, verifiedAt: beneficiary.verifiedAt.toISOString() },
+            currency: agreement.currency.toUpperCase(), effectiveFrom: agreement.effectiveFrom.toISOString(),
+            effectiveUntil: agreement.effectiveUntil?.toISOString() ?? null,
+            volumeCommitment: agreement.volumeCommitment, serviceStandards: agreement.serviceStandards,
+            custodyClaimsTerms: agreement.custodyClaimsTerms, commissionBps: 500,
+          },
+          approvedByUserId: actorUserId, approvedAt: now,
+        } });
+        await audit(tx, { actorUserId, entityType: "PARTNER_AGREEMENT", entityId: agreement.id, action: "PARTNER_AGREEMENT_ACTIVATED", reason, before: { status: agreement.status }, after: { status: updated.status, approvedAt: now.toISOString(), revisionId: revision.id, revision: revision.version, beneficiaryIdentityRevisionId: beneficiary.id, commissionBps: 500 } });
+        return { agreement: updated, revision };
       });
     },
     async setAgreementStatus({ agreementId, status, actorUserId, reason }) {
