@@ -115,8 +115,13 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
       const now = clock();
       return db.transaction(async (tx) => {
         let hubDispatchAuthority = null;
-        const leg = await db.findLeg(tx, legId);
+        let leg = await db.findLeg(tx, legId);
         if (!leg) throw new NotFoundError("Delivery leg not found.");
+        if (typeof tx.$queryRaw === "function") {
+          await tx.$queryRaw`SELECT "id" FROM "delivery_legs" WHERE "id" = ${leg.id} FOR UPDATE`;
+          leg = await db.findLeg(tx, legId);
+          if (!leg) throw new NotFoundError("Delivery leg not found.");
+        }
         if (hubPointId) {
           if (leg.originHubPointId !== hubPointId) throw new ForbiddenError();
           const [hub, membership] = await Promise.all([
@@ -222,6 +227,19 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
         }
         const existing = await db.listActiveOffers(tx, leg.id, now);
         if (existing.length) {
+          if (hubDispatchAuthority && hubAssistedHatLeg) {
+            const requestId = existing[0].hubDispatchRequestId;
+            if (!requestId || existing.some((offer) => offer.hubDispatchRequestId !== requestId)) {
+              throw conflict("HUB_DISPATCH_ALREADY_REQUESTED", "Active offers were not created by this hub dispatch request and cannot be attributed to the hub.");
+            }
+            const priorRequest = await tx.hubDriverAssignmentRequest.findUnique({ where: { id: requestId } });
+            if (!priorRequest || priorRequest.hubPointId !== hubDispatchAuthority.hubPointId
+              || priorRequest.operatorUserId !== hubDispatchAuthority.operatorUserId
+              || priorRequest.hubPointOperatorId !== hubDispatchAuthority.hubPointOperatorId
+              || priorRequest.partnerId !== hubDispatchAuthority.partnerId) {
+              throw conflict("HUB_DISPATCH_ALREADY_REQUESTED", "The active offers belong to a different hub dispatch authority.");
+            }
+          }
           return { deliveryLegId: leg.id, status: leg.status, offersCreated: existing.length, replay: true };
         }
         const drivers = await db.findEligibleDrivers(tx, leg, now);
