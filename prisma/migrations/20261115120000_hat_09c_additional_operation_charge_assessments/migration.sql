@@ -5,6 +5,7 @@ CREATE TABLE "hub_additional_operation_charge_assessments" (
   "hubPointId" TEXT NOT NULL,
   "operationType" "HubAdditionalOperationType" NOT NULL,
   "serviceCompletedAt" TIMESTAMP(3) NOT NULL,
+  "acceptedShipmentQuoteSnapshot" JSONB NOT NULL,
   "currency" TEXT NOT NULL,
   "customerChargeMinor" BIGINT NOT NULL,
   "platformChargeMinor" BIGINT NOT NULL,
