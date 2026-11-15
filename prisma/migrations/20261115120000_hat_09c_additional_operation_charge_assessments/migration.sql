@@ -35,8 +35,8 @@ CREATE TABLE "hub_additional_operation_charge_assessment_items" (
   CONSTRAINT "hub_additional_operation_charge_assessment_items_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "hub_additional_operation_charge_assessments_operationId_key"
-  ON "hub_additional_operation_charge_assessments"("operationId");
+CREATE UNIQUE INDEX "hub_additional_operation_charge_assessments_operationId_parcelBookingId_key"
+  ON "hub_additional_operation_charge_assessments"("operationId", "parcelBookingId");
 CREATE INDEX "hub_additional_operation_charge_assessments_parcelBookingId_assessedAt_idx"
   ON "hub_additional_operation_charge_assessments"("parcelBookingId", "assessedAt");
 CREATE UNIQUE INDEX "hub_additional_operation_charge_assessment_items_assessmentId_packageId_key"
