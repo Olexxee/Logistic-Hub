@@ -190,10 +190,10 @@ A hub release fails closed if any accepted package attribution is missing its un
 
 The hub-originated assignment slice adds two separate append-only source records:
 
-- `HubDriverAssignmentRequest` captures the exact origin hub, booking, delivery leg, partner owner snapshot (nullable for company-operated hubs), operator user, hub-operator membership and authoritative request time. It is created only for delegated hub dispatch of a non-recovery HAT operational-tariff leg.
+- `HubDriverAssignmentRequest` captures the exact origin hub, booking, delivery leg, partner owner snapshot (nullable for company-operated hubs), operator user, hub-operator membership, request-time operator role and active/dispatch-enabled permission snapshot, and authoritative request time. It is created only for delegated hub dispatch of a non-recovery HAT operational-tariff leg.
 - `HubDriverAssignmentEvidence` captures the exact request, accepted offer, committed driver assignment, booking, delivery leg, hub, partner owner, operator, membership, driver, vehicle and assignment timestamp.
 
-Each offer created by that request carries the request ID. When the driver accepts the fixed-payout offer, the assignment and evidence are created in the same transaction. The acceptance path rechecks that the hub remains active, the operator membership is still active and dispatch-enabled, and the hub's current partner owner still matches the request-time snapshot. If any of those checks fail, assignment acceptance fails closed.
+Each offer created by that request carries the request ID. When the driver accepts the fixed-payout offer, the assignment and evidence are created in the same transaction. The PostgreSQL request trigger verifies and freezes the operator role and active/dispatch-enabled permission at request time. The acceptance path locks and rechecks that the hub remains active, the operator membership is still active and dispatch-enabled, and the hub's current partner owner still matches the request-time snapshot. If any of those checks fail, assignment acceptance fails closed.
 
 PostgreSQL foreign keys, unique source identities and integrity triggers enforce the request/offer/assignment linkage and append-only behavior. One request can produce at most one qualifying evidence row; offer and assignment identities are also unique. Evidence requires an accepted offer and an assignment in the committed `ACCEPTED` state with matching booking, leg, driver, vehicle and timestamp.
 
