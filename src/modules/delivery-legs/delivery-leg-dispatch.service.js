@@ -106,9 +106,9 @@ function serializeCustomerOffer(offer) {
   };
 }
 
-export function createDeliveryLegDispatchService({ prismaClient, repository, clock = () => new Date() }) {
+export function createDeliveryLegDispatchService({ prismaClient, repository, clock = () => new Date(), executionReadinessService }) {
   const db = repository ?? createDeliveryLegDispatchRepository(prismaClient);
-  const executionReadiness = createExecutionReadinessService({ prismaClient, clock });
+  const executionReadiness = executionReadinessService ?? createExecutionReadinessService({ prismaClient, clock });
 
   return {
     async requestOffers({ legId, user, hubPointId }) {
