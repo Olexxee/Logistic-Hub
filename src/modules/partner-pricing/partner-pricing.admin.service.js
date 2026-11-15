@@ -174,6 +174,7 @@ export function createPartnerPricingAdminService({ prismaClient, clock = () => n
     },
     async createBeneficiaryIdentityRevision({ partnerId, input, actorUserId }) {
       return serializableTransaction(prismaClient, async tx => {
+        await tx.$queryRaw`SELECT "id" FROM "transport_partners" WHERE "id" = ${partnerId} FOR UPDATE`;
         const partner = await tx.transportPartner.findUnique({ where: { id: partnerId } });
         if (!partner) return { notFound: true };
         if (partner.status !== "ACTIVE" || partner.verificationStatus !== "VERIFIED") return { blocker: "PARTNER_NOT_ELIGIBLE" };
@@ -223,6 +224,7 @@ export function createPartnerPricingAdminService({ prismaClient, clock = () => n
       return serializableTransaction(prismaClient, async tx => {
         const agreement = await tx.partnerAgreement.findUnique({ where: { id: agreementId }, include: { partner: true } });
         if (!agreement) return { notFound: true };
+        await tx.$queryRaw`SELECT "id" FROM "transport_partners" WHERE "id" = ${agreement.partnerId} FOR UPDATE`;
         const now = clock();
         if (agreement.status !== "DRAFT") return { blocker: "NOT_DRAFT" };
         if (agreement.partner.status !== "ACTIVE" || agreement.partner.verificationStatus !== "VERIFIED") return { blocker: "PARTNER_NOT_ELIGIBLE" };
