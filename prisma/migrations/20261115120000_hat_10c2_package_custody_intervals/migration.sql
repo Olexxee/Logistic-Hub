@@ -13,8 +13,8 @@ CREATE TABLE "hub_custody_package_events" (
     OR ("eventType" = 'CLOSED' AND "openingEventId" IS NOT NULL AND "handoverId" IS NOT NULL AND "fromPartyType" = 'HUB' AND "fromPartyId" = "hubPointId")
   )
 );
-CREATE UNIQUE INDEX "hub_custody_package_events_one_open_idx" ON "hub_custody_package_events"("intakeAttributionId") WHERE "eventType" = 'OPENED';
-CREATE UNIQUE INDEX "hub_custody_package_events_one_close_idx" ON "hub_custody_package_events"("openingEventId") WHERE "eventType" = 'CLOSED';
+CREATE UNIQUE INDEX "hub_custody_package_events_attribution_type_key" ON "hub_custody_package_events"("intakeAttributionId", "eventType");
+CREATE UNIQUE INDEX "hub_custody_package_events_opening_key" ON "hub_custody_package_events"("openingEventId");
 CREATE INDEX "hub_custody_package_events_package_event_idx" ON "hub_custody_package_events"("parcelBookingId", "packageId", "eventAt");
 CREATE INDEX "hub_custody_package_events_partner_event_idx" ON "hub_custody_package_events"("partnerId", "eventType", "eventAt");
 ALTER TABLE "hub_custody_package_events"
