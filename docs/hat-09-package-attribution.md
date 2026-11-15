@@ -1,6 +1,6 @@
 # HAT-09 — Package-attributed additional hub operations
 
-**Status:** HAT-09A schema foundation prepared for review. No additional-handling charge is enabled.
+**Status:** HAT-09A merged with schema, migration and database integrity checks. HAT-09B lifecycle API is under implementation. No additional-handling charge is enabled.
 **Relationship to HAT-08:** HAT-08B/HAT-08D staging acceptance remains deferred. Existing ER-05 implementation and CI coverage provide source-level evidence for the execution/dispatch boundaries, but do not constitute operational acceptance. HAT-09 proceeds independently so the remaining domain gap can be implemented without waiting on staging connectivity.
 **Production impact:** None. This work does not authorize production migration, tariff publication, customer charge collection, payment/refund activation, payout, partner payable or settlement.
 
@@ -28,7 +28,7 @@ Both ordinary customer and integration quote paths currently pass an empty handl
 | Slice | Scope | Exit condition |
 |---|---|---|
 | HAT-09A | Package-attribution schema and database integrity | Same-booking composite foreign keys, immutable package attribution, schema and migration checks pass |
-| HAT-09B | Operation lifecycle API | Authorized hub operator can request against explicit packages; operational and customer authorization and completion are separately enforced and audited |
+| HAT-09B | Operation lifecycle API | Active hub operator requests against measured packages in confirmed hub custody; a different hub manager approves; the booking sender explicitly consents; completion requires both approvals and evidence; cancellation is audited |
 | HAT-09C | Package-level handling assessment | Exact per-package tariff matching and immutable incremental charge snapshot; no mutation of original quote |
 | HAT-09D | Financial activation review | Separate approval of customer collection, ledger treatment, refunds and reconciliation; not included in HAT-09A–C |
 
@@ -43,7 +43,7 @@ Composite unique keys on (id, parcelBookingId) for both the operation and packag
 
 PostgreSQL rejects UPDATE and DELETE of attribution rows. A correction requires cancellation and a new operation rather than rewriting evidence. The database checks reject blank categories, non-positive weights and non-positive supplied dimensions.
 
-HAT-09A does not yet add an operation API or charge calculation. Those belong to HAT-09B and HAT-09C.
+HAT-09A establishes only the attribution schema and database integrity. HAT-09B adds a lifecycle API without calculating or collecting a charge. HAT-09C will assess the immutable package snapshots against exact operational tariffs.
 
 ## 5. Required regression coverage
 
@@ -58,6 +58,21 @@ HAT-09A does not yet add an operation API or charge calculation. Those belong to
 - Existing customer and integration quote snapshots remain unchanged.
 - No payment, ledger, refund, payout or settlement records are created.
 
-## 6. Release boundary
+## 6. HAT-09B lifecycle contract
+
+The API is mounted under `/api/v1/hub-operations/additional-operations`:
+
+- `POST /` — active hub operator requests `SPECIAL_SORTING` or `REPACKAGING`, supplies an idempotency key, reason and explicit package IDs.
+- `GET /?hubPointId=...` — active hub member lists that hub's operations.
+- `POST /:operationId/authorize` — a different active hub manager authorizes; the requester cannot approve their own request.
+- `POST /:operationId/customer-authorization` — only the booking sender can consent, and the request body must explicitly contain `accepted: true`.
+- `POST /:operationId/complete` — active hub operator completes with evidence, only after manager approval, sender consent and current hub custody are revalidated.
+- `POST /:operationId/cancel` — booking sender or active hub manager cancels an incomplete operation with an audited reason.
+
+Requests fail closed unless the hub is active, belongs to the delivery leg, has a current `RECEIVED` intake record for that booking/leg/hub, and every selected package has `MEASURED` positive weight. Package category and measured dimensions/weight are snapshotted. A package cannot have another active operation of the same type. Idempotency keys are bound to a canonical request hash. Integration-owned shipments are explicitly blocked because the current integration contract has no customer-level consent mechanism for incremental handling operations.
+
+Completion does not create a charge, amend the accepted quote, post a ledger entry, initiate collection, or create payout/settlement records. Request, approval, consent, completion and cancellation each produce an operational audit event.
+
+## 7. Release boundary
 
 A passing migration-validation or CI run proves schema/test correctness only. It does not prove that the migration has been applied to staging or production. No environment migration or production operation is part of this PR.
