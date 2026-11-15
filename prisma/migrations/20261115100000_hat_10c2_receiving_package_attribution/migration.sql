@@ -29,15 +29,15 @@ CREATE INDEX "hub_intake_pkg_attr_booking_decision_idx"
   ON "hub_intake_package_attributions"("parcelBookingId", "decision", "recordedAt");
 
 ALTER TABLE "hub_intake_package_attributions"
-  ADD CONSTRAINT "hub_intake_package_attributions_intakeRecordId_parcelBookingId_fkey"
+  ADD CONSTRAINT "hub_intake_pkg_attr_intake_booking_fkey"
     FOREIGN KEY ("intakeRecordId", "parcelBookingId")
     REFERENCES "hub_intake_records"("id", "parcelBookingId")
     ON DELETE RESTRICT ON UPDATE CASCADE,
-  ADD CONSTRAINT "hub_intake_package_attributions_packageId_parcelBookingId_fkey"
+  ADD CONSTRAINT "hub_intake_pkg_attr_package_booking_fkey"
     FOREIGN KEY ("packageId", "parcelBookingId")
     REFERENCES "parcel_booking_packages"("id", "parcelBookingId")
     ON DELETE RESTRICT ON UPDATE CASCADE,
-  ADD CONSTRAINT "hub_intake_package_attributions_recordedByUserId_fkey"
+  ADD CONSTRAINT "hub_intake_pkg_attr_recorded_by_fkey"
     FOREIGN KEY ("recordedByUserId") REFERENCES "users"("id")
     ON DELETE RESTRICT ON UPDATE CASCADE;
 
