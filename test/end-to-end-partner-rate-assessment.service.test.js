@@ -40,10 +40,10 @@ const input = {
 test("shared partner assessment chooses the lowest complete eligible rate card deterministically", async () => {
   const { tx, calls } = harness({
     rates: [
-      rate({ id: "a-1", cardId: "card-a", amount: 1200 }),
-      rate({ id: "a-2", cardId: "card-a", amount: 1800 }),
-      rate({ id: "b-1", cardId: "card-b", amount: 1000, partnerId: "partner-2", partnerName: "Second carrier" }),
-      rate({ id: "b-2", cardId: "card-b", amount: 1400, partnerId: "partner-2", partnerName: "Second carrier" }),
+      rate({ id: "a-1", cardId: "card-a", weightMin: 1, weightMax: 1000, amount: 1200 }),
+      rate({ id: "a-2", cardId: "card-a", weightMin: 1001, weightMax: 2000, amount: 1800 }),
+      rate({ id: "b-1", cardId: "card-b", weightMin: 1, weightMax: 1000, amount: 1000, partnerId: "partner-2", partnerName: "Second carrier" }),
+      rate({ id: "b-2", cardId: "card-b", weightMin: 1001, weightMax: 2000, amount: 1400, partnerId: "partner-2", partnerName: "Second carrier" }),
     ],
   });
   const result = await assessEndToEndPartnerRates({ tx, ...input });
