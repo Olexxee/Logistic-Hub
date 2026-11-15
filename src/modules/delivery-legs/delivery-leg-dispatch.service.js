@@ -114,12 +114,13 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
     async requestOffers({ legId, user, hubPointId }) {
       const now = clock();
       return db.transaction(async (tx) => {
+        let hubDispatchAuthority = null;
         const leg = await db.findLeg(tx, legId);
         if (!leg) throw new NotFoundError("Delivery leg not found.");
         if (hubPointId) {
           if (leg.originHubPointId !== hubPointId) throw new ForbiddenError();
           const [hub, membership] = await Promise.all([
-            tx.hubPoint.findUnique({ where: { id: hubPointId }, select: { id: true, status: true } }),
+            tx.hubPoint.findUnique({ where: { id: hubPointId }, select: { id: true, status: true, partnerId: true } }),
             tx.hubPointOperator.findUnique({
               where: { hubPointId_userId: { hubPointId, userId: user.id } },
             }),
@@ -127,6 +128,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           if (hub?.status !== "ACTIVE" || !membership?.isActive || !membership.canDispatch) {
             throw new ForbiddenError("An active hub dispatch permission is required.");
           }
+          hubDispatchAuthority = { hubPointId: hub.id, partnerId: hub.partnerId ?? null, operatorUserId: user.id, hubPointOperatorId: membership.id };
         } else if (user.role === "ADMIN") {
           const hubAssistedDispatch = (leg.metadata?.pricingSource === "PLATFORM_OPERATIONAL_TARIFF"
             && leg.metadata?.requiresOperationalReview === true
@@ -229,8 +231,23 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           throw conflict("NO_ELIGIBLE_DRIVERS", "No verified, available drivers with fresh locations inside their pickup radius cover this leg.");
         }
         const expiresAt = new Date(now.getTime() + 20 * 60_000);
+        const hubDispatchRequest = hubDispatchAuthority && hubAssistedHatLeg
+          ? await tx.hubDriverAssignmentRequest.create({
+            data: {
+              parcelBookingId: leg.parcelBookingId,
+              deliveryLegId: leg.id,
+              hubPointId: hubDispatchAuthority.hubPointId,
+              partnerId: hubDispatchAuthority.partnerId,
+              operatorUserId: hubDispatchAuthority.operatorUserId,
+              hubPointOperatorId: hubDispatchAuthority.hubPointOperatorId,
+              requestedAt: now,
+            },
+            select: { id: true },
+          })
+          : null;
         const created = await db.createOffers(tx, eligible.map((driver) => ({
           deliveryLegId: leg.id,
+          ...(hubDispatchRequest ? { hubDispatchRequestId: hubDispatchRequest.id } : {}),
           driverProfileId: driver.id,
           status: "OFFERED",
           currency: selectedExecutionSnapshot?.currency ?? leg.parcelBooking.currency,
@@ -374,7 +391,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
 
           const offer = await tx.deliveryLegOffer.findUnique({
             where: { id: offerId },
-            include: { deliveryLeg: { include: { parcelBooking: true } } },
+            include: { deliveryLeg: { include: { parcelBooking: true } }, hubDispatchRequest: true },
           });
           if (!offer || offer.driverProfileId !== profile.id) throw new NotFoundError("Delivery-leg offer not found.");
           if (offer.acceptanceIdempotencyKey === idempotencyKey) {
@@ -392,6 +409,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
 
           const leg = offer.deliveryLeg;
           const booking = leg.parcelBooking;
+          const hubDispatchRequest = offer.hubDispatchRequest ?? null;
           const payout = offer.fixedPayoutMinor;
           const isRecoveryExecution = leg.metadata?.source === "DRV-05C-D2_HUB_RECOVERY";
           const isHatExecution = (leg.metadata?.pricingSource === "PLATFORM_OPERATIONAL_TARIFF"
@@ -463,6 +481,25 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
                 || lockedBooking?.pricingSnapshot?.driverPayoutMinor !== payout.toString()
                 || !(lockedCustomerShipment || lockedIntegrationShipment)))) {
             throw conflict("FIXED_PAYOUT_OFFER_UNAVAILABLE", "The shipment is no longer eligible for fixed-payout driver assignment.");
+          }
+          if (hubDispatchRequest) {
+            const [dispatchHub, dispatchMembership] = await Promise.all([
+              tx.hubPoint.findUnique({ where: { id: hubDispatchRequest.hubPointId }, select: { id: true, status: true, partnerId: true } }),
+              tx.hubPointOperator.findUnique({
+                where: { hubPointId_userId: { hubPointId: hubDispatchRequest.hubPointId, userId: hubDispatchRequest.operatorUserId } },
+              }),
+            ]);
+            if (!lockedHat || lockedRecoveryExecution || hubDispatchRequest.deliveryLegId !== lockedLeg.id
+              || hubDispatchRequest.parcelBookingId !== lockedLeg.parcelBookingId
+              || lockedLeg.originHubPointId !== hubDispatchRequest.hubPointId
+              || dispatchHub?.status !== "ACTIVE"
+              || dispatchHub.partnerId !== hubDispatchRequest.partnerId
+              || !dispatchMembership?.isActive || !dispatchMembership.canDispatch
+              || dispatchMembership.id !== hubDispatchRequest.hubPointOperatorId
+              || hubDispatchRequest.operatorUserId == null
+              || !offer.hubDispatchRequestId) {
+              throw new ForbiddenError("The originating hub dispatch authority is no longer valid.");
+            }
           }
           if (lockedHat) {
             const assessment = await executionReadiness.assessLeg({ deliveryLegId: lockedLeg.id, tx });
@@ -582,6 +619,24 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
             },
             select: { id: true },
           });
+          if (hubDispatchRequest && lockedHat && !lockedRecoveryExecution && !customerPaymentFlow) {
+            await tx.hubDriverAssignmentEvidence.create({
+              data: {
+                dispatchRequestId: hubDispatchRequest.id,
+                offerId: offer.id,
+                assignmentId: assignment.id,
+                parcelBookingId: booking.id,
+                deliveryLegId: leg.id,
+                hubPointId: hubDispatchRequest.hubPointId,
+                partnerId: hubDispatchRequest.partnerId,
+                operatorUserId: hubDispatchRequest.operatorUserId,
+                hubPointOperatorId: hubDispatchRequest.hubPointOperatorId,
+                driverProfileId: profile.id,
+                vehicleId: vehicle.id,
+                assignedAt: now,
+              },
+            });
+          }
           const sourceEvent = await tx.bookingEvent.create({
             data: {
               parcelBookingId: booking.id, actorUserId: userId,
