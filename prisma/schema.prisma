@@ -547,6 +547,8 @@ model User {
   submittedHubApplications HubApplication[] @relation("HubApplicationApplicant")
   reviewedHubApplications HubApplication[] @relation("HubApplicationReviewer")
   hubMemberships HubPointOperator[]
+  initiatedHubDriverAssignmentRequests HubDriverAssignmentRequest[] @relation("HubDriverAssignmentRequestActor")
+  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[] @relation("HubDriverAssignmentEvidenceActor")
   initiatedCustodyHandovers CustodyHandover[] @relation("CustodyHandoverInitiator")
   confirmedCustodyHandovers CustodyHandover[] @relation("CustodyHandoverConfirmer")
   reportedOperationalCases OperationalCase[] @relation("OperationalCaseReporter")
@@ -666,6 +668,7 @@ model DriverProfile {
   coverage           DriverCoverage[]
   offers             DriverOffer[]
   deliveryLegOffers  DeliveryLegOffer[]
+  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
   assignments        DriverAssignment[]
   replacementAssignmentRecoveries DriverAssignmentRecovery[] @relation("AssignmentRecoveryReplacementDriver")
   payouts            DriverPayout[]
@@ -716,6 +719,7 @@ model Vehicle {
   replacementAssignmentRecoveries DriverAssignmentRecovery[] @relation("AssignmentRecoveryReplacementVehicle")
   parcelOffers          DriverOffer[]
   deliveryLegOffers     DeliveryLegOffer[]
+  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
 
   @@index([driverProfileId, isActive, verificationStatus])
   @@map("vehicles")
@@ -984,6 +988,8 @@ model HubPoint {
   operationalAvailabilitiesAsDestination PlatformOperationalTariffAvailability[] @relation("OperationalAvailabilityDestinationHub")
   operationalAvailabilitiesForHandling PlatformOperationalTariffAvailability[] @relation("OperationalAvailabilityHandlingHub")
   additionalOperations HubAdditionalOperation[]
+  hubDriverAssignmentRequests HubDriverAssignmentRequest[]
+  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
 
   @@index([serviceZoneId, status])
   @@index([partnerId, status])
@@ -1132,6 +1138,8 @@ model ParcelBooking {
   integrationPaymentAttestation IntegrationPaymentAttestation?
   integrationEvents              IntegrationShipmentEvent[]
   integrationPackingEvidence      IntegrationPackingEvidence[]
+  hubDriverAssignmentRequests HubDriverAssignmentRequest[]
+  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
 
   @@index([senderId, createdAt])
   @@index([integrationClientId, createdAt])
@@ -1340,6 +1348,7 @@ model DriverAssignment {
   sourceRecoveries DriverAssignmentRecovery[] @relation("RecoverySourceAssignment")
   replacementForRecovery DriverAssignmentRecovery? @relation("RecoveryReplacementAssignment")
   hubCustodyRecoveries DriverAssignmentHubRecovery[] @relation("HubRecoverySourceAssignment")
+  hubDriverAssignmentEvidence HubDriverAssignmentEvidence?
 
   @@index([driverProfileId, status, reservedAt])
   @@index([parcelBookingId, status])
@@ -1386,6 +1395,8 @@ model DeliveryLeg {
   sourceHubIntakeDispositions HubIntakeDisposition[] @relation("HubIntakeDispositionSourceLeg")
   nextHubIntakeDisposition HubIntakeDisposition? @relation("HubIntakeDispositionNextLeg")
   offers             DeliveryLegOffer[]
+  hubDriverAssignmentRequests HubDriverAssignmentRequest[]
+  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
   executionSnapshots DeliveryLegExecutionSnapshot[]
   verificationTokens VerificationToken[]
   partnerAssignments PartnerDeliveryAssignment[]
@@ -1459,11 +1470,78 @@ model DeliveryLegOffer {
   deliveryLeg   DeliveryLeg  @relation(fields: [deliveryLegId], references: [id], onDelete: Cascade)
   driverProfile DriverProfile @relation(fields: [driverProfileId], references: [id], onDelete: Restrict)
   vehicle       Vehicle?      @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  hubDispatchRequestId String?
+  hubDispatchRequest HubDriverAssignmentRequest? @relation(fields: [hubDispatchRequestId], references: [id], onDelete: Restrict, map: "delivery_leg_offers_hub_dispatch_request_fkey")
+  hubAssignmentEvidence HubDriverAssignmentEvidence?
 
+  @@index([hubDispatchRequestId], map: "delivery_leg_offers_hub_dispatch_request_idx")
   @@index([deliveryLegId, status, expiresAt])
   @@index([driverProfileId, status, expiresAt])
   @@index([vehicleId, status])
   @@map("delivery_leg_offers")
+}
+
+model HubDriverAssignmentRequest {
+  id                String   @id @default(cuid())
+  parcelBookingId   String
+  deliveryLegId     String
+  hubPointId        String
+  partnerId         String?
+  operatorUserId    String
+  hubPointOperatorId String
+  operatorRole      HubOperatorRole
+  membershipActiveAtRequest Boolean
+  canDispatchAtRequest Boolean
+  requestedAt       DateTime
+  createdAt         DateTime @default(now())
+
+  parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_requests_booking_fkey")
+  deliveryLeg DeliveryLeg @relation(fields: [deliveryLegId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_requests_leg_fkey")
+  hubPoint HubPoint @relation(fields: [hubPointId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_requests_hub_fkey")
+  partner TransportPartner? @relation("HubDriverAssignmentRequestPartner", fields: [partnerId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_requests_partner_fkey")
+  operator User @relation("HubDriverAssignmentRequestActor", fields: [operatorUserId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_requests_operator_fkey")
+  membership HubPointOperator @relation("HubDriverAssignmentRequestMembership", fields: [hubPointOperatorId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_requests_membership_fkey")
+  offers DeliveryLegOffer[]
+  evidence HubDriverAssignmentEvidence?
+
+  @@index([hubPointId, requestedAt], map: "hub_driver_assignment_requests_hub_requested_idx")
+  @@index([partnerId, requestedAt], map: "hub_driver_assignment_requests_partner_requested_idx")
+  @@index([deliveryLegId, requestedAt], map: "hub_driver_assignment_requests_leg_requested_idx")
+  @@map("hub_driver_assignment_requests")
+}
+
+model HubDriverAssignmentEvidence {
+  id                 String   @id @default(cuid())
+  dispatchRequestId  String   @unique(map: "hub_driver_assignment_evidence_request_key")
+  offerId            String   @unique(map: "hub_driver_assignment_evidence_offer_key")
+  assignmentId       String   @unique(map: "hub_driver_assignment_evidence_assignment_key")
+  parcelBookingId    String
+  deliveryLegId      String
+  hubPointId         String
+  partnerId          String?
+  operatorUserId     String
+  hubPointOperatorId String
+  driverProfileId    String
+  vehicleId          String
+  assignedAt         DateTime
+  createdAt          DateTime @default(now())
+
+  dispatchRequest HubDriverAssignmentRequest @relation(fields: [dispatchRequestId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_request_fkey")
+  offer DeliveryLegOffer @relation(fields: [offerId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_offer_fkey")
+  assignment DriverAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_assignment_fkey")
+  parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_booking_fkey")
+  deliveryLeg DeliveryLeg @relation(fields: [deliveryLegId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_leg_fkey")
+  hubPoint HubPoint @relation(fields: [hubPointId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_hub_fkey")
+  partner TransportPartner? @relation("HubDriverAssignmentEvidencePartner", fields: [partnerId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_partner_fkey")
+  operator User @relation("HubDriverAssignmentEvidenceActor", fields: [operatorUserId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_operator_fkey")
+  membership HubPointOperator @relation("HubDriverAssignmentEvidenceMembership", fields: [hubPointOperatorId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_membership_fkey")
+  driverProfile DriverProfile @relation(fields: [driverProfileId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_driver_fkey")
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict, map: "hub_driver_assignment_evidence_vehicle_fkey")
+
+  @@index([partnerId, assignedAt], map: "hub_driver_assignment_evidence_partner_assigned_idx")
+  @@index([hubPointId, assignedAt], map: "hub_driver_assignment_evidence_hub_assigned_idx")
+  @@index([parcelBookingId, deliveryLegId], map: "hub_driver_assignment_evidence_booking_leg_idx")
+  @@map("hub_driver_assignment_evidence")
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -1803,6 +1881,8 @@ model TransportPartner {
   payables PartnerPayable[]
   settlementBatches PartnerSettlementBatch[]
   hubPoints HubPoint[]
+  hubDriverAssignmentRequests HubDriverAssignmentRequest[] @relation("HubDriverAssignmentRequestPartner")
+  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[] @relation("HubDriverAssignmentEvidencePartner")
   hubApplications HubApplication[]
   hubIntakePackageAttributions HubIntakePackageAttribution[]
 
@@ -2274,6 +2354,8 @@ model HubPointOperator {
 
   hubPoint HubPoint @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hubDriverAssignmentRequests HubDriverAssignmentRequest[] @relation("HubDriverAssignmentRequestMembership")
+  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[] @relation("HubDriverAssignmentEvidenceMembership")
 
   @@unique([hubPointId, userId])
   @@index([userId, isActive])

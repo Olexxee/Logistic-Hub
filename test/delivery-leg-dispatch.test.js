@@ -953,3 +953,259 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
   assert.equal(acceptedAssignment.vehicleId, "recovery-vehicle");
   assert.equal(acceptedAssignment.agreedFareMinor, 30000n);
 });
+
+
+function resolvedHubDriverPayout() {
+  return {
+    status: "RESOLVED",
+    serviceZoneId: "zone_ikeja",
+    legType: "LOCAL_PICKUP",
+    totalDriverPayoutMinor: "3000",
+    currency: "NGN",
+    packages: [{
+      packageId: "package_1",
+      packageSequence: 1,
+      packageCategory: "GENERAL",
+      weightGrams: 500,
+      rule: {
+        id: "payout_rule_1", version: 1, serviceZoneId: "zone_ikeja",
+        legType: "LOCAL_PICKUP", parcelCategory: "GENERAL",
+        minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
+        driverPayoutMinor: "3000",
+        effectiveFrom: now.toISOString(), effectiveUntil: null,
+      },
+    }],
+  };
+}
+
+function hubDispatchExecutionSnapshot(payoutAssessment) {
+  return {
+    id: "hat-execution-snapshot",
+    deliveryLegId: "hat-leg-1",
+    version: 1,
+    executorType: "PLATFORM_DRIVER",
+    selectedDriverProfileId: "profile_1",
+    selectedVehicleId: "vehicle_1",
+    executionCostMinor: 3000n,
+    currency: "NGN",
+    assessmentSnapshot: { execution: { payoutAssessment } },
+  };
+}
+
+test("delegated HAT hub dispatch persists request-time authority and links every offer", async () => {
+  const payoutAssessment = resolvedHubDriverPayout();
+  const snapshot = hubDispatchExecutionSnapshot(payoutAssessment);
+  const hatLeg = {
+    ...leg,
+    id: "hat-leg-1",
+    originHubPointId: "hub_1",
+    metadata: {
+      pricingSource: "PLATFORM_OPERATIONAL_TARIFF",
+      requiresOperationalReview: true,
+      executionSnapshotId: snapshot.id,
+    },
+    parcelBooking: { ...leg.parcelBooking, paymentStatus: "SUCCEEDED" },
+  };
+  let requestData;
+  let offers;
+  const tx = {
+    hubPoint: { findUnique: async () => ({ id: "hub_1", status: "ACTIVE", partnerId: "partner_1" }) },
+    hubPointOperator: { findUnique: async () => ({
+      id: "membership_1", hubPointId: "hub_1", userId: "hub_operator_1", role: "OPERATOR", isActive: true, canDispatch: true,
+    }) },
+    deliveryLegExecutionSnapshot: { findFirst: async () => snapshot },
+    hubDriverAssignmentRequest: { create: async ({ data }) => {
+      requestData = data;
+      return { id: "hub-dispatch-request-1" };
+    } },
+  };
+  const repository = {
+    transaction: callback => callback(tx),
+    findLeg: async () => hatLeg,
+    findActiveServiceZones: async () => [{ id: "zone_ikeja" }],
+    listActiveOffers: async () => [],
+    findEligibleDrivers: async () => [validDriver("profile_1")],
+    createOffers: async (_tx, data) => { offers = data; return { count: data.length }; },
+    recordEvent: async () => {},
+  };
+  const service = createDeliveryLegDispatchService({
+    prismaClient: {}, repository, clock: () => now,
+    executionReadinessService: { assessLeg: async () => ({ readiness: "READY", execution: { payoutAssessment } }) },
+  });
+  const result = await service.requestOffers({
+    legId: hatLeg.id, hubPointId: "hub_1",
+    user: { id: "hub_operator_1", role: "CUSTOMER" },
+  });
+
+  assert.equal(result.offersCreated, 1);
+  assert.equal(requestData.parcelBookingId, hatLeg.parcelBookingId);
+  assert.equal(requestData.deliveryLegId, hatLeg.id);
+  assert.equal(requestData.hubPointId, "hub_1");
+  assert.equal(requestData.partnerId, "partner_1");
+  assert.equal(requestData.operatorUserId, "hub_operator_1");
+  assert.equal(requestData.hubPointOperatorId, "membership_1");
+  assert.equal(requestData.operatorRole, "OPERATOR");
+  assert.equal(requestData.membershipActiveAtRequest, true);
+  assert.equal(requestData.canDispatchAtRequest, true);
+  assert.equal(requestData.requestedAt, now);
+  assert.equal(offers[0].hubDispatchRequestId, "hub-dispatch-request-1");
+});
+
+test("HAT driver acceptance creates immutable hub evidence only after authority revalidation and assignment commit", async () => {
+  const payoutAssessment = resolvedHubDriverPayout();
+  const snapshot = hubDispatchExecutionSnapshot(payoutAssessment);
+  const booking = {
+    ...leg.parcelBooking,
+    id: "booking_hat_1",
+    senderId: "sender_1",
+    integrationClientId: null,
+    paymentStatus: "SUCCEEDED",
+    status: "IN_TRANSIT",
+  };
+  const hatLeg = {
+    ...leg,
+    id: "hat-leg-1",
+    parcelBookingId: booking.id,
+    status: "READY_FOR_ASSIGNMENT",
+    originHubPointId: "hub_1",
+    metadata: {
+      pricingSource: "PLATFORM_OPERATIONAL_TARIFF",
+      requiresOperationalReview: true,
+      executionSnapshotId: snapshot.id,
+    },
+    parcelBooking: booking,
+  };
+  const dispatchRequest = {
+    id: "hub-dispatch-request-1",
+    parcelBookingId: booking.id,
+    deliveryLegId: hatLeg.id,
+    hubPointId: "hub_1",
+    partnerId: "partner_1",
+    operatorUserId: "hub_operator_1",
+    hubPointOperatorId: "membership_1",
+    requestedAt: new Date(now.getTime() - 60_000),
+  };
+  const offer = {
+    id: "hat-offer-1",
+    deliveryLegId: hatLeg.id,
+    hubDispatchRequestId: dispatchRequest.id,
+    hubDispatchRequest: dispatchRequest,
+    driverProfileId: "profile_1",
+    status: "OFFERED",
+    proposedFareMinor: null,
+    fixedPayoutMinor: 3000n,
+    vehicleId: null,
+    currency: "NGN",
+    expiresAt: new Date(now.getTime() + 60_000),
+    deliveryLeg: hatLeg,
+  };
+  let assignmentData;
+  let evidenceData;
+  const tx = {
+    $queryRaw: async () => [],
+    driverProfile: {
+      findUnique: async () => ({
+        id: "profile_1", verificationStatus: "VERIFIED", kycTier: "FULL",
+        suspendedAt: null, isOnline: true, isAvailable: true,
+      }),
+      findFirst: async () => validDriver("profile_1"),
+      updateMany: async () => ({ count: 1 }),
+    },
+    deliveryLeg: {
+      findUnique: async () => hatLeg,
+      updateMany: async () => ({ count: 1 }),
+    },
+    deliveryLegExecutionSnapshot: { findUnique: async () => snapshot },
+    deliveryLegOffer: {
+      findUnique: async () => offer,
+      updateMany: async () => ({ count: 1 }),
+    },
+    hubPoint: { findUnique: async () => ({ id: "hub_1", status: "ACTIVE", partnerId: "partner_1" }) },
+    hubPointOperator: { findUnique: async () => ({
+      id: "membership_1", hubPointId: "hub_1", userId: "hub_operator_1", isActive: true, canDispatch: true,
+    }) },
+    vehicle: { findFirst: async () => ({ id: "vehicle_1" }) },
+    driverCapabilityGrant: { findFirst: async () => ({ id: "grant_1" }) },
+    driverAssignment: { create: async ({ data }) => {
+      assignmentData = data;
+      return { id: "assignment_hat_1" };
+    } },
+    hubDriverAssignmentEvidence: { create: async ({ data }) => {
+      evidenceData = data;
+      return { id: "hub-assignment-evidence-1" };
+    } },
+    bookingEvent: { create: async ({ data }) => ({ id: "event_hat_1", createdAt: now, ...data }) },
+  };
+  const repository = {
+    findOfferByAcceptanceKey: async () => null,
+    acceptOfferTransaction: callback => callback(tx),
+    findActiveServiceZones: async () => [{ id: "zone_ikeja" }],
+  };
+  const service = createDeliveryLegDispatchService({
+    prismaClient: {}, repository, clock: () => now,
+    executionReadinessService: { assessLeg: async () => ({ readiness: "READY", execution: { payoutAssessment } }) },
+  });
+  const result = await service.acceptFixedPayout({
+    offerId: offer.id, userId: "driver_user_1", vehicleId: "vehicle_1",
+    idempotencyKey: "hat-fixed-payout-acceptance-0001",
+  });
+
+  assert.equal(result.assignmentId, "assignment_hat_1");
+  assert.equal(assignmentData.status, "ACCEPTED");
+  assert.equal(assignmentData.acceptedAt, now);
+  assert.equal(assignmentData.assignedByUserId, "driver_user_1");
+  assert.deepEqual(evidenceData, {
+    dispatchRequestId: dispatchRequest.id,
+    offerId: offer.id,
+    assignmentId: "assignment_hat_1",
+    parcelBookingId: booking.id,
+    deliveryLegId: hatLeg.id,
+    hubPointId: "hub_1",
+    partnerId: "partner_1",
+    operatorUserId: "hub_operator_1",
+    hubPointOperatorId: "membership_1",
+    driverProfileId: "profile_1",
+    vehicleId: "vehicle_1",
+    assignedAt: now,
+  });
+});
+
+
+test("hub dispatch cannot claim active offers that were created without its provenance", async () => {
+  const payoutAssessment = resolvedHubDriverPayout();
+  const snapshot = hubDispatchExecutionSnapshot(payoutAssessment);
+  const hatLeg = {
+    ...leg,
+    id: "hat-leg-existing-offers",
+    originHubPointId: "hub_1",
+    metadata: {
+      pricingSource: "PLATFORM_OPERATIONAL_TARIFF",
+      requiresOperationalReview: true,
+      executionSnapshotId: snapshot.id,
+    },
+  };
+  const tx = {
+    hubPoint: { findUnique: async () => ({ id: "hub_1", status: "ACTIVE", partnerId: "partner_1" }) },
+    hubPointOperator: { findUnique: async () => ({
+      id: "membership_1", hubPointId: "hub_1", userId: "hub_operator_1", isActive: true, canDispatch: true,
+    }) },
+    deliveryLegExecutionSnapshot: { findFirst: async () => snapshot },
+  };
+  const repository = {
+    transaction: callback => callback(tx),
+    findLeg: async () => hatLeg,
+    findActiveServiceZones: async () => [{ id: "zone_ikeja" }],
+    listActiveOffers: async () => [{ id: "offer_created_by_admin", hubDispatchRequestId: null }],
+  };
+  const service = createDeliveryLegDispatchService({
+    prismaClient: {}, repository, clock: () => now,
+    executionReadinessService: { assessLeg: async () => ({ readiness: "READY", execution: { payoutAssessment } }) },
+  });
+  await assert.rejects(
+    service.requestOffers({
+      legId: hatLeg.id, hubPointId: "hub_1",
+      user: { id: "hub_operator_1", role: "CUSTOMER" },
+    }),
+    error => error.code === "HUB_DISPATCH_ALREADY_REQUESTED" && error.statusCode === 409,
+  );
+});
