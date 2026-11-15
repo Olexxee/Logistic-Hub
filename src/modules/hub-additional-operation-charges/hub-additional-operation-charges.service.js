@@ -74,6 +74,19 @@ export function createHubAdditionalOperationChargesService({ prismaClient, clock
 
           const assessedAt = clock();
           const serviceAt = operation.completedAt;
+          const acceptedQuotes = (operation.parcelBooking.quotes ?? []).filter(quote => quote.acceptedAt && quote.acceptedAt <= serviceAt);
+          if (acceptedQuotes.length !== 1 || acceptedQuotes[0].currency !== operation.parcelBooking.currency) {
+            throw conflict(acceptedQuotes.length > 1 ? "ACCEPTED_SHIPMENT_QUOTE_AMBIGUOUS" : "ACCEPTED_SHIPMENT_QUOTE_REQUIRED",
+              "Exactly one accepted shipment quote in the booking currency must predate the additional operation completion.");
+          }
+          const acceptedShipmentQuote = acceptedQuotes[0];
+          const acceptedShipmentQuoteSnapshot = {
+            id: acceptedShipmentQuote.id,
+            version: acceptedShipmentQuote.version,
+            currency: acceptedShipmentQuote.currency,
+            totalCustomerChargeMinor: acceptedShipmentQuote.totalCustomerChargeMinor.toString(),
+            acceptedAt: acceptedShipmentQuote.acceptedAt.toISOString(),
+          };
           const availability = await repo.findAvailability({
             hubPointId: operation.hubPointId,
             operationType: operation.operationType,
@@ -142,6 +155,7 @@ export function createHubAdditionalOperationChargesService({ prismaClient, clock
             hubPointId: operation.hubPointId,
             operationType: operation.operationType,
             serviceCompletedAt: serviceAt,
+            acceptedShipmentQuoteSnapshot,
             currency: operation.parcelBooking.currency,
             customerChargeMinor,
             platformChargeMinor,
@@ -162,6 +176,7 @@ export function createHubAdditionalOperationChargesService({ prismaClient, clock
               parcelBookingId: operation.parcelBookingId,
               hubPointId: operation.hubPointId,
               operationType: operation.operationType,
+              acceptedShipmentQuoteSnapshot,
               currency: operation.parcelBooking.currency,
               customerChargeMinor: customerChargeMinor.toString(),
               platformChargeMinor: platformChargeMinor.toString(),
