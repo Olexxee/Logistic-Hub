@@ -1982,6 +1982,7 @@ model PlatformOperationalTariffAvailability {
 model HubAdditionalOperation {
   id String @id @default(cuid())
   idempotencyKey String @unique
+  idempotencyPayloadHash String?
   parcelBookingId String
   deliveryLegId String
   hubPointId String
