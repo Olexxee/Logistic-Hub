@@ -68,7 +68,7 @@ No tariff field may represent driver payout, partner execution cost, executor ID
 
 ### 4.3 Hub handling chargeability policy
 
-Ordinary hub operations are included in the priced delivery service and are not independently billable. In particular, the following are operational evidence or workflow transitions, not chargeable operations:
+Ordinary hub operations are not independent HAT-09 additional-operation charges to the sender. Their customer-facing treatment remains within the applicable delivery pricing, while partner compensation for receiving and custody is a separate HAT-10 earning/contract question. In particular, the following are operational evidence or workflow transitions, not HAT-09 additional-operation charges:
 
 - Confirmed hub intake / receiving.
 - Custody handover, whether driver-to-hub, hub-to-driver or partner-to-hub.
