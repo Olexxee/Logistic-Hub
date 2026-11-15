@@ -1166,3 +1166,43 @@ test("HAT driver acceptance creates immutable hub evidence only after authority 
     assignedAt: now,
   });
 });
+
+
+test("hub dispatch cannot claim active offers that were created without its provenance", async () => {
+  const payoutAssessment = resolvedHubDriverPayout();
+  const snapshot = hubDispatchExecutionSnapshot(payoutAssessment);
+  const hatLeg = {
+    ...leg,
+    id: "hat-leg-existing-offers",
+    originHubPointId: "hub_1",
+    metadata: {
+      pricingSource: "PLATFORM_OPERATIONAL_TARIFF",
+      requiresOperationalReview: true,
+      executionSnapshotId: snapshot.id,
+    },
+  };
+  const tx = {
+    hubPoint: { findUnique: async () => ({ id: "hub_1", status: "ACTIVE", partnerId: "partner_1" }) },
+    hubPointOperator: { findUnique: async () => ({
+      id: "membership_1", hubPointId: "hub_1", userId: "hub_operator_1", isActive: true, canDispatch: true,
+    }) },
+    deliveryLegExecutionSnapshot: { findFirst: async () => snapshot },
+  };
+  const repository = {
+    transaction: callback => callback(tx),
+    findLeg: async () => hatLeg,
+    findActiveServiceZones: async () => [{ id: "zone_ikeja" }],
+    listActiveOffers: async () => [{ id: "offer_created_by_admin", hubDispatchRequestId: null }],
+  };
+  const service = createDeliveryLegDispatchService({
+    prismaClient: {}, repository, clock: () => now,
+    executionReadinessService: { assessLeg: async () => ({ readiness: "READY", execution: { payoutAssessment } }) },
+  });
+  await assert.rejects(
+    service.requestOffers({
+      legId: hatLeg.id, hubPointId: "hub_1",
+      user: { id: "hub_operator_1", role: "CUSTOMER" },
+    }),
+    error => error.code === "HUB_DISPATCH_ALREADY_REQUESTED" && error.statusCode === 409,
+  );
+});
