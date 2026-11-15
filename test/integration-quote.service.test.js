@@ -37,10 +37,15 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
       create: async ({ data }) => { state.idempotency.push(data); return data; },
     },
     integrationBillingAgreement: { findFirst: async () => agreement },
-    serviceZone: { findMany: async ({ where }) => [
-      { id: "zone_a", code: "A", name: "Zone A", stateId: "state_a", isActive: true },
-      { id: "zone_b", code: "B", name: "Zone B", stateId: sameState ? "state_a" : "state_b", isActive: true },
-    ].filter(z => where.id.in.includes(z.id)) },
+    serviceZone: { findMany: async ({ where }) => {
+      const zones = [
+        { id: "zone_a", code: "A", name: "Zone A", stateId: "state_a", isActive: true,
+          boundaryGeoJson: { type: "Polygon", coordinates: [[[3.0, 6.0], [3.6, 6.0], [3.6, 7.0], [3.0, 7.0], [3.0, 6.0]]] } },
+        { id: "zone_b", code: "B", name: "Zone B", stateId: sameState ? "state_a" : "state_b", isActive: true,
+          boundaryGeoJson: { type: "Polygon", coordinates: [[[3.7, 7.0], [4.2, 7.0], [4.2, 8.0], [3.7, 8.0], [3.7, 7.0]]] } },
+      ];
+      return zones.filter(z => !where.id?.in || where.id.in.includes(z.id));
+    } },
     hubPoint: { findMany: async () => hubs },
     platformRouteAvailability: { findFirst: async () => platformAvailability },
     platformRouteRate: { findMany: async () => platformRates },
