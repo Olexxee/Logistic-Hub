@@ -69,3 +69,10 @@ test("legacy single-package booking remains compatible and can include measureme
     ...validBooking, weightGrams: 500, lengthMm: 200,
   }).success, false);
 });
+
+
+test("sender geography assertions require State and LGA IDs as a pair for each endpoint", () => {
+  assert.equal(createParcelBookingSchema.safeParse({ ...validBooking, pickupStateId: "state-a", pickupLgaId: "lga-a", destinationStateId: "state-b", destinationLgaId: "lga-b" }).success, true);
+  assert.equal(createParcelBookingSchema.safeParse({ ...validBooking, pickupStateId: "state-a" }).success, false);
+  assert.equal(createParcelBookingSchema.safeParse({ ...validBooking, destinationLgaId: "lga-b" }).success, false);
+});
