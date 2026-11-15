@@ -31,6 +31,7 @@ export const beneficiaryIdentityRevisionInputSchema = z.object({
   registrationType: z.string().trim().min(2).max(40).optional(),
   registrationReference: z.string().trim().min(2).max(100).optional(),
   verificationEvidenceReference: z.string().trim().min(3).max(200),
+  reason: z.string().trim().min(5).max(1000),
 }).strict().refine(value => value.beneficiaryType !== "REGISTERED_ENTITY" ||
   (Boolean(value.registrationType) && Boolean(value.registrationReference)), {
   message: "Registered entities require a registration type and registration reference.",
