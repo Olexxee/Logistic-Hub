@@ -2039,7 +2039,7 @@ model HubAdditionalOperationPackage {
 }
 model HubAdditionalOperationChargeAssessment {
   id String @id @default(cuid())
-  operationId String @unique
+  operationId String
   parcelBookingId String
   hubPointId String
   operationType HubAdditionalOperationType
@@ -2055,6 +2055,7 @@ model HubAdditionalOperationChargeAssessment {
   operation HubAdditionalOperation @relation(fields: [operationId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
   items HubAdditionalOperationChargeAssessmentItem[]
 
+  @@unique([operationId, parcelBookingId])
   @@index([parcelBookingId, assessedAt])
   @@map("hub_additional_operation_charge_assessments")
 }
