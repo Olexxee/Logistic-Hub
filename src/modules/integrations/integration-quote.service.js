@@ -447,8 +447,6 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
             if (session.expiresAt <= now && session.status === "QUOTED") {
               await tx.integrationQuoteSession.updateMany({ where: { id: session.id, status: "QUOTED" }, data: { status: "EXPIRED" } });
               await tx.integrationQuoteOption.updateMany({ where: { quoteSessionId: session.id, status: "AVAILABLE" }, data: { status: "EXPIRED" } });
-            }
-            if (session.expiresAt <= now && session.status === "QUOTED") {
               return { expired: true };
             }
             throw new ConflictError("This quote session is expired or has already been selected.", "INTEGRATION_QUOTE_NOT_SELECTABLE");
