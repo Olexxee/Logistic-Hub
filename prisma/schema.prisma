@@ -2062,7 +2062,6 @@ model HubAdditionalOperationChargeAssessmentItem {
   assessmentId String
   operationId String
   packageId String
-  parcelBookingId String
   tariffId String
   currency String
   customerChargeMinor BigInt
