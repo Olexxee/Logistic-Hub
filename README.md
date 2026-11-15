@@ -2,7 +2,7 @@
 
 ## Geography and serviceability
 
-- [Hub-assisted operational tariffs design](docs/hub-assisted-operational-tariffs-design.md) — HAT-01 through HAT-06 are merged. HAT-04 ordinary customer quote lifecycle is now on backend `main` (PR #170 fixed the earlier stacked-branch merge gap); HAT-05 integration quoting and HAT-06 Admin UI are merged. HAT-07 is adding regression coverage for stale routes, tariff/availability/agreement changes, expiry and idempotent acceptance. Additional handling remains fail-closed pending package-level attribution; ordinary intake/custody remains non-billable.
+- [Hub-assisted operational tariffs design](docs/hub-assisted-operational-tariffs-design.md) — HAT-01 through HAT-06 are merged. HAT-07 automated regression work is complete on backend `main`: route/tariff/availability/agreement revalidation, quote expiry persistence, idempotent acceptance and PostgreSQL concurrent integration-quote acceptance are covered. HAT-08 operational acceptance is not yet complete; staging execution and evidence remain outstanding. Additional handling remains fail-closed pending package-level attribution; ordinary intake/custody remains non-billable. See the [HAT-08 acceptance and evidence plan](docs/hat-08-acceptance.md).
 
 - [Pricing contract and workflow boundaries (SFW-04D)](docs/sfw-04d-pricing-contract-and-workflow.md) — source-verified route-mode pricing, shared END_TO_END partner assessment, caller-specific quote lifecycles and fail-closed boundaries.
 - [Platform-operated route pricing](docs/platform-operated-route-pricing.md) — LOCAL_DIRECT corridor approval, versioned customer tariffs and independent driver payouts.
