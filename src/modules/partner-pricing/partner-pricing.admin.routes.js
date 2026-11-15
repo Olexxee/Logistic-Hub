@@ -22,6 +22,8 @@ export function createPartnerPricingAdminRouter({
   router.patch("/transport-partners/:partnerId", controller.updatePartner);
   router.post("/transport-partners", controller.createPartner);
   router.patch("/transport-partners/:partnerId/status", controller.setPartnerStatus);
+  router.get("/transport-partners/:partnerId/beneficiary-identities", controller.listBeneficiaryIdentityRevisions);
+  router.post("/transport-partners/:partnerId/beneficiary-identities", controller.createBeneficiaryIdentityRevision);
   router.get("/transport-partners/:partnerId/agreements", controller.listAgreements);
   router.post("/transport-partners/:partnerId/agreements", controller.createAgreement);
   router.get("/partner-agreements/:agreementId", controller.getAgreement);
