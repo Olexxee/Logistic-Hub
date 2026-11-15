@@ -483,6 +483,11 @@ enum HubIntakePackageDecision {
   REJECTED
 }
 
+enum HubCustodyPackageEventType {
+  OPENED
+  CLOSED
+}
+
 enum HubIntakeDispositionDecision {
   HOLD_FOR_INVESTIGATION
   CONTINUE_DELIVERY
@@ -566,6 +571,7 @@ model User {
   partnerSettlementReconciliations PartnerSettlementReconciliation[] @relation("PartnerSettlementReconciliationActor")
   receivedHubIntakes HubIntakeRecord[] @relation("HubIntakeReceiver")
   recordedHubIntakePackageAttributions HubIntakePackageAttribution[] @relation("HubIntakePackageAttributionRecorder")
+  recordedHubCustodyPackageEvents HubCustodyPackageEvent[] @relation("HubCustodyPackageEventActor")
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
   uploadedMediaAssets MediaAsset[] @relation("MediaAssetUploader")
 
@@ -2327,12 +2333,43 @@ model HubIntakePackageAttribution {
   package      ParcelBookingPackage @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict, map: "hub_intake_pkg_attr_package_booking_fkey")
   recordedBy   User             @relation("HubIntakePackageAttributionRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict, map: "hub_intake_pkg_attr_recorded_by_fkey")
   partner      TransportPartner? @relation(fields: [partnerId], references: [id], onDelete: Restrict, map: "hub_intake_pkg_attr_partner_fkey")
+  custodyPackageEvents HubCustodyPackageEvent[]
 
   @@unique([intakeRecordId, packageId], map: "hub_intake_pkg_attr_intake_package_key")
   @@index([packageId, decision, recordedAt], map: "hub_intake_pkg_attr_package_decision_idx")
   @@index([parcelBookingId, decision, recordedAt], map: "hub_intake_pkg_attr_booking_decision_idx")
   @@index([partnerId, decision, recordedAt], map: "hub_intake_pkg_attr_partner_decision_idx")
   @@map("hub_intake_package_attributions")
+}
+
+model HubCustodyPackageEvent {
+  id                  String                      @id @default(cuid())
+  eventType           HubCustodyPackageEventType
+  intakeAttributionId String
+  openingEventId      String?
+  handoverId          String?
+  parcelBookingId     String
+  deliveryLegId       String
+  hubPointId          String
+  partnerId           String?
+  packageId           String
+  actorUserId         String
+  eventAt             DateTime
+  fromPartyType       CustodyPartyType?
+  fromPartyId         String?
+  toPartyType         CustodyPartyType?
+  toPartyId           String?
+  createdAt           DateTime                    @default(now())
+
+  intakeAttribution HubIntakePackageAttribution @relation(fields: [intakeAttributionId], references: [id], onDelete: Restrict)
+  openingEvent      HubCustodyPackageEvent? @relation("HubCustodyPackageEventChain", fields: [openingEventId], references: [id], onDelete: Restrict)
+  closingEvents     HubCustodyPackageEvent[] @relation("HubCustodyPackageEventChain")
+  handover          CustodyHandover? @relation(fields: [handoverId], references: [id], onDelete: Restrict)
+  actor             User @relation("HubCustodyPackageEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([parcelBookingId, packageId, eventAt])
+  @@index([partnerId, eventType, eventAt])
+  @@map("hub_custody_package_events")
 }
 
 model DriverAssignmentHubRecovery {
@@ -2471,6 +2508,7 @@ model CustodyHandover {
   initiatedBy   User          @relation("CustodyHandoverInitiator", fields: [initiatedByUserId], references: [id], onDelete: Restrict)
   confirmedBy   User?         @relation("CustodyHandoverConfirmer", fields: [confirmedByUserId], references: [id], onDelete: Restrict)
   operationalCases OperationalCase[]
+  custodyPackageEvents HubCustodyPackageEvent[]
 
   @@index([parcelBookingId, initiatedAt])
   @@index([deliveryLegId, status, initiatedAt])
