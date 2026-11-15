@@ -478,6 +478,11 @@ enum HubIntakeStatus {
   EXCEPTION
 }
 
+enum HubIntakePackageDecision {
+  ACCEPTED
+  REJECTED
+}
+
 enum HubIntakeDispositionDecision {
   HOLD_FOR_INVESTIGATION
   CONTINUE_DELIVERY
@@ -560,6 +565,7 @@ model User {
   reconciledPartnerSettlementBatches PartnerSettlementBatch[] @relation("PartnerSettlementBatchReconciler")
   partnerSettlementReconciliations PartnerSettlementReconciliation[] @relation("PartnerSettlementReconciliationActor")
   receivedHubIntakes HubIntakeRecord[] @relation("HubIntakeReceiver")
+  recordedHubIntakePackageAttributions HubIntakePackageAttribution[] @relation("HubIntakePackageAttributionRecorder")
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
   uploadedMediaAssets MediaAsset[] @relation("MediaAssetUploader")
 
@@ -1148,6 +1154,7 @@ model ParcelBookingPackage {
   createdAt           DateTime                @default(now())
 
   parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
+  hubIntakeAttributions HubIntakePackageAttribution[]
   additionalOperations HubAdditionalOperationPackage[]
   additionalOperationChargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
 
@@ -2293,11 +2300,34 @@ model HubIntakeRecord {
   receivedBy    User          @relation("HubIntakeReceiver", fields: [receivedByUserId], references: [id], onDelete: Restrict)
   driverAssignmentHubRecovery DriverAssignmentHubRecovery?
   disposition HubIntakeDisposition?
+  packageAttributions HubIntakePackageAttribution[]
 
+  @@unique([id, parcelBookingId])
   @@index([hubPointId, status, receivedAt])
   @@index([parcelBookingId, hubPointId, status])
   @@index([deliveryLegId, hubPointId])
   @@map("hub_intake_records")
+}
+
+model HubIntakePackageAttribution {
+  id                String                   @id @default(cuid())
+  intakeRecordId    String
+  parcelBookingId   String
+  packageId         String
+  decision          HubIntakePackageDecision
+  recordedByUserId  String
+  recordedAt        DateTime                 @default(now())
+  rejectionReason   String?
+  createdAt         DateTime                 @default(now())
+
+  intakeRecord HubIntakeRecord  @relation(fields: [intakeRecordId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
+  package      ParcelBookingPackage @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
+  recordedBy   User             @relation("HubIntakePackageAttributionRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([intakeRecordId, packageId])
+  @@index([packageId, decision, recordedAt])
+  @@index([parcelBookingId, decision, recordedAt])
+  @@map("hub_intake_package_attributions")
 }
 
 model DriverAssignmentHubRecovery {
