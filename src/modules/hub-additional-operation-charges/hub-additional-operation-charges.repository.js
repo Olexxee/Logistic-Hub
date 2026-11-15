@@ -75,14 +75,8 @@ export function createHubAdditionalOperationChargesRepository({ prismaClient }) 
               widthMmSnapshot: item.widthMmSnapshot,
               heightMmSnapshot: item.heightMmSnapshot,
               tariffSnapshot: item.tariffSnapshot,
-              operationPackage: {
-                connect: {
-                  hubAdditionalOperationId_packageId: {
-                    hubAdditionalOperationId: operationId,
-                    packageId: item.packageId,
-                  },
-                },
-              },
+              operation: { connect: { id: operationId } },
+              package: { connect: { id: item.packageId } },
               tariff: { connect: { id: item.tariffId } },
             })),
           },
