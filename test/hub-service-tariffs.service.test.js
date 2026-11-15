@@ -12,16 +12,26 @@ const agreement = {
   partner: { id: "partner-1", status: "ACTIVE", verificationStatus: "VERIFIED" },
 };
 
-test("hub service tariff input requires the category's canonical service unit", () => {
+test("hub service tariff request validates money and effective windows", () => {
   assert.equal(hubServiceRateInputSchema.safeParse({
     serviceCategory: "RECEIVING", serviceUnit: "PER_ACCEPTED_PACKAGE", unitAmountMinor: "500",
-  }).success, true);
-  assert.equal(hubServiceRateInputSchema.safeParse({
-    serviceCategory: "RECEIVING", serviceUnit: "PER_QUALIFYING_ASSIGNMENT", unitAmountMinor: "500",
   }).success, true);
   assert.equal(hubServiceRateCardInputSchema.safeParse({
     effectiveFrom: "2026-11-01T00:00:00.000Z", effectiveUntil: "2026-10-01T00:00:00.000Z",
   }).success, false);
+});
+
+
+test("service rejects a category paired with the wrong service unit", async () => {
+  const tx = {
+    partnerHubServiceRateCard: { findUnique: async () => ({ id: "card-1", status: "DRAFT", agreement, rates: [] }) },
+    partnerHubServiceRate: { create: async () => { throw new Error("must not create"); } },
+  };
+  const result = await fakeService(tx).createRate({
+    rateCardId: "card-1", actorUserId: "admin-1",
+    input: { serviceCategory: "RECEIVING", serviceUnit: "PER_QUALIFYING_ASSIGNMENT", unitAmountMinor: "500" },
+  });
+  assert.equal(result.blocker, "SERVICE_UNIT_MISMATCH");
 });
 
 test("hub-specific rate creation rejects a hub owned by another partner", async () => {
