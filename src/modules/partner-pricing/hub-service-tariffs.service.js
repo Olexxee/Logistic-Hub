@@ -226,9 +226,12 @@ export function createHubServiceTariffsService({ prismaClient, clock = () => new
         },
         include: { hubServiceRateCards: { where: { status: "ACTIVE", currency: currency.toUpperCase(), effectiveFrom: { lte: at }, AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: at } }] }] }, include: { rates: true } } },
       });
-      const cards = agreements.flatMap(agreement => agreement.hubServiceRateCards.filter(card => cardEligible({ ...card, agreement }, at)));
-      if (cards.length !== 1) return { blocker: cards.length ? "AMBIGUOUS_ACTIVE_CARDS" : "NO_ACTIVE_TARIFF" };
-      const rows = cards[0].rates.filter(rate =>
+      const activeCards = agreements.flatMap(agreement => agreement.hubServiceRateCards
+        .filter(card => cardEligible({ ...card, agreement }, at))
+        .map(card => ({ agreement, card })));
+      if (activeCards.length !== 1) return { blocker: activeCards.length ? "AMBIGUOUS_ACTIVE_CARDS" : "NO_ACTIVE_TARIFF" };
+      const { agreement, card } = activeCards[0];
+      const rows = card.rates.filter(rate =>
         rate.serviceCategory === serviceCategory && rate.serviceUnit === serviceUnit
         && (!rate.packageCategory || rate.packageCategory === packageCategory)
         && (rate.minWeightGrams === null || rate.minWeightGrams === undefined || weightGrams >= rate.minWeightGrams)
@@ -239,12 +242,12 @@ export function createHubServiceTariffsService({ prismaClient, clock = () => new
       const rate = winning[0];
       return {
         rate: {
-          partnerId, hubPointId, agreementId: cards[0].id ? agreements.find(a => a.hubServiceRateCards.some(c => c.id === cards[0].id)).id : null,
-          rateCardId: cards[0].id, rateCardVersion: cards[0].version, rateId: rate.id,
-          serviceCategory, serviceUnit, currency: cards[0].currency,
+          partnerId, hubPointId, agreementId: agreement.id,
+          rateCardId: card.id, rateCardVersion: card.version, rateId: rate.id,
+          serviceCategory, serviceUnit, currency: card.currency,
           unitAmountMinor: rate.unitAmountMinor.toString(), packageCategory: rate.packageCategory,
           minWeightGrams: rate.minWeightGrams, maxWeightGrams: rate.maxWeightGrams,
-          effectiveFrom: cards[0].effectiveFrom, effectiveUntil: cards[0].effectiveUntil,
+          effectiveFrom: card.effectiveFrom, effectiveUntil: card.effectiveUntil,
         },
       };
     },
