@@ -124,6 +124,37 @@ CREATE TRIGGER "hub_additional_operation_charge_assessment_items_valid_attributi
   FOR EACH ROW
   EXECUTE FUNCTION validate_hub_additional_operation_charge_item();
 
+CREATE FUNCTION validate_hub_additional_operation_charge_accepted_quote()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM "shipment_quotes" quote
+    WHERE quote."id" = NEW."acceptedShipmentQuoteSnapshot"->>'id'
+      AND quote."parcelBookingId" = NEW."parcelBookingId"
+      AND quote."status" = 'ACCEPTED'
+      AND quote."acceptedAt" IS NOT NULL
+      AND quote."acceptedAt" <= NEW."serviceCompletedAt"
+      AND quote."acceptedAt" = (NEW."acceptedShipmentQuoteSnapshot"->>'acceptedAt')::timestamp
+      AND quote."version" = (NEW."acceptedShipmentQuoteSnapshot"->>'version')::integer
+      AND quote."currency" = NEW."currency"
+      AND quote."currency" = NEW."acceptedShipmentQuoteSnapshot"->>'currency'
+      AND quote."totalCustomerChargeMinor" = (NEW."acceptedShipmentQuoteSnapshot"->>'totalCustomerChargeMinor')::bigint
+  ) THEN
+    RAISE EXCEPTION 'Charge assessment must preserve the accepted shipment quote that predates the handling operation'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER "hub_additional_operation_charge_assessments_valid_accepted_quote"
+  BEFORE INSERT ON "hub_additional_operation_charge_assessments"
+  FOR EACH ROW
+  EXECUTE FUNCTION validate_hub_additional_operation_charge_accepted_quote();
+
 CREATE FUNCTION validate_hub_additional_operation_charge_assessment()
 RETURNS trigger
 LANGUAGE plpgsql
