@@ -15,7 +15,7 @@ export function createHubAdditionalOperationsController(service) {
       return res.status(200).json({ success: true, data: result });
     },
     authorizeByCustomer: async (req, res) => {
-      const result = await service.authorizeByCustomer({ operationId: req.params.operationId, actorUserId: req.user.id });
+      const result = await service.authorizeByCustomer({ operationId: req.params.operationId, actorUserId: req.user.id, ...req.body });
       return res.status(200).json({ success: true, data: result });
     },
     complete: async (req, res) => {
