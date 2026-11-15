@@ -439,9 +439,22 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           payoutMinor = option.driverPayout.toString();
           packageRateSnapshot = option.rateSnapshot;
         } else if (quote.inputSnapshot?.source === "PARTNER_RATE_CARD") {
-          const result = await assessEndToEndPartnerRates(tx, { booking, packages, routeSnapshot, now, expiresAt: quote.expiresAt });
+          const result = await assessEndToEndPartnerRates({
+            tx,
+            originServiceZoneId: booking.pickupServiceZoneId,
+            destinationServiceZoneId: booking.destinationServiceZoneId,
+            packages,
+            currency: booking.currency,
+            now,
+          });
           const option = result.options?.[0];
-          if (result.status !== "QUOTED" || !option || option.partnerAgreementId !== quote.partnerAgreementId || option.partnerRateId !== quote.partnerRateId || option.totalCustomerChargeMinor !== quote.totalCustomerChargeMinor || JSON.stringify(option.packageRateSnapshot) !== JSON.stringify(quote.inputSnapshot.partnerRateSnapshots)) return conflict("PARTNER_RATE_CHANGED", "The contracted partner rate is no longer valid. Request a fresh quote.");
+          if (result.status !== "QUOTED" || !option
+            || option.agreementId !== quote.partnerAgreementId
+            || option.partnerRateId !== quote.partnerRateId
+            || option.totalCustomerChargeMinor !== quote.totalCustomerChargeMinor
+            || JSON.stringify(option.packageRateSnapshot) !== JSON.stringify(quote.inputSnapshot.partnerRateSnapshots)) {
+            return conflict("PARTNER_RATE_CHANGED", "The contracted partner rate is no longer valid. Request a fresh quote.");
+          }
           packageRateSnapshot = option.packageRateSnapshot;
         } else return conflict("UNSUPPORTED_QUOTE_SOURCE", "The quote has an unsupported pricing source.");
         const claimed = await tx.shipmentQuote.updateMany({ where: { id: quote.id, status: "OFFERED", expiresAt: { gt: now } }, data: { status: "ACCEPTED", acceptedAt: now, acceptedByUserId: userId } });
