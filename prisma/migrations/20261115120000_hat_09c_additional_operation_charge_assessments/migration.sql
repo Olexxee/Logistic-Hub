@@ -48,10 +48,8 @@ CREATE INDEX "hub_additional_operation_charge_assessment_items_tariffId_idx"
   ON "hub_additional_operation_charge_assessment_items"("tariffId");
 
 ALTER TABLE "hub_additional_operation_charge_assessments"
-  ADD CONSTRAINT "hub_additional_operation_charge_assessments_operationId_fkey"
-  FOREIGN KEY ("operationId") REFERENCES "hub_additional_operations"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-  ADD CONSTRAINT "hub_additional_operation_charge_assessments_parcelBookingId_fkey"
-  FOREIGN KEY ("parcelBookingId") REFERENCES "parcel_bookings"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+  ADD CONSTRAINT "hub_additional_operation_charge_assessments_operationId_parcelBookingId_fkey"
+  FOREIGN KEY ("operationId", "parcelBookingId") REFERENCES "hub_additional_operations"("id", "parcelBookingId") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "hub_additional_operation_charge_assessment_items"
   ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_assessmentId_operationId_fkey"
