@@ -1130,6 +1130,7 @@ model ParcelBookingPackage {
 
   parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
   additionalOperations HubAdditionalOperationPackage[]
+  additionalOperationChargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
 
   @@unique([id, parcelBookingId])
   @@unique([parcelBookingId, packageSequence])
@@ -2031,8 +2032,6 @@ model HubAdditionalOperationPackage {
 
   operation HubAdditionalOperation @relation(fields: [hubAdditionalOperationId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
   package   ParcelBookingPackage    @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
-  chargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
-
   @@id([hubAdditionalOperationId, packageId])
   @@index([parcelBookingId, packageId])
   @@map("hub_additional_operation_packages")
@@ -2052,9 +2051,9 @@ model HubAdditionalOperationChargeAssessment {
   createdAt DateTime @default(now())
 
   operation HubAdditionalOperation @relation(fields: [operationId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
+  chargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
   items HubAdditionalOperationChargeAssessmentItem[]
 
-  @@unique([id, operationId])
   @@index([parcelBookingId, assessedAt])
   @@map("hub_additional_operation_charge_assessments")
 }
@@ -2077,8 +2076,9 @@ model HubAdditionalOperationChargeAssessmentItem {
   tariffSnapshot Json
   createdAt DateTime @default(now())
 
-  assessment HubAdditionalOperationChargeAssessment @relation(fields: [assessmentId, operationId], references: [id, operationId], onDelete: Restrict)
-  operationPackage HubAdditionalOperationPackage @relation(fields: [operationId, packageId], references: [hubAdditionalOperationId, packageId], onDelete: Restrict)
+  assessment HubAdditionalOperationChargeAssessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  operation HubAdditionalOperation @relation(fields: [operationId], references: [id], onDelete: Restrict)
+  package ParcelBookingPackage @relation(fields: [packageId], references: [id], onDelete: Restrict)
   tariff PlatformOperationalTariff @relation(fields: [tariffId], references: [id], onDelete: Restrict)
 
   @@unique([assessmentId, packageId])
