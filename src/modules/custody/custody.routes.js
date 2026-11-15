@@ -106,8 +106,19 @@ const handoverDecisionSchema = z.object({
   widthMm: z.number().int().positive().max(1000000).optional(),
   heightMm: z.number().int().positive().max(1000000).optional(),
   evidence: evidenceSchema,
+  packageDecisions: z.array(z.object({
+    packageId: id,
+    decision: z.enum(["ACCEPTED", "REJECTED"]),
+    rejectionReason: z.string().trim().min(3).max(1000).optional(),
+  }).strict().refine(item => item.decision === "REJECTED" ? Boolean(item.rejectionReason) : item.rejectionReason === undefined, {
+    message: "A rejection reason is required for rejected packages.",
+    path: ["rejectionReason"],
+  })).min(1).max(100).optional(),
   rejectReason: z.string().trim().min(3).max(1000).optional(),
-}).strict().refine(value => !(value.rejectReason && !value.conditionAtReceipt && !value.evidence), {
+}).strict().refine(value => !value.packageDecisions || new Set(value.packageDecisions.map(item => item.packageId)).size === value.packageDecisions.length, {
+  message: "A package can only have one decision per intake.",
+  path: ["packageDecisions"],
+}).refine(value => !(value.rejectReason && !value.conditionAtReceipt && !value.evidence), {
   message: "A rejection must include receipt condition or evidence.",
 }).refine(value => {
   const any = [value.lengthMm, value.widthMm, value.heightMm].some(item => item !== undefined);

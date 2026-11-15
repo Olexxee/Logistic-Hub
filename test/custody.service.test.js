@@ -31,6 +31,8 @@ function tx(overrides = {}) {
     operationalCase: { create: async ({ data }) => { const value = { id: "case-1", ...data }; calls.cases.push(value); return value; } },
     bookingEvent: { create: async ({ data }) => ({ id: "booking-event-custody", createdAt: now, ...data }) },
     integrationShipmentEvent: { findUnique: async () => null },
+    parcelBookingPackage: { findMany: async () => [] },
+    hubIntakePackageAttribution: { createMany: async ({ data }) => ({ count: data.length }) },
     parcelBooking: { findUnique: async () => ({ id: "booking-1", integrationClientId: null, senderId: "sender-1" }), update: async () => ({}) },
     driverAssignment: { findFirst: async () => null, updateMany: async () => ({ count: 1 }) },
     driverPayout: { upsert: async () => ({ id: "driver-payout-1" }) },
@@ -175,6 +177,109 @@ test("recipient account with a mismatched phone cannot be a custody party", asyn
     toPartyType: "RECIPIENT", toPartyId: "recipient-1",
     conditionAtRelease: "Parcel sealed",
   }, "sender-1"), error => error.code === "RECIPIENT_VERIFICATION_REQUIRED");
+});
+
+test("hub intake records immutable accepted and rejected package attribution", async () => {
+  const handover = {
+    id: "handover-package-1", parcelBookingId: "booking-1", deliveryLegId: "leg-1",
+    initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
+    toPartyType: "HUB", toPartyId: "hub-2", status: "PENDING_CONFIRMATION",
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"),
+    parcelBooking: booking,
+    conditionAtRelease: "Sealed",
+  };
+  const calls = { attributions: [], audits: [] };
+  const { db } = tx({
+    custodyHandover: {
+      findUnique: async () => handover,
+      update: async ({ where, data }) => ({ id: where.id, ...handover, ...data }),
+    },
+    hubPoint: { findUnique: async () => ({
+      id: "hub-2", partnerId: "partner-1", status: "ACTIVE", serviceZoneId: "zone-2",
+      acceptedParcelTypes: [], capacityConfig: {},
+    }) },
+    hubPointOperator: { findUnique: async () => ({ hubPointId: "hub-2", userId: "hub-user-1", isActive: true }) },
+    hubIntakeRecord: {
+      findFirst: async () => null,
+      count: async () => 0,
+      aggregate: async () => ({ _sum: { weightGrams: 0, volumeCm3: 0 } }),
+      create: async ({ data }) => ({ id: "intake-package-1", ...data }),
+    },
+    parcelBookingPackage: {
+      findMany: async () => [
+        { id: "package-1", parcelBookingId: "booking-1", packageSequence: 1 },
+        { id: "package-2", parcelBookingId: "booking-1", packageSequence: 2 },
+      ],
+    },
+    hubIntakePackageAttribution: {
+      createMany: async ({ data }) => { calls.attributions.push(...data); return { count: data.length }; },
+    },
+    operationalAuditEvent: {
+      create: async ({ data }) => { calls.audits.push(data); return data; },
+    },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  const result = await service.confirmHandover({
+    handoverId: handover.id,
+    userId: "hub-user-1",
+    conditionAtReceipt: "Outer packaging intact",
+    weightGrams: 900,
+    packageDecisions: [
+      { packageId: "package-1", decision: "ACCEPTED" },
+      { packageId: "package-2", decision: "REJECTED", rejectionReason: "Visible damage" },
+    ],
+  });
+  assert.equal(result.handover.status, "CONFIRMED");
+  assert.equal(result.intake.id, "intake-package-1");
+  assert.equal(calls.attributions.length, 2);
+  assert.deepEqual(calls.attributions.map(item => item.decision), ["ACCEPTED", "REJECTED"]);
+  assert.ok(calls.attributions.every(item => item.recordedByUserId === "hub-user-1"));
+  assert.ok(calls.attributions.every(item => item.hubPointId === "hub-2" && item.partnerId === "partner-1"));
+  assert.ok(calls.attributions.every(item => item.recordedAt.getTime() === now.getTime()));
+  assert.equal(calls.audits[0].action, "HUB_INTAKE_PACKAGE_ATTRIBUTIONS_RECORDED");
+  assert.deepEqual(calls.audits[0].after.acceptedPackageIds, ["package-1"]);
+  assert.deepEqual(calls.audits[0].after.rejectedPackageIds, ["package-2"]);
+});
+
+test("hub intake refuses package-bearing bookings without explicit package decisions", async () => {
+  const handover = {
+    id: "handover-package-required", parcelBookingId: "booking-1", deliveryLegId: "leg-1",
+    initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
+    toPartyType: "HUB", toPartyId: "hub-2", status: "PENDING_CONFIRMATION",
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
+  };
+  const { db } = tx({
+    custodyHandover: { findUnique: async () => handover },
+    hubPoint: { findUnique: async () => ({ id: "hub-2", status: "ACTIVE", serviceZoneId: "zone-2", acceptedParcelTypes: [], capacityConfig: {} }) },
+    hubPointOperator: { findUnique: async () => ({ isActive: true }) },
+    hubIntakeRecord: { findFirst: async () => null, count: async () => 0, aggregate: async () => ({ _sum: { weightGrams: 0, volumeCm3: 0 } }), create: async () => { throw new Error("must not create intake"); } },
+    parcelBookingPackage: { findMany: async () => [{ id: "package-1", parcelBookingId: "booking-1", packageSequence: 1 }] },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  await assert.rejects(service.confirmHandover({
+    handoverId: handover.id, userId: "hub-user-1", weightGrams: 400,
+  }), error => error.code === "HUB_INTAKE_PACKAGE_ATTRIBUTION_REQUIRED");
+});
+
+test("hub intake rejects package attribution that does not exactly match the booking", async () => {
+  const handover = {
+    id: "handover-package-mismatch", parcelBookingId: "booking-1", deliveryLegId: "leg-1",
+    initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
+    toPartyType: "HUB", toPartyId: "hub-2", status: "PENDING_CONFIRMATION",
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
+  };
+  const { db } = tx({
+    custodyHandover: { findUnique: async () => handover },
+    hubPoint: { findUnique: async () => ({ id: "hub-2", status: "ACTIVE", serviceZoneId: "zone-2", acceptedParcelTypes: [], capacityConfig: {} }) },
+    hubPointOperator: { findUnique: async () => ({ isActive: true }) },
+    hubIntakeRecord: { findFirst: async () => null, count: async () => 0, aggregate: async () => ({ _sum: { weightGrams: 0, volumeCm3: 0 } }), create: async () => { throw new Error("must not create intake"); } },
+    parcelBookingPackage: { findMany: async () => [{ id: "package-1", parcelBookingId: "booking-1", packageSequence: 1 }] },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  await assert.rejects(service.confirmHandover({
+    handoverId: handover.id, userId: "hub-user-1", weightGrams: 400,
+    packageDecisions: [{ packageId: "package-from-another-booking", decision: "ACCEPTED" }],
+  }), error => error.code === "HUB_INTAKE_PACKAGE_SET_MISMATCH");
 });
 
 test("confirmed destination hub handover completes partner assignment and creates one payable", async () => {
