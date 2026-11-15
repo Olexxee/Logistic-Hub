@@ -1,6 +1,6 @@
 # SFW-04A — Shared contracted partner-rate assessment
 
-**Status:** Implementation in review.  
+**Status:** Merged and implemented on main (SFW-04A/B; parity regression coverage added in SFW-04C).  
 **Scope:** Consolidate END_TO_END contracted partner-rate matching for customer shipment quotes and integration quote sessions.  
 **No schema migration:** This change extracts existing pricing behavior into a read-only shared assessment service.
 
@@ -30,7 +30,7 @@ The service is read-only. It does not create quotes, persist options, accept ter
 - The corridor is directed: origin and destination order is significant.
 - No partial card coverage is accepted.
 - No matching rate or ambiguous per-package match produces no quote.
-- Missing platform connection pricing does not trigger a fallback to a global, direct-route, hub-assisted or manually negotiated price.
+- The platform connection fee prefers an active exact-origin PricingRule and falls back only to the active global PricingRule when no exact-origin rule exists. It never falls back to a different origin zone, direct-route tariff, hub-assisted tariff or manually negotiated amount.
 - All monetary values remain integer minor units.
 - Driver payouts and internal execution costs are not added to customer-facing partner transport totals.
 

@@ -4,7 +4,8 @@
 
 - [Hub-assisted operational tariffs design](docs/hub-assisted-operational-tariffs-design.md) — HAT-01 through HAT-06 are merged. HAT-04 ordinary customer quote lifecycle is now on backend `main` (PR #170 fixed the earlier stacked-branch merge gap); HAT-05 integration quoting and HAT-06 Admin UI are merged. HAT-07 is adding regression coverage for stale routes, tariff/availability/agreement changes, expiry and idempotent acceptance. Additional handling remains fail-closed pending package-level attribution; ordinary intake/custody remains non-billable.
 
-- [Platform-operated route pricing](docs/platform-operated-route-pricing.md) — explicit corridor approval, versioned customer tariffs and independent driver payouts.
+- [Pricing contract and workflow boundaries (SFW-04D)](docs/sfw-04d-pricing-contract-and-workflow.md) — source-verified route-mode pricing, shared END_TO_END partner assessment, caller-specific quote lifecycles and fail-closed boundaries.
+- [Platform-operated route pricing](docs/platform-operated-route-pricing.md) — LOCAL_DIRECT corridor approval, versioned customer tariffs and independent driver payouts.
 - [Platform route pricing weight-band policy](docs/platform-route-weight-bands.md) — seven enforced parcel bands from 0.001 kg to 30 kg; heavier freight requires manual assessment. The ADMIN API also lists configured directed route availability.
 
 - [GEO-01 Service-Zone Operations Audit](docs/geo-01-service-zone-operations-audit.md) — verified geography/service-zone foundation and GEO roadmap.
@@ -104,8 +105,8 @@ The platform Admin workspace is implemented in the frontend main branch through 
 
 1. The sender creates a booking with pickup and destination, parcel description, actual weight, dimensions, service needs and contact details.
 2. The system checks route coverage, parcel restrictions, provider/worker eligibility and available capacity.
-3. The quotation engine selects an active partner rate card when one covers the route, parcel category, service and shipment date. Otherwise, operations obtains an authorized provider quote; the system must not fabricate a rate.
-4. The system calculates the complete customer price, including applicable local collection, transport, hub handling, destination delivery and platform charges.
+3. The backend resolves the route mode and uses only its corresponding pricing engine: LOCAL_DIRECT uses an approved directed platform tariff; HUB_ASSISTED requires complete operational tariffs for the resolved legs; END_TO_END requires one active verified partner rate card to cover every package on the directed corridor.
+4. The customer price is calculated from the selected engine's real charge components. END_TO_END adds the platform connection fee once to the contracted partner transport total; no route mode may fall back to another tariff engine or invent a price. See [SFW-04D](docs/sfw-04d-pricing-contract-and-workflow.md).
 5. The sender accepts a specific quote version. The accepted amount and the pricing inputs used are retained as an auditable record.
 6. Payment is requested only after acceptance. In implementation and testing, payment activation remains disabled until explicitly approved; any eventual payment must be verified server-side before dispatch is allowed to proceed.
 7. Dispatch creates the required delivery legs and assignments.
