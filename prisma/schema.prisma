@@ -994,8 +994,6 @@ model HubPoint {
   additionalOperations HubAdditionalOperation[]
   hubDriverAssignmentRequests HubDriverAssignmentRequest[]
   hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
-  hubDriverAssignmentRequests HubDriverAssignmentRequest[]
-  hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
 
   @@index([serviceZoneId, status])
   @@index([partnerId, status])
