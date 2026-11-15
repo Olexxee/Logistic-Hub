@@ -5,7 +5,7 @@ export function createHubAdditionalOperationChargesRepository({ prismaClient }) 
         where: { id: operationId },
         include: {
           packages: true,
-          parcelBooking: { select: { id: true, currency: true } },
+          parcelBooking: { select: { id: true, currency: true, quotes: { where: { status: "ACCEPTED" }, select: { id: true, version: true, currency: true, totalCustomerChargeMinor: true, acceptedAt: true }, orderBy: { version: "desc" } } } },
           deliveryLeg: { select: { id: true, status: true } },
           hubPoint: { select: { id: true, status: true } },
           chargeAssessment: { include: { items: true } },
@@ -51,13 +51,14 @@ export function createHubAdditionalOperationChargesRepository({ prismaClient }) 
         orderBy: [{ parcelCategory: "asc" }, { version: "desc" }, { id: "asc" }],
       });
     },
-    createAssessment({ operationId, parcelBookingId, hubPointId, operationType, serviceCompletedAt, currency, customerChargeMinor, platformChargeMinor, totalCustomerChargeMinor, assessedAt, items }, tx = prismaClient) {
+    createAssessment({ operationId, parcelBookingId, hubPointId, operationType, serviceCompletedAt, acceptedShipmentQuoteSnapshot, currency, customerChargeMinor, platformChargeMinor, totalCustomerChargeMinor, assessedAt, items }, tx = prismaClient) {
       return tx.hubAdditionalOperationChargeAssessment.create({
         data: {
           operation: { connect: { id_parcelBookingId: { id: operationId, parcelBookingId } } },
           hubPointId,
           operationType,
           serviceCompletedAt,
+          acceptedShipmentQuoteSnapshot,
           currency,
           customerChargeMinor,
           platformChargeMinor,
