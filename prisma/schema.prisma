@@ -2044,6 +2044,7 @@ model HubAdditionalOperationChargeAssessment {
   hubPointId String
   operationType HubAdditionalOperationType
   serviceCompletedAt DateTime
+  acceptedShipmentQuoteSnapshot Json
   currency String
   customerChargeMinor BigInt
   platformChargeMinor BigInt
