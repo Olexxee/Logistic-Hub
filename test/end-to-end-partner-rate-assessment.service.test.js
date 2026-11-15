@@ -58,8 +58,8 @@ test("shared partner assessment chooses the lowest complete eligible rate card d
   assert.deepEqual(result.options[0].packageRateSnapshot.map(item => item.packageRef), ["box-1", "box-2"]);
   assert.equal(result.pricingRuleId, "rule-zone");
   assert.equal(calls.pricing.length, 1);
-  assert.equal(calls.rates[0].originServiceZoneId, "zone-a");
-  assert.equal(calls.rates[0].destinationServiceZoneId, "zone-b");
+  assert.equal(calls.rates[0].where.originServiceZoneId, "zone-a");
+  assert.equal(calls.rates[0].where.destinationServiceZoneId, "zone-b");
 });
 
 test("a rate card that covers only some packages is excluded rather than partially quoted", async () => {
