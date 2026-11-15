@@ -124,6 +124,10 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
         }
         if (hubPointId) {
           if (leg.originHubPointId !== hubPointId) throw new ForbiddenError();
+          if (typeof tx.$queryRaw === "function") {
+            await tx.$queryRaw`SELECT "id" FROM "hub_points" WHERE "id" = ${hubPointId} FOR UPDATE`;
+            await tx.$queryRaw`SELECT "id" FROM "hub_point_operators" WHERE "hubPointId" = ${hubPointId} AND "userId" = ${user.id} FOR UPDATE`;
+          }
           const [hub, membership] = await Promise.all([
             tx.hubPoint.findUnique({ where: { id: hubPointId }, select: { id: true, status: true, partnerId: true } }),
             tx.hubPointOperator.findUnique({
@@ -501,6 +505,8 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
             throw conflict("FIXED_PAYOUT_OFFER_UNAVAILABLE", "The shipment is no longer eligible for fixed-payout driver assignment.");
           }
           if (hubDispatchRequest) {
+            await tx.$queryRaw`SELECT "id" FROM "hub_points" WHERE "id" = ${hubDispatchRequest.hubPointId} FOR UPDATE`;
+            await tx.$queryRaw`SELECT "id" FROM "hub_point_operators" WHERE "id" = ${hubDispatchRequest.hubPointOperatorId} FOR UPDATE`;
             const [dispatchHub, dispatchMembership] = await Promise.all([
               tx.hubPoint.findUnique({ where: { id: hubDispatchRequest.hubPointId }, select: { id: true, status: true, partnerId: true } }),
               tx.hubPointOperator.findUnique({
