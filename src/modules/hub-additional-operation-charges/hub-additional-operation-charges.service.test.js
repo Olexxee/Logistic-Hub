@@ -70,8 +70,9 @@ test("fails closed when no tariff covers the attributed package", async () => {
 });
 
 test("fails closed when tariff coverage is ambiguous", async () => {
-  const duplicate = { ...f.tariff, id: "tariff-2", version: 4 };
-  const ambiguous = fixture({ tariffs: [f.tariff, duplicate] });
+  const base = fixture();
+  const duplicate = { ...base.tariff, id: "tariff-2", version: 4 };
+  const ambiguous = fixture({ tariffs: [base.tariff, duplicate] });
   await assert.rejects(ambiguous.service.assess({ operationId: "operation-1", actorUserId: "admin-1" }),
     error => error.code === "HANDLING_TARIFF_AMBIGUOUS");
   assert.equal(ambiguous.calls.create.length, 0);
