@@ -1,0 +1,66 @@
+CREATE TABLE "hub_additional_operation_charge_assessments" (
+  "id" TEXT NOT NULL,
+  "operationId" TEXT NOT NULL,
+  "parcelBookingId" TEXT NOT NULL,
+  "currency" VARCHAR(3) NOT NULL,
+  "customerChargeMinor" BIGINT NOT NULL,
+  "platformChargeMinor" BIGINT NOT NULL,
+  "totalCustomerChargeMinor" BIGINT NOT NULL,
+  "assessedAt" TIMESTAMP(3) NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "hub_additional_operation_charge_assessments_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hub_additional_operation_charge_assessment_items" (
+  "id" TEXT NOT NULL,
+  "assessmentId" TEXT NOT NULL,
+  "operationId" TEXT NOT NULL,
+  "packageId" TEXT NOT NULL,
+  "parcelBookingId" TEXT NOT NULL,
+  "tariffId" TEXT NOT NULL,
+  "currency" VARCHAR(3) NOT NULL,
+  "customerChargeMinor" BIGINT NOT NULL,
+  "platformChargeMinor" BIGINT NOT NULL,
+  "totalCustomerChargeMinor" BIGINT NOT NULL,
+  "packageCategorySnapshot" TEXT NOT NULL,
+  "weightGramsSnapshot" INTEGER NOT NULL,
+  "lengthMmSnapshot" INTEGER,
+  "widthMmSnapshot" INTEGER,
+  "heightMmSnapshot" INTEGER,
+  "tariffSnapshot" JSONB NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "hub_additional_operation_charge_assessment_items_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "hub_additional_operation_charge_assessments_operationId_key"
+  ON "hub_additional_operation_charge_assessments"("operationId");
+CREATE INDEX "hub_additional_operation_charge_assessments_parcelBookingId_assessedAt_idx"
+  ON "hub_additional_operation_charge_assessments"("parcelBookingId", "assessedAt");
+CREATE UNIQUE INDEX "hub_additional_operation_charge_assessment_items_assessmentId_packageId_key"
+  ON "hub_additional_operation_charge_assessment_items"("assessmentId", "packageId");
+CREATE UNIQUE INDEX "hub_additional_operation_charge_assessment_items_operationId_packageId_key"
+  ON "hub_additional_operation_charge_assessment_items"("operationId", "packageId");
+CREATE INDEX "hub_additional_operation_charge_assessment_items_tariffId_idx"
+  ON "hub_additional_operation_charge_assessment_items"("tariffId");
+
+ALTER TABLE "hub_additional_operation_charge_assessments"
+  ADD CONSTRAINT "hub_additional_operation_charge_assessments_operationId_fkey"
+  FOREIGN KEY ("operationId") REFERENCES "hub_additional_operations"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD CONSTRAINT "hub_additional_operation_charge_assessments_parcelBookingId_fkey"
+  FOREIGN KEY ("parcelBookingId") REFERENCES "parcel_bookings"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE "hub_additional_operation_charge_assessment_items"
+  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_assessmentId_fkey"
+  FOREIGN KEY ("assessmentId") REFERENCES "hub_additional_operation_charge_assessments"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_operationId_packageId_fkey"
+  FOREIGN KEY ("operationId", "packageId") REFERENCES "hub_additional_operation_packages"("hubAdditionalOperationId", "packageId") ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_tariffId_fkey"
+  FOREIGN KEY ("tariffId") REFERENCES "platform_operational_tariffs"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_nonnegative_amounts_check"
+  CHECK ("customerChargeMinor" > 0 AND "platformChargeMinor" >= 0 AND "totalCustomerChargeMinor" = "customerChargeMinor" + "platformChargeMinor"),
+  ADD CONSTRAINT "hub_additional_operation_charge_assessment_items_positive_weight_check"
+  CHECK ("weightGramsSnapshot" > 0);
+
+ALTER TABLE "hub_additional_operation_charge_assessments"
+  ADD CONSTRAINT "hub_additional_operation_charge_assessments_nonnegative_amounts_check"
+  CHECK ("customerChargeMinor" > 0 AND "platformChargeMinor" >= 0 AND "totalCustomerChargeMinor" = "customerChargeMinor" + "platformChargeMinor");
