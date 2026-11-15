@@ -262,6 +262,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
         }
         const expiresAt = new Date(now.getTime() + 20 * 60_000);
         const hubDispatchRequest = hubDispatchAuthority && hubAssistedHatLeg
+          && leg.metadata?.source !== "DRV-05C-D2_HUB_RECOVERY"
           ? await tx.hubDriverAssignmentRequest.create({
             data: {
               parcelBookingId: leg.parcelBookingId,
