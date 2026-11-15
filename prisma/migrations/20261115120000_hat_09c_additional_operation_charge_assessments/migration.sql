@@ -171,8 +171,10 @@ BEGIN
       AND operation."completedAt" = NEW."serviceCompletedAt"
       AND operation."authorizedByUserId" IS NOT NULL
       AND operation."authorizedAt" IS NOT NULL
+      AND operation."authorizedAt" <= operation."completedAt"
       AND operation."customerAuthorizedByUserId" IS NOT NULL
       AND operation."customerAuthorizedAt" IS NOT NULL
+      AND operation."customerAuthorizedAt" <= operation."completedAt"
       AND operation."completedByUserId" IS NOT NULL
   ) THEN
     RAISE EXCEPTION 'Charge assessment must snapshot a completed and fully authorized matching operation'
