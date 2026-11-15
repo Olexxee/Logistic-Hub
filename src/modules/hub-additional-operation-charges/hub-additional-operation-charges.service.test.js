@@ -70,10 +70,6 @@ test("fails closed when no tariff covers the attributed package", async () => {
 });
 
 test("fails closed when tariff coverage is ambiguous", async () => {
-  const f = fixture();
-  await assert.rejects(f.service.assess({ operationId: "operation-1", actorUserId: "admin-1" }),
-    error => error.code === "HANDLING_TARIFF_AMBIGUOUS" || error.code === "HANDLING_TARIFF_MISSING");
-  // The fixture's default tariff is unique; this branch is asserted below with a duplicate.
   const duplicate = { ...f.tariff, id: "tariff-2", version: 4 };
   const ambiguous = fixture({ tariffs: [f.tariff, duplicate] });
   await assert.rejects(ambiguous.service.assess({ operationId: "operation-1", actorUserId: "admin-1" }),
