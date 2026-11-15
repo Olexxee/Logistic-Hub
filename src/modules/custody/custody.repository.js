@@ -428,7 +428,7 @@ export function createCustodyRepository({ prismaClient }) {
           hubPoint: { select: { id: true, name: true, address: true } },
           driverAssignmentHubRecovery: { select: { id: true, status: true, operationalCaseId: true } },
           packageAttributions: { select: {
-            id: true, packageId: true, decision: true, recordedByUserId: true, recordedAt: true, rejectionReason: true,
+            id: true, packageId: true, hubPointId: true, partnerId: true, decision: true, recordedByUserId: true, recordedAt: true, rejectionReason: true,
             package: { select: { packageSequence: true, externalPackageRef: true, packageCategory: true } },
           } },
           disposition: { select: {
