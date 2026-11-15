@@ -1097,7 +1097,6 @@ model ParcelBooking {
   operationalCases       OperationalCase[]
   hubIntakeRecords       HubIntakeRecord[]
   additionalOperations   HubAdditionalOperation[]
-  additionalOperationChargeAssessments HubAdditionalOperationChargeAssessment[]
   parcelPackages         ParcelBookingPackage[]
   integrationPaymentAttestation IntegrationPaymentAttestation?
   integrationEvents              IntegrationShipmentEvent[]
@@ -2052,8 +2051,7 @@ model HubAdditionalOperationChargeAssessment {
   assessedAt DateTime
   createdAt DateTime @default(now())
 
-  operation HubAdditionalOperation @relation(fields: [operationId], references: [id], onDelete: Restrict)
-  parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
+  operation HubAdditionalOperation @relation(fields: [operationId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
   items HubAdditionalOperationChargeAssessmentItem[]
 
   @@unique([id, operationId])
