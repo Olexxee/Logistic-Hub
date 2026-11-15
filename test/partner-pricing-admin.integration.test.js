@@ -25,6 +25,7 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
   let ownerUser;
   let ownerMembership;
   let agreement;
+  let blockedAgreement;
   let rateCard;
   let server;
 
@@ -91,6 +92,22 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     assert.equal(verifiedPartner.status, 200);
     assert.equal(verifiedPartner.json.data.partner.status, "ACTIVE");
     assert.equal(verifiedPartner.json.data.partner.verificationStatus, "VERIFIED");
+
+    const blockedAgreementResult = await call(`/admin/transport-partners/${partner.id}/agreements`, {
+      method: "POST",
+      body: {
+        reference: `BLOCKED-AGREEMENT-${tag}`,
+        currency: "NGN",
+        effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+      },
+    });
+    assert.equal(blockedAgreementResult.status, 201);
+    blockedAgreement = blockedAgreementResult.json.data.agreement;
+    const missingBeneficiaryActivation = await call(`/admin/partner-agreements/${blockedAgreement.id}/activate`, {
+      method: "POST", body: { reason: "Must fail without legal beneficiary identity." },
+    });
+    assert.equal(missingBeneficiaryActivation.status, 409);
+    assert.equal(missingBeneficiaryActivation.json.error.code, "VERIFIED_BENEFICIARY_REQUIRED");
 
     const beneficiaryIdentity = await call(`/admin/transport-partners/${partner.id}/beneficiary-identities`, {
       method: "POST",
@@ -228,6 +245,7 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     if (rateCard) await prisma.partnerRateCard.deleteMany({ where: { id: rateCard.id } });
     if (agreement) await prisma.partnerAgreementRevision.deleteMany({ where: { agreementId: agreement.id } });
     if (partner) await prisma.partnerBeneficiaryIdentityRevision.deleteMany({ where: { partnerId: partner.id } });
+    if (blockedAgreement) await prisma.partnerAgreement.deleteMany({ where: { id: blockedAgreement.id } });
     if (agreement) await prisma.partnerAgreement.deleteMany({ where: { id: agreement.id } });
     if (partner) await prisma.transportPartner.deleteMany({ where: { id: partner.id } });
     if (adminUser) await prisma.user.deleteMany({ where: { id: adminUser.id } });
