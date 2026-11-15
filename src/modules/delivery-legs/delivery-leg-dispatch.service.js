@@ -137,7 +137,15 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           if (hub?.status !== "ACTIVE" || !membership?.isActive || !membership.canDispatch) {
             throw new ForbiddenError("An active hub dispatch permission is required.");
           }
-          hubDispatchAuthority = { hubPointId: hub.id, partnerId: hub.partnerId ?? null, operatorUserId: user.id, hubPointOperatorId: membership.id };
+          hubDispatchAuthority = {
+            hubPointId: hub.id,
+            partnerId: hub.partnerId ?? null,
+            operatorUserId: user.id,
+            hubPointOperatorId: membership.id,
+            operatorRole: membership.role,
+            membershipActiveAtRequest: membership.isActive,
+            canDispatchAtRequest: membership.canDispatch,
+          };
         } else if (user.role === "ADMIN") {
           const hubAssistedDispatch = (leg.metadata?.pricingSource === "PLATFORM_OPERATIONAL_TARIFF"
             && leg.metadata?.requiresOperationalReview === true
@@ -262,6 +270,9 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
               partnerId: hubDispatchAuthority.partnerId,
               operatorUserId: hubDispatchAuthority.operatorUserId,
               hubPointOperatorId: hubDispatchAuthority.hubPointOperatorId,
+              operatorRole: hubDispatchAuthority.operatorRole,
+              membershipActiveAtRequest: hubDispatchAuthority.membershipActiveAtRequest,
+              canDispatchAtRequest: hubDispatchAuthority.canDispatchAtRequest,
               requestedAt: now,
             },
             select: { id: true },
