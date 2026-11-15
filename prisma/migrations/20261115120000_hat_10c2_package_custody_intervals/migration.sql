@@ -30,15 +30,21 @@ BEGIN
     RAISE EXCEPTION 'Hub custody package events are append-only.' USING ERRCODE = '55000';
   END IF;
   SELECT * INTO attribution FROM "hub_intake_package_attributions" WHERE "id" = NEW."intakeAttributionId";
-  IF NOT FOUND OR attribution."decision" <> 'ACCEPTED' OR attribution."parcelBookingId" <> NEW."parcelBookingId"
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Custody event references a missing intake package attribution.' USING ERRCODE = '23503';
+  END IF;
+  IF attribution."decision" <> 'ACCEPTED' OR attribution."parcelBookingId" <> NEW."parcelBookingId"
     OR attribution."hubPointId" <> NEW."hubPointId" OR attribution."partnerId" IS DISTINCT FROM NEW."partnerId"
     OR attribution."packageId" <> NEW."packageId" THEN
     RAISE EXCEPTION 'Custody event must match an accepted intake package attribution.' USING ERRCODE = '23514';
   END IF;
   SELECT * INTO handover FROM "custody_handovers" WHERE "id" = NEW."handoverId";
-  IF NOT FOUND OR handover."status" <> 'CONFIRMED' OR handover."parcelBookingId" <> NEW."parcelBookingId"
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Custody event references a missing handover.' USING ERRCODE = '23503';
+  END IF;
+  IF handover."status" <> 'CONFIRMED' OR handover."parcelBookingId" <> NEW."parcelBookingId"
     OR handover."deliveryLegId" <> NEW."deliveryLegId" OR handover."hubPointId" <> NEW."hubPointId"
-    OR handover."confirmedByUserId" <> NEW."actorUserId"
+    OR handover."confirmedByUserId" <> NEW."actorUserId" OR handover."confirmedAt" IS NULL
     OR NEW."fromPartyType" IS DISTINCT FROM handover."fromPartyType"
     OR NEW."fromPartyId" IS DISTINCT FROM handover."fromPartyId"
     OR NEW."toPartyType" IS DISTINCT FROM handover."toPartyType"
