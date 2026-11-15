@@ -3,7 +3,7 @@ export function createHubAdditionalOperationsController(service) {
     create: async (req, res) => {
       const result = await service.create({
         ...req.body,
-        idempotencyKey: req.get("Idempotency-Key"),
+        idempotencyKey: req.idempotencyKey,
         actorUserId: req.user.id,
       });
       return res.status(result.replay ? 200 : 201).json({ success: true, data: result });
