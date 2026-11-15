@@ -258,7 +258,9 @@ HAT-10B defines the tariff domain and snapshot contract only.
 | Slice | Scope | Explicitly excluded |
 |---|---|---|
 | HAT-10B | Typed partner hub-service rate-card and agreement snapshot design | No schema/API/runtime implementation or tariff publication |
-| HAT-10C | Verified source-event earning assessment and immutable gross entitlement records | No collection, commission remittance, payable, payout or settlement |
+| HAT-10C1 | Persist and govern typed partner hub-service rate cards and deterministic tariff resolution | No earning assessment or financial activation |
+| HAT-10C2 | Add package-attributed receiving/custody evidence and a distinct hub-originated assignment event | No earning assessment or financial activation |
+| HAT-10C3 | Verified source-event earning assessment and immutable gross entitlement records | No collection, commission remittance, payable, payout or settlement |
 | HAT-10D | 5% commission subledger, partner remittance reconciliation and statements | No bank transfer or automatic account restriction |
 | HAT-10E | Separate customer platform-fee assessment/disclosure and collection boundary | No live payment-provider calls |
 | HAT-10F | Partner payable/settlement integration and balanced ledger design | No production settlement activation |
