@@ -71,7 +71,86 @@ ALTER TABLE "partner_agreement_revisions"
   ADD CONSTRAINT "partner_agreement_revisions_approvedByUserId_fkey"
   FOREIGN KEY ("approvedByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
-CREATE FUNCTION prevent_partner_snapshot_mutation() RETURNS trigger AS $$
+CREATE FUNCTION validate_partner_beneficiary_identity_revision() RETURNS trigger AS $
+DECLARE
+  partner_status "PartnerStatus";
+  verification_status "VerificationStatus";
+BEGIN
+  SELECT "status", "verificationStatus"
+    INTO partner_status, verification_status
+    FROM "transport_partners"
+    WHERE "id" = NEW."partnerId"
+    FOR SHARE;
+
+  IF partner_status IS DISTINCT FROM 'ACTIVE' OR verification_status IS DISTINCT FROM 'VERIFIED' THEN
+    RAISE EXCEPTION 'Beneficiary identity revisions require an active verified partner'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF NEW."effectiveFrom" <> NEW."verifiedAt" THEN
+    RAISE EXCEPTION 'Beneficiary identity effective time must equal its verification time'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$ LANGUAGE plpgsql;
+
+CREATE TRIGGER "partner_beneficiary_identity_revisions_verified_partner"
+  BEFORE INSERT ON "partner_beneficiary_identity_revisions"
+  FOR EACH ROW EXECUTE FUNCTION validate_partner_beneficiary_identity_revision();
+
+CREATE FUNCTION validate_partner_agreement_revision_insert() RETURNS trigger AS $
+DECLARE
+  agreement_row RECORD;
+  identity_row RECORD;
+BEGIN
+  SELECT "partnerId", "status", "approvedAt", "reference", "currency",
+         "effectiveFrom", "effectiveUntil", "volumeCommitment",
+         "serviceStandards", "custodyClaimsTerms"
+    INTO agreement_row
+    FROM "partner_agreements"
+    WHERE "id" = NEW."agreementId"
+    FOR SHARE;
+
+  SELECT "partnerId", "effectiveFrom"
+    INTO identity_row
+    FROM "partner_beneficiary_identity_revisions"
+    WHERE "id" = NEW."beneficiaryIdentityRevisionId"
+    FOR SHARE;
+
+  IF agreement_row."partnerId" IS DISTINCT FROM NEW."partnerId"
+    OR identity_row."partnerId" IS DISTINCT FROM NEW."partnerId" THEN
+    RAISE EXCEPTION 'Agreement revision, partner and beneficiary identity must belong to the same partner'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF agreement_row."status" IS DISTINCT FROM 'ACTIVE'
+    OR agreement_row."approvedAt" IS DISTINCT FROM NEW."approvedAt"
+    OR identity_row."effectiveFrom" > NEW."approvedAt" THEN
+    RAISE EXCEPTION 'Agreement revision requires an active agreement and effective verified beneficiary'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF agreement_row."reference" IS DISTINCT FROM NEW."reference"
+    OR agreement_row."currency" IS DISTINCT FROM NEW."currency"
+    OR agreement_row."effectiveFrom" IS DISTINCT FROM NEW."effectiveFrom"
+    OR agreement_row."effectiveUntil" IS DISTINCT FROM NEW."effectiveUntil"
+    OR agreement_row."volumeCommitment" IS DISTINCT FROM NEW."volumeCommitment"
+    OR agreement_row."serviceStandards" IS DISTINCT FROM NEW."serviceStandards"
+    OR agreement_row."custodyClaimsTerms" IS DISTINCT FROM NEW."custodyClaimsTerms" THEN
+    RAISE EXCEPTION 'Agreement revision must snapshot the approved agreement terms exactly'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  RETURN NEW;
+END;
+$ LANGUAGE plpgsql;
+
+CREATE TRIGGER "partner_agreement_revisions_approved_snapshot"
+  BEFORE INSERT ON "partner_agreement_revisions"
+  FOR EACH ROW EXECUTE FUNCTION validate_partner_agreement_revision_insert();
+
+CREATE FUNCTION prevent_partner_snapshot_mutation() RETURNS trigger AS $
 BEGIN
   RAISE EXCEPTION 'Verified beneficiary and approved agreement revisions are immutable'
     USING ERRCODE = 'check_violation';
