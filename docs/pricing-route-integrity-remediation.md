@@ -1,6 +1,6 @@
 # Pricing and Route Integrity Remediation
 
-**Status:** In progress  
+**Status:** In progress — first route-integrity implementation committed; automated execution pending  
 **Working branch:** `fix/pricing-route-integrity`  
 **Scope:** Customer shipment quotes and generic integration quotes  
 **Change policy:** Preserve existing commercial rules and route modes unless a test demonstrates an unsafe behavior.
@@ -47,9 +47,9 @@ Hub candidate selection uses Haversine straight-line distance. This is a candida
 
 ## Implementation sequence
 
-- [ ] Add server-owned coordinate-to-zone resolution to integration quote creation.
-- [ ] Add shared endpoint serviceability enforcement to customer and integration quote creation.
-- [ ] Revalidate every integration quote route mode and its price at acceptance.
+- [x] Add server-owned coordinate-to-zone resolution to integration quote creation. Regression cases added; execution pending.
+- [x] Add shared endpoint serviceability enforcement to customer and integration quote creation and customer quote acceptance. Regression cases added; execution pending.
+- [x] Revalidate every integration quote route mode and its price at acceptance. Regression cases added for END_TO_END partner rate and serviceability changes; execution pending.
 - [ ] Extract shared partner-rate assessment with behavior-preserving parity tests.
 - [ ] Update integration request schema/API documentation to clarify that zone IDs are optional assertions or are removed from client authority.
 - [ ] Reconcile existing pricing and integration documentation.
@@ -83,3 +83,12 @@ Hub candidate selection uses Haversine straight-line distance. This is a candida
 ## Completion criteria
 
 No item is complete solely because code was changed. Each item requires regression tests that fail before the fix and pass after it. Staging verification remains separate from automated test/CI results.
+
+
+## Implementation notes
+
+The first implementation introduces `src/modules/geography/parcel-service-zone-resolution.js`. It resolves pickup and destination coordinates only against active service zones whose parent state and country are active and whose parcel-delivery availability is effective at the assessment time. Missing or overlapping boundary matches fail closed. Supplied zone IDs are optional compatibility hints; when present, they must match the resolved IDs.
+
+Integration quote creation persists only server-resolved zone IDs. Customer quote issuance and acceptance use the same coordinate resolution policy. Integration option acceptance now refreshes the agreement and rebuilds the quote assessment for every route mode before selecting an option.
+
+**Verification limitation:** regression tests have been added and mocks updated, but they have not yet been executed in this environment. No test or CI pass is claimed.
