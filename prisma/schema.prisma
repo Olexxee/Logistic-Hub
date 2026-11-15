@@ -304,6 +304,11 @@ enum PartnerAgreementStatus {
   TERMINATED
 }
 
+enum PartnerBeneficiaryType {
+  REGISTERED_ENTITY
+  INDIVIDUAL
+}
+
 enum PartnerRateCardStatus {
   DRAFT
   ACTIVE
@@ -527,6 +532,8 @@ model User {
   updatedAt       DateTime   @updatedAt
 
   operationalAuditEvents OperationalAuditEvent[] @relation("OperationalAuditActor")
+  verifiedPartnerBeneficiaryIdentityRevisions PartnerBeneficiaryIdentityRevision[] @relation("PartnerBeneficiaryIdentityVerifier")
+  approvedPartnerAgreementRevisions PartnerAgreementRevision[] @relation("PartnerAgreementRevisionApprover")
   createdOperationalTariffs PlatformOperationalTariff[] @relation("OperationalTariffCreator")
   authorizedHubAdditionalOperations HubAdditionalOperation[] @relation("HubAdditionalOperationAuthorizer")
   customerAuthorizedHubAdditionalOperations HubAdditionalOperation[] @relation("HubAdditionalOperationCustomerAuthorizer")
@@ -1875,6 +1882,8 @@ model TransportPartner {
   updatedAt          DateTime           @updatedAt
 
   agreements PartnerAgreement[]
+  beneficiaryIdentityRevisions PartnerBeneficiaryIdentityRevision[]
+  agreementRevisions PartnerAgreementRevision[]
   members TransportPartnerMember[]
   deliveryAssignments PartnerDeliveryAssignment[]
   operationalCases OperationalCase[]
@@ -1908,6 +1917,7 @@ model PartnerAgreement {
   partner   TransportPartner   @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   rateCards PartnerRateCard[]
   hubServiceRateCards PartnerHubServiceRateCard[]
+  revisions PartnerAgreementRevision[]
   quotes    ShipmentQuote[]
   integrationQuoteOptions IntegrationQuoteOption[]
   deliveryAssignments PartnerDeliveryAssignment[]
@@ -1916,6 +1926,58 @@ model PartnerAgreement {
   @@index([partnerId, status, effectiveFrom])
   @@index([status, effectiveFrom, effectiveUntil])
   @@map("partner_agreements")
+}
+
+model PartnerBeneficiaryIdentityRevision {
+  id                         String                 @id @default(cuid())
+  partnerId                  String
+  revision                   Int
+  beneficiaryType            PartnerBeneficiaryType
+  legalName                  String
+  registrationType           String?
+  registrationReference      String?
+  verificationEvidenceReference String
+  verifiedByUserId           String
+  verifiedAt                 DateTime
+  effectiveFrom              DateTime
+  createdAt                  DateTime               @default(now())
+
+  partner       TransportPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  verifiedBy    User             @relation("PartnerBeneficiaryIdentityVerifier", fields: [verifiedByUserId], references: [id], onDelete: Restrict)
+  agreementRevisions PartnerAgreementRevision[]
+
+  @@unique([partnerId, revision])
+  @@index([partnerId, effectiveFrom, revision])
+  @@map("partner_beneficiary_identity_revisions")
+}
+
+model PartnerAgreementRevision {
+  id                           String   @id @default(cuid())
+  agreementId                  String
+  version                      Int
+  partnerId                    String
+  beneficiaryIdentityRevisionId String
+  reference                    String
+  currency                     String
+  effectiveFrom                DateTime
+  effectiveUntil               DateTime?
+  volumeCommitment              Json?
+  serviceStandards              Json?
+  custodyClaimsTerms            Json?
+  commissionBps                 Int      @default(500)
+  termsSnapshot                 Json
+  approvedByUserId              String
+  approvedAt                    DateTime
+  createdAt                     DateTime @default(now())
+
+  agreement PartnerAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  partner TransportPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  beneficiaryIdentityRevision PartnerBeneficiaryIdentityRevision @relation(fields: [beneficiaryIdentityRevisionId], references: [id], onDelete: Restrict)
+  approvedBy User @relation("PartnerAgreementRevisionApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([agreementId, version])
+  @@index([partnerId, effectiveFrom, effectiveUntil])
+  @@map("partner_agreement_revisions")
 }
 
 model PartnerRateCard {

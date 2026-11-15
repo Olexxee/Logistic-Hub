@@ -1,7 +1,7 @@
 import { createPartnerPricingAdminService } from "./partner-pricing.admin.service.js";
 import {
   partnerIdSchema, partnerInputSchema, partnerListQuerySchema, partnerProfileUpdateSchema,
-  partnerStatusInputSchema, agreementInputSchema, agreementStatusInputSchema, agreementActivationInputSchema,
+  partnerStatusInputSchema, beneficiaryIdentityRevisionInputSchema, agreementInputSchema, agreementStatusInputSchema, agreementActivationInputSchema,
   agreementListQuerySchema, rateCardListQuerySchema, rateCardPublishInputSchema, rateCardInputSchema, partnerRateInputSchema,
 } from "./partner-pricing.admin.validators.js";
 
@@ -53,6 +53,26 @@ export function createPartnerPricingAdminController({ prismaClient }) {
       if (!parsed.success) return invalid(res, parsed.error.issues);
       try { return res.status(201).json({ success: true, data: await service.createPartner({ input: parsed.data, actorUserId: req.user.id }) }); }
       catch (error) { return next(error); }
+    },
+    listBeneficiaryIdentityRevisions: async (req, res, next) => {
+      const id = parsedId(req, res, "partnerId"); if (!id) return;
+      try {
+        const result = await service.listBeneficiaryIdentityRevisions({ partnerId: id });
+        if (result.notFound) return failure(res, "NOT_FOUND", "Transport partner not found.", 404);
+        return res.status(200).json({ success: true, data: result });
+      } catch (error) { return next(error); }
+    },
+    createBeneficiaryIdentityRevision: async (req, res, next) => {
+      const id = parsedId(req, res, "partnerId"); if (!id) return;
+      const parsed = beneficiaryIdentityRevisionInputSchema.safeParse(req.body);
+      if (!parsed.success) return invalid(res, parsed.error.issues);
+      try {
+        const result = await service.createBeneficiaryIdentityRevision({ partnerId: id, input: parsed.data, actorUserId: req.user.id });
+        if (result.notFound) return failure(res, "NOT_FOUND", "Transport partner not found.", 404);
+        if (result.blocker === "PARTNER_NOT_ELIGIBLE") return failure(res, "PARTNER_NOT_ELIGIBLE", "Only active, verified partners can receive a verified beneficiary identity revision.");
+        if (result.blocker === "REGISTRATION_DETAILS_REQUIRED") return failure(res, "REGISTRATION_DETAILS_REQUIRED", "Registered entities require a registration type and reference.");
+        return res.status(201).json({ success: true, data: result });
+      } catch (error) { return next(error); }
     },
     setPartnerStatus: async (req, res, next) => {
       const id = parsedId(req, res, "partnerId"); if (!id) return;
@@ -133,6 +153,7 @@ export function createPartnerPricingAdminController({ prismaClient }) {
         const errors = {
           NOT_DRAFT: ["AGREEMENT_NOT_DRAFT", "Only draft agreements can be activated."],
           PARTNER_NOT_ELIGIBLE: ["PARTNER_NOT_ELIGIBLE", "The partner must be active and verified."],
+          VERIFIED_BENEFICIARY_REQUIRED: ["VERIFIED_BENEFICIARY_REQUIRED", "A separately verified legal beneficiary identity must exist before the agreement can be activated."],
           OUTSIDE_EFFECTIVE_DATES: ["AGREEMENT_OUTSIDE_EFFECTIVE_DATES", "The agreement is not currently within its effective dates."],
           ACTIVE_AGREEMENT_EXISTS: ["ACTIVE_AGREEMENT_EXISTS", "This partner already has an active agreement. Suspend or terminate it before activating another."],
         };

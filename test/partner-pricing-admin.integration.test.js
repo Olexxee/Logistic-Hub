@@ -25,6 +25,7 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
   let ownerUser;
   let ownerMembership;
   let agreement;
+  let blockedAgreement;
   let rateCard;
   let server;
 
@@ -92,6 +93,38 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     assert.equal(verifiedPartner.json.data.partner.status, "ACTIVE");
     assert.equal(verifiedPartner.json.data.partner.verificationStatus, "VERIFIED");
 
+    const blockedAgreementResult = await call(`/admin/transport-partners/${partner.id}/agreements`, {
+      method: "POST",
+      body: {
+        reference: `BLOCKED-AGREEMENT-${tag}`,
+        currency: "NGN",
+        effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+      },
+    });
+    assert.equal(blockedAgreementResult.status, 201);
+    blockedAgreement = blockedAgreementResult.json.data.agreement;
+    const missingBeneficiaryActivation = await call(`/admin/partner-agreements/${blockedAgreement.id}/activate`, {
+      method: "POST", body: { reason: "Must fail without legal beneficiary identity." },
+    });
+    assert.equal(missingBeneficiaryActivation.status, 409);
+    assert.equal(missingBeneficiaryActivation.json.error.code, "VERIFIED_BENEFICIARY_REQUIRED");
+    await prisma.partnerAgreement.delete({ where: { id: blockedAgreement.id } });
+    blockedAgreement = null;
+
+    const beneficiaryIdentity = await call(`/admin/transport-partners/${partner.id}/beneficiary-identities`, {
+      method: "POST",
+      body: {
+        beneficiaryType: "REGISTERED_ENTITY",
+        legalName: `Integration Legal Entity ${tag}`,
+        registrationType: "CAC_RC",
+        registrationReference: `RC-${tag}`,
+        verificationEvidenceReference: `KYC-CASE-${tag}`,
+        reason: "Reviewed corporate registration evidence against the partner record.",
+      },
+    });
+    assert.equal(beneficiaryIdentity.status, 201);
+    assert.equal(beneficiaryIdentity.json.data.identity.revision, 1);
+
     const agreementResult = await call(`/admin/transport-partners/${partner.id}/agreements`, {
       method: "POST",
       body: {
@@ -107,6 +140,17 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     const activatedAgreement = await call(`/admin/partner-agreements/${agreement.id}/activate`, { method: "POST", body: { reason: "Agreement terms reviewed and approved." } });
     assert.equal(activatedAgreement.status, 200);
     assert.equal(activatedAgreement.json.data.agreement.status, "ACTIVE");
+    assert.equal(activatedAgreement.json.data.revision.commissionBps, 500);
+    assert.equal(activatedAgreement.json.data.revision.beneficiaryIdentityRevisionId, beneficiaryIdentity.json.data.identity.id);
+    assert.equal(activatedAgreement.json.data.revision.termsSnapshot.beneficiary.legalName, `Integration Legal Entity ${tag}`);
+    const immutableIdentityUpdate = await prisma.partnerBeneficiaryIdentityRevision.updateMany({
+      where: { id: beneficiaryIdentity.json.data.identity.id }, data: { legalName: "Tampered" },
+    }).catch(error => error);
+    assert.ok(immutableIdentityUpdate instanceof Error);
+    const immutableAgreementUpdate = await prisma.partnerAgreementRevision.updateMany({
+      where: { id: activatedAgreement.json.data.revision.id }, data: { reference: "TAMPERED" },
+    }).catch(error => error);
+    assert.ok(immutableAgreementUpdate instanceof Error);
 
     const agreementList = await call(`/admin/transport-partners/${partner.id}/agreements?status=ACTIVE&page=1&limit=10`);
     assert.equal(agreementList.status, 200);
@@ -177,10 +221,12 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
 
     const updatedProfile = await call(`/admin/transport-partners/${partner.id}`, {
       method: "PATCH",
-      body: { contactName: "Updated Contact", reason: "Corrected partner contact record." },
+      body: { contactName: "Updated Contact", legalName: "Mutable Profile Name", reason: "Corrected partner contact record." },
     });
     assert.equal(updatedProfile.status, 200);
     assert.equal(updatedProfile.json.data.partner.contactName, "Updated Contact");
+    const persistedAgreementRevision = await prisma.partnerAgreementRevision.findUnique({ where: { id: activatedAgreement.json.data.revision.id } });
+    assert.equal(persistedAgreementRevision.termsSnapshot.beneficiary.legalName, `Integration Legal Entity ${tag}`);
     const profileAudit = await prisma.operationalAuditEvent.findFirst({
       where: { entityType: "TRANSPORT_PARTNER", entityId: partner.id, action: "PARTNER_PROFILE_UPDATED" },
     });
@@ -206,6 +252,21 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     if (ownerUser) await prisma.user.deleteMany({ where: { id: ownerUser.id } });
     if (rateCard) await prisma.partnerRate.deleteMany({ where: { rateCardId: rateCard.id } });
     if (rateCard) await prisma.partnerRateCard.deleteMany({ where: { id: rateCard.id } });
+    if (agreement || partner) {
+      await prisma.$transaction(async tx => {
+        await tx.$executeRawUnsafe('LOCK TABLE "partner_agreement_revisions", "partner_beneficiary_identity_revisions" IN ACCESS EXCLUSIVE MODE');
+        await tx.$executeRawUnsafe('ALTER TABLE "partner_agreement_revisions" DISABLE TRIGGER "partner_agreement_revisions_immutable"');
+        await tx.$executeRawUnsafe('ALTER TABLE "partner_beneficiary_identity_revisions" DISABLE TRIGGER "partner_beneficiary_identity_revisions_immutable"');
+        try {
+          if (agreement) await tx.partnerAgreementRevision.deleteMany({ where: { agreementId: agreement.id } });
+          if (partner) await tx.partnerBeneficiaryIdentityRevision.deleteMany({ where: { partnerId: partner.id } });
+        } finally {
+          await tx.$executeRawUnsafe('ALTER TABLE "partner_beneficiary_identity_revisions" ENABLE TRIGGER "partner_beneficiary_identity_revisions_immutable"');
+          await tx.$executeRawUnsafe('ALTER TABLE "partner_agreement_revisions" ENABLE TRIGGER "partner_agreement_revisions_immutable"');
+        }
+      });
+    }
+    if (blockedAgreement) await prisma.partnerAgreement.deleteMany({ where: { id: blockedAgreement.id } });
     if (agreement) await prisma.partnerAgreement.deleteMany({ where: { id: agreement.id } });
     if (partner) await prisma.transportPartner.deleteMany({ where: { id: partner.id } });
     if (adminUser) await prisma.user.deleteMany({ where: { id: adminUser.id } });
