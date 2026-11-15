@@ -66,7 +66,20 @@ ALTER TABLE "hub_driver_assignment_evidence"
 ALTER TABLE "delivery_leg_offers"
   ADD CONSTRAINT "delivery_leg_offers_hub_dispatch_request_fkey" FOREIGN KEY ("hubDispatchRequestId") REFERENCES "hub_driver_assignment_requests"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
-CREATE FUNCTION enforce_hub_driver_assignment_request_integrity() RETURNS trigger AS $$
+CREATE FUNCTION enforce_delivery_leg_offer_hub_dispatch_request_immutability() RETURNS trigger AS $
+BEGIN
+  IF OLD."hubDispatchRequestId" IS DISTINCT FROM NEW."hubDispatchRequestId" THEN
+    RAISE EXCEPTION 'A delivery-leg offer hub dispatch request reference is immutable.' USING ERRCODE = '55000';
+  END IF;
+  RETURN NEW;
+END;
+$ LANGUAGE plpgsql;
+
+CREATE TRIGGER "delivery_leg_offers_hub_dispatch_request_immutable"
+BEFORE UPDATE OF "hubDispatchRequestId" ON "delivery_leg_offers"
+FOR EACH ROW EXECUTE FUNCTION enforce_delivery_leg_offer_hub_dispatch_request_immutability();
+
+CREATE FUNCTION enforce_hub_driver_assignment_request_integrity() RETURNS trigger AS $
 DECLARE hub RECORD; membership RECORD; leg RECORD;
 BEGIN
   IF TG_OP <> 'INSERT' THEN
