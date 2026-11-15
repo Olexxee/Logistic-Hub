@@ -92,6 +92,7 @@ DECLARE
   identity_row RECORD;
   card_row RECORD;
   rate_row RECORD;
+  package_row RECORD;
 BEGIN
   SELECT * INTO revision_row FROM "partner_agreement_revisions"
     WHERE "id" = NEW."agreementRevisionId" FOR SHARE;
@@ -123,7 +124,8 @@ BEGIN
     OR identity_row."effectiveFrom" > NEW."sourceEventAt"
     OR card_row."publishedAt" IS NULL OR card_row."publishedAt" > NEW."sourceEventAt"
     OR card_row."effectiveFrom" > NEW."sourceEventAt"
-    OR (card_row."effectiveUntil" IS NOT NULL AND card_row."effectiveUntil" <= NEW."sourceEventAt") THEN
+    OR (card_row."effectiveUntil" IS NOT NULL AND card_row."effectiveUntil" <= NEW."sourceEventAt")
+    OR (card_row."retiredAt" IS NOT NULL AND card_row."retiredAt" <= NEW."sourceEventAt") THEN
     RAISE EXCEPTION 'No beneficiary, agreement or published rate card was effective at the source event time' USING ERRCODE = 'check_violation';
   END IF;
 
@@ -184,6 +186,24 @@ BEGIN
       OR NEW."sourceEvidenceReference" IS DISTINCT FROM source_row."id" THEN
       RAISE EXCEPTION 'Assignment assessment does not match committed hub assignment evidence' USING ERRCODE = 'check_violation';
     END IF;
+  END IF;
+
+  IF rate_row."hubPointId" IS NOT NULL AND rate_row."hubPointId" IS DISTINCT FROM NEW."hubPointId" THEN
+    RAISE EXCEPTION 'Hub-scoped rate row does not match the source hub' USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF NEW."packageId" IS NOT NULL THEN
+    SELECT "id", "packageCategory", "weightGrams" INTO package_row
+      FROM "parcel_booking_packages"
+      WHERE "id" = NEW."packageId" AND "parcelBookingId" = NEW."parcelBookingId" FOR SHARE;
+    IF package_row."id" IS NULL
+      OR (rate_row."packageCategory" IS NOT NULL AND rate_row."packageCategory" IS DISTINCT FROM package_row."packageCategory")
+      OR (rate_row."minWeightGrams" IS NOT NULL AND (package_row."weightGrams" IS NULL OR package_row."weightGrams" < rate_row."minWeightGrams"))
+      OR (rate_row."maxWeightGrams" IS NOT NULL AND (package_row."weightGrams" IS NULL OR package_row."weightGrams" > rate_row."maxWeightGrams")) THEN
+      RAISE EXCEPTION 'Rate row package category or weight selectors do not match the source package' USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF rate_row."packageCategory" IS NOT NULL OR rate_row."minWeightGrams" IS NOT NULL OR rate_row."maxWeightGrams" IS NOT NULL THEN
+    RAISE EXCEPTION 'Assignment rates cannot require package selectors' USING ERRCODE = 'check_violation';
   END IF;
 
   RETURN NEW;
