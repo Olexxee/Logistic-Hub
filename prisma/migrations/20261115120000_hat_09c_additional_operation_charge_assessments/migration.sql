@@ -160,29 +160,48 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
+  target_assessment_id TEXT;
+  expected_currency TEXT;
+  expected_customer BIGINT;
+  expected_platform BIGINT;
+  expected_total BIGINT;
   item_count BIGINT;
   item_customer BIGINT;
   item_platform BIGINT;
   item_total BIGINT;
+  matching_currency_count BIGINT;
 BEGIN
+  IF TG_TABLE_NAME = 'hub_additional_operation_charge_assessments' THEN
+    target_assessment_id := NEW."id";
+  ELSE
+    target_assessment_id := NEW."assessmentId";
+  END IF;
+
+  SELECT "currency", "customerChargeMinor", "platformChargeMinor", "totalCustomerChargeMinor"
+  INTO expected_currency, expected_customer, expected_platform, expected_total
+  FROM "hub_additional_operation_charge_assessments"
+  WHERE "id" = target_assessment_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Charge assessment item references a missing assessment'
+      USING ERRCODE = '23503';
+  END IF;
+
   SELECT
     COUNT(*),
     COALESCE(SUM("customerChargeMinor"), 0),
     COALESCE(SUM("platformChargeMinor"), 0),
-    COALESCE(SUM("totalCustomerChargeMinor"), 0)
-  INTO item_count, item_customer, item_platform, item_total
+    COALESCE(SUM("totalCustomerChargeMinor"), 0),
+    COUNT(*) FILTER (WHERE "currency" = expected_currency)
+  INTO item_count, item_customer, item_platform, item_total, matching_currency_count
   FROM "hub_additional_operation_charge_assessment_items"
-  WHERE "assessmentId" = NEW."id"
-    AND "currency" = NEW."currency";
+  WHERE "assessmentId" = target_assessment_id;
 
   IF item_count = 0
-    OR item_customer <> NEW."customerChargeMinor"
-    OR item_platform <> NEW."platformChargeMinor"
-    OR item_total <> NEW."totalCustomerChargeMinor"
-    OR item_count <> (
-      SELECT COUNT(*) FROM "hub_additional_operation_charge_assessment_items"
-      WHERE "assessmentId" = NEW."id"
-    )
+    OR matching_currency_count <> item_count
+    OR item_customer <> expected_customer
+    OR item_platform <> expected_platform
+    OR item_total <> expected_total
   THEN
     RAISE EXCEPTION 'Charge assessment totals must equal all package assessment items in the same currency'
       USING ERRCODE = '23514';
@@ -193,6 +212,12 @@ $$;
 
 CREATE CONSTRAINT TRIGGER "hub_additional_operation_charge_assessments_totals_valid"
   AFTER INSERT ON "hub_additional_operation_charge_assessments"
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW
+  EXECUTE FUNCTION validate_hub_additional_operation_charge_assessment_totals();
+
+CREATE CONSTRAINT TRIGGER "hub_additional_operation_charge_assessment_items_totals_valid"
+  AFTER INSERT ON "hub_additional_operation_charge_assessment_items"
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW
   EXECUTE FUNCTION validate_hub_additional_operation_charge_assessment_totals();
