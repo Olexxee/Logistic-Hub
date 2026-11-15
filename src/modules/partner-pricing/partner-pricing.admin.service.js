@@ -194,7 +194,7 @@ export function createPartnerPricingAdminService({ prismaClient, clock = () => n
         } });
         await audit(tx, {
           actorUserId, entityType: "PARTNER_BENEFICIARY_IDENTITY_REVISION", entityId: identity.id,
-          action: "PARTNER_BENEFICIARY_IDENTITY_VERIFIED",
+          action: "PARTNER_BENEFICIARY_IDENTITY_VERIFIED", reason: input.reason,
           after: { partnerId, revision: identity.revision, beneficiaryType: identity.beneficiaryType,
             legalName: identity.legalName, registrationType: identity.registrationType,
             registrationReference: identity.registrationReference,
