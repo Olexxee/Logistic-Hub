@@ -81,7 +81,10 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
       },
       findFirst: async ({ where }) => state.sessions.find(s => s.id === where.id && s.clientId === where.clientId) ?? null,
       updateMany: async ({ where, data }) => {
-        const s = state.sessions.find(s => s.id === where.id && s.clientId === where.clientId && s.status === where.status);
+        const s = state.sessions.find(s => s.id === where.id
+          && (where.clientId === undefined || s.clientId === where.clientId)
+          && s.status === where.status
+          && (!where.expiresAt?.lte || s.expiresAt <= where.expiresAt.lte));
         if (!s) return { count: 0 };
         Object.assign(s, data);
         return { count: 1 };
