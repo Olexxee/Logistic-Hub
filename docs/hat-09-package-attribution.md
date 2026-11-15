@@ -1,6 +1,6 @@
 # HAT-09 — Package-attributed additional hub operations
 
-**Status:** HAT-09A and HAT-09B merged. HAT-09C package-level tariff assessment is implemented on a feature branch for CI review. No additional-handling charge collection or financial posting is enabled.
+**Status:** HAT-09A, HAT-09B and HAT-09C are merged. HAT-09D financial-boundary audit is documented in the current review branch. No additional-handling charge collection or financial posting is enabled.
 **Relationship to HAT-08:** HAT-08B/HAT-08D staging acceptance remains deferred. Existing ER-05 implementation and CI coverage provide source-level evidence for the execution/dispatch boundaries, but do not constitute operational acceptance. HAT-09 proceeds independently so the remaining domain gap can be implemented without waiting on staging connectivity.
 **Production impact:** None. This work does not authorize production migration, tariff publication, customer charge collection, payment/refund activation, payout, partner payable or settlement.
 
@@ -92,3 +92,60 @@ The Admin-only endpoint is `POST /api/v1/hub-operations/additional-operations/:o
 - Assessment does not alter `ShipmentQuote`, `ParcelBooking.customerPayableMinor`, payment state or the original accepted price. It creates no payment, ledger, refund, payout, partner payable or settlement record.
 - The assessment is a calculated incremental charge snapshot, not yet a customer collection authorization or a collectible receivable. HAT-09D must define disclosure, collection, ledger and reconciliation before any financial activation.
 
+
+
+## 9. HAT-09D financial-boundary audit (source review)
+
+### 9.1 Existing financial primitives
+
+The current implementation provides:
+- `PaymentAttempt`, linked only to a parcel or ride booking, with provider reference, idempotency key, amount/currency and split-allocation snapshot.
+- `RefundRequest`, linked to an original payment attempt and optionally its parcel/ride booking. Refund processing and ledger reversal are scoped to that original payment.
+- `LedgerAccount` and `LedgerEntry`, with entries grouped by `journalReference`. There is no dedicated journal-parent model or database-level aggregate debit/credit constraint in the current Prisma schema.
+- `DriverPayout`, linked to a driver and optionally a parcel/ride booking.
+- `PartnerPayable` and partner settlement batches, whose payable identity is tied to a partner delivery assignment.
+- HAT-09C assessment parent/items, which are immutable assessment snapshots and have no payment, refund, ledger, payable or settlement relation.
+
+These are useful primitives but none is a safe direct collection lifecycle for an additional-operation assessment. The ordinary payment initializer derives its amount from the booking's current customer payable and creates booking-linked payment attempts. Reusing it would either omit the additional amount or require mutating the original accepted booking price, which is prohibited by the HAT-09 contract.
+
+### 9.2 Confirmed blockers
+
+1. **No assessment-specific collection identity.** A payment attempt cannot currently identify the assessment as its payable source.
+2. **No assessment-specific refund identity.** A refund request is bounded to an existing booking payment attempt; a separate additional-operation collection would need its own refundable balance and provider reference.
+3. **No hub beneficiary/payable contract.** The schema does not define whether the hub, partner owner, platform or another party receives the operational service proceeds. `platformChargeMinor` must not be interpreted as a hub payable.
+4. **No accounting recognition decision.** Customer collection, platform revenue recognition, operational service cost and any hub liability are distinct facts. The existing schema does not settle their recognition timing or account mapping for HAT-09.
+5. **Integration consent is absent.** HAT-09B blocks integration-owned shipments because the current integration contract has no customer-level consent flow for this incremental service. An integration client’s technical request must not be treated as buyer authorization.
+6. **Ledger integrity is application-level.** A `journalReference` groups rows, but a dedicated immutable journal aggregate with database-enforced balancing is not present in the current model.
+7. **Provider settlement semantics remain unapproved.** Paystack split settlement, transfers, reversals, fees and refund behavior depend on the merchant account's confirmed product eligibility and terms. No escrow or guaranteed hub settlement can be inferred.
+
+### 9.3 Required target contract before implementation
+
+The following is the proposed separation of concerns, not authorization to create live financial records:
+
+- Preserve the HAT-09C assessment as the immutable source calculation.
+- Add an explicit customer-facing disclosure/acceptance record tied to the assessment, recording the exact amount, currency, breakdown/version, actor, timestamp and accepted terms. Consent must be attributable to the booking sender; an integration shipment requires a separately defined buyer-consent delegation contract.
+- Create a separate collection aggregate tied to the assessment and accepted disclosure. It must own its own idempotency key, provider reference, expected amount/currency, lifecycle state and provider verification evidence. It must never change the original `ShipmentQuote`, `ParcelBooking.customerPayableMinor` or base `PaymentAttempt`.
+- Model refunds against that collection aggregate and enforce cumulative successful/pending refund reservations so concurrent refund requests cannot exceed the collected amount. Provider webhook replay and out-of-order events must be idempotent.
+- Post immutable, balanced ledger journals only after authoritative provider confirmation. Distinguish gross additional customer collection, provider clearing/fees, platform revenue, and any separately approved hub liability. Do not credit driver payable or create a driver payout for hub handling.
+- If the hub is entitled to proceeds, add a separately governed hub payable/settlement model only after the legal entity, beneficiary, rate/amount basis, tax treatment, approval, payout rail and reconciliation evidence are defined. Do not reuse `PartnerPayable` because it is tied to a partner delivery assignment.
+- Reconcile provider transactions, refunds and settlement reports against the assessment collection and ledger journals. Unknown provider outcomes remain pending/reconciliation-required; retries must not create a second charge.
+
+### 9.4 Explicit non-goals and release gates
+
+HAT-09D audit does not:
+- enable `PAYMENTS_ENABLED` or `REFUNDS_ENABLED`;
+- call Paystack or create payment/refund/ledger/payout records;
+- amend an accepted shipment quote or booking payable;
+- create hub/partner/driver payables;
+- authorize a production or staging migration;
+- assert that Paystack supports a particular split, delayed-settlement or transfer arrangement for this merchant.
+
+Before collection implementation can be approved, the product owner and accounting/legal reviewers must decide:
+1. Is the assessed amount payable directly by the sender after service completion, and what exact disclosure and dispute window apply?
+2. Who is the merchant of record and who bears provider fees, refunds, chargebacks and tax obligations?
+3. Is any portion owed to the hub/partner? If yes, identify the legal beneficiary and the contractual basis and timing of that payable.
+4. Does the platform retain the full assessed amount, or do `customerChargeMinor` and `platformChargeMinor` represent distinct allocations? Their meaning must be explicit and reconciled against `totalCustomerChargeMinor`.
+5. What is the buyer-consent and payment-collection contract for integration-owned shipments?
+6. Which Paystack product and settlement behavior are confirmed for this merchant account?
+
+Until those decisions are recorded and tested, the safe behavior remains: assessment is visible for operational review only and is not collectible.
