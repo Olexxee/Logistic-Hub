@@ -1,12 +1,14 @@
 CREATE TYPE "HubIntakePackageDecision" AS ENUM ('ACCEPTED', 'REJECTED');
 
-CREATE UNIQUE INDEX "hub_intake_records_id_parcelBookingId_key"
-  ON "hub_intake_records"("id", "parcelBookingId");
+CREATE UNIQUE INDEX "hub_intake_records_id_parcelBookingId_hubPointId_key"
+  ON "hub_intake_records"("id", "parcelBookingId", "hubPointId");
 
 CREATE TABLE "hub_intake_package_attributions" (
   "id" TEXT NOT NULL,
   "intakeRecordId" TEXT NOT NULL,
   "parcelBookingId" TEXT NOT NULL,
+  "hubPointId" TEXT NOT NULL,
+  "partnerId" TEXT,
   "packageId" TEXT NOT NULL,
   "decision" "HubIntakePackageDecision" NOT NULL,
   "recordedByUserId" TEXT NOT NULL,
@@ -29,9 +31,9 @@ CREATE INDEX "hub_intake_pkg_attr_booking_decision_idx"
   ON "hub_intake_package_attributions"("parcelBookingId", "decision", "recordedAt");
 
 ALTER TABLE "hub_intake_package_attributions"
-  ADD CONSTRAINT "hub_intake_pkg_attr_intake_booking_fkey"
-    FOREIGN KEY ("intakeRecordId", "parcelBookingId")
-    REFERENCES "hub_intake_records"("id", "parcelBookingId")
+  ADD CONSTRAINT "hub_intake_pkg_attr_intake_booking_hub_fkey"
+    FOREIGN KEY ("intakeRecordId", "parcelBookingId", "hubPointId")
+    REFERENCES "hub_intake_records"("id", "parcelBookingId", "hubPointId")
     ON DELETE RESTRICT ON UPDATE CASCADE,
   ADD CONSTRAINT "hub_intake_pkg_attr_package_booking_fkey"
     FOREIGN KEY ("packageId", "parcelBookingId")
@@ -39,7 +41,13 @@ ALTER TABLE "hub_intake_package_attributions"
     ON DELETE RESTRICT ON UPDATE CASCADE,
   ADD CONSTRAINT "hub_intake_pkg_attr_recorded_by_fkey"
     FOREIGN KEY ("recordedByUserId") REFERENCES "users"("id")
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD CONSTRAINT "hub_intake_pkg_attr_partner_fkey"
+    FOREIGN KEY ("partnerId") REFERENCES "transport_partners"("id")
     ON DELETE RESTRICT ON UPDATE CASCADE;
+
+CREATE INDEX "hub_intake_pkg_attr_partner_decision_idx"
+  ON "hub_intake_package_attributions"("partnerId", "decision", "recordedAt");
 
 CREATE FUNCTION prevent_hub_intake_package_attribution_mutation()
 RETURNS trigger AS $$
