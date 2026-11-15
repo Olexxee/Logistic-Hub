@@ -2320,9 +2320,9 @@ model HubIntakePackageAttribution {
   rejectionReason   String?
   createdAt         DateTime                 @default(now())
 
-  intakeRecord HubIntakeRecord  @relation(fields: [intakeRecordId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
-  package      ParcelBookingPackage @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
-  recordedBy   User             @relation("HubIntakePackageAttributionRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  intakeRecord HubIntakeRecord  @relation(fields: [intakeRecordId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict, map: "hub_intake_pkg_attr_intake_booking_fkey")
+  package      ParcelBookingPackage @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict, map: "hub_intake_pkg_attr_package_booking_fkey")
+  recordedBy   User             @relation("HubIntakePackageAttributionRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict, map: "hub_intake_pkg_attr_recorded_by_fkey")
 
   @@unique([intakeRecordId, packageId], map: "hub_intake_pkg_attr_intake_package_key")
   @@index([packageId, decision, recordedAt], map: "hub_intake_pkg_attr_package_decision_idx")
