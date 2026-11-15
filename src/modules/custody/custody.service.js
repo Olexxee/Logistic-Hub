@@ -27,6 +27,29 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
     return user;
   }
 
+  async function validateRecoveryHandoverExecutor(tx, leg, partyType, partyId) {
+    const snapshot = await repo.findExecutionSnapshot(leg.metadata?.executionSnapshotId, tx);
+    if (!snapshot || snapshot.deliveryLegId !== leg.id) return false;
+
+    if (partyType === "DRIVER") {
+      return snapshot.executorType === "PLATFORM_DRIVER"
+        && snapshot.selectedDriverProfileId === partyId
+        && leg.assignments.some(assignment =>
+          assignment.driverProfileId === partyId
+          && assignment.vehicleId === snapshot.selectedVehicleId
+          && assignment.status === "ARRIVED_AT_PICKUP");
+    }
+    if (partyType === "TRANSPORT_PARTNER") {
+      return snapshot.executorType === "TRANSPORT_PARTNER"
+        && snapshot.selectedPartnerId === partyId
+        && leg.partnerAssignments.some(assignment =>
+          assignment.partnerId === partyId
+          && assignment.status === "ACCEPTED"
+          && assignment.metadata?.executionSnapshotId === snapshot.id);
+    }
+    return false;
+  }
+
   async function validateParty(tx, { type, id, userId, booking, leg, actor = false }) {
     if (type === "RECIPIENT") {
       const recipient = await repo.findUser(id, tx);
@@ -359,6 +382,10 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
             if (disposition?.status !== "ROUTE_APPROVED" || disposition.nextDeliveryLegId !== leg.id) {
               return { blocker: "HUB_RECOVERY_DISPOSITION_REQUIRED" };
             }
+            const exactExecutor = await validateRecoveryHandoverExecutor(
+              tx, leg, input.toPartyType, input.toPartyId,
+            );
+            if (!exactExecutor) return { blocker: "HUB_RECOVERY_EXECUTOR_MISMATCH" };
           }
         }
         if (input.fromPartyType === "HUB") {
@@ -398,7 +425,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
       });
     },
 
-    async confirmHandover({ handoverId, userId, conditionAtReceipt, evidence, rejectReason, weightGrams, lengthMm, widthMm, heightMm }) {
+    async confirmHandover({ handoverId, userId, conditionAtReceipt, evidence, rejectReason, weightGrams, lengthMm, widthMm, heightMm, packageDecisions }) {
       return serializableTransaction(prismaClient, async tx => {
         await requireActiveUser(tx, userId);
         await repo.lockHandover(handoverId, tx);
@@ -442,6 +469,10 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           }, tx);
           return { handover: updated, operationalCase };
         }
+        let createdIntakeRecord = null;
+        if (packageDecisions?.length && handover.toPartyType !== "HUB") {
+          throw conflict("HUB_INTAKE_PACKAGE_DECISIONS_NOT_ALLOWED", "Package acceptance decisions are only valid when the receiving party is a hub.");
+        }
         if (handover.toPartyType === "HUB") {
           if (!Number.isInteger(weightGrams) || weightGrams <= 0) {
             throw fail(409, "HUB_INTAKE_WEIGHT_REQUIRED", "A positive measured parcel weight in grams is required before a hub can confirm intake.");
@@ -479,7 +510,24 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               throw fail(409, "HUB_VOLUME_CAPACITY_EXCEEDED", "Receiving this parcel would exceed the hub's configured volume capacity.");
             }
           }
-          await repo.createHubIntakeRecord({
+          const bookingPackages = await repo.findParcelBookingPackages(handover.parcelBookingId, tx);
+          if (bookingPackages.length && !packageDecisions?.length) {
+            throw conflict("HUB_INTAKE_PACKAGE_ATTRIBUTION_REQUIRED", "Every declared booking package must have an explicit accepted or rejected decision before hub intake can be confirmed.");
+          }
+          if (packageDecisions?.length) {
+            const suppliedIds = packageDecisions.map(item => item.packageId);
+            if (new Set(suppliedIds).size !== suppliedIds.length) {
+              throw conflict("HUB_INTAKE_PACKAGE_DUPLICATE", "A package can only receive one decision per intake.");
+            }
+            const bookingPackageIds = new Set(bookingPackages.map(item => item.id));
+            if (suppliedIds.length !== bookingPackages.length || suppliedIds.some(id => !bookingPackageIds.has(id))) {
+              throw conflict("HUB_INTAKE_PACKAGE_SET_MISMATCH", "Package decisions must cover every package on this booking exactly once.");
+            }
+            if (packageDecisions.some(item => item.decision === "REJECTED" && !item.rejectionReason)) {
+              throw conflict("HUB_INTAKE_PACKAGE_REJECTION_REASON_REQUIRED", "A reason is required for each rejected package.");
+            }
+          }
+          createdIntakeRecord = await repo.createHubIntakeRecord({
             parcelBookingId: handover.parcelBookingId,
             deliveryLegId: handover.deliveryLegId,
             hubPointId: handover.toPartyId,
@@ -490,6 +538,36 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
             conditionAtReceipt: conditionAtReceipt ?? handover.conditionAtRelease,
             evidence: evidence ?? handover.evidence ?? undefined,
           }, tx);
+          if (packageDecisions?.length) {
+            const recordedAt = clock();
+            const attributionRows = packageDecisions.map(item => ({
+              intakeRecordId: createdIntakeRecord.id,
+              parcelBookingId: handover.parcelBookingId,
+              hubPointId: handover.toPartyId,
+              partnerId: hub.partnerId ?? null,
+              packageId: item.packageId,
+              decision: item.decision,
+              recordedByUserId: userId,
+              recordedAt,
+              ...(item.decision === "REJECTED" ? { rejectionReason: item.rejectionReason } : {}),
+            }));
+            const persistedAttributions = await repo.createHubIntakePackageAttributions(attributionRows, tx);
+            createdIntakeRecord = { ...createdIntakeRecord, packageAttributions: persistedAttributions };
+            await repo.createAudit({
+              actorUserId: userId,
+              entityType: "HUB_INTAKE_RECORD",
+              entityId: createdIntakeRecord.id,
+              action: "HUB_INTAKE_PACKAGE_ATTRIBUTIONS_RECORDED",
+              after: {
+                parcelBookingId: handover.parcelBookingId,
+                hubPointId: handover.toPartyId,
+                partnerId: hub.partnerId ?? null,
+                recordedAt: recordedAt.toISOString(),
+                acceptedPackageIds: packageDecisions.filter(item => item.decision === "ACCEPTED").map(item => item.packageId),
+                rejectedPackageIds: packageDecisions.filter(item => item.decision === "REJECTED").map(item => item.packageId),
+              },
+            }, tx);
+          }
         }
 
         const updated = await repo.updateHandover(handoverId, {
@@ -497,6 +575,25 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           conditionAtReceipt: conditionAtReceipt ?? handover.conditionAtRelease,
           evidence: evidence ?? handover.evidence ?? undefined,
         }, tx);
+
+        if (createdIntakeRecord?.packageAttributions?.length) {
+          const openedAt = updated.confirmedAt ?? clock();
+          const openingEvents = createdIntakeRecord.packageAttributions.filter(item => item.decision === "ACCEPTED").map(item => ({
+            eventType: "OPENED", intakeAttributionId: item.id, handoverId: handover.id,
+            parcelBookingId: item.parcelBookingId, deliveryLegId: handover.deliveryLegId,
+            hubPointId: item.hubPointId, partnerId: item.partnerId ?? null, packageId: item.packageId,
+            actorUserId: userId, eventAt: openedAt,
+            fromPartyType: handover.fromPartyType, fromPartyId: handover.fromPartyId,
+            toPartyType: handover.toPartyType, toPartyId: handover.toPartyId,
+          }));
+          if (openingEvents.length) {
+            await repo.createHubCustodyPackageEvents(openingEvents, tx);
+            await repo.createAudit({ actorUserId: userId, entityType: "HUB_INTAKE_RECORD", entityId: createdIntakeRecord.id,
+              action: "HUB_CUSTODY_PACKAGE_INTERVALS_OPENED",
+              after: { handoverId: handover.id, eventAt: openedAt.toISOString(), packageIds: openingEvents.map(item => item.packageId) },
+            }, tx);
+          }
+        }
 
         const confirmedLeg = await repo.findBookingLeg(handover.deliveryLegId, tx);
 
@@ -517,11 +614,39 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
             if (disposition?.status !== "ROUTE_APPROVED" || disposition.nextDeliveryLegId !== handover.deliveryLegId) {
               throw fail(409, "HUB_RECOVERY_DISPOSITION_REQUIRED", "A safety-recovered parcel can only be released on its explicitly approved continuation leg.");
             }
+            const exactExecutor = await validateRecoveryHandoverExecutor(
+              tx, confirmedLeg, handover.toPartyType, handover.toPartyId,
+            );
+            if (!exactExecutor) {
+              throw fail(409, "HUB_RECOVERY_EXECUTOR_MISMATCH", "The hub can release a safety-recovered parcel only to the exact driver or partner pinned by the continuation leg's immutable executor snapshot.");
+            }
             await repo.updateHubIntakeDisposition(disposition.id, {
               status: "RELEASED", releasedAt: clock(), releasedByUserId: handover.initiatedByUserId,
             }, tx);
           }
-          await repo.updateHubIntakeRecord(intake.id, { status: "RELEASED", releasedAt: clock() }, tx);
+          const acceptedAttributions = (intake.packageAttributions ?? []).filter(item => item.decision === "ACCEPTED");
+          if (acceptedAttributions.length) {
+            const openingEvents = await repo.findOpenHubCustodyPackageEvents(acceptedAttributions.map(item => item.id), tx);
+            if (openingEvents.length !== acceptedAttributions.length
+              || new Set(openingEvents.map(item => item.intakeAttributionId)).size !== acceptedAttributions.length) {
+              throw fail(409, "HUB_CUSTODY_PACKAGE_INTERVAL_EVIDENCE_INCOMPLETE",
+                "The hub cannot release accepted packages because their package-level custody opening evidence is incomplete.");
+            }
+            const closedAt = updated.confirmedAt ?? clock();
+            await repo.createHubCustodyPackageEvents(openingEvents.map(opening => ({
+              eventType: "CLOSED", intakeAttributionId: opening.intakeAttributionId, openingEventId: opening.id,
+              handoverId: handover.id, parcelBookingId: opening.parcelBookingId, deliveryLegId: handover.deliveryLegId,
+              hubPointId: opening.hubPointId, partnerId: opening.partnerId ?? null, packageId: opening.packageId,
+              actorUserId: userId, eventAt: closedAt,
+              fromPartyType: handover.fromPartyType, fromPartyId: handover.fromPartyId,
+              toPartyType: handover.toPartyType, toPartyId: handover.toPartyId,
+            })), tx);
+            await repo.createAudit({ actorUserId: userId, entityType: "HUB_INTAKE_RECORD", entityId: intake.id,
+              action: "HUB_CUSTODY_PACKAGE_INTERVALS_CLOSED",
+              after: { handoverId: handover.id, eventAt: closedAt.toISOString(), packageIds: openingEvents.map(item => item.packageId) },
+            }, tx);
+          }
+          await repo.updateHubIntakeRecord(intake.id, { status: "RELEASED", releasedAt: updated.confirmedAt ?? clock() }, tx);
         }
 
         // Hub release to a driver is the pickup custody confirmation for that assignment.
@@ -737,7 +862,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           action: "CUSTODY_HANDOVER_CONFIRMED",
           before: { status: handover.status }, after: { status: updated.status, confirmedByUserId: userId },
         }, tx);
-        return { handover: updated };
+        return { handover: updated, ...(createdIntakeRecord ? { intake: createdIntakeRecord } : {}) };
       });
     },
 
@@ -1082,6 +1207,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
             source: "DRV-05C-D2_HUB_RECOVERY",
             sourceIntakeRecordId: intakeRecordId,
             sourceDeliveryLegId: sourceLeg.id,
+            sourceQuoteId: sourceLeg.metadata?.quoteId ?? intake.parcelBooking.pricingSnapshot?.quoteId ?? null,
             hubRecoveryId: intake.driverAssignmentHubRecovery.id,
           },
         }, tx);
@@ -1149,6 +1275,18 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
 
     async listAdminHubRecoveries({ status, hubPointId, cursor, limit = 25 } = {}) {
       const rows = await repo.listAdminHubRecoveries({ status, hubPointId, cursor, limit });
+      const hasMore = rows.length > limit;
+      const items = hasMore ? rows.slice(0, limit) : rows;
+      return { items, nextCursor: hasMore ? items.at(-1).id : null };
+    },
+
+    async listHubRecoveries({ userId, cursor, limit = 25 } = {}) {
+      const memberships = await repo.findHubOperatorsForUser(userId);
+      const hubPointIds = memberships.map(item => item.hubPointId);
+      if (!hubPointIds.length) return { items: [], nextCursor: null };
+      const rows = await repo.listAdminHubRecoveries({
+        status: "PENDING_RECEIPT", hubPointIds, cursor, limit,
+      });
       const hasMore = rows.length > limit;
       const items = hasMore ? rows.slice(0, limit) : rows;
       return { items, nextCursor: hasMore ? items.at(-1).id : null };

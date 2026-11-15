@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createParcelBookingsRepository } from "./parcel-bookings.repository.js";
-import { ConflictError, ForbiddenError } from "../../shared/http/app-error.js";
+import { ConflictError, ForbiddenError, ValidationError } from "../../shared/http/app-error.js";
 import { prepareServiceZoneBoundaries, resolveServiceZoneForPoint } from "../geography/service-zone-resolution.js";
 
 function requestHash(input) { return createHash("sha256").update(JSON.stringify(input)).digest("hex"); }
@@ -122,6 +122,23 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
       if (input.destinationServiceZoneId && input.destinationServiceZoneId !== destinationZone.id) {
         throw new ConflictError("The supplied destination zone no longer matches the server-resolved coordinate.", "SERVICE_ZONE_RESOLUTION_MISMATCH");
       }
+      async function assertSenderGeography(assertion, zone, label) {
+        if (!assertion.stateId || !assertion.lgaId) return;
+        const lga = await db.findActiveLgaInState(assertion);
+        if (!lga) {
+          throw new ValidationError("The selected " + label + " LGA does not belong to the selected active Nigerian State.", [{ path: label.toLowerCase() + ".lgaId", message: "Select an LGA belonging to the selected State." }]);
+        }
+        if (zone.state?.id !== assertion.stateId) {
+          throw new ConflictError("The " + label.toLowerCase() + " coordinates resolve to a different State than the one selected.", "SENDER_GEOGRAPHY_MISMATCH");
+        }
+        if (zone.lga?.id && zone.lga.id !== assertion.lgaId) {
+          throw new ConflictError("The " + label.toLowerCase() + " coordinates resolve to a different LGA than the one selected.", "SENDER_GEOGRAPHY_MISMATCH");
+        }
+      }
+      await Promise.all([
+        assertSenderGeography({ stateId: input.pickupStateId, lgaId: input.pickupLgaId }, pickupZone, "Pickup"),
+        assertSenderGeography({ stateId: input.destinationStateId, lgaId: input.destinationLgaId }, destinationZone, "Destination"),
+      ]);
       const pickupServiceZoneId = pickupZone.id;
       const destinationServiceZoneId = destinationZone.id;
       const pricingRules = await db.findApplicablePricingRules(pickupServiceZoneId, now);
@@ -197,7 +214,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
       try {
         const booking = await db.createWithEvent(bookingData, {
           actorUserId: senderId,
-          metadata: { publicReference: bookingData.publicReference, pricingRuleId: pricingRule?.id ?? null, packageCount: packages.length },
+          metadata: { publicReference: bookingData.publicReference, pricingRuleId: pricingRule?.id ?? null, packageCount: packages.length, senderGeographyAssertions: { pickup: input.pickupStateId && input.pickupLgaId ? { stateId: input.pickupStateId, lgaId: input.pickupLgaId } : null, destination: input.destinationStateId && input.destinationLgaId ? { stateId: input.destinationStateId, lgaId: input.destinationLgaId } : null } },
           packages,
         });
         return { booking: serializeBooking(booking), replay: false };

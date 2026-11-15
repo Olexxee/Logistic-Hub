@@ -58,9 +58,13 @@ export function createCustodyRepository({ prismaClient }) {
         include: {
           parcelBooking: { select: { id: true, senderId: true, paymentStatus: true, status: true, recipientName: true, recipientPhone: true, integrationClientId: true } },
           assignments: { where: { status: { notIn: ["CANCELLED", "FAILED", "COMPLETED"] } }, include: { driverProfile: { select: { id: true, userId: true } } } },
-          partnerAssignments: { where: { status: { notIn: ["CANCELLED", "FAILED"] } }, select: { partnerId: true, status: true } },
+          partnerAssignments: { where: { status: { notIn: ["CANCELLED", "FAILED"] } }, select: { id: true, partnerId: true, status: true, metadata: true } },
         },
       });
+    },
+    findExecutionSnapshot(snapshotId, tx = prismaClient) {
+      if (!snapshotId) return Promise.resolve(null);
+      return tx.deliveryLegExecutionSnapshot.findUnique({ where: { id: snapshotId } });
     },
     findHubForParty(id, tx = prismaClient) {
       return tx.hubPoint.findUnique({ where: { id }, select: { id: true, status: true } });
@@ -125,9 +129,12 @@ export function createCustodyRepository({ prismaClient }) {
         },
       });
     },
-    listAdminHubRecoveries({ status, hubPointId, cursor, limit = 25 } = {}, tx = prismaClient) {
+    listAdminHubRecoveries({ status, hubPointId, hubPointIds, cursor, limit = 25 } = {}, tx = prismaClient) {
+      const hubScope = hubPointId
+        ? { hubPointId }
+        : Array.isArray(hubPointIds) ? { hubPointId: { in: hubPointIds } } : {};
       return tx.driverAssignmentHubRecovery.findMany({
-        where: { ...(status ? { status } : {}), ...(hubPointId ? { hubPointId } : {}) },
+        where: { ...(status ? { status } : {}), ...hubScope },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: limit + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -157,13 +164,14 @@ export function createCustodyRepository({ prismaClient }) {
             select: {
               id: true, status: true, paymentStatus: true, parcelCategory: true,
               destinationServiceZoneId: true, destinationAddress: true,
-              destinationLatitude: true, destinationLongitude: true,
+              destinationLatitude: true, destinationLongitude: true, currency: true,
+              pricingSnapshot: true,
             },
           },
           deliveryLeg: {
             select: {
               id: true, sequence: true, status: true, type: true,
-              originServiceZoneId: true, destinationServiceZoneId: true,
+              originServiceZoneId: true, destinationServiceZoneId: true, metadata: true,
             },
           },
           hubPoint: {
@@ -306,6 +314,10 @@ export function createCustodyRepository({ prismaClient }) {
             destinationServiceZoneId: true, destinationHubPointId: true,
             nextDeliveryLegId: true, approvedAt: true, releasedAt: true,
           } },
+          packageAttributions: { select: {
+            id: true, packageId: true, hubPointId: true, partnerId: true, decision: true, recordedByUserId: true, recordedAt: true, rejectionReason: true,
+            package: { select: { packageSequence: true, externalPackageRef: true, packageCategory: true } },
+          } },
         },
       });
     },
@@ -323,7 +335,10 @@ export function createCustodyRepository({ prismaClient }) {
           fromPartyType: true, fromPartyId: true, toPartyType: true, toPartyId: true,
           status: true, conditionAtRelease: true, conditionAtReceipt: true, evidence: true,
           expiresAt: true, initiatedAt: true, confirmedAt: true, rejectedAt: true, rejectionReason: true,
-          parcelBooking: { select: { publicReference: true, parcelCategory: true, parcelSize: true, handlingInstructions: true, status: true } },
+          parcelBooking: { select: {
+            publicReference: true, parcelCategory: true, parcelSize: true, handlingInstructions: true, status: true,
+            parcelPackages: { select: { id: true, packageSequence: true, externalPackageRef: true, packageCategory: true, description: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true } },
+          } },
           deliveryLeg: {
             select: {
               id: true, sequence: true, type: true, status: true,
@@ -343,7 +358,7 @@ export function createCustodyRepository({ prismaClient }) {
     findHubIntakeConfig(hubPointId, tx = prismaClient) {
       return tx.hubPoint.findUnique({
         where: { id: hubPointId },
-        select: { id: true, status: true, serviceZoneId: true, acceptedParcelTypes: true, capacityConfig: true },
+        select: { id: true, partnerId: true, status: true, serviceZoneId: true, acceptedParcelTypes: true, capacityConfig: true },
       });
     },
     countReceivedHubIntakes(hubPointId, tx = prismaClient) {
@@ -357,6 +372,25 @@ export function createCustodyRepository({ prismaClient }) {
     },
     createHubIntakeRecord(data, tx = prismaClient) {
       return tx.hubIntakeRecord.create({ data });
+    },
+    findParcelBookingPackages(parcelBookingId, tx = prismaClient) {
+      return tx.parcelBookingPackage.findMany({
+        where: { parcelBookingId },
+        select: { id: true, parcelBookingId: true, packageSequence: true },
+        orderBy: [{ packageSequence: "asc" }, { id: "asc" }],
+      });
+    },
+    createHubIntakePackageAttributions(data, tx = prismaClient) {
+      return tx.hubIntakePackageAttribution.createManyAndReturn({ data });
+    },
+    createHubCustodyPackageEvents(data, tx = prismaClient) {
+      return tx.hubCustodyPackageEvent.createMany({ data });
+    },
+    findOpenHubCustodyPackageEvents(intakeAttributionIds, tx = prismaClient) {
+      return tx.hubCustodyPackageEvent.findMany({
+        where: { eventType: "OPENED", intakeAttributionId: { in: intakeAttributionIds }, closingEvents: { none: {} } },
+        orderBy: [{ eventAt: "asc" }, { id: "asc" }],
+      });
     },
     findActiveHubOperationalCase({ deliveryLegId, hubPointId, type }, tx = prismaClient) {
       return tx.operationalCase.findFirst({
@@ -390,6 +424,7 @@ export function createCustodyRepository({ prismaClient }) {
         include: {
           driverAssignmentHubRecovery: { select: { id: true } },
           disposition: { select: { id: true, status: true, nextDeliveryLegId: true } },
+          packageAttributions: true,
         },
       });
     },
@@ -410,6 +445,10 @@ export function createCustodyRepository({ prismaClient }) {
           deliveryLeg: { select: { id: true, sequence: true, type: true, status: true } },
           hubPoint: { select: { id: true, name: true, address: true } },
           driverAssignmentHubRecovery: { select: { id: true, status: true, operationalCaseId: true } },
+          packageAttributions: { select: {
+            id: true, packageId: true, hubPointId: true, partnerId: true, decision: true, recordedByUserId: true, recordedAt: true, rejectionReason: true,
+            package: { select: { packageSequence: true, externalPackageRef: true, packageCategory: true } },
+          } },
           disposition: { select: {
             id: true, decision: true, status: true, reason: true,
             destinationServiceZoneId: true, destinationHubPointId: true,

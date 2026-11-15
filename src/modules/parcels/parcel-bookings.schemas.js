@@ -31,6 +31,10 @@ export const createParcelBookingSchema = z.object({
   // Optional compatibility hints only; the backend resolves authoritative zones from coordinates.
   pickupServiceZoneId: z.string().trim().min(1).max(128).optional(),
   destinationServiceZoneId: z.string().trim().min(1).max(128).optional(),
+  pickupStateId: z.string().trim().min(1).max(128).optional(),
+  pickupLgaId: z.string().trim().min(1).max(128).optional(),
+  destinationStateId: z.string().trim().min(1).max(128).optional(),
+  destinationLgaId: z.string().trim().min(1).max(128).optional(),
   pickupAddress: z.string().trim().min(3).max(500),
   pickup: coordinatesSchema,
   pickupInstructions: z.string().trim().max(1000).optional(),
@@ -51,6 +55,13 @@ export const createParcelBookingSchema = z.object({
   packages: z.array(packageSchema).min(1).max(10).optional(),
   handlingInstructions: z.string().trim().max(1000).optional(),
 }).strict().superRefine((booking, ctx) => {
+  for (const pair of [["pickupStateId", "pickupLgaId"], ["destinationStateId", "destinationLgaId"]]) {
+    const stateField = pair[0];
+    const lgaField = pair[1];
+    if (Boolean(booking[stateField]) !== Boolean(booking[lgaField])) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Provide both State and LGA reference IDs together.", path: [stateField] });
+    }
+  }
   if (!booking.packages && (!booking.parcelCategory || !booking.parcelSize)) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,

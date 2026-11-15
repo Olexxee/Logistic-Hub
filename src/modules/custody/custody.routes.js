@@ -26,6 +26,10 @@ const hubIntakesQuerySchema = z.object({
   cursor: id.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 }).strict();
+const hubRecoveriesQuerySchema = z.object({
+  cursor: id.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+}).strict();
 const hubDispatchQuerySchema = z.object({
   hubPointId: id.optional(),
   cursor: id.optional(),
@@ -106,8 +110,19 @@ const handoverDecisionSchema = z.object({
   widthMm: z.number().int().positive().max(1000000).optional(),
   heightMm: z.number().int().positive().max(1000000).optional(),
   evidence: evidenceSchema,
+  packageDecisions: z.array(z.object({
+    packageId: id,
+    decision: z.enum(["ACCEPTED", "REJECTED"]),
+    rejectionReason: z.string().trim().min(3).max(1000).optional(),
+  }).strict().refine(item => item.decision === "REJECTED" ? Boolean(item.rejectionReason) : item.rejectionReason === undefined, {
+    message: "A rejection reason is required for rejected packages.",
+    path: ["rejectionReason"],
+  })).min(1).max(100).optional(),
   rejectReason: z.string().trim().min(3).max(1000).optional(),
-}).strict().refine(value => !(value.rejectReason && !value.conditionAtReceipt && !value.evidence), {
+}).strict().refine(value => !value.packageDecisions || new Set(value.packageDecisions.map(item => item.packageId)).size === value.packageDecisions.length, {
+  message: "A package can only have one decision per intake.",
+  path: ["packageDecisions"],
+}).refine(value => !(value.rejectReason && !value.conditionAtReceipt && !value.evidence), {
   message: "A rejection must include receipt condition or evidence.",
 }).refine(value => {
   const any = [value.lengthMm, value.widthMm, value.heightMm].some(item => item !== undefined);
@@ -234,6 +249,7 @@ export function createCustodyRouter({ prismaClient = prisma, authMiddleware = re
     return next();
   }, asyncWrapper(controller.listHubOperatorsForManager));
   router.post("/hub-operations/hubs/:hubPointId/operators", authMiddleware, validateParams, validate(hubStaffSchema), asyncWrapper(controller.addHubStaff));
+  router.get("/hub-operations/hub-recoveries", authMiddleware, validateQuery(hubRecoveriesQuerySchema), asyncWrapper(controller.listHubRecoveries));
   router.get("/hub-operations/intakes", authMiddleware, (req, res, next) => {
     const parsed = hubIntakesQuerySchema.safeParse(req.query);
     if (!parsed.success) return res.status(400).json({ success: false, error: {

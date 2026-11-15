@@ -1,5 +1,7 @@
 # Ordinary customer booking: unified pricing and fulfilment contract
 
+> **Audit snapshot note (historical):** The gap inventory and implementation sequence below describe the state observed when this audit was written. They are not a current implementation-status statement. The current route-mode pricing contract and merged END_TO_END customer/integration parity boundary are documented in [SFW-04D](sfw-04d-pricing-contract-and-workflow.md). Re-audit the current source before treating any listed gap as still open.
+
 ## Status
 
 Architecture audit completed against the current `main` implementation after platform route pricing, integration local tariffs, and fixed-payout integration dispatch were merged.

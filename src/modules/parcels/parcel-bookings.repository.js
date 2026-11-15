@@ -27,6 +27,12 @@ export function createParcelBookingsRepository({ prismaClient }) {
         },
       });
     },
+    findActiveLgaInState({ stateId, lgaId }) {
+      return prismaClient.lGA.findFirst({
+        where: { id: lgaId, stateId, state: { isActive: true, country: { isActive: true, code: "NG" } } },
+        select: { id: true, stateId: true, name: true },
+      });
+    },
     findActiveParcelZones(zoneIds, now) {
       return prismaClient.serviceZone.findMany({
         where: {

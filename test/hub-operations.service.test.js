@@ -50,6 +50,8 @@ function setup(overrides = {}) {
     operationalCase: { findFirst: async () => null, create: async ({ data }) => { const item = { id: "case-1", ...data }; calls.cases.push(item); return item; } },
     operationalAuditEvent: { create: async ({ data }) => { calls.audits.push(data); return data; } },
     parcelBooking: { findUnique: async () => ({ id: "booking-1", integrationClientId: null, senderId: "sender-1" }), update: async () => ({}) },
+    parcelBookingPackage: { findMany: async () => [] },
+    hubIntakePackageAttribution: { createMany: async ({ data }) => ({ count: data.length }) },
     integrationShipmentEvent: { findUnique: async () => null },
     bookingEvent: { create: async ({ data }) => { calls.events.push(data); return { id: "booking-event-hub", createdAt: now, ...data }; } },
     driverAssignment: {

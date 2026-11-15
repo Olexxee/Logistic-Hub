@@ -1,9 +1,8 @@
 # Hub-assisted operational tariffs — technical design
 
 **Workstream:** Hub-assisted operational tariffs (HAT)  
-**Current phase:** HAT-07 — regression and operational acceptance  
-**Implementation branch:** `Olexxee/logistic-frontend:feat/admin-hub-assisted-operational-pricing`  
-**Status:** HAT-01 through HAT-06 are merged. HAT-04 PR #167 initially landed on the stacked assessment branch rather than `main`; PR #170 carried the reviewed implementation and regression tests onto `main` (merge commit `74668d6`). HAT-07 is adding integration lifecycle regression coverage for route, tariff, availability, billing-agreement, expiry and idempotency changes. Additional handling remains fail-closed pending package-level attribution.
+**Current phase:** HAT-08 — operational acceptance and evidence  
+**Status:** HAT-01 through HAT-06 are merged. HAT-07 automated regression work is complete on backend `main`; the remaining HAT-07 operational-acceptance objective is carried forward as HAT-08. The current implementation and evidence boundaries are recorded in [HAT-08 acceptance and evidence plan](hat-08-acceptance.md). Additional handling remains fail-closed pending package-level attribution. HAT-09 tracks the package-attribution foundation separately; see [HAT-09 package-attribution plan](hat-09-package-attribution.md).
 
 ## 1. Purpose
 
@@ -69,11 +68,11 @@ No tariff field may represent driver payout, partner execution cost, executor ID
 
 ### 4.3 Hub handling chargeability policy
 
-Ordinary hub operations are included in the priced delivery service and are not independently billable. In particular, the following are operational evidence or workflow transitions, not chargeable operations:
+Ordinary hub operations are not independent HAT-09 additional-operation charges to the sender. Their customer-facing treatment remains within the applicable delivery pricing, while partner compensation for receiving and custody is a separate HAT-10 earning/contract question. In particular, the following are operational evidence or workflow transitions, not HAT-09 additional-operation charges:
 
-- Confirmed hub intake / receiving.
+- Confirmed hub intake / receiving. HAT-10A may assess a separate partner entitlement from this evidence under the active partner agreement, without creating a duplicate HAT-09 customer charge.
 - Custody handover, whether driver-to-hub, hub-to-driver or partner-to-hub.
-- Normal hub custody while the parcel awaits its next planned delivery leg.
+- Normal hub custody while the parcel awaits its next planned delivery leg. Multi-leg intermediate custody is not separately charged to the sender, but the partner earns its contracted custody entitlement under HAT-10A.
 - Normal hub release to the next executor.
 
 A hub visit or custody event must never create a handling charge by itself. Rejected, cancelled, expired or unconfirmed handovers are never chargeable.
@@ -196,6 +195,7 @@ The frontend must display scope-specific selectors and must never expose interna
 - **HAT-04:** customer quote lifecycle integration.
 - **HAT-05:** integration quote lifecycle integration.
 - **HAT-06:** admin UI extension.
-- **HAT-07:** regression, operational acceptance and documentation.
+- **HAT-07:** automated lifecycle regression coverage and pricing-contract reconciliation.
+- **HAT-08:** controlled staging quote acceptance, execution/dispatch boundary verification and operational lifecycle evidence.
 
-HAT-01 through HAT-06 are merged. HAT-06 Admin UI extension is merged in `Olexxee/logistic-frontend` PR #67. HAT-04 PR #167 was merged into `feat/platform-operational-tariff-assessment` rather than `main`; the reviewed customer lifecycle changes and regression tests are being brought onto current `main` in `fix/customer-hub-assisted-quotes-mainline`. HAT-07 regression and operational acceptance are in progress. Additional handling remains fail-closed pending package-level attribution for `HubAdditionalOperation`.
+HAT-01 through HAT-06 are merged. HAT-06 Admin UI extension is merged in `Olexxee/logistic-frontend` PR #67. HAT-04's reviewed customer lifecycle implementation and regression tests are on backend `main` through PR #170. HAT-07 automated regression work is complete: the shared END_TO_END assessment parity contract is covered; integration quote expiry transitions commit before the conflict response (PR #192); and PostgreSQL concurrency coverage proves only one competing integration quote acceptance wins (PR #193). Route, tariff, availability and billing-agreement changes are revalidated before acceptance. These are code/CI regression claims, not staging acceptance. HAT-08 now owns controlled staging and operational evidence. Additional handling remains fail-closed pending package-level attribution for `HubAdditionalOperation`.

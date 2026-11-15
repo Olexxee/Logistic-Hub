@@ -2,7 +2,7 @@
 
 ## 1. Objectives
 
-- Customer pays through Logistic Hub.
+- Customer payment collection may be platform-collected or, for an explicitly approved hub service, paid directly to the partner hub. The Logistic Hub customer platform fee remains a separate obligation and collection stream. This document does not activate either route.
 - The agreed driver fare and Logistic Hub connection fee are separate line items.
 - Logistic Hub does not calculate a percentage commission from driver fare.
 - The backend, not the client, determines whether a payment succeeded.
@@ -203,3 +203,61 @@ Every exception creates a durable reconciliation record or support case, with a 
 - Customer cannot access another customer's payment.
 - Driver cannot change fare, connection fee or payout amount.
 - Manual adjustments require permission, reason and audit record.
+
+
+## 11. HAT-09 additional-operation financial boundary
+
+A HAT-09C assessment is not a payment authorization, receivable collection, platform revenue posting or hub payable. It is an immutable calculation snapshot tied to a completed, authorized additional operation and the original accepted shipment quote snapshot.
+
+Do not route it through the ordinary booking payment initializer: that flow derives its amount from the booking's existing `customerPayableMinor` and creates a `PaymentAttempt` linked to the booking. Changing the accepted quote or booking payable to include a later service would rewrite the historical commercial agreement.
+
+A future collection implementation must use a separate assessment-linked disclosure and collection identity, with independent idempotency, provider reference, expected amount/currency, verification, refund balance and reconciliation. Refunds must be bounded by the additional collection, not accidentally consume or reverse the original shipment payment.
+
+Ledger posting must separately identify gross customer collection, provider clearing and fees, platform revenue, and any approved hub liability. A hub beneficiary and payable must not be inferred from the current `platformChargeMinor` field. Existing `PartnerPayable` is assignment-scoped and is not a generic hub payable. Driver payout must remain separate and must not be used to route hub-handling proceeds.
+
+The current `LedgerEntry` model groups rows by `journalReference` but has no journal parent or database-enforced aggregate balance. A dedicated immutable journal-posting boundary and independent balance/reconciliation tests are required before additional-operation financial posting.
+
+Integration-owned shipments remain blocked until the buyer-consent contract explicitly identifies who may authorize an incremental charge. An integration client’s API credential or shipment-creation authority is not buyer consent.
+
+No HAT-09 financial activation is approved by this design note. Payment/refund feature flags remain unchanged, no provider call is made, and no environment migration is authorized.
+
+
+## 12. HAT-10A hub partner earnings, platform fees and commission
+
+HAT-10A defines a separate commercial domain for partner-operated hub services. It does not authorize financial activation.
+
+The following amounts must remain distinct:
+- Gross partner entitlement for verified receiving, custody/storage, qualifying hub driver assignment or separately assessed additional handling.
+- Customer platform fee, separately disclosed and payable to Logistic Hub.
+- Partner commission owed to Logistic Hub at 500 basis points (5%) of eligible gross partner earnings under the partner agreement.
+- Net partner amount after commission, derived for statement purposes without overwriting the gross entitlement.
+- Driver compensation, provider processing fees, taxes, refunds and chargebacks.
+
+For direct hub collection, the partner collects its service charge from the sender. Logistic Hub separately collects its customer platform fee. The 5% partner commission accrues to a running partner commission account and is remitted periodically by the partner after reconciliation; it is not a per-parcel transfer. A direct hub collection does not prove that the platform fee or commission was received.
+
+For multi-leg shipments, the sender is not charged a separate storage fee for intermediate hub custody. The intermediate partner still earns its contracted custody entitlement, incorporated into the agreed multi-leg operational pricing/commercial arrangement. Customer storage billing and partner custody compensation are independent decisions.
+
+The commission account is an append-only obligation/remittance subledger, not a wallet, bank account, escrow or evidence of funds held. Accruals, verified remittances, reversals and approved adjustments are separate immutable records; the outstanding balance is derived from them. A partner commission is not marked remitted until Logistic Hub verifies receipt.
+
+Current schema boundaries:
+- HubPoint.partnerId is optional; the legal beneficiary must be resolved through a verified partner and effective agreement, not inferred from the physical hub.
+- PartnerAgreement.custodyClaimsTerms is JSON and is not yet a complete typed earning/commission contract.
+- PartnerPayable is uniquely tied to PartnerDeliveryAssignment and cannot be treated as a generic hub payable.
+- Existing partner settlement batches aggregate PartnerPayable records and need a separately designed source model before they can settle hub earnings.
+- DriverPayout remains exclusively separate from hub partner earnings.
+
+HAT-10A source policy and scope are recorded in [HAT-10A — Hub partner earnings and platform commission policy](hat-10a-hub-earnings-policy.md). Merchant-of-record, tax, processing-fee, refund/chargeback allocation and payment-provider settlement capabilities remain subject to legal/accounting review and provider confirmation. No Paystack calls, payment/refund/ledger/payable/payout records, feature-flag changes or environment migrations are authorized.
+
+
+## 13. HAT-10B partner hub-service tariff boundary
+
+HAT-10B defines a separate typed and versioned partner hub-service rate-card domain for receiving, custody and qualifying hub driver assignment. It must not reuse `PartnerRate` (directed transport pricing), `PlatformOperationalTariff` (customer/platform tariff), or untyped `PartnerAgreement.custodyClaimsTerms` as a source of payable amounts.
+
+The recommended default units are:
+- receiving: per accepted package with package-level source attribution;
+- custody: per completed custody interval/package, not uncapped per-day accrual;
+- hub assignment: per qualifying assignment event for a delivery leg, separate from driver fare/payout.
+
+Intermediate multi-leg custody remains partner-compensated but is not a separate sender storage charge. Customer platform fees, gross partner entitlement and the 5% partner commission remain separate financial facts. Published rate versions and future earning snapshots must be immutable and historically reproducible.
+
+See [HAT-10B — Partner hub-service tariff and agreement snapshot design](hat-10b-hub-service-rate-design.md). HAT-10B is documentation-only: no schema/API/runtime implementation, tariff publication, earning assessment, payment, commission remittance, payable, ledger, payout, settlement or migration is activated.

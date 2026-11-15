@@ -310,6 +310,24 @@ enum PartnerRateCardStatus {
   RETIRED
 }
 
+enum PartnerHubServiceRateCardStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
+enum PartnerHubServiceCategory {
+  RECEIVING
+  CUSTODY
+  DRIVER_ASSIGNMENT
+}
+
+enum PartnerHubServiceUnit {
+  PER_ACCEPTED_PACKAGE
+  PER_CUSTODY_INTERVAL_PACKAGE
+  PER_QUALIFYING_ASSIGNMENT
+}
+
 enum PlatformRouteRateStatus {
   DRAFT
   ACTIVE
@@ -460,6 +478,16 @@ enum HubIntakeStatus {
   EXCEPTION
 }
 
+enum HubIntakePackageDecision {
+  ACCEPTED
+  REJECTED
+}
+
+enum HubCustodyPackageEventType {
+  OPENED
+  CLOSED
+}
+
 enum HubIntakeDispositionDecision {
   HOLD_FOR_INVESTIGATION
   CONTINUE_DELIVERY
@@ -542,6 +570,8 @@ model User {
   reconciledPartnerSettlementBatches PartnerSettlementBatch[] @relation("PartnerSettlementBatchReconciler")
   partnerSettlementReconciliations PartnerSettlementReconciliation[] @relation("PartnerSettlementReconciliationActor")
   receivedHubIntakes HubIntakeRecord[] @relation("HubIntakeReceiver")
+  recordedHubIntakePackageAttributions HubIntakePackageAttribution[] @relation("HubIntakePackageAttributionRecorder")
+  recordedHubCustodyPackageEvents HubCustodyPackageEvent[] @relation("HubCustodyPackageEventActor")
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
   uploadedMediaAssets MediaAsset[] @relation("MediaAssetUploader")
 
@@ -935,6 +965,7 @@ model HubPoint {
   updatedAt           DateTime       @updatedAt
 
   partner TransportPartner? @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  hubServiceRates PartnerHubServiceRate[]
   serviceZone ServiceZone @relation(fields: [serviceZoneId], references: [id], onDelete: Restrict)
   originDeliveryLegs DeliveryLeg[] @relation("DeliveryLegOriginHub")
   destinationDeliveryLegs DeliveryLeg[] @relation("DeliveryLegDestinationHub")
@@ -1129,7 +1160,11 @@ model ParcelBookingPackage {
   createdAt           DateTime                @default(now())
 
   parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
+  hubIntakeAttributions HubIntakePackageAttribution[]
+  additionalOperations HubAdditionalOperationPackage[]
+  additionalOperationChargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
 
+  @@unique([id, parcelBookingId])
   @@unique([parcelBookingId, packageSequence])
   @@unique([parcelBookingId, externalPackageRef])
   @@index([parcelBookingId, createdAt])
@@ -1769,6 +1804,7 @@ model TransportPartner {
   settlementBatches PartnerSettlementBatch[]
   hubPoints HubPoint[]
   hubApplications HubApplication[]
+  hubIntakePackageAttributions HubIntakePackageAttribution[]
 
   @@index([status, verificationStatus])
   @@map("transport_partners")
@@ -1791,6 +1827,7 @@ model PartnerAgreement {
 
   partner   TransportPartner   @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   rateCards PartnerRateCard[]
+  hubServiceRateCards PartnerHubServiceRateCard[]
   quotes    ShipmentQuote[]
   integrationQuoteOptions IntegrationQuoteOption[]
   deliveryAssignments PartnerDeliveryAssignment[]
@@ -1820,6 +1857,47 @@ model PartnerRateCard {
   @@unique([agreementId, version])
   @@index([status, effectiveFrom, effectiveUntil])
   @@map("partner_rate_cards")
+}
+
+model PartnerHubServiceRateCard {
+  id             String                @id @default(cuid())
+  agreementId    String
+  version        Int
+  status         PartnerHubServiceRateCardStatus @default(DRAFT)
+  currency       String                @default("NGN")
+  effectiveFrom  DateTime              @default(now())
+  effectiveUntil DateTime?
+  publishedAt    DateTime?
+  retiredAt      DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  agreement PartnerAgreement        @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  rates     PartnerHubServiceRate[]
+
+  @@unique([agreementId, version])
+  @@index([agreementId, status, effectiveFrom, effectiveUntil], map: "partner_hub_service_rate_cards_agreementId_status_effectiveFrom")
+  @@map("partner_hub_service_rate_cards")
+}
+
+model PartnerHubServiceRate {
+  id                  String                   @id @default(cuid())
+  rateCardId          String
+  serviceCategory     PartnerHubServiceCategory
+  serviceUnit         PartnerHubServiceUnit
+  unitAmountMinor     BigInt
+  hubPointId          String?
+  packageCategory     String?
+  minWeightGrams      Int?
+  maxWeightGrams      Int?
+  createdAt           DateTime                 @default(now())
+
+  rateCard PartnerHubServiceRateCard @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
+  hubPoint HubPoint?                 @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
+
+  @@index([rateCardId, serviceCategory, serviceUnit], map: "partner_hub_service_rates_rateCardId_serviceCategory_serviceUni")
+  @@index([hubPointId])
+  @@map("partner_hub_service_rates")
 }
 
 model PartnerRate {
@@ -1940,6 +2018,7 @@ model PlatformOperationalTariff {
   destinationHub HubPoint? @relation("OperationalTariffDestinationHub", fields: [destinationHubPointId], references: [id], onDelete: Restrict)
   hubPoint HubPoint? @relation("OperationalTariffHandlingHub", fields: [hubPointId], references: [id], onDelete: Restrict)
   createdBy User? @relation("OperationalTariffCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  additionalHandlingChargeItems HubAdditionalOperationChargeAssessmentItem[]
 
   @@index([scope, serviceType, parcelCategory, status])
   @@index([serviceZoneId, legType, status])
@@ -1980,6 +2059,7 @@ model PlatformOperationalTariffAvailability {
 model HubAdditionalOperation {
   id String @id @default(cuid())
   idempotencyKey String @unique
+  idempotencyPayloadHash String?
   parcelBookingId String
   deliveryLegId String
   hubPointId String
@@ -2005,11 +2085,83 @@ model HubAdditionalOperation {
   authorizedBy User? @relation("HubAdditionalOperationAuthorizer", fields: [authorizedByUserId], references: [id], onDelete: Restrict)
   customerAuthorizedBy User? @relation("HubAdditionalOperationCustomerAuthorizer", fields: [customerAuthorizedByUserId], references: [id], onDelete: Restrict)
   completedBy User? @relation("HubAdditionalOperationCompleter", fields: [completedByUserId], references: [id], onDelete: Restrict)
-
+  packages HubAdditionalOperationPackage[]
+  chargeAssessment HubAdditionalOperationChargeAssessment?
+  chargeAssessmentItems HubAdditionalOperationChargeAssessmentItem[]
+  @@unique([id, parcelBookingId])
   @@index([parcelBookingId, hubPointId, status])
   @@index([deliveryLegId, status])
   @@index([hubPointId, operationType, status])
   @@map("hub_additional_operations")
+}
+
+model HubAdditionalOperationPackage {
+  hubAdditionalOperationId String
+  packageId                String
+  parcelBookingId          String
+  packageCategorySnapshot  String
+  weightGramsSnapshot      Int
+  lengthMmSnapshot         Int?
+  widthMmSnapshot          Int?
+  heightMmSnapshot         Int?
+  attributedAt             DateTime @default(now())
+
+  operation HubAdditionalOperation @relation(fields: [hubAdditionalOperationId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
+  package   ParcelBookingPackage    @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
+  @@id([hubAdditionalOperationId, packageId])
+  @@index([parcelBookingId, packageId])
+  @@map("hub_additional_operation_packages")
+}
+model HubAdditionalOperationChargeAssessment {
+  id String @id @default(cuid())
+  operationId String
+  parcelBookingId String
+  hubPointId String
+  operationType HubAdditionalOperationType
+  serviceCompletedAt DateTime
+  acceptedShipmentQuoteSnapshot Json
+  currency String
+  customerChargeMinor BigInt
+  platformChargeMinor BigInt
+  totalCustomerChargeMinor BigInt
+  assessedAt DateTime
+  createdAt DateTime @default(now())
+
+  operation HubAdditionalOperation @relation(fields: [operationId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict)
+  items HubAdditionalOperationChargeAssessmentItem[]
+
+  @@unique([operationId, parcelBookingId])
+  @@index([parcelBookingId, assessedAt])
+  @@map("hub_additional_operation_charge_assessments")
+}
+
+model HubAdditionalOperationChargeAssessmentItem {
+  id String @id @default(cuid())
+  assessmentId String
+  operationId String
+  packageId String
+  tariffId String
+  currency String
+  customerChargeMinor BigInt
+  platformChargeMinor BigInt
+  totalCustomerChargeMinor BigInt
+  packageCategorySnapshot String
+  weightGramsSnapshot Int
+  lengthMmSnapshot Int?
+  widthMmSnapshot Int?
+  heightMmSnapshot Int?
+  tariffSnapshot Json
+  createdAt DateTime @default(now())
+
+  assessment HubAdditionalOperationChargeAssessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  operation HubAdditionalOperation @relation(fields: [operationId], references: [id], onDelete: Restrict)
+  package ParcelBookingPackage @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  tariff PlatformOperationalTariff @relation(fields: [tariffId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, packageId])
+  @@unique([operationId, packageId])
+  @@index([tariffId])
+  @@map("hub_additional_operation_charge_assessment_items")
 }
 
 model ManualOperationalSettlement {
@@ -2155,11 +2307,71 @@ model HubIntakeRecord {
   receivedBy    User          @relation("HubIntakeReceiver", fields: [receivedByUserId], references: [id], onDelete: Restrict)
   driverAssignmentHubRecovery DriverAssignmentHubRecovery?
   disposition HubIntakeDisposition?
+  packageAttributions HubIntakePackageAttribution[]
 
+  @@unique([id, parcelBookingId, hubPointId])
   @@index([hubPointId, status, receivedAt])
   @@index([parcelBookingId, hubPointId, status])
   @@index([deliveryLegId, hubPointId])
   @@map("hub_intake_records")
+}
+
+model HubIntakePackageAttribution {
+  id                String                   @id @default(cuid())
+  intakeRecordId    String
+  parcelBookingId   String
+  hubPointId        String
+  partnerId         String?
+  packageId         String
+  decision          HubIntakePackageDecision
+  recordedByUserId  String
+  recordedAt        DateTime                 @default(now())
+  rejectionReason   String?
+  createdAt         DateTime                 @default(now())
+
+  intakeRecord HubIntakeRecord  @relation(fields: [intakeRecordId, parcelBookingId, hubPointId], references: [id, parcelBookingId, hubPointId], onDelete: Restrict, map: "hub_intake_pkg_attr_intake_booking_hub_fkey")
+  package      ParcelBookingPackage @relation(fields: [packageId, parcelBookingId], references: [id, parcelBookingId], onDelete: Restrict, map: "hub_intake_pkg_attr_package_booking_fkey")
+  recordedBy   User             @relation("HubIntakePackageAttributionRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict, map: "hub_intake_pkg_attr_recorded_by_fkey")
+  partner      TransportPartner? @relation(fields: [partnerId], references: [id], onDelete: Restrict, map: "hub_intake_pkg_attr_partner_fkey")
+  custodyPackageEvents HubCustodyPackageEvent[]
+
+  @@unique([intakeRecordId, packageId], map: "hub_intake_pkg_attr_intake_package_key")
+  @@index([packageId, decision, recordedAt], map: "hub_intake_pkg_attr_package_decision_idx")
+  @@index([parcelBookingId, decision, recordedAt], map: "hub_intake_pkg_attr_booking_decision_idx")
+  @@index([partnerId, decision, recordedAt], map: "hub_intake_pkg_attr_partner_decision_idx")
+  @@map("hub_intake_package_attributions")
+}
+
+model HubCustodyPackageEvent {
+  id                  String                      @id @default(cuid())
+  eventType           HubCustodyPackageEventType
+  intakeAttributionId String
+  openingEventId      String?
+  handoverId          String
+  parcelBookingId     String
+  deliveryLegId       String
+  hubPointId          String
+  partnerId           String?
+  packageId           String
+  actorUserId         String
+  eventAt             DateTime
+  fromPartyType       CustodyPartyType
+  fromPartyId         String
+  toPartyType         CustodyPartyType
+  toPartyId           String
+  createdAt           DateTime                    @default(now())
+
+  intakeAttribution HubIntakePackageAttribution @relation(fields: [intakeAttributionId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_attribution_fkey")
+  openingEvent      HubCustodyPackageEvent? @relation("HubCustodyPackageEventChain", fields: [openingEventId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_opening_fkey")
+  closingEvents     HubCustodyPackageEvent[] @relation("HubCustodyPackageEventChain")
+  handover          CustodyHandover @relation(fields: [handoverId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_handover_fkey")
+  actor             User @relation("HubCustodyPackageEventActor", fields: [actorUserId], references: [id], onDelete: Restrict, map: "hub_custody_package_events_actor_fkey")
+
+  @@unique([intakeAttributionId, eventType], map: "hub_custody_package_events_attribution_type_key")
+  @@unique([openingEventId], map: "hub_custody_package_events_opening_key")
+  @@index([parcelBookingId, packageId, eventAt], map: "hub_custody_package_events_package_event_idx")
+  @@index([partnerId, eventType, eventAt], map: "hub_custody_package_events_partner_event_idx")
+  @@map("hub_custody_package_events")
 }
 
 model DriverAssignmentHubRecovery {
@@ -2298,6 +2510,7 @@ model CustodyHandover {
   initiatedBy   User          @relation("CustodyHandoverInitiator", fields: [initiatedByUserId], references: [id], onDelete: Restrict)
   confirmedBy   User?         @relation("CustodyHandoverConfirmer", fields: [confirmedByUserId], references: [id], onDelete: Restrict)
   operationalCases OperationalCase[]
+  custodyPackageEvents HubCustodyPackageEvent[]
 
   @@index([parcelBookingId, initiatedAt])
   @@index([deliveryLegId, status, initiatedAt])
