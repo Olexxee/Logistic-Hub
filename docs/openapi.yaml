@@ -9302,7 +9302,8 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: Rate card not found. }
-        '409': { description: Card is immutable, selector overlaps, service unit is invalid, or hub ownership does not match. }
+        '409':
+          $ref: '#/components/responses/Conflict'
   /admin/hub-service-rate-cards/{rateCardId}/publish:
     post:
       tags: [Admin]
@@ -9332,7 +9333,8 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: Rate card not found. }
-        '409': { description: Card, agreement, partner, hub, currency, rate selectors or effective window is ineligible. }
+        '409':
+          $ref: '#/components/responses/Conflict'
   /admin/hub-service-rate-cards/{rateCardId}/retire:
     post:
       tags: [Admin]
