@@ -1,0 +1,39 @@
+CREATE TYPE "HubIntakePackageDecision" AS ENUM ('ACCEPTED', 'REJECTED');
+
+ALTER TABLE "hub_intake_records"
+  ADD CONSTRAINT "hub_intake_records_id_parcelBookingId_key"
+  UNIQUE ("id", "parcelBookingId");
+
+CREATE TABLE "hub_intake_package_attributions" (
+  "id" TEXT NOT NULL,
+  "intakeRecordId" TEXT NOT NULL,
+  "parcelBookingId" TEXT NOT NULL,
+  "packageId" TEXT NOT NULL,
+  "decision" "HubIntakePackageDecision" NOT NULL,
+  "recordedByUserId" TEXT NOT NULL,
+  "recordedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "rejectionReason" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT "hub_intake_package_attributions_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "hub_intake_package_attributions_intakeRecordId_packageId_key"
+  ON "hub_intake_package_attributions"("intakeRecordId", "packageId");
+CREATE INDEX "hub_intake_package_attributions_packageId_decision_recordedAt_idx"
+  ON "hub_intake_package_attributions"("packageId", "decision", "recordedAt");
+CREATE INDEX "hub_intake_package_attributions_parcelBookingId_decision_recordedAt_idx"
+  ON "hub_intake_package_attributions"("parcelBookingId", "decision", "recordedAt");
+
+ALTER TABLE "hub_intake_package_attributions"
+  ADD CONSTRAINT "hub_intake_package_attributions_intakeRecordId_parcelBookingId_fkey"
+    FOREIGN KEY ("intakeRecordId", "parcelBookingId")
+    REFERENCES "hub_intake_records"("id", "parcelBookingId")
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD CONSTRAINT "hub_intake_package_attributions_packageId_parcelBookingId_fkey"
+    FOREIGN KEY ("packageId", "parcelBookingId")
+    REFERENCES "parcel_booking_packages"("id", "parcelBookingId")
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD CONSTRAINT "hub_intake_package_attributions_recordedByUserId_fkey"
+    FOREIGN KEY ("recordedByUserId") REFERENCES "users"("id")
+    ON DELETE RESTRICT ON UPDATE CASCADE;
