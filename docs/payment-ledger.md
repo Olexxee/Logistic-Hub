@@ -2,7 +2,7 @@
 
 ## 1. Objectives
 
-- Customer pays through Logistic Hub.
+- Customer payment collection may be platform-collected or, for an explicitly approved hub service, paid directly to the partner hub. The Logistic Hub customer platform fee remains a separate obligation and collection stream. This document does not activate either route.
 - The agreed driver fare and Logistic Hub connection fee are separate line items.
 - Logistic Hub does not calculate a percentage commission from driver fare.
 - The backend, not the client, determines whether a payment succeeded.
