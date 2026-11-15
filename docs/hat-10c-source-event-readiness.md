@@ -184,3 +184,19 @@ This is only the first C2 source category. Package-level custody intervals and e
 The custody interval slice adds append-only OPENED/CLOSED package events. OPENED is recorded only for ACCEPTED package attributions and shares the transaction that confirms the receiving hub intake. CLOSED is recorded only when a confirmed outbound hub handover releases the active intake. Both events retain package, booking, delivery leg, hub and partner-owner snapshot identifiers, the event actor, source handover and authoritative handover confirmation timestamp.
 
 A hub release fails closed if any accepted package attribution is missing its unmatched opening event. Rejected packages never open custody intervals. Recovery intakes and legacy booking-level intakes without package attribution remain outside package-based custody assessment. Because outbound release is currently booking-level, all accepted packages in that intake close together; partial-package release is not represented. This is source evidence only and creates no tariff resolution, earning assessment, commission, payable, customer storage charge or payment.
+
+
+## HAT-10C2 — hub-originated driver assignment evidence implementation
+
+The hub-originated assignment slice adds two separate append-only source records:
+
+- `HubDriverAssignmentRequest` captures the exact origin hub, booking, delivery leg, partner owner snapshot (nullable for company-operated hubs), operator user, hub-operator membership and authoritative request time. It is created only for delegated hub dispatch of a non-recovery HAT operational-tariff leg.
+- `HubDriverAssignmentEvidence` captures the exact request, accepted offer, committed driver assignment, booking, delivery leg, hub, partner owner, operator, membership, driver, vehicle and assignment timestamp.
+
+Each offer created by that request carries the request ID. When the driver accepts the fixed-payout offer, the assignment and evidence are created in the same transaction. The acceptance path rechecks that the hub remains active, the operator membership is still active and dispatch-enabled, and the hub's current partner owner still matches the request-time snapshot. If any of those checks fail, assignment acceptance fails closed.
+
+PostgreSQL foreign keys, unique source identities and integrity triggers enforce the request/offer/assignment linkage and append-only behavior. One request can produce at most one qualifying evidence row; offer and assignment identities are also unique. Evidence requires an accepted offer and an assignment in the committed `ACCEPTED` state with matching booking, leg, driver, vehicle and timestamp.
+
+Recovery execution is explicitly excluded. An offer request, rejected/expired offer, driver proposal, retry, pending-payment reservation or custody-recovery action is not a qualifying hub assignment. A hub without a partner owner may have operational evidence, but it cannot produce a partner earning until beneficiary eligibility is established separately.
+
+This slice creates operational evidence only. It does not resolve a rate, assess an earning, create commission, payable, customer fee, ledger entry, payment, payout or settlement. HAT-10C3 remains gated on all C2 source categories and beneficiary readiness.
