@@ -195,7 +195,7 @@ test("hub intake records immutable accepted and rejected package attribution", a
       update: async ({ where, data }) => ({ id: where.id, ...handover, ...data }),
     },
     hubPoint: { findUnique: async () => ({
-      id: "hub-2", status: "ACTIVE", serviceZoneId: "zone-2",
+      id: "hub-2", partnerId: "partner-1", status: "ACTIVE", serviceZoneId: "zone-2",
       acceptedParcelTypes: [], capacityConfig: {},
     }) },
     hubPointOperator: { findUnique: async () => ({ hubPointId: "hub-2", userId: "hub-user-1", isActive: true }) },
@@ -234,6 +234,7 @@ test("hub intake records immutable accepted and rejected package attribution", a
   assert.equal(calls.attributions.length, 2);
   assert.deepEqual(calls.attributions.map(item => item.decision), ["ACCEPTED", "REJECTED"]);
   assert.ok(calls.attributions.every(item => item.recordedByUserId === "hub-user-1"));
+  assert.ok(calls.attributions.every(item => item.hubPointId === "hub-2" && item.partnerId === "partner-1"));
   assert.ok(calls.attributions.every(item => item.recordedAt.getTime() === now.getTime()));
   assert.equal(calls.audits[0].action, "HUB_INTAKE_PACKAGE_ATTRIBUTIONS_RECORDED");
   assert.deepEqual(calls.audits[0].after.acceptedPackageIds, ["package-1"]);
