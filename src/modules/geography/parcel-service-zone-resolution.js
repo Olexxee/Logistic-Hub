@@ -12,7 +12,7 @@ const activeParcelAvailability = now => ({
 
 export async function assertParcelServiceableZoneIds(tx, zoneIds, now = new Date()) {
   const requiredIds = [...new Set(zoneIds.filter(Boolean))];
-  if (requiredIds.length !== zoneIds.length || requiredIds.length === 0) {
+  if (zoneIds.some(id => !id) || requiredIds.length === 0) {
     throw new ConflictError("Both pickup and destination service zones are required.", "PARCEL_SERVICE_ZONE_INVALID");
   }
   const zones = await tx.serviceZone.findMany({
