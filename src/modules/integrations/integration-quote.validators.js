@@ -20,8 +20,8 @@ const packageSchema = z.object({
 export const integrationQuoteCreateSchema = z.object({
   billingAgreementReference: z.string().trim().min(2).max(80),
   externalReference: z.string().trim().min(1).max(128),
-  pickupServiceZoneId: id,
-  destinationServiceZoneId: id,
+  pickupServiceZoneId: id.optional(),
+  destinationServiceZoneId: id.optional(),
   pickupAddress: z.string().trim().min(3).max(500),
   pickup: coordinates,
   destinationAddress: z.string().trim().min(3).max(500),
