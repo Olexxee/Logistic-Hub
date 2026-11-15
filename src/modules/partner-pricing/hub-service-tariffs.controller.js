@@ -37,7 +37,11 @@ export function createHubServiceTariffsController({ prismaClient }) {
       try {
         const result = await service.getCard({ rateCardId });
         if (result.notFound) return failure(res, "NOT_FOUND", "Hub-service rate card not found.", 404);
-        return res.status(200).json({ success: true, data: result });
+        const rateCard = {
+          ...result.rateCard,
+          rates: result.rateCard.rates.map(rate => ({ ...rate, unitAmountMinor: rate.unitAmountMinor.toString() })),
+        };
+        return res.status(200).json({ success: true, data: { rateCard } });
       } catch (error) { return next(error); }
     },
     createCard: async (req, res, next) => {
