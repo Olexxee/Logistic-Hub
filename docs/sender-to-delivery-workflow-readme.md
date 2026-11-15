@@ -316,7 +316,7 @@ The following is the implementation queue. Each item should be a focused branch/
 
 - [ ] Extend booking location input with optional canonical State/LGA assertions.
 - [ ] Resolve the coordinate to the service zone first.
-- [ ] Compare assertions with the resolved zone's State/LGA relations; never use them to select a zone.
+- [ ] Compare the State assertion with the resolved zone's State, and compare the LGA assertion only when the resolved zone has an explicit LGA relation; never use either assertion to select a zone.
 - [ ] Return stable mismatch errors and add pickup/destination regression tests.
 - [ ] Persist only canonical backend geography/zone references.
 
