@@ -33,11 +33,13 @@ const attribution = {
 };
 function transaction({ attributions = [attribution], revisions = [revision], rates = [rate] } = {}) {
   const created = [];
+  let agreementRevisionWhere;
   return {
     created,
+    get agreementRevisionWhere() { return agreementRevisionWhere; },
     tx: {
       hubIntakePackageAttribution: { findMany: async () => attributions },
-      partnerAgreementRevision: { findMany: async () => revisions },
+      partnerAgreementRevision: { findMany: async ({ where }) => { agreementRevisionWhere = where; return revisions; } },
       partnerHubServiceRateCard: { findMany: async () => [{
         id: "card-1", agreementId: "agreement-1", version: 1, currency: "NGN",
         publishedAt: new Date("2026-11-01T00:00:00.000Z"),
@@ -84,4 +86,11 @@ test("does not assess rejected or absent source IDs", async () => {
   const result = await assessReceivingAttributions({ tx, attributionIds: [], assessedAt: eventAt });
   assert.deepEqual(result, { assessed: 0, skipped: 0 });
   assert.equal(created.length, 0);
+});
+
+test("agreement revision resolver excludes revisions approved after the source event", async () => {
+  const { tx, created, get agreementRevisionWhere } = transaction();
+  await assessReceivingAttributions({ tx, attributionIds: [attribution.id], assessedAt: eventAt });
+  assert.deepEqual(agreementRevisionWhere.approvedAt, { lte: eventAt });
+  assert.equal(created.length, 1);
 });

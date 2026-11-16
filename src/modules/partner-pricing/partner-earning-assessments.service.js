@@ -70,6 +70,7 @@ export async function assessReceivingAttributions({ tx, attributionIds, assessed
     const revisions = await tx.partnerAgreementRevision.findMany({
       where: {
         partnerId: attribution.partnerId,
+        approvedAt: { lte: eventAt },
         effectiveFrom: { lte: eventAt },
         AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: eventAt } }] }],
         agreement: { status: "ACTIVE", partnerId: attribution.partnerId, currency: { not: "" } },
