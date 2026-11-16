@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createMultiLegPlan } from "../delivery-legs/delivery-plan.service.js";
+import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
 import { ConflictError, NotFoundError } from "../../shared/http/app-error.js";
 import { projectIntegrationShipmentEvent } from "./integration-shipment-events.projector.js";
 
@@ -97,7 +98,7 @@ export function createIntegrationShipmentService({ prismaClient, clock = () => n
     if (!option || option.status !== "SELECTED" || option.expiresAt <= now) {
       throw new ConflictError("The selected quote option is no longer valid.", "INTEGRATION_QUOTE_OPTION_UNAVAILABLE");
     }
-    if (!["END_TO_END", "LOCAL_DIRECT"].includes(option.routeMode)
+    if (!["END_TO_END", "LOCAL_DIRECT", "HUB_ASSISTED"].includes(option.routeMode)
       || option.routeSnapshot?.routeMode !== option.routeMode) {
       throw new ConflictError("This quote route is not enabled for integration shipment creation.", "INTEGRATION_ROUTE_NOT_SUPPORTED");
     }
@@ -115,6 +116,74 @@ export function createIntegrationShipmentService({ prismaClient, clock = () => n
     });
     if (!billingAgreement) {
       throw new ConflictError("The billing agreement is no longer active for shipment creation.", "INTEGRATION_BILLING_AGREEMENT_INACTIVE");
+    }
+
+    if (option.routeMode === "HUB_ASSISTED") {
+      const routeSnapshot = option.routeSnapshot;
+      const packageRateSnapshot = Array.isArray(option.packageRateSnapshot) ? option.packageRateSnapshot : [];
+      if (!Array.isArray(routeSnapshot?.legs) || routeSnapshot.legs.length < 3
+        || !session.packages.length || packageRateSnapshot.length !== routeSnapshot.legs.length) {
+        throw new ConflictError("The hub-assisted route or operational tariff snapshot is incomplete.", "INTEGRATION_QUOTE_SNAPSHOT_INVALID");
+      }
+      const route = {
+        routeMode: "HUB_ASSISTED",
+        origin: routeSnapshot.origin ?? null,
+        destination: routeSnapshot.destination ?? null,
+        originHub: routeSnapshot.originHub ?? null,
+        destinationHub: routeSnapshot.destinationHub ?? null,
+        legs: routeSnapshot.legs.map(leg => ({
+          sequence: leg.sequence,
+          type: leg.type,
+          originServiceZoneId: leg.originServiceZoneId ?? null,
+          destinationServiceZoneId: leg.destinationServiceZoneId ?? null,
+          originHubPointId: leg.originHubPointId ?? null,
+          destinationHubPointId: leg.destinationHubPointId ?? null,
+          originLatitude: leg.origin?.latitude ?? null,
+          originLongitude: leg.origin?.longitude ?? null,
+          destinationLatitude: leg.destination?.latitude ?? null,
+          destinationLongitude: leg.destination?.longitude ?? null,
+        })),
+      };
+      const assessment = await assessPlatformOperationalTariffs({
+        tx,
+        route,
+        packages: session.packages.map(pkg => ({
+          id: pkg.id,
+          packageCategory: pkg.packageCategory,
+          weightGrams: pkg.weightGrams,
+          lengthMm: pkg.lengthMm,
+          widthMm: pkg.widthMm,
+          heightMm: pkg.heightMm,
+        })),
+        currency: option.currency,
+        now,
+      });
+      if (assessment.status !== "QUOTED"
+        || hashPayload(assessment.routeSnapshot) !== hashPayload(routeSnapshot)
+        || hashPayload(assessment.legs) !== hashPayload(packageRateSnapshot)
+        || assessment.totals?.customerChargeMinor !== option.logisticsCostMinor.toString()
+        || assessment.totals?.platformChargeMinor !== option.platformChargeMinor.toString()
+        || assessment.totals?.totalCustomerChargeMinor !== option.customerChargeMinor.toString()
+        || option.otherChargesMinor !== 0n
+        || option.driverPayoutMinor != null) {
+        throw new ConflictError("The hub-assisted operational tariffs or route no longer match the immutable selected quote snapshot. Request a fresh quote.", "INTEGRATION_OPERATIONAL_TARIFF_CHANGED");
+      }
+      const zoneIds = [...new Set([session.pickupServiceZoneId, session.destinationServiceZoneId])];
+      const activeZones = await tx.serviceZone.findMany({
+        where: {
+          id: { in: zoneIds }, isActive: true,
+          state: { isActive: true, country: { isActive: true } },
+          availability: { some: { serviceType: "PARCEL_DELIVERY", isEnabled: true, AND: [
+            { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+            { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+          ] } },
+        },
+        select: { id: true },
+      });
+      if (activeZones.length !== zoneIds.length) {
+        throw new ConflictError("One or both shipment zones are no longer active for parcel delivery.", "SERVICE_ZONE_UNAVAILABLE");
+      }
+      return { session, option, billingAgreement, rateCard: null, packageRates: packageRateSnapshot, ratesById: new Map() };
     }
 
     if (option.routeMode === "LOCAL_DIRECT") {
