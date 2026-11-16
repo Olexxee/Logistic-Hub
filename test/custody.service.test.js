@@ -32,7 +32,10 @@ function tx(overrides = {}) {
     bookingEvent: { create: async ({ data }) => ({ id: "booking-event-custody", createdAt: now, ...data }) },
     integrationShipmentEvent: { findUnique: async () => null },
     parcelBookingPackage: { findMany: async () => [] },
-    hubIntakePackageAttribution: { createManyAndReturn: async ({ data }) => data.map((item, index) => ({ id: `intake-attribution-${index + 1}`, ...item })) },
+    hubIntakePackageAttribution: { createManyAndReturn: async ({ data }) => data.map((item, index) => ({ id: `intake-attribution-${index + 1}`, ...item })), findMany: async () => [] },
+    partnerAgreementRevision: { findMany: async () => [] },
+    partnerHubServiceRateCard: { findMany: async () => [] },
+    partnerEarningAssessment: { createMany: async () => ({ count: 0 }) },
     hubCustodyPackageEvent: { createMany: async ({ data }) => ({ count: data.length }), findMany: async () => [] },
     parcelBooking: { findUnique: async () => ({ id: "booking-1", integrationClientId: null, senderId: "sender-1" }), update: async () => ({}) },
     driverAssignment: { findFirst: async () => null, updateMany: async () => ({ count: 1 }) },
@@ -275,6 +278,7 @@ test("hub intake records immutable accepted and rejected package attribution", a
       ],
     },
     hubIntakePackageAttribution: {
+      findMany: async () => [],
       createManyAndReturn: async ({ data }) => {
         const rows = data.map((item, index) => ({ id: `intake-attribution-${index + 1}`, ...item }));
         calls.attributions.push(...rows);
