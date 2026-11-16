@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessReceivingAttributions } from "../src/modules/partner-pricing/partner-earning-assessments.service.js";
+import { assessReceivingAttributions, assessCustodyClosingEvents } from "../src/modules/partner-pricing/partner-earning-assessments.service.js";
 
 const eventAt = new Date("2026-11-15T18:00:00.000Z");
 const identity = {
