@@ -365,6 +365,7 @@ export function createAssignmentsRepository(prismaClient = prisma) {
     if(!a.parcelBookingId && !a.rideBookingId) return {forbidden:true};
     if(a.executionHoldAt) return {held:true,holdAt:a.executionHoldAt};
     const isParcel=Boolean(a.parcelBookingId);const booking=a.parcelBooking||a.rideBooking;
+    if (isParcel && requiresHubCustodyVerification(a.deliveryLeg, action)) return { custodyHandoverRequired: true, deliveryLegId: a.deliveryLegId };
     if(!isParcel && (a.driverProfile.verificationStatus!=="VERIFIED" || a.driverProfile.suspendedAt || a.driverProfile.kycTier!=="FULL")) return {forbidden:true};
     const eligibilityIssue = isParcel
      ? await findParcelExecutionEligibility(tx, a, now)
