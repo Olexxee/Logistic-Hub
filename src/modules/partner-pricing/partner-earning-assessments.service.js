@@ -268,7 +268,7 @@ export async function assessCustodyClosingEvents({ tx, openingEventIds, assessed
       || !hub || hub.id !== closing.hubPointId || hub.status !== "ACTIVE" || hub.partnerId !== closing.partnerId
       || !pkg || pkg.id !== closing.packageId || pkg.parcelBookingId !== closing.parcelBookingId
       || source.parcelBookingId !== closing.parcelBookingId || source.hubPointId !== closing.hubPointId
-      || source.packageId !== closing.packageId || source.intakeRecord?.deliveryLegId !== closing.deliveryLegId) { skipped++; continue; }
+      || source.packageId !== closing.packageId) { skipped++; continue; }
 
     const revisions = await tx.partnerAgreementRevision.findMany({
       where: { partnerId: closing.partnerId, approvedAt: { lte: eventAt }, effectiveFrom: { lte: eventAt },
@@ -308,7 +308,7 @@ export async function assessCustodyClosingEvents({ tx, openingEventIds, assessed
       roundingPolicyVersion: ROUNDING_POLICY_VERSION,
       sourceSnapshot: {
         sourceType: "HUB_CUSTODY_PACKAGE_INTERVAL_CLOSED", closingEventId: closing.id, openingEventId: opening.id,
-        intakeAttributionId: source.id, openingHandoverId: opening.handoverId, closingHandoverId: closing.handoverId,
+        intakeAttributionId: source.id, receivingDeliveryLegId: source.intakeRecord.deliveryLegId, openingDeliveryLegId: opening.deliveryLegId, closingDeliveryLegId: closing.deliveryLegId, openingHandoverId: opening.handoverId, closingHandoverId: closing.handoverId,
         parcelBookingId: closing.parcelBookingId, deliveryLegId: closing.deliveryLegId, hubPointId: closing.hubPointId,
         partnerId: closing.partnerId, packageId: closing.packageId, packageSequence: pkg.packageSequence,
         packageCategory: pkg.packageCategory, weightGrams: pkg.weightGrams,
