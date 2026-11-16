@@ -100,7 +100,6 @@ test("PostgreSQL creates one immutable receiving assessment across retries", { s
           unitAmountMinor: 10_001n, packageCategory: "BOX", minWeightGrams: 1, maxWeightGrams: 5000,
         },
       });
-      await tx.partnerHubServiceRateCard.update({ where: { id: card.id }, data: { status: "ACTIVE", publishedAt: start } });
 
       const first = await assessReceivingAttributions({ tx, attributionIds: [attribution.id], assessedAt: eventAt });
       const retry = await assessReceivingAttributions({ tx, attributionIds: [attribution.id], assessedAt: new Date() });
@@ -115,10 +114,6 @@ test("PostgreSQL creates one immutable receiving assessment across retries", { s
       assert.equal(records[0].agreementRevisionId, agreementRevision.id);
       assert.equal(records[0].rateCardId, card.id);
       assert.equal(records[0].rateId, rate.id);
-      const custodyRate = await tx.partnerHubServiceRate.create({ data: {
-        rateCardId: card.id, serviceCategory: "CUSTODY", serviceUnit: "PER_CUSTODY_INTERVAL_PACKAGE",
-        unitAmountMinor: 20_001n, packageCategory: "BOX", minWeightGrams: 1, maxWeightGrams: 5000,
-      } });
       const openingAt = new Date(eventAt.getTime() + 1_000), closingAt = new Date(eventAt.getTime() + 2_000);
       const openingHandover = await tx.custodyHandover.create({ data: {
         parcelBookingId: booking.id, deliveryLegId: leg.id, hubPointId: hub.id,
