@@ -24,6 +24,15 @@ async function serializableTransaction(prismaClient, callback) {
  }
 }
 
+export function requiresHubCustodyVerification(leg, action) {
+ const hubAssisted = leg?.metadata?.pricingSource === "PLATFORM_OPERATIONAL_TARIFF"
+  && leg?.metadata?.requiresOperationalReview === true;
+ if (!hubAssisted) return false;
+ if (action === "PICKUP") return leg.originHubPointId != null;
+ if (action === "DELIVERY") return leg.destinationHubPointId != null;
+ return false;
+}
+
 export const MAX_VERIFICATION_CODE_ATTEMPTS = 5;
 
 export async function findParcelExecutionEligibility(tx, assignment, now) {
