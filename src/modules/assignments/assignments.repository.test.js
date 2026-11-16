@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isAllowedAssignmentTransition, MAX_VERIFICATION_CODE_ATTEMPTS, requiresHubCustodyVerification } from "./assignments.repository.js";
+import { isAllowedAssignmentTransition, MAX_VERIFICATION_CODE_ATTEMPTS, requiresHubCustodyVerification, isRecipientDeliveryAttemptEligible } from "./assignments.repository.js";
 
 test("assignment lifecycle accepts only the next legal driver transition", () => {
  assert.equal(isAllowedAssignmentTransition("ACCEPTED", "ARRIVED_AT_PICKUP"), true);
@@ -40,4 +40,13 @@ test("legacy routes retain their existing pickup and delivery verification flow"
  const leg = { originHubPointId: "origin-hub", destinationHubPointId: "destination-hub", metadata: { pricingSource: "PLATFORM_ROUTE_RATE" } };
  assert.equal(requiresHubCustodyVerification(leg, "PICKUP"), false);
  assert.equal(requiresHubCustodyVerification(leg, "DELIVERY"), false);
+});
+
+test("failed recipient delivery attempts are limited to an arrived final-mile parcel assignment", () => {
+ const base = { parcelBookingId: "booking-1", status: "ARRIVED_AT_DESTINATION", deliveryLeg: { type: "FINAL_MILE", destinationHubPointId: null } };
+ assert.equal(isRecipientDeliveryAttemptEligible(base), true);
+ assert.equal(isRecipientDeliveryAttemptEligible({ ...base, status: "IN_PROGRESS" }), false);
+ assert.equal(isRecipientDeliveryAttemptEligible({ ...base, deliveryLeg: { type: "HUB_TRANSFER", destinationHubPointId: null } }), false);
+ assert.equal(isRecipientDeliveryAttemptEligible({ ...base, deliveryLeg: { type: "FINAL_MILE", destinationHubPointId: "hub-1" } }), false);
+ assert.equal(isRecipientDeliveryAttemptEligible({ ...base, parcelBookingId: null }), false);
 });

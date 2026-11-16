@@ -7,7 +7,7 @@ import { createPersistentRateLimit } from "../../shared/http/rate-limit.middlewa
 import { asyncWrapper } from "../../shared/http/async-wrapper.js";
 import { createAssignmentsService } from "./assignments.service.js";
 import { createAssignmentsController } from "./assignments.controller.js";
-import { issueCodeSchema, verifyCodeSchema } from "./assignments.schemas.js";
+import { issueCodeSchema, verifyCodeSchema, failedDeliveryAttemptSchema } from "./assignments.schemas.js";
 export function createAssignmentsRouter({ prismaClient = prisma } = {}) {
   const router = Router();
   const controller = createAssignmentsController(

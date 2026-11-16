@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { projectIntegrationShipmentEvent } from "../integrations/integration-shipment-events.projector.js";
-import { createAssignmentsRepository } from "./assignments.repository.js";
+import { createAssignmentsRepository, isRecipientDeliveryAttemptEligible } from "./assignments.repository.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/http/app-error.js";
 async function serializableTransaction(prismaClient,callback){
  for(let attempt=0;;attempt+=1){
@@ -11,6 +11,38 @@ async function serializableTransaction(prismaClient,callback){
 export function createAssignmentsService({prismaClient,clock=()=>new Date()}){
  const repository=createAssignmentsRepository(prismaClient);
  return {
+  async recordFailedDeliveryAttempt({ assignmentId, userId, idempotencyKey, reason, note, evidence = [] }) {
+   return serializableTransaction(prismaClient, async tx => {
+    await repository.lockAssignment(assignmentId, tx);
+    const assignment = await repository.findAssignmentForDeliveryAttempt(assignmentId, tx);
+    if (!assignment) return { notFound: true };
+    if (assignment.driverProfile.userId !== userId) return { forbidden: true };
+    if (assignment.executionHoldAt) return { blocker: "ASSIGNMENT_EXECUTION_HELD" };
+    if (!assignment.parcelBookingId || assignment.parcelBooking.paymentStatus !== "SUCCEEDED") return { blocker: "PAID_PARCEL_ASSIGNMENT_REQUIRED" };
+    if (!isRecipientDeliveryAttemptEligible(assignment)) return { blocker: "RECIPIENT_DELIVERY_NOT_AWAITING_ATTEMPT" };
+    const existing = await repository.findDeliveryAttemptByIdempotencyKey(assignment.parcelBookingId, idempotencyKey, tx);
+    if (existing) {
+     if (existing.metadata?.assignmentId !== assignmentId) throw new ConflictError("The idempotency key was already used for a different delivery attempt.", "IDEMPOTENCY_KEY_REUSED");
+     return { attempt: existing, replay: true };
+    }
+    if (assignment.deliveryLegId) {
+     const laterLeg = await tx.deliveryLeg.findFirst({
+      where: { parcelBookingId: assignment.parcelBookingId, sequence: { gt: assignment.deliveryLeg.sequence } },
+      select: { id: true },
+     });
+     if (laterLeg) return { blocker: "RECIPIENT_DELIVERY_NOT_FINAL_LEG" };
+    }
+    const event = await repository.createAssignmentBookingEvent({
+     parcelBookingId: assignment.parcelBookingId,
+     actorUserId: userId,
+     eventType: "RECIPIENT_DELIVERY_ATTEMPT_FAILED",
+     fromStatus: assignment.parcelBooking.status,
+     toStatus: assignment.parcelBooking.status,
+     metadata: { assignmentId, deliveryLegId: assignment.deliveryLegId, idempotencyKey, reason, note: note ?? null, evidence },
+    }, tx);
+    return { attempt: event, replay: false };
+   });
+  },
   async initiateCustodyRecovery({assignmentId,replacementDriverProfileId,replacementVehicleId,actorUserId,reason}) {
    return serializableTransaction(prismaClient, async tx => {
     const snapshot=await repository.findAssignmentForRecovery(assignmentId,tx);

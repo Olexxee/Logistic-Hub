@@ -33,6 +33,13 @@ export function requiresHubCustodyVerification(leg, action) {
  return false;
 }
 
+export function isRecipientDeliveryAttemptEligible(assignment) {
+ if (!assignment?.parcelBookingId || assignment.status !== "ARRIVED_AT_DESTINATION") return false;
+ if (assignment.deliveryLeg?.destinationHubPointId) return false;
+ if (assignment.deliveryLeg && !["FINAL_MILE", "DIRECT"].includes(assignment.deliveryLeg.type)) return false;
+ return true;
+}
+
 export const MAX_VERIFICATION_CODE_ATTEMPTS = 5;
 
 export async function findParcelExecutionEligibility(tx, assignment, now) {
@@ -133,6 +140,17 @@ export function createAssignmentsRepository(prismaClient = prisma) {
     prismaClient.driverAssignment.count({where}),
    ]);
    return {items,total};
+  },
+  findAssignmentForDeliveryAttempt(id, tx = prismaClient) {
+   return tx.driverAssignment.findUnique({
+    where: { id },
+    include: { driverProfile: { select: { id: true, userId: true } }, parcelBooking: true, deliveryLeg: true },
+   });
+  },
+  findDeliveryAttemptByIdempotencyKey(parcelBookingId, idempotencyKey, tx = prismaClient) {
+   return tx.bookingEvent.findFirst({
+    where: { parcelBookingId, eventType: "RECIPIENT_DELIVERY_ATTEMPT_FAILED", metadata: { path: ["idempotencyKey"], equals: idempotencyKey } },
+   });
   },
   findAssignment(id) { return prismaClient.driverAssignment.findUnique({where:{id},include:{driverProfile:{select:{id:true,userId:true,verificationStatus:true,kycTier:true,suspendedAt:true}},vehicle:{select:{id:true,type:true,make:true,model:true,registrationPlate:true}},parcelBooking:true,rideBooking:true}}); },
   findOtherActiveAssignmentOnLeg(deliveryLegId, sourceAssignmentId, tx = prismaClient) {

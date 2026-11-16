@@ -71,5 +71,15 @@ export function createAssignmentsController(service){return {
  destination:asyncWrapper(async(req,res)=>res.status(200).json({success:true,data:await service.markDestination({assignmentId:req.params.assignmentId,userId:req.user.id})})),
  issueCode:asyncWrapper(async(req,res)=>res.status(201).json({success:true,data:await service.issueCode({assignmentId:req.params.assignmentId,user:req.user,action:req.body.action})})),
  verifyCode:asyncWrapper(async(req,res)=>res.status(200).json({success:true,data:await service.verifyCode({assignmentId:req.params.assignmentId,userId:req.user.id,...req.body})})),
+ recordFailedDeliveryAttempt:asyncWrapper(async(req,res)=>{
+  const result=await service.recordFailedDeliveryAttempt({
+   assignmentId:req.params.assignmentId,userId:req.user.id,
+   idempotencyKey:req.get("Idempotency-Key"),reason:req.body.reason,note:req.body.note,evidence:req.body.evidence,
+  });
+  if(result.notFound)return res.status(404).json({success:false,error:{code:"ASSIGNMENT_NOT_FOUND",message:"Assignment not found."}});
+  if(result.forbidden)return res.status(403).json({success:false,error:{code:"ASSIGNMENT_DRIVER_REQUIRED",message:"Only the assigned driver can record this delivery attempt."}});
+  if(result.blocker)return res.status(409).json({success:false,error:{code:result.blocker,message:"The assignment is not eligible for a failed recipient-delivery attempt."}});
+  return res.status(result.replay?200:201).json({success:true,data:result});
+ }),
  location:asyncWrapper(async(req,res)=>{const data=await service.location({assignmentId:req.params.assignmentId,user:req.user});res.status(200).json({success:true,data});}),
 };}
