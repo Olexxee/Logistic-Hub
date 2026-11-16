@@ -464,7 +464,11 @@ export function createIntegrationShipmentService({ prismaClient, clock = () => n
 
         const booking = await tx.parcelBooking.findFirst({
           where: { id: external.internalResourceId, integrationClientId: client.id },
-          include: { deliveryLegs: { select: { id: true, type: true, status: true } } },
+          include: { deliveryLegs: { select: {
+            id: true, sequence: true, type: true, status: true,
+            originServiceZoneId: true, destinationServiceZoneId: true,
+            originHubPointId: true, destinationHubPointId: true, metadata: true,
+          } } },
         });
         if (!booking) throw new NotFoundError("Integration shipment not found.", "INTEGRATION_SHIPMENT_NOT_FOUND");
         if (booking.paymentStatus !== "SUCCEEDED") {
@@ -473,16 +477,42 @@ export function createIntegrationShipmentService({ prismaClient, clock = () => n
         if (booking.status !== "AWAITING_PARTNER_ASSIGNMENT") {
           throw new ConflictError("Dispatch authorization is only available before partner assignment.", "INTEGRATION_SHIPMENT_NOT_AWAITING_ASSIGNMENT");
         }
-        const routeMode = booking.pricingSnapshot?.routeSnapshot?.routeMode;
-        const expectedLegType = routeMode === "LOCAL_DIRECT" ? "LOCAL_PICKUP" : "INTERSTATE_TRANSPORT";
-        if ((routeMode != null && !["LOCAL_DIRECT", "END_TO_END"].includes(routeMode))
-          || !booking.deliveryLegs.length || booking.deliveryLegs.some(leg =>
-            leg.type !== expectedLegType || leg.status !== "READY_FOR_ASSIGNMENT"
-          )) {
-          throw new ConflictError("Every delivery leg must match the accepted quote topology and remain ready for assignment.", "INTEGRATION_SHIPMENT_ASSIGNMENT_ALREADY_STARTED");
+        const routeSnapshot = booking.pricingSnapshot?.routeSnapshot ?? null;
+        const routeMode = routeSnapshot?.routeMode;
+        const hubAssisted = routeMode === "HUB_ASSISTED";
+        if (hubAssisted) {
+          const expectedLegs = Array.isArray(routeSnapshot?.legs)
+            ? [...routeSnapshot.legs].sort((a, b) => a.sequence - b.sequence)
+            : [];
+          const actualLegs = [...booking.deliveryLegs].sort((a, b) => a.sequence - b.sequence);
+          const routeMatches = expectedLegs.length >= 3
+            && actualLegs.length === expectedLegs.length
+            && actualLegs.every((leg, index) => {
+              const expected = expectedLegs[index];
+              return leg.sequence === expected.sequence
+                && leg.type === expected.type
+                && leg.originServiceZoneId === expected.originServiceZoneId
+                && leg.destinationServiceZoneId === expected.destinationServiceZoneId
+                && (leg.originHubPointId ?? null) === (expected.originHubPointId ?? null)
+                && (leg.destinationHubPointId ?? null) === (expected.destinationHubPointId ?? null)
+                && leg.status === "PLANNED"
+                && leg.metadata?.pricingSource === "PLATFORM_OPERATIONAL_TARIFF"
+                && leg.metadata?.requiresOperationalReview === true;
+            });
+          if (!routeMatches) {
+            throw new ConflictError("Every hub-assisted leg must match the accepted route snapshot and remain planned for per-leg operational review.", "INTEGRATION_SHIPMENT_ASSIGNMENT_ALREADY_STARTED");
+          }
+        } else {
+          const expectedLegType = routeMode === "LOCAL_DIRECT" ? "LOCAL_PICKUP" : "INTERSTATE_TRANSPORT";
+          if ((routeMode != null && !["LOCAL_DIRECT", "END_TO_END"].includes(routeMode))
+            || !booking.deliveryLegs.length || booking.deliveryLegs.some(leg =>
+              leg.type !== expectedLegType || leg.status !== "READY_FOR_ASSIGNMENT"
+            )) {
+            throw new ConflictError("Every delivery leg must match the accepted quote topology and remain ready for assignment.", "INTEGRATION_SHIPMENT_ASSIGNMENT_ALREADY_STARTED");
+          }
         }
-        if (routeMode === "LOCAL_DIRECT" && !booking.integrationPackingEvidenceFrozenAt) {
-          throw new ConflictError("Packing evidence must be frozen before a platform-operated local shipment can be released to dispatch.", "INTEGRATION_PACKING_EVIDENCE_NOT_FROZEN");
+        if (["LOCAL_DIRECT", "HUB_ASSISTED"].includes(routeMode) && !booking.integrationPackingEvidenceFrozenAt) {
+          throw new ConflictError("Packing evidence must be frozen before a platform-operated local shipment can be released for operational review.", "INTEGRATION_PACKING_EVIDENCE_NOT_FROZEN");
         }
 
         if (booking.integrationDispatchAuthorizedAt) {
@@ -524,6 +554,8 @@ export function createIntegrationShipmentService({ prismaClient, clock = () => n
               externalFulfillmentReference,
               reason,
               routeMode,
+              releaseStage: hubAssisted ? "PER_LEG_OPERATIONAL_REVIEW" : "DISPATCH_READY",
+              requiresPerLegExecutorSelection: hubAssisted,
               authorizedAt: now.toISOString(),
             },
           },
