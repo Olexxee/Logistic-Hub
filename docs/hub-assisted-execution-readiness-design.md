@@ -166,3 +166,10 @@ For a HAT driver assignment whose origin is a hub, the driver's pickup verificat
 Likewise, when a HAT driver leg terminates at a hub, a recipient-delivery verification code cannot complete that leg. The receiving hub must confirm intake through the custody workflow, which completes the incoming assignment and leg only after the hub's required acceptance evidence is recorded.
 
 A HAT final-mile leg whose destination is the recipient (no destination hub) continues to use recipient delivery verification. Legacy non-HAT assignments retain their existing verification behavior. This keeps recipient proof and hub custody proof distinct rather than treating one as a substitute for the other.
+
+
+## Failed recipient delivery attempts
+
+A driver may record a failed recipient-delivery attempt only after arriving at the destination on a paid parcel assignment whose current delivery leg is eligible for recipient handover. The endpoint records a `RECIPIENT_DELIVERY_ATTEMPT_FAILED` booking event with a controlled reason, optional note, and evidence references. It requires an `Idempotency-Key` header.
+
+Recording a failed attempt is deliberately non-terminal: it does not change assignment, delivery-leg, or booking status; it does not consume a recipient verification code; and it does not create a driver payout or partner payable. A retry with the same idempotency key replays the original event. A later leg or hub destination cannot be recorded as a failed recipient handover.
