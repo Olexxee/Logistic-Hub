@@ -6,7 +6,7 @@ function sanitizeProviderMessage(value) {
   return value
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
     .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
-    .replace(/\b re_[A-Za-z0-9_-]+\b/g, "[redacted-token]")
+    .replace(/\bre_[A-Za-z0-9_-]+\b/g, "[redacted-token]")
     .slice(0, MAX_PROVIDER_MESSAGE_LENGTH);
 }
 
