@@ -92,5 +92,5 @@ test("agreement revision resolver excludes revisions approved after the source e
   const fixture = transaction();
   await assessReceivingAttributions({ tx: fixture.tx, attributionIds: [attribution.id], assessedAt: eventAt });
   assert.deepEqual(fixture.agreementRevisionWhere.approvedAt, { lte: eventAt });
-  assert.equal(created.length, 1);
+  assert.equal(fixture.created.length, 1);
 });
