@@ -4,7 +4,7 @@
 
 - [Sender-to-Delivery Workflow](docs/sender-to-delivery-workflow-readme.md) — end-to-end operating model from Admin geography/service configuration through sender location capture, quoting, dispatch, custody, delivery, exceptions and financial close-out. Records the State → LGA sender-selection gap and the remaining SFW implementation sections.
 
-- [Hub-assisted operational tariffs design](docs/hub-assisted-operational-tariffs-design.md) — HAT-01 through HAT-07 automated regression work is merged. HAT-08 operational acceptance remains unverified and staging-dependent; it is not a gate for independent implementation work. HAT-09 adds package-attributed additional hub operations in separately reviewed slices; HAT-09A establishes same-booking database integrity and immutable attribution; HAT-09B implements the audited, separately authorized additional-operation lifecycle; HAT-09C merged: exact per-package handling tariff assessment and separate immutable incremental charge snapshots without financial activation. HAT-09D financial-boundary audit is merged. HAT-10A defines partner hub earning events, multi-leg custody entitlement, separate customer platform fees, and the 5% partner commission/remittance account; no financial activation is enabled. Ordinary hub operations are not separately charged to multi-leg senders, while partner entitlements are handled independently. HAT-10B defines a separate typed, versioned partner hub-service rate-card design without reusing route-rate tables; custody entitlement defaults to one qualifying custody interval rather than uncapped daily accrual. HAT-10C-A source-readiness audit is complete. HAT-10C1 implementation adds separate typed partner hub-service tariff persistence, ADMIN governance, audited draft/publish/retire lifecycle, effective-window and selector-overlap checks, and a read-only deterministic resolver; it does not create earnings or financial records. HAT-10C2 package-level receiving attribution and custody intervals are implemented; the hub-originated driver-assignment evidence slice is implemented on `feat/hat-10c2-hub-assignment-evidence` and awaits CI/review. HAT-10C3 immutable earning assessments remain gated on the complete C2 source chain and beneficiary readiness. Legal beneficiary identity must still be resolved and snapshotted in C3; no assessment may bypass these gates. See the [HAT-10A hub earnings policy](docs/hat-10a-hub-earnings-policy.md) and [HAT-10B hub-service rate design](docs/hat-10b-hub-service-rate-design.md). See the [HAT-08 acceptance plan](docs/hat-08-acceptance.md) and [HAT-09 package-attribution plan](docs/hat-09-package-attribution.md).
+- [Hub-assisted operational tariffs design](docs/hub-assisted-operational-tariffs-design.md) — HAT-01 through HAT-07 automated regression work is merged. HAT-08 operational acceptance remains unverified and staging-dependent; it is not a gate for independent implementation work. HAT-09 adds package-attributed additional hub operations in separately reviewed slices; HAT-09A establishes same-booking database integrity and immutable attribution; HAT-09B implements the audited, separately authorized additional-operation lifecycle; HAT-09C merged: exact per-package handling tariff assessment and separate immutable incremental charge snapshots without financial activation. HAT-09D financial-boundary audit is merged. HAT-10A defines partner hub earning events, multi-leg custody entitlement, separate customer platform fees, and the 5% partner commission/remittance account; no financial activation is enabled. Ordinary hub operations are not separately charged to multi-leg senders, while partner entitlements are handled independently. HAT-10B defines a separate typed, versioned partner hub-service rate-card design without reusing route-rate tables; custody entitlement defaults to one qualifying custody interval rather than uncapped daily accrual. HAT-10C-A source-readiness audit is complete. HAT-10C1 implementation adds separate typed partner hub-service tariff persistence, ADMIN governance, audited draft/publish/retire lifecycle, effective-window and selector-overlap checks, and a read-only deterministic resolver; it does not create earnings or financial records. HAT-10C2 package-level receiving attribution, custody intervals and hub-originated driver-assignment evidence are merged. HAT-10C3 immutable earning assessments remain gated on the complete C2 source chain, beneficiary readiness and an explicit qualifying-service/reassignment rule; separate reassignment requests must not automatically create duplicate earning entitlements. Legal beneficiary identity must still be resolved and snapshotted in C3; no assessment may bypass these gates. See the [HAT-10A hub earnings policy](docs/hat-10a-hub-earnings-policy.md) and [HAT-10B hub-service rate design](docs/hat-10b-hub-service-rate-design.md). See the [HAT-08 acceptance plan](docs/hat-08-acceptance.md) and [HAT-09 package-attribution plan](docs/hat-09-package-attribution.md).
 
 - [Pricing contract and workflow boundaries (SFW-04D)](docs/sfw-04d-pricing-contract-and-workflow.md) — source-verified route-mode pricing, shared END_TO_END partner assessment, caller-specific quote lifecycles and fail-closed boundaries.
 - [Platform-operated route pricing](docs/platform-operated-route-pricing.md) — LOCAL_DIRECT corridor approval, versioned customer tariffs and independent driver payouts.
@@ -50,6 +50,46 @@ The platform coordinates the shipment lifecycle: booking, route and capacity che
 
 - [Driver & Vehicle Operations README](docs/driver-vehicle-operations-readme.md) — source-of-truth DRV-00–DRV-07 roadmap. The unified Admin driver/vehicle workspace and capability/suitability model are implemented; DRV-05C backend safety holds, driver recovery, hub recovery and hub disposition (D1–D2) are merged. D2B recovery-aware readiness, partner assignment, final-mile driver dispatch and exact-executor custody gates are implemented in [PR #184](https://github.com/Olexxee/Logistic-Hub/pull/184), ready for review; CI passed. Frontend recovery/disposition workflows and staging acceptance remain outstanding. See [D2B execution design](docs/driver-hub-recovery-execution-drv-05c-d2b.md).
 - [Hub-assisted execution readiness design](docs/hub-assisted-execution-readiness-design.md) — ER-01 through ER-04 are merged. ER-05 regression coverage is merged through PR #182; live staging acceptance remains outstanding. See the [ER-05 staging acceptance runbook](docs/er-05-staging-acceptance.md). Customer tariffs remain separate from internal execution costs; no external payout or settlement activation is included.
+
+
+## Current HAT dispatch automation boundary
+
+**Backend implementation stopping point — November 2026**
+
+The backend currently enforces a safe but partially manual HAT dispatch workflow:
+
+1. The accepted quote creates the delivery-leg plan; HAT legs do not auto-assign drivers.
+2. Each HAT leg must pass operational readiness assessment.
+3. An ADMIN must select the executor and vehicle and persist an immutable per-leg execution snapshot.
+4. An ADMIN or an explicitly authorized hub operator with active `canDispatch` membership may request matching, but only after the required HAT executor snapshot exists.
+5. For a platform-driver leg, the offer is constrained to the selected driver, vehicle and pinned payout snapshot. Eligibility and payout-rule versions are revalidated before offers are created.
+6. The driver accepts the offer; the backend transaction commits the `DriverAssignment` and, for qualifying hub-originated dispatch, records immutable hub assignment evidence.
+7. Assignment is not custody. Pickup, hub intake/release, receiving-party confirmation and final recipient verification remain separate transitions.
+
+**What is not automatic yet**
+
+- No automatic HAT executor/vehicle selection.
+- No automatic activation of routine dispatch after readiness.
+- No complete offer-expiry/retry/reassignment orchestration for HAT.
+- No exception-only Admin operating model; routine executor selection remains Admin work.
+- The hub matching endpoint does not remove the Admin snapshot prerequisite. The current hub "Ready to release" workflow is for handing custody to an already-assigned executor, not selecting or matching one.
+
+**Target operating model**
+
+Routine HAT execution should be system-orchestrated: evaluate readiness, select an eligible driver or partner under configured commercial and capacity rules, pin the immutable execution snapshot, initiate dispatch, manage offer expiry/retries and escalate only unresolved exceptions. Partner-company legs require partner allocation/acceptance rather than individual-driver matching. Admin should configure policy and handle exceptions, not activate every shipment.
+
+**Deferred backend implementation slices**
+
+- **HAT-DSP-01 — Dispatch policy and state-machine contract:** executor classes, deterministic ranking, tie-breakers, concurrency/idempotency, retry limits, reassignment and exception conditions.
+- **HAT-DSP-02 — Automated executor selection:** select eligible driver/vehicle or partner and create the immutable execution snapshot without routine Admin selection.
+- **HAT-DSP-03 — Dispatch orchestration:** automatically initiate authorized offers/partner requests after readiness and payment/release gates pass.
+- **HAT-DSP-04 — Expiry, retry and reassignment:** handle declined/expired offers, stale availability and reassignment without duplicate assignments or earning entitlements.
+- **HAT-DSP-05 — Exception operations and observability:** expose actionable exceptions, reason codes, audit history, retry controls and metrics for authorized operations staff.
+- **HAT-DSP-06 — End-to-end verification:** test sender → executor → hub → next executor → recipient, including concurrency, failure, custody and financial-boundary regressions.
+
+**Safety boundary:** do not remove the existing executor-snapshot gate until automated selection can produce an equally strong immutable, auditable and concurrency-safe decision. No dispatch automation may activate payments, partner remittances, driver payouts or custody transitions.
+
+Frontend progress and its role-specific UX sequence are tracked in the [frontend repository README](https://github.com/Olexxee/logistic-frontend#hat-dispatch-frontend-workstream--november-2026).
 
 ## Driver assignment lifecycle
 
