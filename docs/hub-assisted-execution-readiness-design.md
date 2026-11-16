@@ -138,3 +138,17 @@ The ADMIN-only `POST /api/v1/admin/delivery-legs/:legId/execution-snapshot` endp
 Local HAT driver matching is restricted to the selected driver and uses the snapshot's fixed payout; driver fare proposals are not allowed. Fixed-payout acceptance rechecks the immutable snapshot and reruns readiness assessment inside the acceptance transaction. HAT partner assignment similarly requires the selected partner, agreement, rate-card version and total execution cost to still match a fresh assessment. Neither path uses customer tariff amounts as internal cost.
 
 This slice does not activate payments, driver payouts or partner settlement. The snapshot is an execution authorization record only for the selected leg; it does not release later legs in a multi-leg shipment.
+
+## Integration release ordering — HAT shipment gate
+
+For integration-owned HUB_ASSISTED bookings, `integrationDispatchAuthorizedAt` is the integration client's release of a paid shipment to Logistic Hub operations. It is **not** a driver dispatch, partner assignment, or permission to skip execution review.
+
+The required order is:
+
+1. The integration client confirms successful payment and freezes the required packing evidence.
+2. The client calls the dispatch-authorization endpoint. The service validates the full accepted route topology and confirms every HAT leg is still `PLANNED` with its operational-tariff review marker. It records the integration release timestamp without changing any leg status.
+3. Admin assesses the first eligible leg with ER-03 and selects one executor with ER-04. The immutable execution snapshot advances only that leg to `READY_FOR_ASSIGNMENT`.
+4. The existing driver or partner execution workflow assigns that leg. A later leg remains blocked until the immediately preceding leg is physically completed.
+5. ER-03/ER-04 repeat for each subsequent leg. The accepted customer quote and customer charge are never rewritten by execution selection.
+
+The release endpoint must fail closed if the persisted legs do not exactly match the accepted route snapshot, if a leg has already advanced beyond `PLANNED`, or if required packing evidence is not frozen. This ordering removes the release/readiness circular dependency while preserving the per-leg execution boundary.

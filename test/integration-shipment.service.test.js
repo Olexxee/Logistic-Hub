@@ -501,6 +501,8 @@ function actionFixture({
   routeMode = "END_TO_END",
   legType = "INTERSTATE_TRANSPORT",
   packingEvidenceFrozenAt = null,
+  routeSnapshot = null,
+  deliveryLegs = null,
 } = {}) {
   const state = {
     booking: {
@@ -512,8 +514,8 @@ function actionFixture({
       paymentStatus: "SUCCEEDED",
       integrationPackingEvidenceFrozenAt: packingEvidenceFrozenAt,
       integrationDispatchAuthorizedAt: null,
-      pricingSnapshot: { routeSnapshot: { routeMode } },
-      deliveryLegs: [{ id: "leg-action-1", type: legType, status: legStatus }],
+      pricingSnapshot: { routeSnapshot: routeSnapshot ?? { routeMode } },
+      deliveryLegs: structuredClone(deliveryLegs ?? [{ id: "leg-action-1", type: legType, status: legStatus }]),
       custodyHandovers: [...structuredClone(custodyHandovers), ...structuredClone(pendingHandovers)],
     },
     assignments: structuredClone(assignments),
@@ -749,6 +751,118 @@ test("an in-transit partner assignment is sufficient evidence for a return reque
   assert.equal(state.booking.status, "DRIVER_ASSIGNED");
 });
 
+
+
+test("hub-assisted integration dispatch authorization releases paid planned legs into per-leg operational review", async () => {
+  const routeSnapshot = {
+    routeMode: "HUB_ASSISTED",
+    legs: [
+      { sequence: 1, type: "LOCAL_PICKUP", originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b", originHubPointId: null, destinationHubPointId: "hub-a" },
+      { sequence: 2, type: "INTERSTATE_TRANSPORT", originServiceZoneId: "zone-b", destinationServiceZoneId: "zone-c", originHubPointId: "hub-a", destinationHubPointId: "hub-b" },
+      { sequence: 3, type: "FINAL_MILE", originServiceZoneId: "zone-c", destinationServiceZoneId: "zone-d", originHubPointId: "hub-b", destinationHubPointId: null },
+    ],
+  };
+  const deliveryLegs = routeSnapshot.legs.map((leg, index) => ({
+    id: `leg-hat-${index + 1}`,
+    ...leg,
+    status: "PLANNED",
+    metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
+  }));
+  const { state, prismaClient } = actionFixture({
+    routeMode: "HUB_ASSISTED",
+    routeSnapshot,
+    deliveryLegs,
+    packingEvidenceFrozenAt: now,
+  });
+  const service = createIntegrationShipmentService({ prismaClient, clock: () => now });
+  const result = await service.authorizeDispatch({
+    client: { id: "client_1" },
+    idempotencyKey: "authorize-hub-assisted-001",
+    externalFulfillmentReference: "MARKETIQ-ORDER-100",
+    reason: "Seller packing evidence reviewed",
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(state.booking.integrationDispatchAuthorizedAt.toISOString(), now.toISOString());
+  assert.equal(state.bookingEvents[0].eventType, "INTEGRATION_DISPATCH_AUTHORIZED");
+  assert.equal(state.bookingEvents[0].metadata.releaseStage, "PER_LEG_OPERATIONAL_REVIEW");
+  assert.equal(state.bookingEvents[0].metadata.requiresPerLegExecutorSelection, true);
+  assert.deepEqual(state.booking.deliveryLegs.map(leg => leg.status), ["PLANNED", "PLANNED", "PLANNED"]);
+});
+
+test("hub-assisted integration dispatch authorization rejects altered topology or a leg already advanced past planning", async t => {
+  await t.test("route topology mismatch", async () => {
+    const routeSnapshot = {
+      routeMode: "HUB_ASSISTED",
+      legs: [
+        { sequence: 1, type: "LOCAL_PICKUP", originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b", destinationHubPointId: "hub-a" },
+        { sequence: 2, type: "INTERSTATE_TRANSPORT", originServiceZoneId: "zone-b", destinationServiceZoneId: "zone-c", originHubPointId: "hub-a", destinationHubPointId: "hub-b" },
+        { sequence: 3, type: "FINAL_MILE", originServiceZoneId: "zone-c", destinationServiceZoneId: "zone-d", originHubPointId: "hub-b" },
+      ],
+    };
+    const deliveryLegs = structuredClone(routeSnapshot.legs).map((leg, index) => ({
+      id: `leg-mismatch-${index + 1}`, ...leg, status: "PLANNED",
+      metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
+    }));
+    deliveryLegs[1].destinationServiceZoneId = "zone-other";
+    const { state, prismaClient } = actionFixture({
+      routeMode: "HUB_ASSISTED", routeSnapshot, deliveryLegs, packingEvidenceFrozenAt: now,
+    });
+    const service = createIntegrationShipmentService({ prismaClient, clock: () => now });
+    await assert.rejects(service.authorizeDispatch({
+      client: { id: "client_1" }, idempotencyKey: "authorize-hat-mismatch",
+      externalFulfillmentReference: "MARKETIQ-ORDER-100", reason: "Review attempted",
+    }), error => error.code === "INTEGRATION_SHIPMENT_ASSIGNMENT_ALREADY_STARTED");
+    assert.equal(state.booking.integrationDispatchAuthorizedAt, null);
+  });
+  await t.test("leg already released to assignment", async () => {
+    const routeSnapshot = {
+      routeMode: "HUB_ASSISTED",
+      legs: [
+        { sequence: 1, type: "LOCAL_PICKUP", originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b", destinationHubPointId: "hub-a" },
+        { sequence: 2, type: "INTERSTATE_TRANSPORT", originServiceZoneId: "zone-b", destinationServiceZoneId: "zone-c", originHubPointId: "hub-a", destinationHubPointId: "hub-b" },
+        { sequence: 3, type: "FINAL_MILE", originServiceZoneId: "zone-c", destinationServiceZoneId: "zone-d", originHubPointId: "hub-b" },
+      ],
+    };
+    const deliveryLegs = routeSnapshot.legs.map((leg, index) => ({
+      id: `leg-advanced-${index + 1}`, ...leg,
+      status: index === 0 ? "READY_FOR_ASSIGNMENT" : "PLANNED",
+      metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
+    }));
+    const { state, prismaClient } = actionFixture({
+      routeMode: "HUB_ASSISTED", routeSnapshot, deliveryLegs, packingEvidenceFrozenAt: now,
+    });
+    const service = createIntegrationShipmentService({ prismaClient, clock: () => now });
+    await assert.rejects(service.authorizeDispatch({
+      client: { id: "client_1" }, idempotencyKey: "authorize-hat-advanced",
+      externalFulfillmentReference: "MARKETIQ-ORDER-100", reason: "Review attempted",
+    }), error => error.code === "INTEGRATION_SHIPMENT_ASSIGNMENT_ALREADY_STARTED");
+    assert.equal(state.booking.integrationDispatchAuthorizedAt, null);
+  });
+});
+
+
+test("hub-assisted integration dispatch authorization requires frozen packing evidence", async () => {
+  const routeSnapshot = {
+    routeMode: "HUB_ASSISTED",
+    legs: [
+      { sequence: 1, type: "LOCAL_PICKUP", originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b", destinationHubPointId: "hub-a" },
+      { sequence: 2, type: "INTERSTATE_TRANSPORT", originServiceZoneId: "zone-b", destinationServiceZoneId: "zone-c", originHubPointId: "hub-a", destinationHubPointId: "hub-b" },
+      { sequence: 3, type: "FINAL_MILE", originServiceZoneId: "zone-c", destinationServiceZoneId: "zone-d", originHubPointId: "hub-b" },
+    ],
+  };
+  const deliveryLegs = routeSnapshot.legs.map((leg, index) => ({
+    id: `leg-unfrozen-${index + 1}`, ...leg, status: "PLANNED",
+    metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
+  }));
+  const { state, prismaClient } = actionFixture({ routeMode: "HUB_ASSISTED", routeSnapshot, deliveryLegs });
+  const service = createIntegrationShipmentService({ prismaClient, clock: () => now });
+  await assert.rejects(service.authorizeDispatch({
+    client: { id: "client_1" }, idempotencyKey: "authorize-hat-unfrozen",
+    externalFulfillmentReference: "MARKETIQ-ORDER-100", reason: "Attempt before evidence freeze",
+  }), error => error.code === "INTEGRATION_PACKING_EVIDENCE_NOT_FROZEN");
+  assert.equal(state.booking.integrationDispatchAuthorizedAt, null);
+  assert.equal(state.bookingEvents.length, 0);
+});
 
 test("integration dispatch authorization accepts a paid local-direct shipment only after packing evidence is frozen", async () => {
   const { state, prismaClient } = actionFixture({
