@@ -115,10 +115,6 @@ test("PostgreSQL creates one immutable receiving assessment across retries", { s
       assert.equal(records[0].agreementRevisionId, agreementRevision.id);
       assert.equal(records[0].rateCardId, card.id);
       assert.equal(records[0].rateId, rate.id);
-      await assert.rejects(
-        tx.partnerEarningAssessment.update({ where: { id: records[0].id }, data: { grossEntitlementMinor: 1n } }),
-      );
-
       const custodyRate = await tx.partnerHubServiceRate.create({ data: {
         rateCardId: card.id, serviceCategory: "CUSTODY", serviceUnit: "PER_CUSTODY_INTERVAL_PACKAGE",
         unitAmountMinor: 20_001n, packageCategory: "BOX", minWeightGrams: 1, maxWeightGrams: 5000,
@@ -158,6 +154,10 @@ test("PostgreSQL creates one immutable receiving assessment across retries", { s
       assert.equal(custodyRows[0].grossEntitlementMinor, 20_001n);
       assert.equal(custodyRows[0].commissionAmountMinor, 1_000n);
       assert.equal(custodyRows[0].rateId, custodyRate.id);
+
+      await assert.rejects(
+        tx.partnerEarningAssessment.update({ where: { id: records[0].id }, data: { grossEntitlementMinor: 1n } }),
+      );
       throw rollback;
     });
   } catch (error) {
