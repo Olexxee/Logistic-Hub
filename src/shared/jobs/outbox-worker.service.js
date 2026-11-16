@@ -97,10 +97,10 @@ export function createOutboxWorker({
       const code = typeof error?.code === "string" ? error.code.slice(0, 80) : "EMAIL_DELIVERY_FAILED";
       if (terminal) {
         try {
-          const payload = decryptJobPayload(job.encryptedPayload, encryptionKey);
-          if (payload.notificationId) {
+          const terminalPayload = decryptJobPayload(job.encryptedPayload, encryptionKey);
+          if (terminalPayload.notificationId) {
             await prismaClient.notification.updateMany({
-              where: { id: payload.notificationId, emailStatus: "PENDING" },
+              where: { id: terminalPayload.notificationId, emailStatus: "PENDING" },
               data: { emailStatus: "FAILED", emailErrorCode: code },
             });
           }
@@ -128,6 +128,9 @@ export function createOutboxWorker({
         errorName: error?.name,
         errorCode: code,
         message: error?.message,
+        providerStatus: Number.isInteger(error?.status) ? error.status : undefined,
+        providerCode: typeof error?.providerCode === "string" ? error.providerCode : undefined,
+        providerMessage: typeof error?.providerMessage === "string" ? error.providerMessage : undefined,
         updated: update.count === 1,
         durationMs: Date.now() - startedAt,
       }, terminal ? "Email moved to dead-letter queue" : "Email delivery failed; retry scheduled");
