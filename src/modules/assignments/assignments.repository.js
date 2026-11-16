@@ -24,6 +24,15 @@ async function serializableTransaction(prismaClient, callback) {
  }
 }
 
+export function requiresHubCustodyVerification(leg, action) {
+ const hubAssisted = leg?.metadata?.pricingSource === "PLATFORM_OPERATIONAL_TARIFF"
+  && leg?.metadata?.requiresOperationalReview === true;
+ if (!hubAssisted) return false;
+ if (action === "PICKUP") return leg.originHubPointId != null;
+ if (action === "DELIVERY") return leg.destinationHubPointId != null;
+ return false;
+}
+
 export const MAX_VERIFICATION_CODE_ATTEMPTS = 5;
 
 export async function findParcelExecutionEligibility(tx, assignment, now) {
@@ -365,6 +374,7 @@ export function createAssignmentsRepository(prismaClient = prisma) {
     if(!a.parcelBookingId && !a.rideBookingId) return {forbidden:true};
     if(a.executionHoldAt) return {held:true,holdAt:a.executionHoldAt};
     const isParcel=Boolean(a.parcelBookingId);const booking=a.parcelBooking||a.rideBooking;
+    if (isParcel && requiresHubCustodyVerification(a.deliveryLeg, action)) return { custodyHandoverRequired: true, deliveryLegId: a.deliveryLegId };
     if(!isParcel && (a.driverProfile.verificationStatus!=="VERIFIED" || a.driverProfile.suspendedAt || a.driverProfile.kycTier!=="FULL")) return {forbidden:true};
     const eligibilityIssue = isParcel
      ? await findParcelExecutionEligibility(tx, a, now)

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isAllowedAssignmentTransition, MAX_VERIFICATION_CODE_ATTEMPTS } from "./assignments.repository.js";
+import { isAllowedAssignmentTransition, MAX_VERIFICATION_CODE_ATTEMPTS, requiresHubCustodyVerification } from "./assignments.repository.js";
 
 test("assignment lifecycle accepts only the next legal driver transition", () => {
  assert.equal(isAllowedAssignmentTransition("ACCEPTED", "ARRIVED_AT_PICKUP"), true);
@@ -17,4 +17,27 @@ test("assignment lifecycle rejects skipped, repeated and terminal transitions", 
 
 test("verification codes have a bounded failed-attempt budget", () => {
  assert.equal(MAX_VERIFICATION_CODE_ATTEMPTS, 5);
+});
+
+test("HAT hub-origin pickup requires hub custody confirmation instead of driver pickup code", () => {
+ const leg = { originHubPointId: "origin-hub", destinationHubPointId: null, metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true } };
+ assert.equal(requiresHubCustodyVerification(leg, "PICKUP"), true);
+ assert.equal(requiresHubCustodyVerification(leg, "DELIVERY"), false);
+});
+
+test("HAT hub-destination delivery requires receiving hub custody confirmation instead of recipient code", () => {
+ const leg = { originHubPointId: null, destinationHubPointId: "destination-hub", metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true } };
+ assert.equal(requiresHubCustodyVerification(leg, "PICKUP"), false);
+ assert.equal(requiresHubCustodyVerification(leg, "DELIVERY"), true);
+});
+
+test("HAT final-mile delivery to the recipient retains recipient verification", () => {
+ const leg = { originHubPointId: "origin-hub", destinationHubPointId: null, metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true } };
+ assert.equal(requiresHubCustodyVerification(leg, "DELIVERY"), false);
+});
+
+test("legacy routes retain their existing pickup and delivery verification flow", () => {
+ const leg = { originHubPointId: "origin-hub", destinationHubPointId: "destination-hub", metadata: { pricingSource: "PLATFORM_ROUTE_RATE" } };
+ assert.equal(requiresHubCustodyVerification(leg, "PICKUP"), false);
+ assert.equal(requiresHubCustodyVerification(leg, "DELIVERY"), false);
 });
