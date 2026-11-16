@@ -89,8 +89,8 @@ test("does not assess rejected or absent source IDs", async () => {
 });
 
 test("agreement revision resolver excludes revisions approved after the source event", async () => {
-  const { tx, created, get agreementRevisionWhere } = transaction();
-  await assessReceivingAttributions({ tx, attributionIds: [attribution.id], assessedAt: eventAt });
-  assert.deepEqual(agreementRevisionWhere.approvedAt, { lte: eventAt });
+  const fixture = transaction();
+  await assessReceivingAttributions({ tx: fixture.tx, attributionIds: [attribution.id], assessedAt: eventAt });
+  assert.deepEqual(fixture.agreementRevisionWhere.approvedAt, { lte: eventAt });
   assert.equal(created.length, 1);
 });
