@@ -329,3 +329,14 @@ Eligibility is fail-closed. An assessment is skipped unless the attribution is A
 Each assessment records one accepted package, integer minor-unit gross entitlement, the revision's fixed 500-bps commission under `HALF_UP_MINOR_UNIT_V1`, and source, beneficiary, agreement and rate snapshots. The database's source/policy unique index is used with conflict-safe `createMany(skipDuplicates)`, so retries and concurrent confirmation attempts cannot create a second assessment for the same attribution and policy version. The assessment remains append-only.
 
 This is calculation-only. It does not create a commission balance, partner payable, remittance, platform fee, payment, refund, ledger entry, payout or settlement. Ineligible or ambiguous commercial evidence does not block operational intake; it produces no partner assessment and remains visible for later operational review. Database integrity errors still abort the intake transaction.
+
+
+## HAT-10C3-E — completed custody interval earning assessment
+
+The processor runs inside the same serializable transaction that persists a confirmed hub-release handover and its package-level CLOSED events. The CLOSED event is the earning source; OPENED evidence establishes interval provenance but does not earn independently.
+
+One accepted package produces at most one custody assessment per closing event and policy version. The processor validates the closing event against its OPENED event, accepted intake attribution, package, booking, leg, hub, partner snapshot and confirmed handover actor/time. It resolves the event-time approved agreement/beneficiary revision and exactly one published/effective rate card with exactly one winning CUSTODY / PER_CUSTODY_INTERVAL_PACKAGE rate row. Exact-hub rates take precedence; ambiguity fails closed.
+
+The immutable snapshot retains both interval event identities/timestamps and handover references, package/hub attribution, beneficiary identity, agreement revision, rate card/rate row and integer-minor-unit calculation. The 500-bps commission uses HALF_UP_MINOR_UNIT_V1. Source/policy uniqueness and conflict-safe insertion make retries idempotent.
+
+Recovery, rejected and legacy booking-only packages, incomplete intervals, company-operated hubs without an eligible external partner, and missing or ambiguous commercial evidence create no assessment. This is calculation-only: no commission balance, payable, remittance, platform fee, payment, refund, ledger, payout or settlement.

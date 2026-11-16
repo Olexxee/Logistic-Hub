@@ -94,3 +94,37 @@ test("agreement revision resolver excludes revisions approved after the source e
   assert.deepEqual(fixture.agreementRevisionWhere.approvedAt, { lte: eventAt });
   assert.equal(fixture.created.length, 1);
 });
+
+
+test("assesses one custody earning from its confirmed CLOSED event", async () => {
+  const closing = {
+    id: "closing-1", eventType: "CLOSED", openingEventId: "opening-1", intakeAttributionId: "attribution-1",
+    parcelBookingId: "booking-1", deliveryLegId: "leg-1", hubPointId: "hub-1", partnerId: "partner-1",
+    packageId: "package-1", actorUserId: "operator-2", eventAt, fromPartyType: "HUB", fromPartyId: "hub-1",
+    toPartyType: "DRIVER", toPartyId: "driver-1", handoverId: "handover-close",
+    openingEvent: { id: "opening-1", eventType: "OPENED", intakeAttributionId: "attribution-1",
+      parcelBookingId: "booking-1", deliveryLegId: "leg-1", hubPointId: "hub-1", partnerId: "partner-1",
+      packageId: "package-1", eventAt: new Date(eventAt.getTime()-60_000), handoverId: "handover-open" },
+    handover: { status: "CONFIRMED", confirmedAt: eventAt, confirmedByUserId: "operator-2",
+      fromPartyType: "HUB", fromPartyId: "hub-1", toPartyType: "DRIVER", toPartyId: "driver-1" },
+    intakeAttribution: attribution,
+  };
+  const custodyRate = { ...rate, id: "custody-rate", serviceCategory: "CUSTODY",
+    serviceUnit: "PER_CUSTODY_INTERVAL_PACKAGE", unitAmountMinor: 20_001n };
+  const created = [];
+  const tx = {
+    hubCustodyPackageEvent: { findMany: async () => [closing] },
+    partnerAgreementRevision: { findMany: async () => [revision] },
+    partnerHubServiceRateCard: { findMany: async () => [{ id: "card-1", agreementId: "agreement-1",
+      version: 1, currency: "NGN", publishedAt: new Date("2026-11-01T00:00:00Z"),
+      effectiveFrom: new Date("2026-11-01T00:00:00Z"), rates: [custodyRate] }] },
+    partnerEarningAssessment: { createMany: async ({ data }) => { created.push(...data); return { count: data.length }; } },
+  };
+  const result = await assessCustodyClosingEvents({ tx, openingEventIds: ["opening-1"], assessedAt: eventAt });
+  assert.deepEqual(result, { assessed: 1, skipped: 0 });
+  assert.equal(created[0].category, "CUSTODY");
+  assert.equal(created[0].sourceCustodyClosingEventId, "closing-1");
+  assert.equal(created[0].grossEntitlementMinor, 20_001n);
+  assert.equal(created[0].commissionAmountMinor, 1_000n);
+  assert.equal(created[0].sourceSnapshot.openingEventId, "opening-1");
+});
