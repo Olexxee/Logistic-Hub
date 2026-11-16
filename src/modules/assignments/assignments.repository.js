@@ -36,7 +36,7 @@ export function requiresHubCustodyVerification(leg, action) {
 export function isRecipientDeliveryAttemptEligible(assignment) {
  if (!assignment?.parcelBookingId || assignment.status !== "ARRIVED_AT_DESTINATION") return false;
  if (assignment.deliveryLeg?.destinationHubPointId) return false;
- if (assignment.deliveryLeg && !["FINAL_MILE", "DIRECT", "LOCAL_PICKUP"].includes(assignment.deliveryLeg.type)) return false;
+ if (assignment.deliveryLeg && !["FINAL_MILE", "DIRECT"].includes(assignment.deliveryLeg.type)) return false;
  return true;
 }
 
