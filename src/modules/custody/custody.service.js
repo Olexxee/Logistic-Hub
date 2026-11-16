@@ -1,6 +1,7 @@
 import { projectIntegrationShipmentEvent } from "../integrations/integration-shipment-events.projector.js";
 import { randomUUID } from "node:crypto";
 import { createCustodyRepository } from "./custody.repository.js";
+import { assessReceivingAttributions } from "../partner-pricing/partner-earning-assessments.service.js";
 
 function fail(statusCode, code, message) {
   const error = new Error(message);
@@ -552,6 +553,11 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               ...(item.decision === "REJECTED" ? { rejectionReason: item.rejectionReason } : {}),
             }));
             const persistedAttributions = await repo.createHubIntakePackageAttributions(attributionRows, tx);
+            await assessReceivingAttributions({
+              tx,
+              attributionIds: persistedAttributions.filter(item => item.decision === "ACCEPTED").map(item => item.id),
+              assessedAt: recordedAt,
+            });
             createdIntakeRecord = { ...createdIntakeRecord, packageAttributions: persistedAttributions };
             await repo.createAudit({
               actorUserId: userId,
