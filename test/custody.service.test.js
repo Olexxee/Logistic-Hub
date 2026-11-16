@@ -370,14 +370,14 @@ test("confirmed destination hub handover completes partner assignment and create
     expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
   };
   const calls = { assignmentUpdates: [], legUpdates: [], payables: [], audits: [] };
-  const partnerLeg = { ...leg, destinationHubPointId: "hub-2", partnerAssignments: [{ partnerId: "partner-1", status: "IN_TRANSIT" }] };
+  const partnerLeg = { ...leg, destinationHubPointId: "hub-2", metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true }, partnerAssignments: [{ partnerId: "partner-1", status: "IN_TRANSIT" }] };
   const { db } = tx({
     user: { findUnique: async ({ where }) => ({ id: where.id, status: "ACTIVE", role: "HUB_OPERATOR", emailVerifiedAt: now, phone: null, phoneVerifiedAt: null }) },
     custodyHandover: { findUnique: async () => handover, update: async ({ where, data }) => ({ id: where.id, ...handover, ...data }) },
     deliveryLeg: {
       findUnique: async () => partnerLeg,
       updateMany: async ({ where, data }) => { calls.legUpdates.push({ where, data }); return { count: 1 }; },
-      findFirst: async () => null,
+      findFirst: async () => ({ id: "next-hat-leg", status: "PLANNED", metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true } }),
     },
     hubPoint: { findUnique: async () => ({ id: "hub-2", status: "ACTIVE" }) },
     hubPointOperator: { findUnique: async () => ({ hubPointId: "hub-2", userId: "hub-user-1", isActive: true }) },
@@ -400,6 +400,7 @@ test("confirmed destination hub handover completes partner assignment and create
   assert.equal(result.handover.status, "CONFIRMED");
   assert.equal(calls.assignmentUpdates[0].data.status, "COMPLETED");
   assert.equal(calls.legUpdates[0].data.status, "COMPLETED");
+  assert.equal(calls.legUpdates.length, 1, "the next HAT leg must remain PLANNED until ER-03 and ER-04");
   assert.equal(calls.payables[0].create.sourceChargeMinor, 450000n);
   assert.equal(calls.payables[0].create.amountMinor, 450000n);
   assert.equal(calls.audits.some(item => item.action === "PARTNER_EXECUTION_COMPLETED_AND_PAYABLE_CREATED"), true);

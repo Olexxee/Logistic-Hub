@@ -12,6 +12,11 @@ function fail(statusCode, code, message) {
 const conflict = (code, message) => fail(409, code, message);
 const forbidden = () => fail(403, "CUSTODY_PARTY_REQUIRED", "Only an authenticated member of the receiving or releasing party may perform this action.");
 
+function requiresHatOperationalReview(leg) {
+  return leg?.metadata?.pricingSource === "PLATFORM_OPERATIONAL_TARIFF"
+    && leg?.metadata?.requiresOperationalReview === true;
+}
+
 async function serializableTransaction(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
     try { return await prismaClient.$transaction(callback, { isolationLevel: "Serializable" }); }
@@ -725,15 +730,16 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           const nextLeg = await tx.deliveryLeg.findFirst({
             where: { parcelBookingId: handover.parcelBookingId, sequence: { gt: confirmedLeg.sequence } },
             orderBy: { sequence: "asc" },
-            select: { id: true, status: true },
+            select: { id: true, status: true, metadata: true },
           });
-          if (nextLeg?.status === "PLANNED") {
+          const nextLegPendingOperationalReviewId = requiresHatOperationalReview(nextLeg) ? nextLeg.id : null;
+          if (!nextLegPendingOperationalReviewId && nextLeg?.status === "PLANNED") {
             const activated = await tx.deliveryLeg.updateMany({
               where: { id: nextLeg.id, status: "PLANNED" },
               data: { status: "READY_FOR_ASSIGNMENT" },
             });
             if (activated.count !== 1) throw fail(409, "DELIVERY_LEG_SEQUENCE_CONFLICT", "The next delivery leg could not be activated.");
-          } else if (nextLeg && nextLeg.status !== "READY_FOR_ASSIGNMENT") {
+          } else if (!nextLegPendingOperationalReviewId && nextLeg && nextLeg.status !== "READY_FOR_ASSIGNMENT") {
             throw fail(409, "DELIVERY_LEG_SEQUENCE_CONFLICT", "The next delivery leg is not ready for activation.");
           }
           await tx.parcelBooking.update({
@@ -747,7 +753,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               eventType: "HUB_DESTINATION_CUSTODY_CONFIRMED",
               fromStatus: "DELIVERY_VERIFICATION_PENDING",
               toStatus: "COMPLETED",
-              metadata: { assignmentId: assignment.id, deliveryLegId: handover.deliveryLegId, nextDeliveryLegId: nextLeg?.id ?? null, handoverId },
+              metadata: { assignmentId: assignment.id, deliveryLegId: handover.deliveryLegId, nextDeliveryLegId: nextLegPendingOperationalReviewId ? null : nextLeg?.id ?? null, nextLegPendingOperationalReviewId, handoverId },
             },
           });
           await projectIntegrationShipmentEvent({ tx, parcelBookingId: handover.parcelBookingId, sourceEvent: sourceEvent_HUB_DESTINATION_CUSTODY_CONFIRMED });
@@ -811,13 +817,14 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                 orderBy: { sequence: "asc" },
                 select: { id: true, status: true },
               });
-              if (nextLeg?.status === "PLANNED") {
+              const nextLegPendingOperationalReviewId = requiresHatOperationalReview(nextLeg) ? nextLeg.id : null;
+              if (!nextLegPendingOperationalReviewId && nextLeg?.status === "PLANNED") {
                 const activated = await tx.deliveryLeg.updateMany({
                   where: { id: nextLeg.id, status: "PLANNED" },
                   data: { status: "READY_FOR_ASSIGNMENT" },
                 });
                 if (activated.count !== 1) throw fail(409, "DELIVERY_LEG_SEQUENCE_CONFLICT", "The next delivery leg could not be activated.");
-              } else if (nextLeg && nextLeg.status !== "READY_FOR_ASSIGNMENT") {
+              } else if (!nextLegPendingOperationalReviewId && nextLeg && nextLeg.status !== "READY_FOR_ASSIGNMENT") {
                 throw fail(409, "DELIVERY_LEG_SEQUENCE_CONFLICT", "The next delivery leg is not ready for activation.");
               }
               const deliveredToRecipient = partnerRecipientCompletion;

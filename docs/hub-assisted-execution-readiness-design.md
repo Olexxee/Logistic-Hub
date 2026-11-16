@@ -152,3 +152,9 @@ The required order is:
 5. ER-03/ER-04 repeat for each subsequent leg. The accepted customer quote and customer charge are never rewritten by execution selection.
 
 The release endpoint must fail closed if the persisted legs do not exactly match the accepted route snapshot, if a leg has already advanced beyond `PLANNED`, or if required packing evidence is not frozen. This ordering removes the release/readiness circular dependency while preserving the per-leg execution boundary.
+
+## Receiving-hub custody is a separate completion event
+
+A partner or driver arriving at a destination hub does not, by itself, complete the transport leg. The receiving hub must confirm the pending custody handover; for hub intake this includes the measured weight and required package-level acceptance decisions. Only that confirmed receipt may complete the incoming leg and create the applicable partner payable or driver completion effects.
+
+After receipt, the next HAT leg remains `PLANNED` even though its predecessor is now `COMPLETED`. Predecessor completion establishes sequence eligibility only. ER-03 must reassess the next leg and ER-04 must persist its immutable executor snapshot before the leg can become `READY_FOR_ASSIGNMENT`. The custody completion event records the pending review leg rather than reporting it as dispatch-ready. Legacy non-HAT continuation behavior remains unchanged.
