@@ -23,7 +23,7 @@
 | Staging Admin bootstrap | Guarded additional staging Admin seed command is merged; CI passed. | PR #218 |
 | Email diagnostics | Sanitized Resend rejection diagnostics are merged; provider tokens are redacted. CI passed. | PR #219 |
 
-At the time of this audit, no open backend pull request was returned by the repository's open-PR search. This is a point-in-time result, not a guarantee that no new PR can be opened afterward.
+Before this documentation PR was opened, the repository's open-PR search returned no backend implementation PRs. PR #220 is the current documentation-only reconciliation PR. This is a point-in-time result, not a guarantee that no new PR can be opened afterward.
 
 ## Sender-to-delivery workflow: current stopping point
 
