@@ -1,7 +1,7 @@
 import { projectIntegrationShipmentEvent } from "../integrations/integration-shipment-events.projector.js";
 import { randomUUID } from "node:crypto";
 import { createCustodyRepository } from "./custody.repository.js";
-import { assessReceivingAttributions } from "../partner-pricing/partner-earning-assessments.service.js";
+import { assessReceivingAttributions, assessCustodyClosingEvents } from "../partner-pricing/partner-earning-assessments.service.js";
 
 function fail(statusCode, code, message) {
   const error = new Error(message);
@@ -652,6 +652,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               fromPartyType: handover.fromPartyType, fromPartyId: handover.fromPartyId,
               toPartyType: handover.toPartyType, toPartyId: handover.toPartyId,
             })), tx);
+            await assessCustodyClosingEvents({ tx, openingEventIds: openingEvents.map(item => item.id), assessedAt: closedAt });
             await repo.createAudit({ actorUserId: userId, entityType: "HUB_INTAKE_RECORD", entityId: intake.id,
               action: "HUB_CUSTODY_PACKAGE_INTERVALS_CLOSED",
               after: { handoverId: handover.id, eventAt: closedAt.toISOString(), packageIds: openingEvents.map(item => item.packageId) },
