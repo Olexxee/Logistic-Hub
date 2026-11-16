@@ -13,8 +13,12 @@ const EXPECTED_DATABASE_HOST = "db.prisma.io";
 const EXPECTED_DATABASE_NAME = "postgres";
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
-// Load only the explicitly selected staging file. Existing process variables win.
-dotenv.config({ path: ENV_FILE, override: false });
+// The explicitly selected staging file is authoritative for this one-off script.
+// Override inherited shell variables so a stale APP_STAGE/NODE_ENV cannot block staging.
+const envResult = dotenv.config({ path: ENV_FILE, override: true });
+if (envResult.error) {
+  throw new Error("Could not load .env.staging.local: " + envResult.error.message);
+}
 
 export function parseAdditionalAdminArguments(args = []) {
   const allowed = new Set(["--apply", "--confirm-admin-email-control"]);
