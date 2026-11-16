@@ -840,6 +840,30 @@ test("hub-assisted integration dispatch authorization rejects altered topology o
   });
 });
 
+
+test("hub-assisted integration dispatch authorization requires frozen packing evidence", async () => {
+  const routeSnapshot = {
+    routeMode: "HUB_ASSISTED",
+    legs: [
+      { sequence: 1, type: "LOCAL_PICKUP", originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b", destinationHubPointId: "hub-a" },
+      { sequence: 2, type: "INTERSTATE_TRANSPORT", originServiceZoneId: "zone-b", destinationServiceZoneId: "zone-c", originHubPointId: "hub-a", destinationHubPointId: "hub-b" },
+      { sequence: 3, type: "FINAL_MILE", originServiceZoneId: "zone-c", destinationServiceZoneId: "zone-d", originHubPointId: "hub-b" },
+    ],
+  };
+  const deliveryLegs = routeSnapshot.legs.map((leg, index) => ({
+    id: `leg-unfrozen-${index + 1}`, ...leg, status: "PLANNED",
+    metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
+  }));
+  const { state, prismaClient } = actionFixture({ routeMode: "HUB_ASSISTED", routeSnapshot, deliveryLegs });
+  const service = createIntegrationShipmentService({ prismaClient, clock: () => now });
+  await assert.rejects(service.authorizeDispatch({
+    client: { id: "client_1" }, idempotencyKey: "authorize-hat-unfrozen",
+    externalFulfillmentReference: "MARKETIQ-ORDER-100", reason: "Attempt before evidence freeze",
+  }), error => error.code === "INTEGRATION_PACKING_EVIDENCE_NOT_FROZEN");
+  assert.equal(state.booking.integrationDispatchAuthorizedAt, null);
+  assert.equal(state.bookingEvents.length, 0);
+});
+
 test("integration dispatch authorization accepts a paid local-direct shipment only after packing evidence is frozen", async () => {
   const { state, prismaClient } = actionFixture({
     routeMode: "LOCAL_DIRECT",
