@@ -43,7 +43,7 @@ function transaction({ attributions = [attribution], revisions = [revision], rat
         publishedAt: new Date("2026-11-01T00:00:00.000Z"),
         effectiveFrom: new Date("2026-11-01T00:00:00.000Z"), effectiveUntil: null, rates,
       }] },
-      partnerEarningAssessment: { create: async ({ data }) => { created.push(data); return data; } },
+      partnerEarningAssessment: { createMany: async ({ data }) => { created.push(...data); return { count: data.length }; } },
     },
   };
 }

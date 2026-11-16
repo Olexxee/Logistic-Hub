@@ -30,7 +30,7 @@ function matchingRateRows(rates, attribution, packageRow) {
  * is deliberately skipped; database integrity failures still abort intake.
  */
 export async function assessReceivingAttributions({ tx, attributionIds, assessedAt = new Date() }) {
-  if (!tx?.hubIntakePackageAttribution?.findMany || !tx?.partnerEarningAssessment?.create) {
+  if (!tx?.hubIntakePackageAttribution?.findMany || !tx?.partnerEarningAssessment?.createMany) {
     throw new TypeError("A transaction client with receiving attribution and earning assessment queries is required.");
   }
   if (!Array.isArray(attributionIds) || !attributionIds.length) return { assessed: 0, skipped: 0 };
@@ -134,8 +134,9 @@ export async function assessReceivingAttributions({ tx, attributionIds, assessed
 
     const grossMinor = rate.unitAmountMinor;
     const commissionMinor = commissionFor(grossMinor);
-    await tx.partnerEarningAssessment.create({
-      data: {
+    const inserted = await tx.partnerEarningAssessment.createMany({
+      skipDuplicates: true,
+      data: [{
         partnerId: attribution.partnerId,
         beneficiaryIdentityRevisionId: identity.id,
         agreementRevisionId: revision.id,
@@ -214,9 +215,9 @@ export async function assessReceivingAttributions({ tx, attributionIds, assessed
           maxWeightGrams: rate.maxWeightGrams,
         },
         assessedAt,
-      },
+      }],
     });
-    assessed += 1;
+    assessed += inserted.count;
   }
   return { assessed, skipped };
 }
