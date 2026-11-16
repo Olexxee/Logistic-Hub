@@ -1,4 +1,14 @@
 const RESEND_EMAILS_URL = "https://api.resend.com/emails";
+const MAX_PROVIDER_MESSAGE_LENGTH = 300;
+
+function sanitizeProviderMessage(value) {
+  if (typeof value !== "string") return undefined;
+  return value
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/\b re_[A-Za-z0-9_-]+\b/g, "[redacted-token]")
+    .slice(0, MAX_PROVIDER_MESSAGE_LENGTH);
+}
 
 export function createResendEmailService({ apiKey, from, fetchImpl = fetch } = {}) {
   const configured = Boolean(apiKey?.trim() && from?.trim());
@@ -57,13 +67,17 @@ export function createResendEmailService({ apiKey, from, fetchImpl = fetch } = {
       try {
         result = await response.json();
       } catch {
-        // Provider errors are deliberately sanitized below.
+        // Some provider/proxy failures do not return JSON.
       }
 
       if (!response.ok) {
         const error = new Error("Transactional email provider rejected the request.");
         error.code = "EMAIL_DELIVERY_FAILED";
         error.status = response.status;
+        error.providerCode = typeof result.name === "string"
+          ? result.name.slice(0, 100)
+          : undefined;
+        error.providerMessage = sanitizeProviderMessage(result.message);
         throw error;
       }
 
