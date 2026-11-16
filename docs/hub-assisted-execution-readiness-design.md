@@ -158,3 +158,11 @@ The release endpoint must fail closed if the persisted legs do not exactly match
 A partner or driver arriving at a destination hub does not, by itself, complete the transport leg. The receiving hub must confirm the pending custody handover; for hub intake this includes the measured weight and required package-level acceptance decisions. Only that confirmed receipt may complete the incoming leg and create the applicable partner payable or driver completion effects.
 
 After receipt, the next HAT leg remains `PLANNED` even though its predecessor is now `COMPLETED`. Predecessor completion establishes sequence eligibility only. ER-03 must reassess the next leg and ER-04 must persist its immutable executor snapshot before the leg can become `READY_FOR_ASSIGNMENT`. The custody completion event records the pending review leg rather than reporting it as dispatch-ready. Legacy non-HAT continuation behavior remains unchanged.
+
+## Driver verification cannot substitute for hub custody at HAT boundaries
+
+For a HAT driver assignment whose origin is a hub, the driver's pickup verification code is not an alternative to a confirmed hub-to-driver custody handover. The hub release flow must confirm the handover and advance the assignment to `PICKUP_CONFIRMED`.
+
+Likewise, when a HAT driver leg terminates at a hub, a recipient-delivery verification code cannot complete that leg. The receiving hub must confirm intake through the custody workflow, which completes the incoming assignment and leg only after the hub's required acceptance evidence is recorded.
+
+A HAT final-mile leg whose destination is the recipient (no destination hub) continues to use recipient delivery verification. Legacy non-HAT assignments retain their existing verification behavior. This keeps recipient proof and hub custody proof distinct rather than treating one as a substitute for the other.
