@@ -388,6 +388,7 @@ export function createAssignmentsRepository(prismaClient = prisma) {
     const nextStatus=action==="PICKUP"?"PICKUP_CONFIRMED":"COMPLETED";
     await tx.driverAssignment.update({where:{id:a.id},data:{status:nextStatus,...(action==="PICKUP"?{pickupAt:now}:{completedAt:now})}});
     let nextDeliveryLegId = null;
+    let nextLegPendingOperationalReviewId = null;
     let finalDeliveryLeg = true;
     if(a.deliveryLegId) {
      await tx.deliveryLeg.update({where:{id:a.deliveryLegId},data:{status:action==="PICKUP"?"IN_TRANSIT":"COMPLETED",...(action==="PICKUP"?{pickedUpAt:now}:{completedAt:now})}});
@@ -395,17 +396,24 @@ export function createAssignmentsRepository(prismaClient = prisma) {
       const nextLeg = await tx.deliveryLeg.findFirst({
        where:{parcelBookingId:booking.id,sequence:{gt:a.deliveryLeg.sequence}},
        orderBy:{sequence:"asc"},
-       select:{id:true,status:true},
+       select:{id:true,status:true,metadata:true},
       });
       if(nextLeg) {
-       const activated = await tx.deliveryLeg.updateMany({
-        where:{id:nextLeg.id,status:"PLANNED"},
-        data:{status:"READY_FOR_ASSIGNMENT"},
-       });
-       if(activated.count!==1) {
-        throw Object.assign(new Error("The next delivery leg is not ready to be activated."),{statusCode:409,code:"DELIVERY_LEG_SEQUENCE_CONFLICT"});
+       const requiresOperationalReview = nextLeg.metadata?.pricingSource === "PLATFORM_OPERATIONAL_TARIFF"
+        && nextLeg.metadata?.requiresOperationalReview === true;
+       if(requiresOperationalReview) {
+        // HAT legs remain PLANNED until ER-03 assessment and ER-04 executor selection.
+        nextLegPendingOperationalReviewId = nextLeg.id;
+       } else {
+        const activated = await tx.deliveryLeg.updateMany({
+         where:{id:nextLeg.id,status:"PLANNED"},
+         data:{status:"READY_FOR_ASSIGNMENT"},
+        });
+        if(activated.count!==1) {
+         throw Object.assign(new Error("The next delivery leg is not ready to be activated."),{statusCode:409,code:"DELIVERY_LEG_SEQUENCE_CONFLICT"});
+        }
+        nextDeliveryLegId = nextLeg.id;
        }
-       nextDeliveryLegId = nextLeg.id;
        finalDeliveryLeg = false;
       }
      }
@@ -415,7 +423,7 @@ export function createAssignmentsRepository(prismaClient = prisma) {
      ...(action==="PICKUP"?{pickedUpAt:now}:finalDeliveryLeg?{completedAt:now}:{}),
     }});
     else await tx.rideBooking.update({where:{id:booking.id},data:{status:action==="PICKUP"?"TRIP_IN_PROGRESS":"COMPLETED",...(action==="PICKUP"?{tripStartedAt:now}:{completedAt:now})}});
-    await tx.bookingEvent.create({data:{...(isParcel?{parcelBookingId:booking.id}:{rideBookingId:booking.id}),actorUserId:driverUserId,eventType:action==="PICKUP"?"PICKUP_VERIFIED":"COMPLETION_VERIFIED",fromStatus:a.status,toStatus:nextStatus,metadata:{assignmentId:a.id,...(a.deliveryLegId?{deliveryLegId:a.deliveryLegId}:{}),...(nextDeliveryLegId?{nextDeliveryLegId}:{})}}});
+    await tx.bookingEvent.create({data:{...(isParcel?{parcelBookingId:booking.id}:{rideBookingId:booking.id}),actorUserId:driverUserId,eventType:action==="PICKUP"?"PICKUP_VERIFIED":"COMPLETION_VERIFIED",fromStatus:a.status,toStatus:nextStatus,metadata:{assignmentId:a.id,...(a.deliveryLegId?{deliveryLegId:a.deliveryLegId}:{}),...(nextDeliveryLegId?{nextDeliveryLegId}:{}),...(nextLegPendingOperationalReviewId?{nextLegPendingOperationalReviewId}:{})}}});
     if(isParcel && action==="DELIVERY" && eligibilityIssue) {
      await tx.bookingEvent.create({data:{
       parcelBookingId:booking.id,actorUserId:driverUserId,
@@ -429,7 +437,7 @@ export function createAssignmentsRepository(prismaClient = prisma) {
      }});
     }
     if(action==="DELIVERY"){await tx.driverProfile.update({where:{id:a.driverProfileId},data:{completedJobs:{increment:1}}});if(a.driverProfile.kycTier==="FULL"&&!a.payoutReviewRequired)await tx.driverPayout.upsert({where:{idempotencyKey:"completion-"+a.id},create:{driverProfileId:a.driverProfileId,...(a.parcelBookingId?{parcelBookingId:a.parcelBookingId}:{rideBookingId:a.rideBookingId}),amountMinor:a.agreedFareMinor,currency:a.currency,status:"PENDING",provider:"PAYSTACK",idempotencyKey:"completion-"+a.id},update:{}});}
-    return {id:a.id,status:nextStatus,bookingStatus:action==="PICKUP"?(isParcel?"PICKED_UP":"TRIP_IN_PROGRESS"):isParcel?(finalDeliveryLeg?"COMPLETED":"IN_TRANSIT"):"COMPLETED",nextDeliveryLegId,verifiedAt:now};
+    return {id:a.id,status:nextStatus,bookingStatus:action==="PICKUP"?(isParcel?"PICKED_UP":"TRIP_IN_PROGRESS"):isParcel?(finalDeliveryLeg?"COMPLETED":"IN_TRANSIT"):"COMPLETED",nextDeliveryLegId,nextLegPendingOperationalReviewId,verifiedAt:now};
    });
   },
  };
