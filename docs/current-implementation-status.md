@@ -1,25 +1,79 @@
-## Current implementation stopping point
+# Current implementation status — 16 November 2026
 
-**Last completed backend milestone:** DRV-03 availability/location hardening and DRV-04A assignment transition/verification hardening are merged (backend PR #93).
+**Audited source:** backend `main`, HEAD `02cf58a7e001b2853c05f22ca04df482291a97bf` (merge of PR #219). This document replaces the stale DRV-04C stopping-point note that previously remained after PR #96 had merged.
 
-**DRV-04B — merged:** PostgreSQL concurrency regression tests are merged in backend PR #95. The disposable PostgreSQL CI workflow passed, proving the booking-level and driver-level active-reservation constraints under concurrent inserts.
+## Status rules
 
-**DRV-04C — implemented in PR #96, CI passed, awaiting merge:** an embedded worker expires overdue unpaid reservations only when no payment attempt exists. It atomically marks the assignment FAILED, releases a delivery leg back to READY_FOR_ASSIGNMENT (or returns a ride/legacy parcel booking to MATCHING), expires the accepted offer, conditionally restores an eligible online driver's availability, and records a system booking event. The worker runs in the existing API process; no separate Render service or migration is required.
+- **Merged / CI passed:** the referenced pull request is merged and its recorded GitHub Actions run passed.
+- **Implemented in main:** the code is present in the default branch; this is not staging or production acceptance.
+- **Not verified:** no sufficient staging, browser, deployment, role-separated or production evidence has been established.
+- **Disabled by design:** do not activate without explicit repository-owner approval.
 
-**Important payment safety boundary:** any existing payment attempt blocks automatic expiry. A provider may still confirm a charge after checkout initialization, so an attempt must be reconciled before the reservation can be released. Payment integration remains disabled; enabling it requires a separate verified-payment reconciliation path for abandoned/failed attempts and late provider events.
+## Recent merged backend work verified against PRs and CI
 
-**Remaining DRV-04 work:**
-- DRV-04C: integrate explicit rejection/cancellation/failure release paths and add PostgreSQL race/rollback coverage.
-- DRV-04D: extend integration tests for concurrent verification, retry limits, replay and lifecycle ownership boundaries.
-- DRV-04E: verify assignment lifecycle interactions with hub custody while preserving custody as a separate two-party event.
-- DRV-04F: complete API/frontend contract review, documentation and regression acceptance.
+| Area | Verified state | Evidence |
+|---|---|---|
+| Driver assignment lifecycle | DRV-04A, DRV-04B and DRV-04C are merged. PR #96 merged 5 November 2026; its PostgreSQL/API CI workflow passed. | PRs #93, #95, #96 |
+| Hub recovery execution | D2B recovery-aware readiness, partner assignment, final-mile driver dispatch and exact-executor custody gates are merged; CI passed. | PR #184 |
+| Hub-assisted execution readiness | ER-01–ER-04 and ER-05 regression coverage are merged. Live staging acceptance remains outstanding. | PR #182 and linked ER work |
+| Recipient delivery attempts | Failed recipient-delivery attempts are recorded as non-terminal, idempotent events; they do not complete assignments, consume verification codes or create payouts. CI passed. | PR #216 |
+| Generic integration stop/return | LI-02G-C2 authenticated, client-scoped, idempotent stop and return-request commands are merged. A return request is not proof of physical return. | PR #117 |
+| Partner hub custody earnings | HAT-10C1/10C2 foundations are merged. HAT-10C3E adds one immutable custody earning assessment per accepted package when its confirmed custody interval closes. CI passed. | PR #210 |
+| Sender geography | Public State/LGA lookups and backend validation of sender State/LGA assertions against coordinate-resolved geography are merged. | PRs #187 and #188 |
+| Staging Admin bootstrap | Guarded additional staging Admin seed command is merged; CI passed. | PR #218 |
+| Email diagnostics | Sanitized Resend rejection diagnostics are merged; provider tokens are redacted. CI passed. | PR #219 |
 
-**Not claimed complete:** explicit rejection/cancellation/failure release integration and DRV-04D–DRV-04F remain outstanding. Staging acceptance, migration rollout and production deployment remain separate gates.
+At the time of this audit, no open backend pull request was returned by the repository's open-PR search. This is a point-in-time result, not a guarantee that no new PR can be opened afterward.
 
-See [Driver Assignment Lifecycle Policy](docs/driver-assignment-lifecycle-policy.md) for lifecycle invariants.
+## Sender-to-delivery workflow: current stopping point
 
-## Single-process deployment
+- **SFW-01 — public State/LGA lookup:** merged in backend PR #187.
+- **SFW-02 — sender State → LGA capture:** merged in frontend PR #69.
+- **SFW-03 — sender geography assertions and consistency checks:** backend PR #188 and frontend PR #70 are merged. State/LGA IDs are administrative assertions only; coordinate-based service-zone resolution remains authoritative.
+- **SFW-04D — pricing contract reconciliation:** documented and merged in backend PR #191. LOCAL_DIRECT, HUB_ASSISTED and END_TO_END pricing engines remain distinct; no fallback may invent a price.
+- **Remaining:** SFW-05 quote acceptance/stale-state verification, SFW-06 operational acceptance and SFW-07 staging/release acceptance.
 
-The API, transactional-email outbox worker and unpaid-assignment expiry worker run in one Node process. Render should deploy one backend Web Service using the repository's normal build/install process and `npm start`; no separate worker service is required. Both workers start after the initial database connectivity check, use the same Prisma client, retry after transient failures and stop before Prisma disconnects during SIGTERM/SIGINT shutdown.
+Nigeria reference geography being present or seeded does not establish serviceability. Service-zone boundaries, active parcel availability, directed corridor approval, provider eligibility/capacity and complete pricing are separate gates.
 
-Production environment validation still requires the configured Resend provider and valid outbox encryption key. This change does not alter Render environment variables, create a deployment, or change database credentials.
+## Current HAT dispatch automation boundary
+
+The backend still enforces a safe but partially manual hub-assisted dispatch workflow:
+
+1. An accepted quote creates the delivery-leg plan.
+2. Each hub-assisted leg must pass operational readiness assessment.
+3. An ADMIN must select the executor and vehicle and persist an immutable per-leg execution snapshot.
+4. ADMIN, or an explicitly authorized hub operator with active `canDispatch` membership, may request matching only after that snapshot exists.
+5. Driver acceptance commits the assignment. Assignment is not custody; pickup, hub intake/release and final recipient verification remain separate transitions.
+
+**Not implemented yet:**
+
+- Automatic HAT executor/vehicle selection.
+- Automatic routine dispatch initiation after readiness.
+- Complete offer-expiry, retry and reassignment orchestration for HAT.
+- Exception-only Admin operations; routine executor selection still requires Admin action.
+
+The target is system-orchestrated routine dispatch with Admin policy configuration and exception handling. Do not remove the immutable executor-snapshot gate until automated selection provides equivalent auditability, deterministic eligibility, idempotency and concurrency safety.
+
+The next backend automation slices remain HAT-DSP-01 through HAT-DSP-06: policy/state machine, executor selection, dispatch orchestration, expiry/retry/reassignment, exception operations/observability, and end-to-end verification.
+
+## Other remaining backend acceptance and implementation work
+
+- DRV-04D–DRV-04F lifecycle integration, concurrency/replay coverage, hub-custody interaction and final API/frontend contract closeout remain separate work unless later evidence closes them.
+- HAT-08 operational acceptance, ER-05 live staging acceptance, and DRV-05C/D2B cross-role recovery acceptance remain staging-dependent.
+- Additional HAT-10C earning sources must not be inferred from the custody-specific C3E implementation. Qualifying-service, beneficiary and duplicate-entitlement rules must be explicit for every additional assessment source.
+- SFW-05–SFW-07 remain as listed above.
+- Google Maps server integration exists, but `MAPS_PROVIDER` defaults to disabled. Google Cloud API enablement, server-side key configuration, restrictions and end-to-end staging behavior must be verified separately.
+- Frontend role-separated acceptance, deployment configuration, browser/mobile behavior and customer-to-recipient operational journeys remain release gates.
+
+## Runtime and financial safety boundaries
+
+- The API, transactional-email outbox worker and unpaid-assignment expiry worker run in one Node process using the shared Prisma client. Current Render deployment model: one Web Service with `npm start`; no separate worker service is required.
+- Payment initialization remains hard-disabled. Do not enable checkout or configure live payment credentials without explicit approval.
+- Refund provider submission remains independently gated.
+- Partner payables, hub earnings assessments and settlement/reconciliation records are internal accounting records. They do not initiate external transfers.
+- Driver payouts and partner remittances remain inactive.
+- Accepted quote snapshots, internal execution costs, partner identities and private operational data must not leak into customer-facing responses.
+
+## Verification boundary
+
+This audit used default-branch documentation, recent commits, pull-request merge metadata and associated GitHub Actions runs for the cited PRs. It did not execute the application, inspect deployed environment values, run migrations against staging/production, or perform authenticated browser journeys. Those items remain **Not verified** until recorded with direct evidence.
