@@ -318,3 +318,14 @@ Each record snapshots the partner, verified beneficiary revision, approved agree
 Database uniqueness protects each source identity and policy version; source-specific composite unique indexes prevent duplicate assessments for the same evidence and policy version while leaving room for a future, explicitly versioned reassessment policy. Updates and deletes are rejected. Corrections must be introduced through a future explicit compensating-assessment design, not by editing history.
 
 This slice creates no assessment processors, commission balances, partner payables, remittance records, platform fees, payment attempts, refunds, ledger entries, payouts or settlements. No existing agreement or source event is backfilled. All three source categories remain gated on an explicit assessment service and PostgreSQL concurrency/integrity tests before any operational use.
+
+
+## HAT-10C3-D — receiving earning assessment processor
+
+The receiving processor is invoked inside the same serializable custody-confirmation transaction that persists accepted package attribution and opens its custody interval. It reads the persisted attribution rows; it does not infer package count from booking totals.
+
+Eligibility is fail-closed. An assessment is skipped unless the attribution is ACCEPTED, the source partner is non-null and still matches an ACTIVE/VERIFIED partner, the receiving hub is ACTIVE and still owned by that partner, exactly one event-time approved agreement revision and beneficiary identity revision resolve, exactly one published/effective rate card resolves, and exactly one winning receiving rate row matches the package. Exact-hub rows take precedence over partner-wide rows; ambiguity at the winning specificity produces no assessment. No other partner, hub, currency, category, weight band, agreement or tariff is used as a fallback.
+
+Each assessment records one accepted package, integer minor-unit gross entitlement, the revision's fixed 500-bps commission under `HALF_UP_MINOR_UNIT_V1`, and source, beneficiary, agreement and rate snapshots. The database's source/policy unique index is used with conflict-safe `createMany(skipDuplicates)`, so retries and concurrent confirmation attempts cannot create a second assessment for the same attribution and policy version. The assessment remains append-only.
+
+This is calculation-only. It does not create a commission balance, partner payable, remittance, platform fee, payment, refund, ledger entry, payout or settlement. Ineligible or ambiguous commercial evidence does not block operational intake; it produces no partner assessment and remains visible for later operational review. Database integrity errors still abort the intake transaction.
