@@ -272,6 +272,72 @@ test("completing a non-final leg activates only the next leg and keeps the booki
   assert.equal(bookingEvent.metadata.nextDeliveryLegId, "leg_trunk");
 });
 
+
+test("completing a HAT leg leaves the next leg planned for ER-03 and ER-04 review", async () => {
+  const legUpdates = [];
+  let bookingUpdate;
+  let bookingEvent;
+  const assignment = {
+    id: "assignment_hat_pickup",
+    deliveryLegId: "leg_hat_pickup",
+    deliveryLeg: {
+      id: "leg_hat_pickup", sequence: 1, type: "LOCAL_PICKUP",
+      metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
+    },
+    parcelBookingId: "booking_hat",
+    rideBookingId: null,
+    driverProfileId: "driver_profile_hat",
+    vehicleId: "vehicle_hat",
+    driverProfile: { userId: "driver_user_hat", verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null },
+    parcelBooking: { id: "booking_hat", senderId: "sender_hat", publicReference: "LH-PCL-HAT", pickupServiceZoneId: "zone_origin", destinationServiceZoneId: "zone_destination" },
+    rideBooking: null,
+    status: "ARRIVED_AT_DESTINATION",
+    agreedFareMinor: 1800n,
+    currency: "NGN",
+  };
+  const tx = {
+    serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
+    driverProfile: { findFirst: async () => ({ id: "driver_profile_hat" }), update: async () => ({}) },
+    vehicle: { findFirst: async () => ({ id: "vehicle_hat" }) },
+    driverAssignment: { findUnique: async () => assignment, update: async () => ({}) },
+    verificationToken: {
+      findFirst: async () => ({ id: "token_hat", tokenHash: "hat-delivery-token", failedAttempts: 0 }),
+      updateMany: async () => ({ count: 1 }),
+    },
+    deliveryLeg: {
+      update: async ({ where, data }) => { legUpdates.push({ where, data }); return {}; },
+      findFirst: async () => ({
+        id: "leg_hat_transfer", status: "PLANNED",
+        metadata: { pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
+      }),
+      updateMany: async ({ where, data }) => { legUpdates.push({ where, data }); return { count: 1 }; },
+    },
+    parcelBooking: { update: async ({ data }) => { bookingUpdate = data; return {}; } },
+    bookingEvent: { create: async ({ data }) => { bookingEvent = data; return {}; } },
+    driverPayout: { upsert: async () => ({}) },
+  };
+  const repository = createAssignmentsRepository({ $transaction: callback => callback(tx) });
+  const result = await repository.verifyCode({
+    assignmentId: assignment.id,
+    driverUserId: "driver_user_hat",
+    action: "DELIVERY",
+    tokenHash: "hat-delivery-token",
+    now,
+  });
+
+  assert.equal(result.status, "COMPLETED");
+  assert.equal(result.bookingStatus, "IN_TRANSIT");
+  assert.equal(result.nextDeliveryLegId, null);
+  assert.equal(result.nextLegPendingOperationalReviewId, "leg_hat_transfer");
+  assert.deepEqual(legUpdates, [{
+    where: { id: "leg_hat_pickup" },
+    data: { status: "COMPLETED", completedAt: now },
+  }]);
+  assert.equal(bookingUpdate.status, "IN_TRANSIT");
+  assert.equal(bookingEvent.metadata.nextLegPendingOperationalReviewId, "leg_hat_transfer");
+  assert.equal("nextDeliveryLegId" in bookingEvent.metadata, false);
+});
+
 test("verified recipient handover completes the linked delivery leg in the same transaction", async () => {
   const legUpdates = [];
   let tokenQuery;
