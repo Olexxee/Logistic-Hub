@@ -17,7 +17,8 @@
     "db:validate-foundation-constraints": "node scripts/validate-foundation-constraints.js",
     "postinstall": "npm run db:generate",
     "db:seed:nigeria": "node scripts/seed-nigeria-geography.js",
-    "db:bootstrap:staging-admin": "node scripts/bootstrap-staging-admin.js"
+    "db:bootstrap:staging-admin": "node scripts/bootstrap-staging-admin.js",
+    "db:seed:staging-admin": "node scripts/seed-additional-staging-admin.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
