@@ -58,4 +58,7 @@ export const hubPublicServiceAdminSchema = z.object({
 }).refine(value => !value.unavailableFrom || !value.unavailableUntil || new Date(value.unavailableUntil) > new Date(value.unavailableFrom), {
   message: "Temporary unavailability end must be later than its start.",
   path: ["unavailableUntil"],
+}).refine(value => !value.unavailableUntil || Boolean(value.unavailableFrom), {
+  message: "Temporary unavailability end requires a start time.",
+  path: ["unavailableUntil"],
 });
