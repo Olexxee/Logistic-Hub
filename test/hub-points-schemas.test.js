@@ -10,6 +10,19 @@ test("hub point filters default to Nigeria and bound pagination", () => {
   assert.equal(listHubPointsQuerySchema.safeParse({ lgaName: "Ikeja", limit: "10" }).success, true);
 });
 
+
+test("nearby hub query requires paired valid coordinates and bounds the radius", () => {
+  const base = { latitude: "6.5244", longitude: "3.3792" };
+  assert.equal(listHubPointsQuerySchema.safeParse(base).success, true);
+  assert.equal(listHubPointsQuerySchema.safeParse({ latitude: "6.5" }).success, false);
+  assert.equal(listHubPointsQuerySchema.safeParse({ longitude: "3.3" }).success, false);
+  assert.equal(listHubPointsQuerySchema.safeParse({ ...base, latitude: "91" }).success, false);
+  assert.equal(listHubPointsQuerySchema.safeParse({ ...base, longitude: "181" }).success, false);
+  assert.equal(listHubPointsQuerySchema.safeParse({ ...base, radiusMeters: "50001" }).success, false);
+  assert.equal(listHubPointsQuerySchema.safeParse({ radiusMeters: "5000" }).success, false);
+  assert.equal(listHubPointsQuerySchema.safeParse({ ...base, radiusMeters: "50000" }).success, true);
+});
+
 test("public parcel service configuration requires explicit customer actions", () => {
   const valid = { isDiscoverable: true, acceptsDropOff: true, supportsCollection: false };
   assert.equal(hubPublicServiceAdminSchema.safeParse(valid).success, true);
