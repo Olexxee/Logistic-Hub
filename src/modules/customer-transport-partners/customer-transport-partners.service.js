@@ -25,7 +25,23 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
       const where = {
         status: "APPROVED",
         consentAt: { not: null },
-        partner: { status: "ACTIVE", verificationStatus: "VERIFIED" },
+        partner: {
+          status: "ACTIVE",
+          verificationStatus: "VERIFIED",
+          agreements: {
+            some: {
+              status: "ACTIVE",
+              ...effectiveAt(now),
+              rateCards: {
+                some: {
+                  status: "ACTIVE",
+                  ...effectiveAt(now),
+                  rates: { some: { isActive: true, serviceType: "PARCEL_DELIVERY" } },
+                },
+              },
+            },
+          },
+        },
       };
       const [profiles, total] = await Promise.all([
         prismaClient.transportPartnerPublicProfile.findMany({
