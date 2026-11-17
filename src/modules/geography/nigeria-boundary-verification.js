@@ -1,4 +1,4 @@
-const normalize = value => String(value ?? "")
+const normalizeNigeriaBoundaryName = value => String(value ?? "")
   .normalize("NFKD")
   .replace(/[\u0300-\u036f]/g, "")
   .trim()
