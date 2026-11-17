@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 const coordinate = z.number().finite();
+const httpsUrl = z.string().url().max(2048).refine(value => value.startsWith("https://"), "Public profile URLs must use HTTPS.");
 const packageInput = z.object({
   packageCategory: z.string().trim().min(2).max(80),
   weightGrams: z.number().int().positive().max(100000000),
@@ -27,8 +28,8 @@ export const comparePricesSchema = z.object({
 export const publicProfileInputSchema = z.object({
   displayName: z.string().trim().min(2).max(160),
   description: z.string().trim().min(20).max(1200),
-  logoUrl: z.string().url().max(2048).nullable().optional(),
-  websiteUrl: z.string().url().max(2048).nullable().optional(),
+  logoUrl: httpsUrl.nullable().optional(),
+  websiteUrl: httpsUrl.nullable().optional(),
   consent: z.literal(true),
 }).strict();
 
