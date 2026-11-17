@@ -29,14 +29,14 @@ export function createCustomerTransportPartnersController({ prismaClient, clock 
       const parsed = publicProfileInputSchema.safeParse(req.body);
       if (!parsed.success) return invalid(res, parsed.error.issues);
       try {
-        const result = await service.requestListing({ userId: req.user.id, input: parsed.data });
+        const result = await service.requestListing({ partnerId: req.params.partnerId, userId: req.user.id, input: parsed.data });
         if (result.forbidden) return res.status(403).json({ success: false, error: { code: "PARTNER_OWNER_REQUIRED", message: "Only an active verified transport-partner owner can request public listing." } });
         return res.status(200).json({ success: true, data: result });
       } catch (error) { return next(error); }
     },
     withdrawListing: async (req, res, next) => {
       try {
-        const result = await service.withdrawListing({ userId: req.user.id });
+        const result = await service.withdrawListing({ partnerId: req.params.partnerId, userId: req.user.id });
         if (result.notFound) return res.status(404).json({ success: false, error: { code: "PUBLIC_PROFILE_NOT_FOUND", message: "No public partner profile was found." } });
         return res.status(200).json({ success: true, data: result });
       } catch (error) { return next(error); }
