@@ -22,6 +22,68 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
   const repository = createHubPointsAdminRepository({ prismaClient });
   return {
     list() { return repository.list(); },
+    async getPublicService(hubPointId) {
+      const hub = await prismaClient.hubPoint.findUnique({
+        where: { id: hubPointId },
+        select: { id: true, publicServices: { where: { serviceType: PARCEL_SERVICE } } },
+      });
+      if (!hub) return null;
+      return hub.publicServices[0] ?? {
+        hubPointId,
+        serviceType: PARCEL_SERVICE,
+        isDiscoverable: false,
+        acceptsDropOff: false,
+        supportsCollection: false,
+        customerInstructions: null,
+        publicNotice: null,
+        unavailableFrom: null,
+        unavailableUntil: null,
+        unavailableNotice: null,
+      };
+    },
+    async updatePublicService(hubPointId, input, actorUserId) {
+      return serializableTransaction(prismaClient, async tx => {
+        const hub = await tx.hubPoint.findUnique({
+          where: { id: hubPointId },
+          select: { id: true, publicServices: { where: { serviceType: PARCEL_SERVICE } } },
+        });
+        if (!hub) return null;
+        const before = hub.publicServices[0] ?? null;
+        const data = {
+          serviceType: PARCEL_SERVICE,
+          isDiscoverable: input.isDiscoverable,
+          acceptsDropOff: input.acceptsDropOff,
+          supportsCollection: input.supportsCollection,
+          customerInstructions: input.customerInstructions ?? null,
+          publicNotice: input.publicNotice ?? null,
+          unavailableFrom: input.unavailableFrom ? new Date(input.unavailableFrom) : null,
+          unavailableUntil: input.unavailableUntil ? new Date(input.unavailableUntil) : null,
+          unavailableNotice: input.unavailableNotice ?? null,
+        };
+        const updated = await tx.hubPublicService.upsert({
+          where: { hubPointId_serviceType: { hubPointId, serviceType: PARCEL_SERVICE } },
+          create: { hubPointId, ...data },
+          update: data,
+        });
+        await writeOperationalAuditEvent(tx, {
+          actorUserId, entityType: "HUB_POINT", entityId: hubPointId,
+          action: "HUB_PUBLIC_SERVICE_UPDATED",
+          before: before ? {
+            isDiscoverable: before.isDiscoverable, acceptsDropOff: before.acceptsDropOff,
+            supportsCollection: before.supportsCollection, customerInstructions: before.customerInstructions,
+            publicNotice: before.publicNotice, unavailableFrom: before.unavailableFrom,
+            unavailableUntil: before.unavailableUntil, unavailableNotice: before.unavailableNotice,
+          } : { configured: false },
+          after: {
+            isDiscoverable: updated.isDiscoverable, acceptsDropOff: updated.acceptsDropOff,
+            supportsCollection: updated.supportsCollection, customerInstructions: updated.customerInstructions,
+            publicNotice: updated.publicNotice, unavailableFrom: updated.unavailableFrom,
+            unavailableUntil: updated.unavailableUntil, unavailableNotice: updated.unavailableNotice,
+          },
+        });
+        return updated;
+      });
+    },
     async create(input, actorUserId) {
       return serializableTransaction(prismaClient, async tx => {
         const zone = await tx.serviceZone.findUnique({
