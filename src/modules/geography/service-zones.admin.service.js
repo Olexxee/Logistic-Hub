@@ -1,6 +1,7 @@
 import { createServiceZonesAdminRepository } from "./service-zones.admin.repository.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
 import { validateServiceZoneBoundary, serviceZoneBoundariesOverlapValidated } from "./geojson-boundary.js";
+import { assessParcelZoneActivationReadiness } from "./service-zone-activation-readiness.js";
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
@@ -134,12 +135,28 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
         if (isActive && (!current.state.isActive || !current.state.country.isActive)) throw conflict("GEOGRAPHY_INACTIVE", "A service zone cannot be activated while its state or country is inactive.");
+        let activationReadiness = null;
+        if (isActive && !current.isActive) {
+          activationReadiness = await assessParcelZoneActivationReadiness({
+            tx,
+            zone: current,
+            now: clock(),
+          });
+          if (!activationReadiness.ready) {
+            const error = conflict(
+              "SERVICE_ZONE_NOT_READY",
+              "This service zone cannot be activated until parcel-delivery readiness blockers are resolved.",
+            );
+            error.details = activationReadiness.blockers;
+            throw error;
+          }
+        }
         if (!isActive) {
           const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
           if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before deactivating this service zone.");
         }
         const updated = await r.update(id, { isActive });
-        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_STATUS_UPDATED", before: snapshot(current), after: snapshot(updated) });
+        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_STATUS_UPDATED", before: snapshot(current), after: snapshot(updated), ...(activationReadiness ? { metadata: { activationReadiness: { serviceType: activationReadiness.serviceType, assessedAt: activationReadiness.assessedAt, boundaryStatus: activationReadiness.boundaryStatus, availabilityEffective: activationReadiness.availabilityEffective, pricingConfigured: activationReadiness.pricingConfigured, blockers: activationReadiness.blockers } } } : {}) });
         return updated;
       });
     },
