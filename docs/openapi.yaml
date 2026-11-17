@@ -9689,7 +9689,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
-  /transport-partners:
+  /customer/transport-partners:
     get:
       operationId: listCustomerTransportPartners
       summary: List approved public transport partners
@@ -9729,7 +9729,7 @@ paths:
                             websiteUrl: { type: string, nullable: true }
                             coverageCorridors: { type: array, items: { type: string } }
                       pagination: { type: object }
-  /transport-partners/compare-prices:
+  /customer/transport-partners/compare-prices:
     post:
       operationId: comparePublicTransportPartnerPrices
       summary: Compare public contracted partner prices without creating a booking quote
