@@ -195,12 +195,22 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
         filters.push(Prisma.sql`(hp.name ILIKE ${pattern} OR hp.address ILIKE ${pattern})`);
       }
 
+      const searchKey = JSON.stringify({
+        latitude: query.latitude,
+        longitude: query.longitude,
+        radiusMeters,
+        countryCode: query.countryCode,
+        stateCode: query.stateCode ?? null,
+        serviceZoneId: query.serviceZoneId ?? null,
+        lgaName: query.lgaName ?? null,
+        q: query.q ?? null,
+      });
       let cursorDistance = null;
       let cursorId = null;
       if (query.cursor) {
         try {
           const decoded = JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8"));
-          if (decoded?.v !== 1 || !Number.isFinite(decoded.distanceMeters) ||
+          if (decoded?.v !== 1 || decoded.searchKey !== searchKey || !Number.isFinite(decoded.distanceMeters) ||
               typeof decoded.id !== "string" || !decoded.id) {
             throw new Error("Invalid nearby cursor");
           }
@@ -252,6 +262,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
       const last = pageRanks[pageRanks.length - 1];
       const nextCursor = hasMore ? Buffer.from(JSON.stringify({
         v: 1,
+        searchKey,
         distanceMeters: Number(last.distanceMeters),
         id: last.id,
       })).toString("base64url") : null;
