@@ -38,4 +38,5 @@ test("public listing requires explicit partner consent and a useful description"
   assert.equal(publicProfileInputSchema.safeParse(base).success, true);
   assert.equal(publicProfileInputSchema.safeParse({ ...base, consent: false }).success, false);
   assert.equal(publicProfileInputSchema.safeParse({ ...base, description: "Short" }).success, false);
+  assert.equal(publicProfileInputSchema.safeParse({ ...base, websiteUrl: "http://example.com" }).success, false);
 });
