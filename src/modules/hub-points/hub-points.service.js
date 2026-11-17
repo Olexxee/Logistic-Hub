@@ -164,6 +164,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
       // Nearby discovery uses PostgreSQL Haversine distance, filtering and ordering
       // before LIMIT. The cursor binds the last exact distance and hub ID.
       const { Prisma } = await import("@prisma/client");
+      const radiusMeters = query.radiusMeters ?? 10000;
       const distanceExpression = Prisma.sql`(
         6371000.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
           POWER(SIN(RADIANS(hp.latitude::double precision - ${query.latitude}) / 2.0), 2.0) +
