@@ -8,7 +8,7 @@ function fail(message) { throw new Error(message); }
 async function run() {
   if (!process.env.DATABASE_URL) fail("DATABASE_URL is required. No database connection was attempted.");
   const url = new URL(process.env.DATABASE_URL);
-  const databaseName = decodeURIComponent(url.pathname.replace(/^\\/+/, "").split("/")[0] ?? "");
+  const databaseName = decodeURIComponent(url.pathname.replace(/^\/+/, "").split("/")[0] ?? "");
   if (!databaseName) fail("DATABASE_URL must include a database name.");
 
   const client = new PrismaClient();
