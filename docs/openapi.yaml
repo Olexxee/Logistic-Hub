@@ -9766,7 +9766,12 @@ paths:
         '200': { description: Read-only comparison result. No booking, shipment or quote is created. }
         '400': { description: Invalid package or coordinate input. }
         '409': { description: Route is not serviceable or cannot be resolved safely. }
-  /partner-public-listing/request:
+  /partner-public-listing/{partnerId}/request:
+    parameters:
+      - in: path
+        name: partnerId
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 128 }
     put:
       operationId: requestTransportPartnerPublicListing
       summary: Submit an owner-consented public partner profile for admin approval
