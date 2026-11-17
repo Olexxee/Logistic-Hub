@@ -44,7 +44,7 @@ export async function assessParcelZoneActivationReadiness({ tx, zone, now }) {
         id: { not: zone.id },
         state: { isActive: true, country: { isActive: true } },
       },
-      select: { id: true, boundaryGeoJson: true },
+      select: { id: true, boundaryGeoJson: true, availability: { where: { serviceType }, select: { isEnabled: true, startsAt: true, endsAt: true } } },
     }),
   ]);
 
@@ -63,6 +63,7 @@ export async function assessParcelZoneActivationReadiness({ tx, zone, now }) {
 
   if (boundaryResult.valid) {
     for (const other of activeZones) {
+      if (!availabilityIsEffective(other.availability[0], now)) continue;
       if (other.boundaryGeoJson == null || !validateServiceZoneBoundary(other.boundaryGeoJson).valid) continue;
       if (serviceZoneBoundariesOverlapValidated(zone.boundaryGeoJson, other.boundaryGeoJson)) {
         blockers.push("ACTIVE_ZONE_BOUNDARY_OVERLAP");
