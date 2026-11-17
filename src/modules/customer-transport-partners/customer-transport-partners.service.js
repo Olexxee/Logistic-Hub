@@ -126,7 +126,12 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
           select: { partnerId: true, displayName: true, description: true, logoUrl: true, websiteUrl: true },
         });
         const byPartner = new Map(profiles.map(profile => [profile.partnerId, profile]));
-        const options = assessment.options.filter(option => byPartner.has(option.partnerId)).map(option => {
+        const seenPartners = new Set();
+        const options = assessment.options.filter(option => {
+          if (!byPartner.has(option.partnerId) || seenPartners.has(option.partnerId)) return false;
+          seenPartners.add(option.partnerId);
+          return true;
+        }).map(option => {
           const profile = byPartner.get(option.partnerId);
           return {
             partner: publicProfileView(profile),
