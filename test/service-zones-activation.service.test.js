@@ -18,13 +18,13 @@ function fixture({ boundaryGeoJson = boundary, availability = { isEnabled: true,
     serviceZone: {
       findUnique: async () => zone,
       update: async ({ data }) => { updated = { ...zone, ...data }; return updated; },
-      findMany: async () => [],
+      findMany: async () => [{ ...zone, availability: availability ? [{ serviceType: "PARCEL_DELIVERY", ...availability }] : [], pricingRules: localPricing ? [{ serviceType: "PARCEL_DELIVERY" }] : [] }],
     },
     serviceAvailability: {
       findUnique: async () => availability,
       upsert: async ({ create, update }) => ({ id: "availability-1", ...create, ...update }),
     },
-    pricingRule: { findFirst: async ({ where }) => where.serviceZoneId === null ? null : localPricing },
+    pricingRule: { findMany: async () => [] },
     hubPoint: { count: async () => 0 },
     operationalAuditEvent: { create: async ({ data }) => { auditEvents.push(data); return data; } },
   };
