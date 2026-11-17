@@ -1598,8 +1598,8 @@ paths:
     get:
       tags: [Hub points]
       operationId: listActiveHubPoints
-      summary: List active parcel drop-off and collection points
-      description: Only active hub points in active zones with current parcel-service availability are returned.
+      summary: List publicly discoverable parcel hubs
+      description: Only active hubs explicitly configured for customer drop-off and/or collection, in active zones with current parcel-service availability and eligible partner ownership, are returned. Temporary service closures are excluded.
       x-implementation-status: implemented
       security: []
       parameters:
@@ -1642,13 +1642,22 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, name, address, latitude, longitude, serviceZone]
+                          required: [id, name, address, latitude, longitude, serviceZone, publicService]
                           properties:
                             id: { type: string }
                             name: { type: string }
                             address: { type: string }
                             latitude: { type: string }
                             longitude: { type: string }
+                            publicService:
+                              type: object
+                              additionalProperties: false
+                              required: [acceptsDropOff, supportsCollection, customerInstructions, publicNotice]
+                              properties:
+                                acceptsDropOff: { type: boolean }
+                                supportsCollection: { type: boolean }
+                                customerInstructions: { type: [string, 'null'], maxLength: 500 }
+                                publicNotice: { type: [string, 'null'], maxLength: 500 }
                             serviceZone:
                               type: object
                               required: [id, code, name, lga, state]
@@ -1668,6 +1677,60 @@ paths:
                       nextCursor: { type: [string, 'null'] }
         '400':
           $ref: '#/components/responses/ValidationError'
+  /hub-points/admin/{hubPointId}/public-service:
+    get:
+      tags: [Admin]
+      operationId: getAdminHubPublicService
+      summary: Read customer-facing parcel hub settings
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: hubPointId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200': { description: Current public service settings; an unconfigured service is returned with all capabilities disabled. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Admin]
+      operationId: updateAdminHubPublicService
+      summary: Configure customer-facing parcel hub visibility and actions
+      description: Explicit opt-in is required. This does not change operational hub status or booking-time serviceability checks. Changes are audited.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: hubPointId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [isDiscoverable, acceptsDropOff, supportsCollection]
+              properties:
+                isDiscoverable: { type: boolean, default: false }
+                acceptsDropOff: { type: boolean, default: false }
+                supportsCollection: { type: boolean, default: false }
+                customerInstructions: { type: [string, 'null'], maxLength: 500 }
+                publicNotice: { type: [string, 'null'], maxLength: 500 }
+                unavailableFrom: { type: [string, 'null'], format: date-time }
+                unavailableUntil: { type: [string, 'null'], format: date-time }
+                unavailableNotice: { type: [string, 'null'], maxLength: 500 }
+      responses:
+        '200': { description: Public service settings updated and audited. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /hub-points/admin:
     get:
       tags: [Admin]
