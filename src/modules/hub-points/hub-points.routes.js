@@ -51,7 +51,7 @@ export function createHubPointsRouter({ prismaClient = prisma, authMiddleware = 
   router.patch("/admin/:hubPointId/status", authMiddleware, requireAdmin, admin.setStatus);
   router.patch("/admin/:hubPointId/operator-verification", authMiddleware, requireAdmin, admin.reviewOperator);
 
-  router.get("/discover", async (req, res, next) => {
+  router.get("/discover", (req, res, next) => {
     const parsed = listHubPointsQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       return res.status(400).json({
@@ -63,15 +63,14 @@ export function createHubPointsRouter({ prismaClient = prisma, authMiddleware = 
         },
       });
     }
-    try {
-      const result = await service.listDiscoverable(parsed.data);
-      return res.status(200).json({
+    req.validatedQuery = parsed.data;
+    return asyncWrapper(async (request, response) => {
+      const result = await service.listDiscoverable(request.validatedQuery);
+      return response.status(200).json({
         success: true,
         data: { items: result.data, nextCursor: result.nextCursor },
       });
-    } catch (error) {
-      return next(error);
-    }
+    })(req, res, next);
   });
 
   router.get("/", async (req, res, next) => {
