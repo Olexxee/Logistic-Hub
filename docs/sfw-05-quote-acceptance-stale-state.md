@@ -59,7 +59,7 @@ The review branch adds service-level regressions for both route-mode transitions
 - A previously offered `LOCAL_DIRECT` platform quote is rejected when the current route resolves as `END_TO_END`.
 - A previously offered `END_TO_END` partner quote is rejected when the current route resolves as `LOCAL_DIRECT`.
 
-Existing coverage remains for hub-assisted route changes, operational tariff changes, quote expiry and acceptance replay. CI must pass before merge.
+Existing coverage remains for hub-assisted route changes, operational tariff changes, quote expiry and acceptance replay. Backend CI run #43992127042 passed; staging acceptance remains required before release sign-off.
 
 ## 6. Explicit non-goals
 
