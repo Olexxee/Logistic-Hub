@@ -54,7 +54,7 @@ test("activation readiness accepts effective global pricing fallback", async () 
 
 test("activation readiness blocks overlap with an already-active service zone", async () => {
   const result = await assessParcelZoneActivationReadiness({
-    tx: transaction({ activeZones: [{ id: "zone-2", boundaryGeoJson: overlappingBoundary }] }),
+    tx: transaction({ activeZones: [{ id: "zone-2", boundaryGeoJson: overlappingBoundary, availability: [{ isEnabled: true, startsAt: null, endsAt: null }] }] }),
     zone: zone(),
     now,
   });
@@ -64,6 +64,15 @@ test("activation readiness blocks overlap with an already-active service zone", 
 test("activation readiness skips invalid existing boundaries rather than masking the new zone's readiness", async () => {
   const result = await assessParcelZoneActivationReadiness({
     tx: transaction({ activeZones: [{ id: "zone-2", boundaryGeoJson: { type: "Polygon", coordinates: [] } }] }),
+    zone: zone(),
+    now,
+  });
+  assert.equal(result.ready, true);
+});
+
+test("activation readiness does not block overlap with a zone that does not currently offer parcel delivery", async () => {
+  const result = await assessParcelZoneActivationReadiness({
+    tx: transaction({ activeZones: [{ id: "zone-2", boundaryGeoJson: overlappingBoundary, availability: [{ isEnabled: false, startsAt: null, endsAt: null }] }] }),
     zone: zone(),
     now,
   });
