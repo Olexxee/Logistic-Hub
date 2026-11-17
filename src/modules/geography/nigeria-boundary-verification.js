@@ -74,7 +74,14 @@ function duplicateValues(rows, key) {
   return [...groups.entries()].filter(([, values]) => values.length > 1);
 }
 
-function normalizeState(value) {\n  const key = normalize(value);\n  return FCT_NAMES.has(key) ? "federal capital territory" : key;\n}\n\nfunction isFct(value) {\n  return FCT_NAMES.has(normalize(value));\n}
+function normalizeState(value) {
+  const key = normalize(value);
+  return FCT_NAMES.has(key) ? "federal capital territory" : key;
+}
+
+function isFct(value) {
+  return FCT_NAMES.has(normalize(value));
+}
 
 export function buildNigeriaBoundaryVerificationReport({
   countries = [], states = [], lgas = [], stateFeatureCollection, lgaFeatureCollection,
