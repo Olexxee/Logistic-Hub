@@ -155,8 +155,23 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
           if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before changing the service zone's LGA.");
         }
+        let boundaryReadiness = null;
+        if (current.isActive && Object.hasOwn(input, "boundaryGeoJson")) {
+          const nextZone = { ...current, ...input };
+          const enabledServices = current.availability.filter(item => item.isEnabled);
+          for (const availability of enabledServices) {
+            boundaryReadiness ??= [];
+            boundaryReadiness.push(await assertServiceActivationReady({
+              repository: r, zone: nextZone, serviceType: availability.serviceType, now: clock(),
+            }));
+          }
+        }
         const updated = await r.update(id, input);
-        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_UPDATED", before: snapshot(current), after: snapshot(updated) });
+        await writeOperationalAuditEvent(tx, {
+          actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_UPDATED",
+          before: snapshot(current), after: snapshot(updated),
+          ...(boundaryReadiness ? { metadata: { boundaryChangeReadiness: boundaryReadiness } } : {}),
+        });
         return updated;
       });
     },
