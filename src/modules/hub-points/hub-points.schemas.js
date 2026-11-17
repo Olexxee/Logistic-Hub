@@ -6,6 +6,39 @@ export const listHubPointsQuerySchema = z.object({
   lgaName: z.string().trim().min(1).max(100).optional(),
   serviceZoneId: z.string().trim().min(1).max(128).optional(),
   q: z.string().trim().min(1).max(120).optional(),
-  cursor: z.string().trim().min(1).max(128).optional(),
+  latitude: z.coerce.number().finite().min(-90).max(90).optional(),
+  longitude: z.coerce.number().finite().min(-180).max(180).optional(),
+  radiusMeters: z.coerce.number().int().min(1).max(50000).optional(),
+  cursor: z.string().trim().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
-}).strict();
+}).strict().superRefine((query, context) => {
+  const hasLatitude = query.latitude !== undefined;
+  const hasLongitude = query.longitude !== undefined;
+  if (hasLatitude !== hasLongitude) {
+    context.addIssue({
+      code: "custom",
+      message: "Latitude and longitude must be supplied together.",
+      path: [hasLatitude ? "longitude" : "latitude"],
+    });
+  }
+  if (query.radiusMeters !== undefined && !(hasLatitude && hasLongitude)) {
+    context.addIssue({
+      code: "custom",
+      message: "A radius requires both latitude and longitude.",
+      path: ["radiusMeters"],
+    });
+  }
+  if (hasLatitude && hasLongitude && query.cursor) {
+    try {
+      const cursor = JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8"));
+      if (cursor?.v !== 1 || !Number.isFinite(cursor.distanceMeters) ||
+          typeof cursor.id !== "string" || !cursor.id) throw new Error("Invalid cursor");
+    } catch {
+      context.addIssue({
+        code: "custom",
+        message: "The nearby cursor is invalid. Restart the search.",
+        path: ["cursor"],
+      });
+    }
+  }
+});
