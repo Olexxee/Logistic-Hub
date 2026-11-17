@@ -7,6 +7,7 @@ export function createHubPointsAdminRepository({ prismaClient }) {
         orderBy: [{ createdAt: "desc" }],
         include: {
           partner: { select: { id: true, displayName: true, status: true, verificationStatus: true } },
+          publicServices: true,
           serviceZone: { include: { lga: true, state: { include: { country: true } } } },
         },
       });
