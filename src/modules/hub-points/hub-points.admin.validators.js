@@ -42,3 +42,20 @@ export const hubOperatorVerificationSchema = z.object({
   verificationStatus: z.enum(["PENDING", "VERIFIED", "REJECTED", "EXPIRED"]),
   notes: z.string().trim().max(500).optional(),
 }).strict();
+
+export const hubPublicServiceAdminSchema = z.object({
+  isDiscoverable: z.boolean(),
+  acceptsDropOff: z.boolean(),
+  supportsCollection: z.boolean(),
+  customerInstructions: z.string().trim().max(500).nullable().optional(),
+  publicNotice: z.string().trim().max(500).nullable().optional(),
+  unavailableFrom: z.string().datetime({ offset: true }).nullable().optional(),
+  unavailableUntil: z.string().datetime({ offset: true }).nullable().optional(),
+  unavailableNotice: z.string().trim().max(500).nullable().optional(),
+}).strict().refine(value => !value.isDiscoverable || value.acceptsDropOff || value.supportsCollection, {
+  message: "A discoverable parcel hub must offer drop-off, collection, or both.",
+  path: ["isDiscoverable"],
+}).refine(value => !value.unavailableFrom || !value.unavailableUntil || new Date(value.unavailableUntil) > new Date(value.unavailableFrom), {
+  message: "Temporary unavailability end must be later than its start.",
+  path: ["unavailableUntil"],
+});
