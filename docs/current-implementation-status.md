@@ -1,6 +1,6 @@
 # Current implementation status — 16 November 2026
 
-**Audited source:** backend `main`, HEAD `02cf58a7e001b2853c05f22ca04df482291a97bf` (merge of PR #219). This document replaces the stale DRV-04C stopping-point note that previously remained after PR #96 had merged.
+**Audited source:** backend `main`, HEAD `484a0d2e0e4c769e1588e8a40e4fa802f61c35a4` (merge of PR #222).
 
 ## Status rules
 
@@ -21,7 +21,7 @@
 | Partner hub custody earnings | HAT-10C1/10C2 foundations are merged. HAT-10C3E adds one immutable custody earning assessment per accepted package when its confirmed custody interval closes. CI passed. | PR #210 |
 | Sender geography | Public State/LGA lookups and backend validation of sender State/LGA assertions against coordinate-resolved geography are merged. | PRs #187 and #188 |
 | Staging Admin bootstrap | Guarded additional staging Admin seed command is merged; CI passed. | PR #218 |
-| Email diagnostics | Sanitized Resend rejection diagnostics are merged; provider tokens are redacted. CI passed. | PR #219 |
+| Email diagnostics | Sanitized Resend rejection diagnostics are merged; provider tokens are redacted. CI passed. | PR #219 |\n| Quote acceptance revalidation | SFW-05 backend acceptance-time route, currency, commercial-version, package and amount revalidation is merged. Backend CI passed. Staging acceptance remains pending. | PR #222 |
 
 Before this documentation PR was opened, the repository's open-PR search returned no backend implementation PRs. PR #220 is the current documentation-only reconciliation PR. This is a point-in-time result, not a guarantee that no new PR can be opened afterward.
 
