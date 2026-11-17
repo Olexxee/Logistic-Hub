@@ -1,6 +1,6 @@
 # CUS-02B — Public Hub Discovery Backend Audit
 
-**Status:** Source audit complete; implementation not started.
+**Status:** Backend public eligibility and admin configuration implemented in PR #226; coordinate/radius discovery and frontend Explore remain pending.
 **Scope:** Customer-facing discovery of parcel hubs and service coverage.
 **Repositories:** `Olexxee/Logistic-Hub` and `Olexxee/logistic-frontend`
 **Parent blueprint:** Frontend `docs/customer-dashboard-explore-blueprint-cus-02.md`
@@ -131,6 +131,20 @@ Keep the existing geography endpoint conceptually separate. The first release ca
 
 ## 5. Implementation sequence
 
+### Implementation progress (2026-11-17)
+
+**CUS-02B1A — explicit public parcel-service eligibility (PR #226):**
+- Added `HubPublicService`, uniquely scoped to hub and service type; all customer-facing flags default off.
+- Added ADMIN-only read/update endpoints with operational audit events.
+- Added independent drop-off and collection flags, customer instructions/notices, and validated temporary closure windows.
+- Public listing now requires explicit opt-in, at least one customer action, active hub and geography, effective parcel availability, active/verified partner ownership when applicable, and no active closure.
+- Public response projection includes only customer-facing action flags/instructions/notices.
+- Added schema validation and a PostgreSQL integration scenario proving a hub remains hidden before opt-in.
+
+**Not yet implemented:** coordinate/radius validation, database-side distance filtering/order, distance-aware cursor pagination, and frontend Explore. These remain merge-gated work; PR #226 does not claim them.
+
+## 6. Implementation sequence
+
 ### CUS-02B1 — Backend public hub contract
 1. Confirm database spatial capabilities and deployment compatibility.
 2. Add the service-scoped public hub configuration model and migration.
@@ -162,7 +176,7 @@ Keep the existing geography endpoint conceptually separate. The first release ca
 - Cross-customer and operational data are not exposed.
 - Verify desktop/mobile layout, keyboard navigation, loading, empty, error and retry states.
 
-## 6. Explicit non-goals
+## 7. Explicit non-goals
 
 - No passenger ride discovery or booking.
 - No public driver directory or live driver tracking.
@@ -172,7 +186,7 @@ Keep the existing geography endpoint conceptually separate. The first release ca
 - No polygon map until an approved public geometry contract exists.
 - No promise that a listed hub guarantees a parcel can be accepted; booking/acceptance and operational checks remain authoritative.
 
-## 7. Merge and rollout gates
+## 8. Merge and rollout gates
 
 - Backend schema/OpenAPI/route/integration CI must pass on the final PR head.
 - Frontend typecheck and production build must pass on the final PR head.
