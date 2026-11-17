@@ -123,7 +123,7 @@ export function buildNigeriaBoundaryVerificationReport({
   }
   for (const [key, features] of stateFeatureMatches) {
     if (features.length > 1) issues.push({ code: "DUPLICATE_SOURCE_STATE_FEATURE", state: key, count: features.length });
-    if (!countryStates.some(state => normalize(state.name) === key)) {
+    if (!countryStates.some(state => normalizeState(state.name) === key)) {
       const name = firstProperty(featureProperties(features[0]), ["statename", "state_name", "shapeName", "NAME_1", "name"]);
       issues.push({ code: "UNMATCHED_SOURCE_STATE_FEATURE", state: name });
     }
@@ -133,7 +133,7 @@ export function buildNigeriaBoundaryVerificationReport({
   for (const lga of countryLgas) {
     const state = countryStates.find(row => row.id === lga.stateId);
     if (!state) continue;
-    const key = `${normalize(state.name)}|${normalize(lga.name)}`;
+    const key = `${normalizeState(state.name)}|${normalize(lga.name)}`;
     dbLgaByParentAndName.set(key, [...(dbLgaByParentAndName.get(key) ?? []), lga]);
   }
   const sourceLgaKeys = new Map();
@@ -148,7 +148,7 @@ export function buildNigeriaBoundaryVerificationReport({
       issues.push({ code: "SOURCE_LGA_IDENTITY_MISSING", lga: lgaName, state: stateName });
       continue;
     }
-    const key = `${normalize(stateName)}|${normalize(lgaName)}`;
+    const key = `${normalizeState(stateName)}|${normalize(lgaName)}`;
     sourceLgaKeys.set(key, [...(sourceLgaKeys.get(key) ?? []), feature]);
     const dbMatches = dbLgaByParentAndName.get(key) ?? [];
     if (dbMatches.length !== 1) {
