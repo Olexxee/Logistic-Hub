@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCustomerOverviewRepository } from "../src/modules/customer/customer-overview.repository.js";
+import { createCustomerOverviewRepository } from "./customer-overview.repository.js";
 
 test("customer overview repository scopes aggregates and recent deliveries to the authenticated sender", async () => {
   const captured = {};
