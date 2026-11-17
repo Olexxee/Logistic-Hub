@@ -10,8 +10,8 @@ export function createCustomerTransportPartnersRouter({
 } = {}) {
   const router = Router();
   const controller = createCustomerTransportPartnersController({ prismaClient, clock });
-  router.get("/transport-partners", authMiddleware, roleMiddleware("CUSTOMER"), asyncWrapper(controller.directory));
-  router.post("/transport-partners/compare-prices", authMiddleware, roleMiddleware("CUSTOMER"), asyncWrapper(controller.compare));
+  router.get("/customer/transport-partners", authMiddleware, roleMiddleware("CUSTOMER"), asyncWrapper(controller.directory));
+  router.post("/customer/transport-partners/compare-prices", authMiddleware, roleMiddleware("CUSTOMER"), asyncWrapper(controller.compare));
   router.put("/partner-public-listing/:partnerId/request", authMiddleware, roleMiddleware("PARTNER_OPERATOR"), asyncWrapper(controller.requestListing));
   router.delete("/partner-public-listing/:partnerId/request", authMiddleware, roleMiddleware("PARTNER_OPERATOR"), asyncWrapper(controller.withdrawListing));
   router.get("/admin/partner-public-listings", authMiddleware, roleMiddleware("ADMIN"), asyncWrapper(controller.reviewQueue));
