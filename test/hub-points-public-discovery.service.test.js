@@ -33,7 +33,7 @@ test("public hub discovery requires explicit parcel actions and eligible partner
     clock: () => new Date("2026-11-17T12:00:00.000Z"),
   });
 
-  const result = await service.listActive({ countryCode: "NG", limit: 20 });
+  const result = await service.listDiscoverable({ countryCode: "NG", limit: 20 });
 
   const publicEligibility = args.where.publicServices.some;
   assert.equal(args.where.status, "ACTIVE");
