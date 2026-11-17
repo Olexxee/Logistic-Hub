@@ -128,7 +128,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         }
         if (current.isActive && Object.hasOwn(input, "boundaryGeoJson")) {
           const readiness = await assessParcelZoneActivationReadiness({
-            tx,
+            repository: r,
             zone: { ...current, ...input },
             now: clock(),
           });
@@ -153,7 +153,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         let activationReadiness = null;
         if (isActive && !current.isActive) {
           activationReadiness = await assessParcelZoneActivationReadiness({
-            tx,
+            repository: r,
             zone: current,
             now: clock(),
           });
