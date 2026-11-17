@@ -3,21 +3,35 @@ import assert from "node:assert/strict";
 import { createServiceZonesAdminService } from "../src/modules/geography/service-zones.admin.service.js";
 
 const now = new Date("2026-10-31T12:00:00.000Z");
-function fixture({ activeHubs = 0, availability = [{ id: "availability-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }], lgaId = null } = {}) {
+const square = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
+const overlappingSquare = { type: "Polygon", coordinates: [[[3.5, 6.5], [4.5, 6.5], [4.5, 7.5], [3.5, 7.5], [3.5, 6.5]]] };
+
+function fixture({
+  activeHubs = 0,
+  availability = [{ id: "availability-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
+  lgaId = null,
+  zoneActive = true,
+  boundaryGeoJson = square,
+  pricingRules = [{ id: "pricing-1", serviceZoneId: "zone-1" }],
+  overlappingZones = [],
+} = {}) {
   const zone = {
-    id: "zone-1", stateId: "state-1", lgaId, code: "ZONE1", name: "Central Zone", isActive: true,
+    id: "zone-1", stateId: "state-1", lgaId, code: "ZONE1", name: "Central Zone", isActive: zoneActive,
+    boundaryGeoJson,
     state: { id: "state-1", isActive: true, country: { id: "country-1", isActive: true } },
     availability,
   };
   let updatedZone = null;
   let upsertedAvailability = null;
-  let auditEvents = [];
+  const auditEvents = [];
   let updateCalls = 0;
   const tx = {
     serviceZone: {
       findUnique: async () => zone,
+      findMany: async () => overlappingZones,
       update: async ({ data }) => { updateCalls++; updatedZone = { ...zone, ...data }; return updatedZone; },
     },
+    pricingRule: { findMany: async () => pricingRules },
     hubPoint: { count: async () => activeHubs },
     lGA: { findUnique: async ({ where }) => ({ id: where.id, stateId: "state-1" }) },
     serviceAvailability: {
@@ -48,6 +62,64 @@ test("service zone cannot be deactivated while active hubs remain", async () => 
   });
   assert.equal(f.updateCalls, 0);
   assert.equal(f.auditEvents.length, 0);
+});
+
+test("activation rejects a missing boundary before changing zone status", async () => {
+  const f = fixture({ zoneActive: false, boundaryGeoJson: null });
+  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "BOUNDARY_MISSING", statusCode: 409 });
+  assert.equal(f.updateCalls, 0);
+  assert.equal(f.auditEvents.length, 0);
+});
+
+test("activation rejects a zone with no enabled service types", async () => {
+  const f = fixture({ zoneActive: false, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: false }] });
+  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "SERVICE_AVAILABILITY_REQUIRED", statusCode: 409 });
+  assert.equal(f.updateCalls, 0);
+});
+
+test("activation rejects enabled service availability outside its effective window", async () => {
+  const f = fixture({ zoneActive: false, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: new Date("2026-11-01T00:00:00.000Z"), endsAt: null }] });
+  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "SERVICE_AVAILABILITY_INACTIVE", statusCode: 409 });
+  assert.equal(f.updateCalls, 0);
+});
+
+test("activation rejects missing effective service pricing", async () => {
+  const f = fixture({ zoneActive: false, pricingRules: [] });
+  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "PRICING_UNAVAILABLE", statusCode: 409 });
+  assert.equal(f.updateCalls, 0);
+  assert.equal(f.auditEvents.length, 0);
+});
+
+test("activation rejects overlap with an active zone offering the same service", async () => {
+  const f = fixture({
+    zoneActive: false,
+    overlappingZones: [{
+      id: "zone-2", code: "ZONE2", boundaryGeoJson: overlappingSquare,
+      state: { isActive: true, country: { isActive: true } },
+      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
+    }],
+  });
+  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP", statusCode: 409 });
+  assert.equal(f.updateCalls, 0);
+  assert.equal(f.auditEvents.length, 0);
+});
+
+test("successful activation records the service-specific readiness snapshot", async () => {
+  const f = fixture({ zoneActive: false });
+  const result = await f.service.setActive("zone-1", true, "admin-1");
+  assert.equal(result.isActive, true);
+  assert.equal(f.auditEvents.length, 1);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].serviceType, "PARCEL_DELIVERY");
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, true);
+});
+
+test("availability can be configured before a zone is activated", async () => {
+  const f = fixture({ zoneActive: false, availability: [] });
+  const result = await f.service.setAvailability("zone-1", {
+    serviceType: "PARCEL_DELIVERY", isEnabled: true,
+  }, "admin-1");
+  assert.equal(result.isEnabled, true);
+  assert.equal(f.auditEvents.length, 1);
 });
 
 test("parcel delivery cannot be disabled while active hubs remain", async () => {
@@ -87,4 +159,13 @@ test("active hubs may remain when parcel availability is updated without closing
   assert.equal(f.auditEvents[0].action, "SERVICE_ZONE_AVAILABILITY_UPDATED");
   assert.equal(f.auditEvents[0].metadata.configChanged, true);
   assert.equal(Object.hasOwn(f.auditEvents[0].after, "config"), false);
+});
+
+test("enabling a service on an already active zone is also readiness-gated", async () => {
+  const f = fixture({ availability: [] , pricingRules: [] });
+  await assert.rejects(f.service.setAvailability("zone-1", {
+    serviceType: "PASSENGER_RIDE", isEnabled: true,
+  }, "admin-1"), { code: "PRICING_UNAVAILABLE", statusCode: 409 });
+  assert.equal(f.upsertedAvailability, null);
+  assert.equal(f.auditEvents.length, 0);
 });
