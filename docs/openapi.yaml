@@ -9688,6 +9688,157 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /transport-partners:
+    get:
+      operationId: listCustomerTransportPartners
+      summary: List approved public transport partners
+      tags: [Customer]
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Approved public profiles and currently published parcel corridors.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: object
+                    required: [items, pagination]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [displayName, description, coverageCorridors]
+                          properties:
+                            displayName: { type: string }
+                            description: { type: string }
+                            logoUrl: { type: string, nullable: true }
+                            websiteUrl: { type: string, nullable: true }
+                            coverageCorridors: { type: array, items: { type: string } }
+                      pagination: { type: object }
+  /transport-partners/compare-prices:
+    post:
+      operationId: comparePublicTransportPartnerPrices
+      summary: Compare public contracted partner prices without creating a booking quote
+      tags: [Customer]
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pickup, destination, packages]
+              properties:
+                pickup: { $ref: '#/components/schemas/Coordinates' }
+                destination: { $ref: '#/components/schemas/Coordinates' }
+                currency: { type: string, default: NGN, minLength: 3, maxLength: 3 }
+                packages:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [packageCategory, weightGrams]
+                    properties:
+                      packageCategory: { type: string, minLength: 2, maxLength: 80 }
+                      weightGrams: { type: integer, minimum: 1 }
+                      lengthMm: { type: integer, minimum: 1 }
+                      widthMm: { type: integer, minimum: 1 }
+                      heightMm: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: 'Read-only comparison result. No booking, shipment or quote is created.' }
+        '400': { description: Invalid package or coordinate input. }
+        '409': { description: Route is not serviceable or cannot be resolved safely. }
+  /partner-public-listing/{partnerId}/request:
+    parameters:
+      - in: path
+        name: partnerId
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 128 }
+    put:
+      operationId: requestTransportPartnerPublicListing
+      summary: Submit an owner-consented public partner profile for admin approval
+      tags: [Transport Partners]
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [displayName, description, consent]
+              properties:
+                displayName: { type: string, minLength: 2, maxLength: 160 }
+                description: { type: string, minLength: 20, maxLength: 1200 }
+                logoUrl: { type: string, format: uri, nullable: true }
+                websiteUrl: { type: string, format: uri, nullable: true }
+                consent: { type: boolean, const: true }
+      responses:
+        '200': { description: Public listing consent recorded and submitted for admin review. }
+        '403': { description: An active verified partner owner is required. }
+    delete:
+      operationId: withdrawTransportPartnerPublicListing
+      summary: Withdraw consent and immediately unpublish a partner profile
+      tags: [Transport Partners]
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      responses:
+        '200': { description: Listing consent withdrawn. }
+        '404': { description: No partner public profile exists. }
+  /admin/partner-public-listings:
+    get:
+      operationId: listPendingTransportPartnerPublicListings
+      summary: List consented partner profiles awaiting admin review
+      tags: [Admin, Transport Partners]
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      responses:
+        '200': { description: Pending public partner listings. }
+  /admin/partner-public-listings/{partnerId}:
+    patch:
+      operationId: reviewTransportPartnerPublicListing
+      summary: Approve or reject a partner public listing
+      tags: [Admin, Transport Partners]
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      parameters:
+        - in: path
+          name: partnerId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, reason]
+              properties:
+                decision: { type: string, enum: [APPROVED, REJECTED] }
+                reason: { type: string, minLength: 5, maxLength: 1000 }
+      responses:
+        '200': { description: Public listing review recorded. }
+        '409': { description: Listing is not pending or partner is ineligible. }
 components:
   securitySchemes:
     bearerAuth:
