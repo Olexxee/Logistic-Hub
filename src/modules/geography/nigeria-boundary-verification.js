@@ -1,4 +1,4 @@
-const normalizeNigeriaBoundaryName = value => String(value ?? "")
+const normalize = value => String(value ?? "")
   .normalize("NFKD")
   .replace(/[\u0300-\u036f]/g, "")
   .trim()
@@ -100,7 +100,7 @@ export function buildNigeriaBoundaryVerificationReport({
   for (const feature of stateFeatures) {
     const properties = featureProperties(feature);
     const sourceName = firstProperty(properties, ["statename", "state_name", "shapeName", "NAME_1", "name"]);
-    const key = normalize(sourceName);
+    const key = normalizeState(sourceName);
     if (!key) {
       issues.push({ code: "SOURCE_STATE_NAME_MISSING" });
       continue;
@@ -112,7 +112,7 @@ export function buildNigeriaBoundaryVerificationReport({
   const matchedStateIds = new Set();
   const stateMap = new Map();
   for (const state of countryStates) {
-    const key = normalize(state.name);
+    const key = normalizeState(state.name);
     const candidates = stateFeatureMatches.get(key) ?? [];
     if (candidates.length !== 1) {
       issues.push({ code: candidates.length ? "AMBIGUOUS_STATE_FEATURE" : "STATE_FEATURE_MISSING", state: state.name, matches: candidates.length });
