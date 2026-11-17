@@ -83,6 +83,18 @@ auditActor = await prisma.user.create({ data: { fullName: "Hub Integration Admin
     });
     assert.ok(hubs.data.some((item) => item.id === hub.id));
 
+    // Exercise the PostgreSQL Haversine query against the disposable integration database.
+    const nearbyHubs = await publicHubs.listDiscoverable({
+      countryCode,
+      latitude: 6.5244,
+      longitude: 3.3792,
+      radiusMeters: 1000,
+      limit: 10,
+    });
+    const nearbyHub = nearbyHubs.data.find((item) => item.id === hub.id);
+    assert.ok(nearbyHub);
+    assert.equal(nearbyHub.distanceMeters, 0);
+
     // Coverage cannot be withdrawn while a hub is ACTIVE. Suspend it first,
     // then disable the service and verify that reactivation is rejected.
     await hubAdmin.setStatus(hub.id, "SUSPENDED", auditActor.id);
