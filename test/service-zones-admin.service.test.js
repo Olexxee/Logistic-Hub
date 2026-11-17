@@ -169,3 +169,15 @@ test("enabling a service on an already active zone is also readiness-gated", asy
   assert.equal(f.upsertedAvailability, null);
   assert.equal(f.auditEvents.length, 0);
 });
+
+test("service zone creation cannot bypass the readiness-checked activation action", async () => {
+  const f = fixture({ zoneActive: false });
+  await assert.rejects(f.service.create({
+    stateId: "state-1", code: "NEWZONE", name: "New Zone", isActive: true,
+  }, "admin-1"), {
+    code: "SERVICE_ZONE_ACTIVATION_REQUIRED",
+    statusCode: 409,
+  });
+  assert.equal(f.updateCalls, 0);
+  assert.equal(f.auditEvents.length, 0);
+});
