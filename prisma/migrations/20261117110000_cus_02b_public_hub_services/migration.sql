@@ -14,7 +14,7 @@ CREATE TABLE "hub_public_services" (
   "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "hub_public_services_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "hub_public_services_unavailability_window_check"
-    CHECK ("unavailableUntil" IS NULL OR "unavailableFrom" IS NULL OR "unavailableUntil" > "unavailableFrom"),
+    CHECK (("unavailableUntil" IS NULL OR "unavailableFrom" IS NOT NULL) AND ("unavailableUntil" IS NULL OR "unavailableUntil" > "unavailableFrom")),
   CONSTRAINT "hub_public_services_discoverable_action_check"
     CHECK (NOT "isDiscoverable" OR ("acceptsDropOff" OR "supportsCollection"))
 );
