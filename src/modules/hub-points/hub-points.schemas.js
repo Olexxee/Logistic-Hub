@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const listHubPointsQuerySchema = z.object({
+const hubPointQueryFields = {
   countryCode: z.string().trim().regex(/^[A-Z]{2}$/).default("NG"),
   stateCode: z.string().trim().regex(/^NG-[A-Z]{2}$/).optional(),
   lgaName: z.string().trim().min(1).max(100).optional(),
@@ -11,7 +11,11 @@ export const listHubPointsQuerySchema = z.object({
   radiusMeters: z.coerce.number().int().min(1).max(50000).optional(),
   cursor: z.string().trim().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
-}).strict().superRefine((query, context) => {
+};
+
+const hubPointQueryObject = z.object(hubPointQueryFields).strict();
+
+export const listHubPointsQuerySchema = hubPointQueryObject.superRefine((query, context) => {
   const hasLatitude = query.latitude !== undefined;
   const hasLongitude = query.longitude !== undefined;
   if (hasLatitude !== hasLongitude) {
@@ -28,11 +32,20 @@ export const listHubPointsQuerySchema = z.object({
       path: ["radiusMeters"],
     });
   }
+  if (!hasLatitude && query.cursor && query.cursor.length > 128) {
+    context.addIssue({
+      code: "custom",
+      message: "The alphabetical hub cursor is invalid.",
+      path: ["cursor"],
+    });
+  }
   if (hasLatitude && hasLongitude && query.cursor) {
     try {
       const cursor = JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8"));
       if (cursor?.v !== 1 || typeof cursor.searchKey !== "string" ||
-          !Number.isFinite(cursor.distanceMeters) || typeof cursor.id !== "string" || !cursor.id) throw new Error("Invalid cursor");
+          !Number.isFinite(cursor.distanceMeters) || typeof cursor.id !== "string" || !cursor.id) {
+        throw new Error("Invalid cursor");
+      }
     } catch {
       context.addIssue({
         code: "custom",
@@ -42,3 +55,10 @@ export const listHubPointsQuerySchema = z.object({
     }
   }
 });
+
+// The legacy operational directory remains alphabetical and does not accept nearby-search parameters.
+export const listOperationalHubPointsQuerySchema = hubPointQueryObject.omit({
+  latitude: true,
+  longitude: true,
+  radiusMeters: true,
+}).strict();
