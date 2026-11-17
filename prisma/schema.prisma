@@ -304,6 +304,14 @@ enum PartnerAgreementStatus {
   TERMINATED
 }
 
+enum PartnerPublicListingStatus {
+  NOT_REQUESTED
+  REQUESTED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
 enum PartnerBeneficiaryType {
   REGISTERED_ENTITY
   INDIVIDUAL
@@ -551,6 +559,8 @@ model User {
   authorizedAssignmentRecoveryExceptions DriverAssignmentRecovery[] @relation("AssignmentRecoveryExceptionAuthorizer")
   cancelledAssignmentRecoveries DriverAssignmentRecovery[] @relation("AssignmentRecoveryCanceller")
   partnerMemberships TransportPartnerMember[]
+  requestedPartnerPublicProfiles TransportPartnerPublicProfile[] @relation("PartnerPublicListingRequester")
+  reviewedPartnerPublicProfiles TransportPartnerPublicProfile[] @relation("PartnerPublicListingReviewer")
   submittedHubApplications HubApplication[] @relation("HubApplicationApplicant")
   reviewedHubApplications HubApplication[] @relation("HubApplicationReviewer")
   hubMemberships HubPointOperator[]
@@ -1919,9 +1929,34 @@ model TransportPartner {
   hubDriverAssignmentEvidence HubDriverAssignmentEvidence[] @relation("HubDriverAssignmentEvidencePartner")
   hubApplications HubApplication[]
   hubIntakePackageAttributions HubIntakePackageAttribution[]
+  publicProfile TransportPartnerPublicProfile?
 
   @@index([status, verificationStatus])
   @@map("transport_partners")
+}
+
+model TransportPartnerPublicProfile {
+  id                    String                    @id @default(cuid())
+  partnerId             String                    @unique
+  status                PartnerPublicListingStatus @default(NOT_REQUESTED)
+  displayName           String
+  description           String
+  logoUrl               String?
+  websiteUrl            String?
+  consentAt             DateTime?
+  requestedByUserId     String?
+  reviewedByUserId      String?
+  reviewedAt            DateTime?
+  reviewReason          String?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  partner    TransportPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  requestedBy User?           @relation("PartnerPublicListingRequester", fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  reviewedBy  User?           @relation("PartnerPublicListingReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, updatedAt])
+  @@map("transport_partner_public_profiles")
 }
 
 model PartnerAgreement {
