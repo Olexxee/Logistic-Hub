@@ -173,17 +173,17 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
       )`;
       const filters = [
         Prisma.sql`hp.status = 'ACTIVE'`,
-        Prisma.sql`ps.is_discoverable = TRUE`,
-        Prisma.sql`ps.service_type = 'PARCEL_DELIVERY'`,
-        Prisma.sql`(ps.accepts_drop_off = TRUE OR ps.supports_collection = TRUE)`,
-        Prisma.sql`(ps.unavailable_from IS NULL OR ps.unavailable_from > ${now} OR ps.unavailable_until <= ${now})`,
-        Prisma.sql`sz.is_active = TRUE`,
-        Prisma.sql`st.is_active = TRUE`,
-        Prisma.sql`co.is_active = TRUE AND co.code = ${query.countryCode}`,
-        Prisma.sql`sa.is_enabled = TRUE AND sa.service_type = 'PARCEL_DELIVERY'`,
-        Prisma.sql`(sa.starts_at IS NULL OR sa.starts_at <= ${now})`,
-        Prisma.sql`(sa.ends_at IS NULL OR sa.ends_at >= ${now})`,
-        Prisma.sql`(hp.partner_id IS NULL OR (tp.status = 'ACTIVE' AND tp.verification_status = 'VERIFIED'))`,
+        Prisma.sql`ps."isDiscoverable" = TRUE`,
+        Prisma.sql`ps."serviceType" = 'PARCEL_DELIVERY'`,
+        Prisma.sql`(ps."acceptsDropOff" = TRUE OR ps."supportsCollection" = TRUE)`,
+        Prisma.sql`(ps."unavailableFrom" IS NULL OR ps."unavailableFrom" > ${now} OR ps."unavailableUntil" <= ${now})`,
+        Prisma.sql`sz."isActive" = TRUE`,
+        Prisma.sql`st."isActive" = TRUE`,
+        Prisma.sql`co."isActive" = TRUE AND co.code = ${query.countryCode}`,
+        Prisma.sql`sa."isEnabled" = TRUE AND sa."serviceType" = 'PARCEL_DELIVERY'`,
+        Prisma.sql`(sa."startsAt" IS NULL OR sa."startsAt" <= ${now})`,
+        Prisma.sql`(sa."endsAt" IS NULL OR sa."endsAt" >= ${now})`,
+        Prisma.sql`(hp."partnerId" IS NULL OR (tp.status = 'ACTIVE' AND tp."verificationStatus" = 'VERIFIED'))`,
         Prisma.sql`${distanceExpression} <= ${query.radiusMeters}`,
       ];
       if (query.stateCode) filters.push(Prisma.sql`st.code = ${query.stateCode}`);
@@ -220,13 +220,13 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
       const ranked = await prismaClient.$queryRaw(Prisma.sql`
         SELECT hp.id, ${distanceExpression} AS "distanceMeters"
         FROM hub_points hp
-        JOIN service_zones sz ON sz.id = hp.service_zone_id
-        JOIN states st ON st.id = sz.state_id
-        JOIN countries co ON co.id = st.country_id
-        LEFT JOIN lgas l ON l.id = sz.lga_id AND l.state_id = sz.state_id
-        LEFT JOIN transport_partners tp ON tp.id = hp.partner_id
-        JOIN service_availability sa ON sa.service_zone_id = sz.id
-        JOIN hub_public_services ps ON ps.hub_point_id = hp.id
+        JOIN service_zones sz ON sz.id = hp."serviceZoneId"
+        JOIN states st ON st.id = sz."stateId"
+        JOIN countries co ON co.id = st."countryId"
+        LEFT JOIN lgas l ON l.id = sz."lgaId" AND l."stateId" = sz."stateId"
+        LEFT JOIN transport_partners tp ON tp.id = hp."partnerId"
+        JOIN service_availability sa ON sa."serviceZoneId" = sz.id
+        JOIN hub_public_services ps ON ps."hubPointId" = hp.id
         WHERE ${Prisma.join(filters, " AND ")}
         ORDER BY "distanceMeters" ASC, hp.id ASC
         LIMIT ${query.limit + 1}
