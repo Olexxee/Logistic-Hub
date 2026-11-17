@@ -51,27 +51,13 @@ export function createHubPointsRouter({ prismaClient = prisma, authMiddleware = 
   router.patch("/admin/:hubPointId/status", authMiddleware, requireAdmin, admin.setStatus);
   router.patch("/admin/:hubPointId/operator-verification", authMiddleware, requireAdmin, admin.reviewOperator);
 
-  router.get("/discover", (req, res, next) => {
-    const parsed = listHubPointsQuerySchema.safeParse(req.query);
-    if (!parsed.success) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: "VALIDATION_ERROR",
-          message: "One or more query parameters are invalid.",
-          details: parsed.error.issues.map(({ path, message }) => ({ path: path.join("."), message })),
-        },
-      });
-    }
-    req.validatedQuery = parsed.data;
-    return asyncWrapper(async (request, response) => {
-      const result = await service.listDiscoverable(request.validatedQuery);
-      return response.status(200).json({
-        success: true,
-        data: { items: result.data, nextCursor: result.nextCursor },
-      });
-    })(req, res, next);
-  });
+  router.get("/discover", validate(listHubPointsQuerySchema, "query"), asyncWrapper(async (req, res) => {
+    const result = await service.listDiscoverable(req.validatedQuery);
+    return res.status(200).json({
+      success: true,
+      data: { items: result.data, nextCursor: result.nextCursor },
+    });
+  }));
 
   router.get("/", async (req, res, next) => {
     const parsed = listHubPointsQuerySchema.safeParse(req.query);
