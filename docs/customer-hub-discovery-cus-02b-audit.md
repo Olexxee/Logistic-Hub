@@ -15,7 +15,7 @@ The customer feature must not infer public access from hub operational status. A
 
 ### Public hub endpoint
 
-Mounted at `GET /api/v1/hub-points` through `src/modules/hub-points/hub-points.routes.js`.
+Mounted at `GET /api/v1/hub-points` through `src/modules/hub-points/hub-points.routes.js`. This is the existing operational directory used by the admin frontend; its contract must remain backward-compatible. Customer-facing discovery is exposed separately at `GET /api/v1/hub-points/discover`.
 
 - Public/unauthenticated route.
 - Query filters: `countryCode` (defaults to NG), `stateCode`, `lgaName`, `serviceZoneId`, text `q`, cursor and limit (1–50, default 20).
@@ -137,7 +137,7 @@ Keep the existing geography endpoint conceptually separate. The first release ca
 - Added `HubPublicService`, uniquely scoped to hub and service type; all customer-facing flags default off.
 - Added ADMIN-only read/update endpoints with operational audit events.
 - Added independent drop-off and collection flags, customer instructions/notices, and validated temporary closure windows.
-- Public listing now requires explicit opt-in, at least one customer action, active hub and geography, effective parcel availability, active/verified partner ownership when applicable, and no active closure.
+- New `GET /api/v1/hub-points/discover` requires explicit opt-in, at least one customer action, active hub and geography, effective parcel availability, active/verified partner ownership when applicable, and no active closure. Existing `GET /api/v1/hub-points` retains its operational directory semantics.
 - Public response projection includes only customer-facing action flags/instructions/notices.
 - Added schema validation and a PostgreSQL integration scenario proving a hub remains hidden before opt-in.
 
