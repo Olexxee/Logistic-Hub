@@ -129,6 +129,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     },
     async create(input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
+        if (input.isActive === true) {
+          throw conflict("SERVICE_ZONE_ACTIVATION_REQUIRED", "Create the service zone inactive, configure its boundary, availability and pricing, then activate it through the readiness-checked status action.");
+        }
         const state = await tx.state.findUnique({ where: { id: input.stateId }, include: { country: true } });
         if (!state) return null;
         if (!state.isActive || !state.country.isActive) throw conflict("GEOGRAPHY_INACTIVE", "A service zone can only be created under an active state and country.");
@@ -136,7 +139,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           const lga = await tx.lGA.findUnique({ where: { id: input.lgaId } });
           if (!lga || lga.stateId !== state.id) throw conflict("LGA_STATE_MISMATCH", "The selected LGA must belong to the selected state.");
         }
-        const created = await r.create(input);
+        const created = await r.create({ ...input, isActive: false });
         await writeOperationalAuditEvent(tx, { actorUserId, entityType: "SERVICE_ZONE", entityId: created.id, action: "SERVICE_ZONE_CREATED", after: snapshot(created) });
         return created;
       });
