@@ -9490,6 +9490,54 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: Rate card not found. }
         '409': { description: Only active cards can be retired. }
+  /customer/overview:
+    get:
+      tags: [Customer]
+      operationId: getCustomerOverview
+      summary: Get the authenticated customer's dashboard overview
+      description: Returns owner-scoped aggregate counts and the five most recently created customer-owned parcel deliveries. Open deliveries exclude COMPLETED, CANCELLED and FAILED bookings. Unresolved support tickets include OPEN, IN_PROGRESS and WAITING_FOR_CUSTOMER. The overview does not expose payment provider data or operational-only fields.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Customer dashboard overview.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [openDeliveryCount, unreadNotificationCount, unresolvedSupportTicketCount, recentDeliveries]
+                    properties:
+                      openDeliveryCount: { type: integer, minimum: 0 }
+                      unreadNotificationCount: { type: integer, minimum: 0 }
+                      unresolvedSupportTicketCount: { type: integer, minimum: 0 }
+                      recentDeliveries:
+                        type: array
+                        maxItems: 5
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [id, publicReference, status, pickupAddress, destinationAddress, createdAt, updatedAt]
+                          properties:
+                            id: { type: string }
+                            publicReference: { type: string }
+                            status:
+                              type: string
+                              enum: [DRAFT, MATCHING, AWAITING_CUSTOMER_ACCEPTANCE, AWAITING_PAYMENT, PAYMENT_PENDING, AWAITING_PARTNER_ASSIGNMENT, DRIVER_ASSIGNED, PICKUP_VERIFICATION_PENDING, PICKED_UP, IN_TRANSIT, DELIVERY_VERIFICATION_PENDING, COMPLETED, CANCELLATION_PENDING, CANCELLED, FAILED]
+                            pickupAddress: { type: string }
+                            destinationAddress: { type: string }
+                            createdAt: { type: string, format: date-time }
+                            updatedAt: { type: string, format: date-time }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
