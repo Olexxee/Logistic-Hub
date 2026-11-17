@@ -59,6 +59,16 @@ auditActor = await prisma.user.create({ data: { fullName: "Hub Integration Admin
     hub = await hubAdmin.setStatus(hub.id, "ACTIVE", auditActor.id);
     assert.equal(hub.status, "ACTIVE");
 
+    const publicHubs = createHubPointsService({ prismaClient: prisma });
+    const hiddenBeforeOptIn = await publicHubs.listActive({ countryCode, limit: 50 });
+    assert.equal(hiddenBeforeOptIn.data.some(item => item.id === hub.id), false);
+
+    await hubAdmin.updatePublicService(hub.id, {
+      isDiscoverable: true,
+      acceptsDropOff: true,
+      supportsCollection: false,
+    }, auditActor.id);
+
     const zones = await createServiceZonesService({ prismaClient: prisma }).listActive({
       countryCode,
       serviceType: "PARCEL_DELIVERY",
