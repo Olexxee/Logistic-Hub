@@ -21,6 +21,7 @@ test("nearby hub query requires paired valid coordinates and bounds the radius",
   assert.equal(listHubPointsQuerySchema.safeParse({ ...base, radiusMeters: "50001" }).success, false);
   assert.equal(listHubPointsQuerySchema.safeParse({ radiusMeters: "5000" }).success, false);
   assert.equal(listHubPointsQuerySchema.safeParse({ ...base, radiusMeters: "50000" }).success, true);
+  assert.equal(listHubPointsQuerySchema.safeParse({ ...base, cursor: Buffer.from(JSON.stringify({ v: 1, distanceMeters: 10, id: "hub-1" })).toString("base64url") }).success, false);
 });
 
 test("public parcel service configuration requires explicit customer actions", () => {
