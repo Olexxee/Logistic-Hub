@@ -48,3 +48,59 @@ test("public hub discovery requires explicit parcel actions and eligible partner
   assert.equal("operatorPhone" in result.data[0], false);
   assert.equal("capacityConfig" in result.data[0], false);
 });
+
+
+test("nearby discovery ranks and paginates in PostgreSQL with a distance-bound cursor", async () => {
+  const point = {
+    id: "hub-near",
+    name: "Nearby Parcel Hub",
+    address: "1 Marina Road, Lagos",
+    latitude: "6.5000000",
+    longitude: "3.3000000",
+    openingHours: null,
+    acceptedParcelTypes: ["DOCUMENTS"],
+    publicServices: [{
+      acceptsDropOff: true,
+      supportsCollection: true,
+      customerInstructions: null,
+      publicNotice: null,
+    }],
+    serviceZone: {
+      id: "zone-1",
+      code: "LAGOS",
+      name: "Lagos",
+      lga: { name: "Lagos Island" },
+      state: { code: "NG-LA", name: "Lagos", country: { code: "NG", name: "Nigeria" } },
+    },
+  };
+  let sql;
+  let fetchArgs;
+  const prismaClient = {
+    $queryRaw: async query => {
+      sql = query.sql;
+      return [{ id: "hub-near", distanceMeters: 1234.4 }, { id: "hub-next", distanceMeters: 2345.6 }];
+    },
+    hubPoint: {
+      findMany: async args => {
+        fetchArgs = args;
+        return [point];
+      },
+    },
+  };
+  const service = createHubPointsService({ prismaClient, clock: () => new Date("2026-11-17T12:00:00.000Z") });
+  const result = await service.listDiscoverable({
+    countryCode: "NG",
+    latitude: 6.5,
+    longitude: 3.3,
+    radiusMeters: 5000,
+    limit: 1,
+  });
+
+  assert.match(sql, /ORDER BY "distanceMeters" ASC, hp\.id ASC/);
+  assert.match(sql, /LIMIT/);
+  assert.match(sql, /"isDiscoverable"/);
+  assert.deepEqual(fetchArgs.where.id.in, ["hub-near"]);
+  assert.equal(result.data[0].distanceMeters, 1234);
+  const cursor = JSON.parse(Buffer.from(result.nextCursor, "base64url").toString("utf8"));
+  assert.deepEqual(cursor, { v: 1, distanceMeters: 1234.4, id: "hub-near" });
+});
