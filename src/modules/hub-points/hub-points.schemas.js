@@ -61,4 +61,6 @@ export const listOperationalHubPointsQuerySchema = hubPointQueryObject.omit({
   latitude: true,
   longitude: true,
   radiusMeters: true,
+}).extend({
+  cursor: z.string().trim().min(1).max(128).optional(),
 }).strict();
