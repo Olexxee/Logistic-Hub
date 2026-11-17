@@ -7,7 +7,7 @@ const activeParcelAvailability = (now) => ({
   ],
 });
 
-function serializeHubPoint(point) {
+function serializeOperationalHubPoint(point) {
   return {
     id: point.id,
     name: point.name,
@@ -16,12 +16,6 @@ function serializeHubPoint(point) {
     longitude: String(point.longitude),
     openingHours: point.openingHours,
     acceptedParcelTypes: point.acceptedParcelTypes,
-    publicService: {
-      acceptsDropOff: point.publicServices[0].acceptsDropOff,
-      supportsCollection: point.publicServices[0].supportsCollection,
-      customerInstructions: point.publicServices[0].customerInstructions,
-      publicNotice: point.publicServices[0].publicNotice,
-    },
     serviceZone: {
       id: point.serviceZone.id,
       code: point.serviceZone.code,
@@ -37,11 +31,79 @@ function serializeHubPoint(point) {
   };
 }
 
+function serializeDiscoverableHubPoint(point) {
+  return {
+    ...serializeOperationalHubPoint(point),
+    publicService: {
+      acceptsDropOff: point.publicServices[0].acceptsDropOff,
+      supportsCollection: point.publicServices[0].supportsCollection,
+      customerInstructions: point.publicServices[0].customerInstructions,
+      publicNotice: point.publicServices[0].publicNotice,
+    },
+  };
+}
+
+function pagination(query) {
+  return {
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    take: query.limit + 1,
+    ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+  };
+}
+
+function pageResult(points, limit, serializer) {
+  const hasMore = points.length > limit;
+  const page = hasMore ? points.slice(0, limit) : points;
+  return {
+    data: page.map(serializer),
+    nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
+  };
+}
+
 export function createHubPointsService({ prismaClient, clock = () => new Date() }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
   return {
+    // Existing operational directory contract. Do not require customer-facing opt-in here.
     async listActive(query) {
+      const now = clock();
+      const where = {
+        status: "ACTIVE",
+        serviceZone: {
+          isActive: true,
+          state: {
+            isActive: true,
+            country: { isActive: true, code: query.countryCode },
+            ...(query.stateCode ? { code: query.stateCode } : {}),
+          },
+          availability: { some: activeParcelAvailability(now) },
+          ...(query.serviceZoneId ? { id: query.serviceZoneId } : {}),
+          ...(query.lgaName ? { lga: { is: { name: { equals: query.lgaName, mode: "insensitive" } } } } : {}),
+        },
+        ...(query.q ? {
+          OR: [
+            { name: { contains: query.q, mode: "insensitive" } },
+            { address: { contains: query.q, mode: "insensitive" } },
+          ],
+        } : {}),
+      };
+      const points = await prismaClient.hubPoint.findMany({
+        where,
+        include: {
+          serviceZone: {
+            include: {
+              lga: { select: { name: true } },
+              state: { include: { country: { select: { code: true, name: true } } } },
+            },
+          },
+        },
+        ...pagination(query),
+      });
+      return pageResult(points, query.limit, serializeOperationalHubPoint);
+    },
+
+    // Customer-facing directory. Public eligibility is intentionally stricter.
+    async listDiscoverable(query) {
       const now = clock();
       const where = {
         status: "ACTIVE",
@@ -80,7 +142,6 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
           }] : []),
         ],
       };
-
       const points = await prismaClient.hubPoint.findMany({
         where,
         include: {
@@ -92,16 +153,9 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
             },
           },
         },
-        orderBy: [{ name: "asc" }, { id: "asc" }],
-        take: query.limit + 1,
-        ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+        ...pagination(query),
       });
-      const hasMore = points.length > query.limit;
-      const page = hasMore ? points.slice(0, query.limit) : points;
-      return {
-        data: page.map(serializeHubPoint),
-        nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
-      };
+      return pageResult(points, query.limit, serializeDiscoverableHubPoint);
     },
   };
 }
