@@ -60,8 +60,10 @@ auditActor = await prisma.user.create({ data: { fullName: "Hub Integration Admin
     assert.equal(hub.status, "ACTIVE");
 
     const publicHubs = createHubPointsService({ prismaClient: prisma });
-    const hiddenBeforeOptIn = await publicHubs.listActive({ countryCode, limit: 50 });
+    const hiddenBeforeOptIn = await publicHubs.listDiscoverable({ countryCode, limit: 50 });
     assert.equal(hiddenBeforeOptIn.data.some(item => item.id === hub.id), false);
+    const operationalDirectory = await publicHubs.listActive({ countryCode, limit: 50 });
+    assert.equal(operationalDirectory.data.some(item => item.id === hub.id), true);
 
     await hubAdmin.updatePublicService(hub.id, {
       isDiscoverable: true,
@@ -75,7 +77,7 @@ auditActor = await prisma.user.create({ data: { fullName: "Hub Integration Admin
     });
     assert.ok(zones.some((item) => item.id === zone.id));
 
-    const hubs = await createHubPointsService({ prismaClient: prisma }).listActive({
+    const hubs = await createHubPointsService({ prismaClient: prisma }).listDiscoverable({
       countryCode,
       limit: 50,
     });
@@ -96,7 +98,7 @@ auditActor = await prisma.user.create({ data: { fullName: "Hub Integration Admin
     });
     assert.equal(unavailableZones.some((item) => item.id === zone.id), false);
 
-    const unavailableHubs = await createHubPointsService({ prismaClient: prisma }).listActive({
+    const unavailableHubs = await createHubPointsService({ prismaClient: prisma }).listDiscoverable({
       countryCode,
       limit: 50,
     });
