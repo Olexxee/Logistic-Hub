@@ -69,6 +69,20 @@ function operationalAssessmentSignature(assessment) {
   };
 }
 
+function stableSnapshotValue(value) {
+  if (Array.isArray(value)) return value.map(stableSnapshotValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value).sort().map(key => [key, stableSnapshotValue(value[key])]),
+    );
+  }
+  return value;
+}
+
+function sameSnapshot(left, right) {
+  return JSON.stringify(stableSnapshotValue(left)) === JSON.stringify(stableSnapshotValue(right));
+}
+
 async function serializable(prismaClient, work) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -410,20 +424,31 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         });
         const route = await resolveDeliveryRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
+
+        // A quote is consent to one exact execution topology, not merely a price.
+        // Re-resolve and compare every route mode before revalidating its tariff.
+        if (!quote.inputSnapshot?.routeSnapshot
+          || !sameSnapshot(quote.inputSnapshot.routeSnapshot, routeSnapshot)) {
+          return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route changed after this quote was issued. Request a fresh quote.");
+        }
+        if (quote.currency !== booking.currency) {
+          return conflict("QUOTE_CURRENCY_CHANGED", "The booking currency changed after this quote was issued. Request a fresh quote.");
+        }
+
         let payoutMinor = null;
         let packageRateSnapshot;
         let operationalTariffAssessment = null;
         if (quote.inputSnapshot?.source === "PLATFORM_OPERATIONAL_TARIFF") {
-          if (route.routeMode !== "HUB_ASSISTED"
-            || JSON.stringify(quote.inputSnapshot.routeSnapshot) !== JSON.stringify(routeSnapshot)) {
-            return conflict("OPERATIONAL_ROUTE_CHANGED", "The resolved hub-assisted route changed after this quote was issued. Request a fresh quote.");
+          if (route.routeMode !== "HUB_ASSISTED") {
+            return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route is no longer hub-assisted. Request a fresh quote.");
           }
           operationalTariffAssessment = await assessPlatformOperationalTariffs({
             tx, route, packages, currency: booking.currency, now, handlingOperations: [],
           });
           if (operationalTariffAssessment.status !== "QUOTED"
-            || JSON.stringify(operationalAssessmentSignature(quote.inputSnapshot.operationalTariffAssessment))
-              !== JSON.stringify(operationalAssessmentSignature(operationalTariffAssessment))
+            || !sameSnapshot(operationalAssessmentSignature(quote.inputSnapshot.operationalTariffAssessment),
+              operationalAssessmentSignature(operationalTariffAssessment))
+            || BigInt(operationalTariffAssessment.totals?.customerChargeMinor ?? "-1") !== quote.transportChargeMinor
             || BigInt(operationalTariffAssessment.totals?.totalCustomerChargeMinor ?? "-1") !== quote.totalCustomerChargeMinor
             || BigInt(operationalTariffAssessment.totals?.platformChargeMinor ?? "-1") !== quote.platformChargeMinor) {
             return conflict("OPERATIONAL_TARIFF_CHANGED", "One or more operational tariffs or availability records changed after this quote was issued. Request a fresh quote.");
@@ -432,13 +457,26 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         } else if (route.routeMode === "HUB_ASSISTED") {
           return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
         } else if (quote.inputSnapshot?.source === "PLATFORM_ROUTE_RATE") {
+          if (route.routeMode !== "LOCAL_DIRECT") {
+            return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route is no longer a local direct route. Request a fresh quote.");
+          }
           const assessed = await assessPlatformRouteTariffs({ tx, originServiceZoneId: booking.pickupServiceZoneId, destinationServiceZoneId: booking.destinationServiceZoneId, packages, currency: booking.currency, now, routeSnapshot, expiresAt: quote.expiresAt });
           const option = assessed.options?.[0];
-          if (assessed.status !== "QUOTED" || !option) return conflict("PLATFORM_TARIFF_CHANGED", "The platform tariff is no longer available. Request a fresh quote.");
-          if (JSON.stringify(quote.inputSnapshot.packageRateSnapshot) !== JSON.stringify(option.rateSnapshot) || BigInt(option.customerCharge) !== quote.totalCustomerChargeMinor || BigInt(option.platformCharge) !== quote.platformChargeMinor) return conflict("PLATFORM_TARIFF_CHANGED", "The tariff changed after this quote was issued. Request a fresh quote.");
+          if (assessed.status !== "QUOTED" || !option
+            || option.currency !== quote.currency
+            || !sameSnapshot(quote.inputSnapshot.packageRateSnapshot, option.rateSnapshot)
+            || option.logisticsCost !== quote.transportChargeMinor
+            || option.platformCharge !== quote.platformChargeMinor
+            || option.customerCharge !== quote.totalCustomerChargeMinor
+            || option.driverPayout.toString() !== quote.inputSnapshot.driverPayoutMinor) {
+            return conflict("PLATFORM_TARIFF_CHANGED", "The platform tariff or its internal execution allocation changed after this quote was issued. Request a fresh quote.");
+          }
           payoutMinor = option.driverPayout.toString();
           packageRateSnapshot = option.rateSnapshot;
         } else if (quote.inputSnapshot?.source === "PARTNER_RATE_CARD") {
+          if (route.routeMode !== "END_TO_END") {
+            return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route is no longer an end-to-end contracted partner route. Request a fresh quote.");
+          }
           const result = await assessEndToEndPartnerRates({
             tx,
             originServiceZoneId: booking.pickupServiceZoneId,
@@ -450,10 +488,17 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           const option = result.options?.[0];
           if (result.status !== "QUOTED" || !option
             || option.agreementId !== quote.partnerAgreementId
+            || option.partnerId !== quote.inputSnapshot.partnerId
+            || option.rateCardId !== quote.inputSnapshot.partnerRateCardId
+            || option.rateCardVersion !== quote.inputSnapshot.partnerRateCardVersion
             || option.partnerRateId !== quote.partnerRateId
+            || result.pricingRuleId !== quote.inputSnapshot.pricingRuleId
+            || result.pricingRuleVersion !== quote.inputSnapshot.pricingRuleVersion
+            || option.transportChargeMinor !== quote.transportChargeMinor
+            || option.platformChargeMinor !== quote.platformChargeMinor
             || option.totalCustomerChargeMinor !== quote.totalCustomerChargeMinor
-            || JSON.stringify(option.packageRateSnapshot) !== JSON.stringify(quote.inputSnapshot.partnerRateSnapshots)) {
-            return conflict("PARTNER_RATE_CHANGED", "The contracted partner rate is no longer valid. Request a fresh quote.");
+            || !sameSnapshot(option.packageRateSnapshot, quote.inputSnapshot.partnerRateSnapshots)) {
+            return conflict("PARTNER_RATE_CHANGED", "The contracted partner rate, platform fee or commercial version changed after this quote was issued. Request a fresh quote.");
           }
           packageRateSnapshot = option.packageRateSnapshot;
         } else return conflict("UNSUPPORTED_QUOTE_SOURCE", "The quote has an unsupported pricing source.");

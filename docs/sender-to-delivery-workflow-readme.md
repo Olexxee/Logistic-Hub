@@ -328,6 +328,8 @@ The following is the implementation queue. Each item should be a focused branch/
 
 ### SFW-05 — Quote-to-booking acceptance and stale-state verification
 
+**Implementation:** backend PR #222 adds acceptance-time route snapshot, currency, pricing-source/version, package snapshot and amount revalidation. backend CI run #43992127042 passed; staging acceptance remains pending; see [SFW-05 implementation contract](sfw-05-quote-acceptance-stale-state.md).
+
 - [ ] Verify all route modes revalidate serviceability, route, agreement, rate-card/tariff version and amounts at acceptance.
 - [ ] Verify quote expiry, idempotent replay and concurrent acceptance.
 - [ ] Verify customer and generic integration paths return consistent conflict semantics without sharing ownership/authentication.

@@ -223,7 +223,7 @@ test("rejects acceptance when the resolved hub route changes after quote issuanc
   const accepted = await service.acceptQuote({
     bookingId: booking.id, quoteId: issued.quote.id, userId: booking.senderId,
   });
-  assert.equal(accepted.conflict.code, "OPERATIONAL_ROUTE_CHANGED");
+  assert.equal(accepted.conflict.code, "QUOTE_ROUTE_CHANGED");
   assert.equal(calls.deliveryLegCreate.length, 0);
 });
 

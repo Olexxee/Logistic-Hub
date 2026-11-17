@@ -31,7 +31,8 @@ Before this documentation PR was opened, the repository's open-PR search returne
 - **SFW-02 — sender State → LGA capture:** merged in frontend PR #69.
 - **SFW-03 — sender geography assertions and consistency checks:** backend PR #188 and frontend PR #70 are merged. State/LGA IDs are administrative assertions only; coordinate-based service-zone resolution remains authoritative.
 - **SFW-04D — pricing contract reconciliation:** documented and merged in backend PR #191. LOCAL_DIRECT, HUB_ASSISTED and END_TO_END pricing engines remain distinct; no fallback may invent a price.
-- **Remaining:** SFW-05 quote acceptance/stale-state verification, SFW-06 operational acceptance and SFW-07 staging/release acceptance.
+- **SFW-05 — quote acceptance/stale-state verification:** implementation is under review in backend PR #222; backend CI run #43992127042 passed; staging acceptance remains pending. See [SFW-05 acceptance revalidation](sfw-05-quote-acceptance-stale-state.md).
+- **Remaining:** SFW-06 operational acceptance and SFW-07 staging/release acceptance.
 
 Nigeria reference geography being present or seeded does not establish serviceability. Service-zone boundaries, active parcel availability, directed corridor approval, provider eligibility/capacity and complete pricing are separate gates.
 
