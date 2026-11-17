@@ -487,7 +487,6 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           });
           const option = result.options?.[0];
           if (result.status !== "QUOTED" || !option
-            || option.currency !== quote.currency
             || option.agreementId !== quote.partnerAgreementId
             || option.partnerId !== quote.inputSnapshot.partnerId
             || option.rateCardId !== quote.inputSnapshot.partnerRateCardId
