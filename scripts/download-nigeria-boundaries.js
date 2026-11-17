@@ -73,7 +73,7 @@ async function downloadLayer(source) {
       throw new Error(`${source.key}: feature "${name}" does not contain Polygon/MultiPolygon geometry.`);
     }
   }
-  return { type: "FeatureCollection", name: `GRID3 Nigeria ${source.key}`, features };
+  return {\n    collection: { type: "FeatureCollection", name: `GRID3 Nigeria ${source.key}`, features },\n    metadata: {\n      layerName: metadata.name ?? null,\n      description: metadata.description ?? null,\n      geometryType: metadata.geometryType,\n      spatialReference: metadata.spatialReference,\n      lastEditDate: metadata.editingInfo?.lastEditDate ?? null,\n      dataLastEditDate: metadata.editingInfo?.dataLastEditDate ?? null,\n      schemaLastEditDate: metadata.editingInfo?.schemaLastEditDate ?? null,\n      fields: (metadata.fields ?? []).map(field => field.name),\n    },\n  };
 }
 
 export async function downloadNigeriaBoundaryReferenceData({ outputDir = OUTPUT_DIR } = {}) {
