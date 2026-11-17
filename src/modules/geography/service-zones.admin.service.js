@@ -14,6 +14,34 @@ function availabilityIsEffective(value, now) {
   return Boolean(value?.isEnabled && (!value.startsAt || value.startsAt <= now) && (!value.endsAt || value.endsAt >= now));
 }
 
+async function assertServiceActivationReady({ repository, zone, serviceType, now, availabilityOverride }) {
+  const boundary = validateServiceZoneBoundary(zone.boundaryGeoJson);
+  if (!boundary.valid) {
+    throw conflict(zone.boundaryGeoJson == null ? "BOUNDARY_MISSING" : "BOUNDARY_INVALID",
+      zone.boundaryGeoJson == null ? "A valid service-zone boundary must be saved before activation." : "The service-zone boundary is invalid: " + boundary.issues.join(" "));
+  }
+  const availability = availabilityOverride ?? zone.availability.find(item => item.serviceType === serviceType);
+  if (!availabilityIsEffective(availability, now)) {
+    throw conflict("SERVICE_AVAILABILITY_INACTIVE", "Enable " + serviceType + " with an effective availability window before activation.");
+  }
+  const pricingRules = await repository.findEffectivePricingRules({ serviceZoneId: zone.id, serviceType, now });
+  if (pricingRules.length === 0) {
+    throw conflict("PRICING_UNAVAILABLE", "No effective pricing is configured for " + serviceType + " in this service zone.");
+  }
+  const activeZones = await repository.listActiveZonesForService({ excludeZoneId: zone.id, serviceType });
+  const overlappingZone = activeZones.find(candidate => {
+    if (!candidate.state?.isActive || !candidate.state?.country?.isActive) return false;
+    const candidateAvailability = candidate.availability[0];
+    if (!availabilityIsEffective(candidateAvailability, now) || !candidate.boundaryGeoJson) return false;
+    const candidateBoundary = validateServiceZoneBoundary(candidate.boundaryGeoJson);
+    return candidateBoundary.valid && serviceZoneBoundariesOverlapValidated(zone.boundaryGeoJson, candidate.boundaryGeoJson);
+  });
+  if (overlappingZone) {
+    throw conflict("ACTIVE_ZONE_BOUNDARY_OVERLAP", "This boundary overlaps active service zone " + overlappingZone.code + " for " + serviceType + ". Resolve the overlap before activation.");
+  }
+  return { serviceType, boundaryStatus: "VALID", availabilityEffective: true, pricingConfigured: true, overlappingZoneIds: [] };
+}
+
 export function createServiceZonesAdminService({ prismaClient, clock = () => new Date() }) {
   const read = createServiceZonesAdminRepository({ prismaClient });
   async function mutate(actorUserId, callback) {
@@ -29,9 +57,8 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
       ]);
       const assessed = zones.map(zone => {
         let boundary;
-        if (zone.boundaryGeoJson == null) {
-          boundary = { status: "MISSING", issues: ["A service-zone boundary has not been configured."] };
-        } else {
+        if (zone.boundaryGeoJson == null) boundary = { status: "MISSING", issues: ["A service-zone boundary has not been configured."] };
+        else {
           const result = validateServiceZoneBoundary(zone.boundaryGeoJson);
           boundary = { status: result.valid ? "VALID" : "INVALID", issues: result.issues };
         }
@@ -133,32 +160,50 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async setActive(id, isActive, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
-        if (isActive && (!current.state.isActive || !current.state.country.isActive)) throw conflict("GEOGRAPHY_INACTIVE", "A service zone cannot be activated while its state or country is inactive.");
-        if (!isActive) {
+        let readinessSnapshot = null;
+        if (isActive) {
+          if (!current.state.isActive || !current.state.country.isActive) throw conflict("GEOGRAPHY_INACTIVE", "A service zone cannot be activated while its state or country is inactive.");
+          const enabledServices = current.availability.filter(item => item.isEnabled);
+          if (enabledServices.length === 0) throw conflict("SERVICE_AVAILABILITY_REQUIRED", "Enable at least one service type and configure its effective availability before activating this zone.");
+          readinessSnapshot = [];
+          for (const availability of enabledServices) {
+            readinessSnapshot.push(await assertServiceActivationReady({
+              repository: r, zone: current, serviceType: availability.serviceType, now: clock(),
+            }));
+          }
+        } else {
           const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
           if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before deactivating this service zone.");
         }
         const updated = await r.update(id, { isActive });
-        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_STATUS_UPDATED", before: snapshot(current), after: snapshot(updated) });
+        await writeOperationalAuditEvent(tx, {
+          actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_STATUS_UPDATED",
+          before: snapshot(current), after: snapshot(updated),
+          metadata: isActive ? { activationReadiness: readinessSnapshot } : { deactivated: true },
+        });
         return updated;
       });
     },
     async setAvailability(id, input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
-        if (input.isEnabled && (!current.isActive || !current.state.isActive || !current.state.country.isActive)) throw conflict("SERVICE_ZONE_INACTIVE", "Availability can only be enabled in an active zone, state, and country.");
+        if (input.isEnabled && (!current.state.isActive || !current.state.country.isActive)) throw conflict("GEOGRAPHY_INACTIVE", "Availability can only be enabled under an active state and country.");
         const { serviceType, ...data } = input;
         const previous = current.availability.find(item => item.serviceType === serviceType) ?? null;
-        if (serviceType === "PARCEL_DELIVERY") {
-          const nextAvailability = {
-            isEnabled: input.isEnabled,
-            startsAt: Object.hasOwn(data, "startsAt") ? data.startsAt : previous?.startsAt ?? null,
-            endsAt: Object.hasOwn(data, "endsAt") ? data.endsAt : previous?.endsAt ?? null,
-          };
-          if (!availabilityIsEffective(nextAvailability, clock())) {
-            const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
-            if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before disabling or scheduling parcel-delivery availability outside its active window.");
-          }
+        const now = clock();
+        const nextAvailability = {
+          isEnabled: input.isEnabled,
+          startsAt: Object.hasOwn(data, "startsAt") ? data.startsAt : previous?.startsAt ?? null,
+          endsAt: Object.hasOwn(data, "endsAt") ? data.endsAt : previous?.endsAt ?? null,
+        };
+        if (serviceType === "PARCEL_DELIVERY" && !availabilityIsEffective(nextAvailability, now)) {
+          const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
+          if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before disabling or scheduling parcel-delivery availability outside its active window.");
+        }
+        if (current.isActive && input.isEnabled) {
+          await assertServiceActivationReady({
+            repository: r, zone: current, serviceType, now, availabilityOverride: nextAvailability,
+          });
         }
         const updated = await r.upsertAvailability(id, serviceType, data);
         await writeOperationalAuditEvent(tx, {
