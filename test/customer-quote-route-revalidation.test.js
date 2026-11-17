@@ -26,7 +26,15 @@ function routeSnapshot(routeMode, booking) {
   };
 }
 
-function makeHarness({ currentRouteMode, quotedRouteMode, source }) {
+function reverseObjectKeys(value) {
+  if (Array.isArray(value)) return value.map(reverseObjectKeys);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).reverse().map(([key, item]) => [key, reverseObjectKeys(item)]));
+  }
+  return value;
+}
+
+function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredSnapshot = false }) {
   const booking = {
     id: "booking-1", senderId: "sender-1", status: "DRAFT",
     currency: "NGN", publicReference: "LH-QUOTE-1",
@@ -62,7 +70,9 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source }) {
     partnerRateId: source === "PARTNER_RATE_CARD" ? "partner-rate-1" : null,
     inputSnapshot: {
       source,
-      routeSnapshot: routeSnapshot(quotedRouteMode, booking),
+      routeSnapshot: reverseStoredSnapshot
+        ? reverseObjectKeys(routeSnapshot(quotedRouteMode, booking))
+        : routeSnapshot(quotedRouteMode, booking),
       packageRateSnapshot: [],
       partnerRateSnapshots: [],
       driverPayoutMinor: "700",
@@ -80,6 +90,8 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source }) {
     },
     serviceZone: { findMany: async () => zones },
     hubPoint: { findMany: async () => [] },
+    platformRouteAvailability: { findFirst: async () => null },
+    platformRouteRate: { findMany: async () => [] },
     deliveryLeg: { create: async args => { calls.legCreates.push(args); return args.data; } },
     bookingEvent: { create: async () => ({}) },
   };
@@ -120,4 +132,18 @@ test("rejects an END_TO_END quote when the route now resolves as LOCAL_DIRECT", 
   assert.equal(calls.quoteUpdates.length, 0);
   assert.equal(calls.bookingUpdates.length, 0);
   assert.equal(calls.legCreates.length, 0);
+});
+
+
+test("compares persisted route snapshots independent of JSON object key order", async () => {
+  const { service } = makeHarness({
+    quotedRouteMode: "LOCAL_DIRECT", currentRouteMode: "LOCAL_DIRECT",
+    source: "PLATFORM_ROUTE_RATE", reverseStoredSnapshot: true,
+  });
+
+  const result = await service.acceptQuote({
+    bookingId: "booking-1", quoteId: "quote-1", userId: "sender-1",
+  });
+
+  assert.equal(result.conflict.code, "PLATFORM_TARIFF_CHANGED");
 });
