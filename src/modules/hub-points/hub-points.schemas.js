@@ -31,8 +31,8 @@ export const listHubPointsQuerySchema = z.object({
   if (hasLatitude && hasLongitude && query.cursor) {
     try {
       const cursor = JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8"));
-      if (cursor?.v !== 1 || !Number.isFinite(cursor.distanceMeters) ||
-          typeof cursor.id !== "string" || !cursor.id) throw new Error("Invalid cursor");
+      if (cursor?.v !== 1 || typeof cursor.searchKey !== "string" ||
+          !Number.isFinite(cursor.distanceMeters) || typeof cursor.id !== "string" || !cursor.id) throw new Error("Invalid cursor");
     } catch {
       context.addIssue({
         code: "custom",
