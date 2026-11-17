@@ -1,6 +1,6 @@
 # SFW-05 — Customer quote acceptance and stale-state integrity
 
-**Status:** Implementation on review branch; CI and staging acceptance pending.  
+**Status:** Implementation on review branch; backend CI run #43992127042 passed; staging acceptance pending.  
 **Branch:** `fix/customer-quote-stale-route-revalidation-sfw05`  
 **Scope:** Backend acceptance-time revalidation for customer `ShipmentQuote` records.  
 **Change boundary:** No tariff values, route availability, payment activation, dispatch automation or financial transfer behavior is changed.
