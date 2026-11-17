@@ -16,6 +16,12 @@ function serializeHubPoint(point) {
     longitude: String(point.longitude),
     openingHours: point.openingHours,
     acceptedParcelTypes: point.acceptedParcelTypes,
+    publicService: {
+      acceptsDropOff: point.publicServices[0].acceptsDropOff,
+      supportsCollection: point.publicServices[0].supportsCollection,
+      customerInstructions: point.publicServices[0].customerInstructions,
+      publicNotice: point.publicServices[0].publicNotice,
+    },
     serviceZone: {
       id: point.serviceZone.id,
       code: point.serviceZone.code,
@@ -39,6 +45,20 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
       const now = clock();
       const where = {
         status: "ACTIVE",
+        publicServices: {
+          some: {
+            serviceType: "PARCEL_DELIVERY",
+            isDiscoverable: true,
+            OR: [{ acceptsDropOff: true }, { supportsCollection: true }],
+            AND: [{
+              OR: [
+                { unavailableFrom: null },
+                { unavailableFrom: { gt: now } },
+                { unavailableUntil: { lte: now } },
+              ],
+            }],
+          },
+        },
         serviceZone: {
           isActive: true,
           state: {
@@ -50,17 +70,21 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
           ...(query.serviceZoneId ? { id: query.serviceZoneId } : {}),
           ...(query.lgaName ? { lga: { is: { name: { equals: query.lgaName, mode: "insensitive" } } } } : {}),
         },
-        ...(query.q ? {
-          OR: [
-            { name: { contains: query.q, mode: "insensitive" } },
-            { address: { contains: query.q, mode: "insensitive" } },
-          ],
-        } : {}),
+        AND: [
+          { OR: [{ partnerId: null }, { partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } }] },
+          ...(query.q ? [{
+            OR: [
+              { name: { contains: query.q, mode: "insensitive" } },
+              { address: { contains: query.q, mode: "insensitive" } },
+            ],
+          }] : []),
+        ],
       };
 
       const points = await prismaClient.hubPoint.findMany({
         where,
         include: {
+          publicServices: { where: { serviceType: "PARCEL_DELIVERY", isDiscoverable: true }, take: 1 },
           serviceZone: {
             include: {
               lga: { select: { name: true } },
