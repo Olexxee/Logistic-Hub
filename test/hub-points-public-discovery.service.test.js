@@ -102,5 +102,10 @@ test("nearby discovery ranks and paginates in PostgreSQL with a distance-bound c
   assert.deepEqual(fetchArgs.where.id.in, ["hub-near"]);
   assert.equal(result.data[0].distanceMeters, 1234);
   const cursor = JSON.parse(Buffer.from(result.nextCursor, "base64url").toString("utf8"));
-  assert.deepEqual(cursor, { v: 1, distanceMeters: 1234.4, id: "hub-near" });
+  assert.deepEqual(cursor, {
+    v: 1,
+    searchKey: JSON.stringify({ latitude: 6.5, longitude: 3.3, radiusMeters: 5000, countryCode: "NG", stateCode: null, serviceZoneId: null, lgaName: null, q: null }),
+    distanceMeters: 1234.4,
+    id: "hub-near",
+  });
 });
