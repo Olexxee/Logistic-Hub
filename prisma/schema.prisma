@@ -977,6 +977,7 @@ model HubPoint {
 
   partner TransportPartner? @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   hubServiceRates PartnerHubServiceRate[]
+  publicServices HubPublicService[]
   serviceZone ServiceZone @relation(fields: [serviceZoneId], references: [id], onDelete: Restrict)
   originDeliveryLegs DeliveryLeg[] @relation("DeliveryLegOriginHub")
   destinationDeliveryLegs DeliveryLeg[] @relation("DeliveryLegDestinationHub")
@@ -1001,6 +1002,28 @@ model HubPoint {
   @@index([serviceZoneId, status])
   @@index([partnerId, status])
   @@map("hub_points")
+}
+
+model HubPublicService {
+  id                    String      @id @default(cuid())
+  hubPointId            String
+  serviceType           ServiceType
+  isDiscoverable        Boolean     @default(false)
+  acceptsDropOff        Boolean     @default(false)
+  supportsCollection    Boolean     @default(false)
+  customerInstructions  String?
+  publicNotice          String?
+  unavailableFrom       DateTime?
+  unavailableUntil      DateTime?
+  unavailableNotice     String?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  hubPoint HubPoint @relation(fields: [hubPointId], references: [id], onDelete: Cascade)
+
+  @@unique([hubPointId, serviceType])
+  @@index([serviceType, isDiscoverable])
+  @@map("hub_public_services")
 }
 
 model HubApplication {

@@ -4,6 +4,7 @@ import {
   hubPointStatusAdminSchema,
   hubOperatorVerificationSchema,
   updateHubPointAdminSchema,
+  hubPublicServiceAdminSchema,
 } from "./hub-points.admin.validators.js";
 
 function invalid(res, issues) {
@@ -52,6 +53,22 @@ export function createHubPointsAdminController({ prismaClient }) {
         const hubPoint = await service.reviewOperator({ id: id(req), ...parsed.data, actorUserId: req.user.id });
         if (!hubPoint) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Hub point not found." } });
         return res.status(200).json({ success: true, data: { hubPoint } });
+      } catch (error) { return next(error); }
+    },
+    getPublicService: async (req, res, next) => {
+      try {
+        const config = await service.getPublicService(id(req));
+        if (!config) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Hub point not found." } });
+        return res.status(200).json({ success: true, data: { publicService: config } });
+      } catch (error) { return next(error); }
+    },
+    updatePublicService: async (req, res, next) => {
+      const parsed = hubPublicServiceAdminSchema.safeParse(req.body);
+      if (!parsed.success) return invalid(res, parsed.error.issues);
+      try {
+        const config = await service.updatePublicService(id(req), parsed.data, req.user.id);
+        if (!config) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Hub point not found." } });
+        return res.status(200).json({ success: true, data: { publicService: config } });
       } catch (error) { return next(error); }
     },
     setStatus: async (req, res, next) => {
