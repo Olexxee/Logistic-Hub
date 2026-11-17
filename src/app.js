@@ -6,6 +6,7 @@ import pinoHttp from "pino-http";
 import { env } from "./config/env.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { customerOverviewRouter } from "./modules/customer/customer-overview.routes.js";
+import { customerTransportPartnersRouter } from "./modules/customer-transport-partners/customer-transport-partners.routes.js";
 import { authSessionsRouter } from "./modules/auth/auth-sessions.routes.js";
 import { requireAuth } from "./modules/auth/auth.middleware.js";
 import { healthRouter } from "./modules/health/health.routes.js";
@@ -132,6 +133,7 @@ app.use("/api/v1/admin/platform-operational-pricing", platformDriverPayoutRouter
 app.use("/api/v1/admin/audit-events", auditRouter);
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/customer", customerOverviewRouter);
+app.use("/api/v1", customerTransportPartnersRouter);
 app.use("/api/v1/auth/sessions", authSessionsRouter);
 app.use("/api/v1/geography", publicGeographyRouter);
 app.use("/api/v1/geography/admin", geographyAdminRouter);
