@@ -18,54 +18,39 @@ function effectivePricingWhere(serviceType, now) {
 }
 
 /**
- * Activation is a parcel-delivery gate until other service types have their
- * own complete customer booking and operational readiness contracts.
- * Run inside the caller's serializable transaction so readiness and activation
- * are evaluated against the same database snapshot.
+ * Parcel activation is assessed against records loaded through the transaction-
+ * bound repository. Other service types remain outside this activation gate
+ * until their customer and operational readiness contracts are complete.
  */
-export async function assessParcelZoneActivationReadiness({ tx, zone, now }) {
-  const serviceType = "PARCEL_DELIVERY";
-  const [availability, localPricing, globalPricing, activeZones] = await Promise.all([
-    tx.serviceAvailability.findUnique({
-      where: { serviceZoneId_serviceType: { serviceZoneId: zone.id, serviceType } },
-      select: { isEnabled: true, startsAt: true, endsAt: true },
-    }),
-    tx.pricingRule.findFirst({
-      where: { ...effectivePricingWhere(serviceType, now), serviceZoneId: zone.id },
-      select: { id: true },
-    }),
-    tx.pricingRule.findFirst({
-      where: { ...effectivePricingWhere(serviceType, now), serviceZoneId: null },
-      select: { id: true },
-    }),
-    tx.serviceZone.findMany({
-      where: {
-        isActive: true,
-        id: { not: zone.id },
-        state: { isActive: true, country: { isActive: true } },
-      },
-      select: { id: true, boundaryGeoJson: true, availability: { where: { serviceType }, select: { isEnabled: true, startsAt: true, endsAt: true } } },
-    }),
+export async function assessParcelZoneActivationReadiness({ repository, zone, now }) {
+  const [candidates, globalPricingRules] = await Promise.all([
+    repository.findActivationCandidates({ zoneId: zone.id, now }),
+    repository.listEffectiveGlobalPricingRules({ now }),
   ]);
-
-  const boundaryResult = zone.boundaryGeoJson == null
-    ? { valid: false, issues: ["A service-zone boundary has not been configured."] }
-    : validateServiceZoneBoundary(zone.boundaryGeoJson);
+  const candidate = candidates.find(item => item.id === zone.id) ?? zone;
+  const serviceType = "PARCEL_DELIVERY";
+  const availability = candidate.availability?.find(item => item.serviceType === serviceType) ?? null;
+  const localPricing = candidate.pricingRules?.some(item => item.serviceType === serviceType) ?? false;
+  const globalPricing = globalPricingRules.some(item => item.serviceType === serviceType);
   const availabilityEffective = availabilityIsEffective(availability, now);
-  const pricingConfigured = Boolean(localPricing || globalPricing);
+  const pricingConfigured = localPricing || globalPricing;
+  const boundaryResult = candidate.boundaryGeoJson == null
+    ? { valid: false, issues: ["A service-zone boundary has not been configured."] }
+    : validateServiceZoneBoundary(candidate.boundaryGeoJson);
   const blockers = [];
 
-  if (!zone.state?.isActive || !zone.state?.country?.isActive) blockers.push("GEOGRAPHY_INACTIVE");
-  if (zone.boundaryGeoJson == null) blockers.push("BOUNDARY_MISSING");
+  if (!candidate.state?.isActive || !candidate.state?.country?.isActive) blockers.push("GEOGRAPHY_INACTIVE");
+  if (candidate.boundaryGeoJson == null) blockers.push("BOUNDARY_MISSING");
   else if (!boundaryResult.valid) blockers.push("BOUNDARY_INVALID");
   if (!availabilityEffective) blockers.push("SERVICE_AVAILABILITY_INACTIVE");
   if (!pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
 
-  if (boundaryResult.valid) {
-    for (const other of activeZones) {
-      if (!availabilityIsEffective(other.availability[0], now)) continue;
+  if (boundaryResult.valid && availabilityEffective) {
+    for (const other of candidates) {
+      if (other.id === candidate.id || !other.isActive) continue;
+      if (!availabilityIsEffective(other.availability?.find(item => item.serviceType === serviceType), now)) continue;
       if (other.boundaryGeoJson == null || !validateServiceZoneBoundary(other.boundaryGeoJson).valid) continue;
-      if (serviceZoneBoundariesOverlapValidated(zone.boundaryGeoJson, other.boundaryGeoJson)) {
+      if (serviceZoneBoundariesOverlapValidated(candidate.boundaryGeoJson, other.boundaryGeoJson)) {
         blockers.push("ACTIVE_ZONE_BOUNDARY_OVERLAP");
         break;
       }
@@ -76,7 +61,7 @@ export async function assessParcelZoneActivationReadiness({ tx, zone, now }) {
     ready: blockers.length === 0,
     serviceType,
     assessedAt: now,
-    boundaryStatus: zone.boundaryGeoJson == null ? "MISSING" : boundaryResult.valid ? "VALID" : "INVALID",
+    boundaryStatus: candidate.boundaryGeoJson == null ? "MISSING" : boundaryResult.valid ? "VALID" : "INVALID",
     availabilityEffective,
     pricingConfigured,
     blockers,
