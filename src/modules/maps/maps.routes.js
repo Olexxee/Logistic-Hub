@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { ZodError } from "zod";
 import { env } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { createPersistentRateLimit } from "../../shared/http/rate-limit.middleware.js";
@@ -23,6 +22,13 @@ function validationError(res, message, issues) {
       })),
     },
   });
+}
+
+function mapsProviderFailure() {
+  const error = new Error("Maps provider request failed. Please retry.");
+  error.statusCode = 502;
+  error.code = "MAPS_PROVIDER_ERROR";
+  return error;
 }
 
 function mapsUnavailable(res) {
@@ -56,8 +62,7 @@ export function createMapsRouter({
       const data = await provider.autocomplete(parsed.data);
       return res.status(200).json({ success: true, data });
     } catch (error) {
-      if (error instanceof ZodError) return validationError(res, "The autocomplete request is invalid.");
-      return next(error);
+      return next(mapsProviderFailure());
     }
   });
 
@@ -76,8 +81,7 @@ export function createMapsRouter({
       }
       return res.status(200).json({ success: true, data });
     } catch (error) {
-      if (error instanceof ZodError) return validationError(res, "The place details request is invalid.");
-      return next(error);
+      return next(mapsProviderFailure());
     }
   });
 
@@ -96,8 +100,7 @@ export function createMapsRouter({
       }
       return res.status(200).json({ success: true, data });
     } catch (error) {
-      if (error instanceof ZodError) return validationError(res, "The geocoding request is invalid.");
-      return next(error);
+      return next(mapsProviderFailure());
     }
   });
 
@@ -116,8 +119,7 @@ export function createMapsRouter({
       }
       return res.status(200).json({ success: true, data });
     } catch (error) {
-      if (error instanceof ZodError) return validationError(res, "The route request is invalid.");
-      return next(error);
+      return next(mapsProviderFailure());
     }
   });
 
