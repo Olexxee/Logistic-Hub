@@ -108,7 +108,7 @@ export function buildNigeriaBoundaryVerificationReport({
   }
 
   const matchedStateIds = new Set();
-  const stateMap = new Map();
+
   for (const state of countryStates) {
     const key = normalizeState(state.name);
     const candidates = stateFeatureMatches.get(key) ?? [];
@@ -117,7 +117,7 @@ export function buildNigeriaBoundaryVerificationReport({
       continue;
     }
     matchedStateIds.add(state.id);
-    stateMap.set(key, state);
+
   }
   for (const [key, features] of stateFeatureMatches) {
     if (features.length > 1) issues.push({ code: "DUPLICATE_SOURCE_STATE_FEATURE", state: key, count: features.length });
@@ -199,4 +199,4 @@ export function buildNigeriaBoundaryVerificationReport({
   };
 }
 
-export { normalizeNigeriaBoundaryName as normalize };
+
