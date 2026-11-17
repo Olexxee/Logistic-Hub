@@ -27,7 +27,13 @@ export async function assessParcelZoneActivationReadiness({ repository, zone, no
     repository.findActivationCandidates({ zoneId: zone.id, now }),
     repository.listEffectiveGlobalPricingRules({ now }),
   ]);
-  const candidate = candidates.find(item => item.id === zone.id) ?? zone;
+  const persistedCandidate = candidates.find(item => item.id === zone.id);
+  const candidate = {
+    ...(persistedCandidate ?? {}),
+    ...zone,
+    availability: persistedCandidate?.availability ?? zone.availability ?? [],
+    pricingRules: persistedCandidate?.pricingRules ?? [],
+  };
   const serviceType = "PARCEL_DELIVERY";
   const availability = candidate.availability?.find(item => item.serviceType === serviceType) ?? null;
   const localPricing = candidate.pricingRules?.some(item => item.serviceType === serviceType) ?? false;
