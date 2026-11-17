@@ -142,20 +142,119 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
           }] : []),
         ],
       };
-      const points = await prismaClient.hubPoint.findMany({
-        where,
-        include: {
-          publicServices: { where: { serviceType: "PARCEL_DELIVERY", isDiscoverable: true }, take: 1 },
-          serviceZone: {
-            include: {
-              lga: { select: { name: true } },
-              state: { include: { country: { select: { code: true, name: true } } } },
-            },
+      const include = {
+        publicServices: { where: { serviceType: "PARCEL_DELIVERY", isDiscoverable: true }, take: 1 },
+        serviceZone: {
+          include: {
+            lga: { select: { name: true } },
+            state: { include: { country: { select: { code: true, name: true } } } },
           },
         },
-        ...pagination(query),
+      };
+
+      if (query.latitude === undefined) {
+        const points = await prismaClient.hubPoint.findMany({
+          where,
+          include,
+          ...pagination(query),
+        });
+        return pageResult(points, query.limit, serializeDiscoverableHubPoint);
+      }
+
+      // Nearby discovery uses PostgreSQL Haversine distance, filtering and ordering
+      // before LIMIT. The cursor binds the last exact distance and hub ID.
+      const { Prisma } = await import("@prisma/client");
+      const distanceExpression = Prisma.sql`(
+        6371000.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
+          POWER(SIN(RADIANS(hp.latitude::double precision - ${query.latitude}) / 2.0), 2.0) +
+          COS(RADIANS(${query.latitude})) * COS(RADIANS(hp.latitude::double precision)) *
+          POWER(SIN(RADIANS(hp.longitude::double precision - ${query.longitude}) / 2.0), 2.0)
+        )))
+      )`;
+      const filters = [
+        Prisma.sql`hp.status = 'ACTIVE'`,
+        Prisma.sql`ps.is_discoverable = TRUE`,
+        Prisma.sql`ps.service_type = 'PARCEL_DELIVERY'`,
+        Prisma.sql`(ps.accepts_drop_off = TRUE OR ps.supports_collection = TRUE)`,
+        Prisma.sql`(ps.unavailable_from IS NULL OR ps.unavailable_from > ${now} OR ps.unavailable_until <= ${now})`,
+        Prisma.sql`sz.is_active = TRUE`,
+        Prisma.sql`st.is_active = TRUE`,
+        Prisma.sql`co.is_active = TRUE AND co.code = ${query.countryCode}`,
+        Prisma.sql`sa.is_enabled = TRUE AND sa.service_type = 'PARCEL_DELIVERY'`,
+        Prisma.sql`(sa.starts_at IS NULL OR sa.starts_at <= ${now})`,
+        Prisma.sql`(sa.ends_at IS NULL OR sa.ends_at >= ${now})`,
+        Prisma.sql`(hp.partner_id IS NULL OR (tp.status = 'ACTIVE' AND tp.verification_status = 'VERIFIED'))`,
+        Prisma.sql`${distanceExpression} <= ${query.radiusMeters}`,
+      ];
+      if (query.stateCode) filters.push(Prisma.sql`st.code = ${query.stateCode}`);
+      if (query.serviceZoneId) filters.push(Prisma.sql`sz.id = ${query.serviceZoneId}`);
+      if (query.lgaName) filters.push(Prisma.sql`LOWER(l.name) = LOWER(${query.lgaName})`);
+      if (query.q) {
+        const pattern = `%${query.q}%`;
+        filters.push(Prisma.sql`(hp.name ILIKE ${pattern} OR hp.address ILIKE ${pattern})`);
+      }
+
+      let cursorDistance = null;
+      let cursorId = null;
+      if (query.cursor) {
+        try {
+          const decoded = JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8"));
+          if (decoded?.v !== 1 || !Number.isFinite(decoded.distanceMeters) ||
+              typeof decoded.id !== "string" || !decoded.id) {
+            throw new Error("Invalid nearby cursor");
+          }
+          cursorDistance = decoded.distanceMeters;
+          cursorId = decoded.id;
+        } catch {
+          const error = new Error("The nearby search cursor is invalid. Restart the search.");
+          error.statusCode = 400;
+          error.code = "VALIDATION_ERROR";
+          throw error;
+        }
+        filters.push(Prisma.sql`(
+          ${distanceExpression} > ${cursorDistance} OR
+          (${distanceExpression} = ${cursorDistance} AND hp.id > ${cursorId})
+        )`);
+      }
+
+      const ranked = await prismaClient.$queryRaw(Prisma.sql`
+        SELECT hp.id, ${distanceExpression} AS "distanceMeters"
+        FROM hub_points hp
+        JOIN service_zones sz ON sz.id = hp.service_zone_id
+        JOIN states st ON st.id = sz.state_id
+        JOIN countries co ON co.id = st.country_id
+        LEFT JOIN lgas l ON l.id = sz.lga_id AND l.state_id = sz.state_id
+        LEFT JOIN transport_partners tp ON tp.id = hp.partner_id
+        JOIN service_availability sa ON sa.service_zone_id = sz.id
+        JOIN hub_public_services ps ON ps.hub_point_id = hp.id
+        WHERE ${Prisma.join(filters, " AND ")}
+        ORDER BY "distanceMeters" ASC, hp.id ASC
+        LIMIT ${query.limit + 1}
+      `);
+
+      const hasMore = ranked.length > query.limit;
+      const pageRanks = hasMore ? ranked.slice(0, query.limit) : ranked;
+      if (!pageRanks.length) return { data: [], nextCursor: null };
+
+      const points = await prismaClient.hubPoint.findMany({
+        where: { ...where, id: { in: pageRanks.map(item => item.id) } },
+        include,
       });
-      return pageResult(points, query.limit, serializeDiscoverableHubPoint);
+      const byId = new Map(points.map(point => [point.id, point]));
+      const data = pageRanks.flatMap(item => {
+        const point = byId.get(item.id);
+        return point ? [{
+          ...serializeDiscoverableHubPoint(point),
+          distanceMeters: Math.round(Number(item.distanceMeters)),
+        }] : [];
+      });
+      const last = pageRanks[pageRanks.length - 1];
+      const nextCursor = hasMore ? Buffer.from(JSON.stringify({
+        v: 1,
+        distanceMeters: Number(last.distanceMeters),
+        id: last.id,
+      })).toString("base64url") : null;
+      return { data, nextCursor };
     },
   };
 }
