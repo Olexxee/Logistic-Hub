@@ -1,3 +1,10 @@
+## Customer dashboard overview
+
+- `GET /customer/overview` — CUSTOMER-only, authenticated overview read model. Returns full owner-scoped counts for open parcel deliveries, unread notifications and unresolved support tickets, plus the latest five customer-owned parcel deliveries. Counts are independent database aggregates; they are not derived from a paginated recent-booking page.
+- Open deliveries exclude `COMPLETED`, `CANCELLED` and `FAILED`; unresolved support tickets include `OPEN`, `IN_PROGRESS` and `WAITING_FOR_CUSTOMER`.
+- The endpoint is a convenience read model. Detailed booking, notification and support resources remain on their existing owner-scoped endpoints.
+- Payment checkout remains disabled; this endpoint does not expose payment provider data.
+
 # Frontend Contract Readiness
 
 **Audit baseline:** `main` after the merged discovery work and Phase Three PRs #45–#62 (1 November 2026).
