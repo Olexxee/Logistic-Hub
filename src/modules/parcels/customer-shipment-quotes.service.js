@@ -69,8 +69,18 @@ function operationalAssessmentSignature(assessment) {
   };
 }
 
+function stableSnapshotValue(value) {
+  if (Array.isArray(value)) return value.map(stableSnapshotValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value).sort().map(key => [key, stableSnapshotValue(value[key])]),
+    );
+  }
+  return value;
+}
+
 function sameSnapshot(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
+  return JSON.stringify(stableSnapshotValue(left)) === JSON.stringify(stableSnapshotValue(right));
 }
 
 async function serializable(prismaClient, work) {
@@ -436,8 +446,8 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             tx, route, packages, currency: booking.currency, now, handlingOperations: [],
           });
           if (operationalTariffAssessment.status !== "QUOTED"
-            || JSON.stringify(operationalAssessmentSignature(quote.inputSnapshot.operationalTariffAssessment))
-              !== JSON.stringify(operationalAssessmentSignature(operationalTariffAssessment))
+            || !sameSnapshot(operationalAssessmentSignature(quote.inputSnapshot.operationalTariffAssessment),
+              operationalAssessmentSignature(operationalTariffAssessment))
             || BigInt(operationalTariffAssessment.totals?.totalCustomerChargeMinor ?? "-1") !== quote.totalCustomerChargeMinor
             || BigInt(operationalTariffAssessment.totals?.platformChargeMinor ?? "-1") !== quote.platformChargeMinor) {
             return conflict("OPERATIONAL_TARIFF_CHANGED", "One or more operational tariffs or availability records changed after this quote was issued. Request a fresh quote.");
