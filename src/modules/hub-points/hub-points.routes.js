@@ -3,7 +3,7 @@ import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import { createHubPointsAdminController } from "./hub-points.admin.controller.js";
 import { prisma } from "../../db/prisma.js";
 import { createHubPointsService } from "./hub-points.service.js";
-import { listHubPointsQuerySchema } from "./hub-points.schemas.js";
+import { listHubPointsQuerySchema, listOperationalHubPointsQuerySchema } from "./hub-points.schemas.js";
 import { asyncWrapper } from "../../shared/http/async-wrapper.js";
 import { createHubOperatorsAdminController } from "./hub-operators.admin.controller.js";
 import {
@@ -60,7 +60,7 @@ export function createHubPointsRouter({ prismaClient = prisma, authMiddleware = 
   }));
 
   router.get("/", async (req, res, next) => {
-    const parsed = listHubPointsQuerySchema.safeParse(req.query);
+    const parsed = listOperationalHubPointsQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       return res.status(400).json({
         success: false,
