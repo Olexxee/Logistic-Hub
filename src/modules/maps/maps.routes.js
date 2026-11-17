@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { ZodError } from "zod";
 import { env } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { createPersistentRateLimit } from "../../shared/http/rate-limit.middleware.js";
