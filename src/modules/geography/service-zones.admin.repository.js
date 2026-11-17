@@ -28,6 +28,23 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
       },
       select: { id: true },
     }),
+    findEffectivePricingRules: ({ serviceZoneId, serviceType, now }) => prismaClient.pricingRule.findMany({
+      where: {
+        serviceType, isActive: true, effectiveFrom: { lte: now },
+        AND: [
+          { OR: [{ effectiveUntil: null }, { effectiveUntil: { gte: now } }] },
+          { OR: [{ serviceZoneId }, { serviceZoneId: null }] },
+        ],
+      },
+      select: { id: true, serviceZoneId: true },
+    }),
+    listActiveZonesForService: ({ excludeZoneId, serviceType }) => prismaClient.serviceZone.findMany({
+      where: { id: { not: excludeZoneId }, isActive: true },
+      include: {
+        state: { include: { country: true } },
+        availability: { where: { serviceType } },
+      },
+    }),
     findById: (id) => prismaClient.serviceZone.findUnique({
       where: { id },
       include: { state: { include: { country: true } }, lga: true, availability: true },
