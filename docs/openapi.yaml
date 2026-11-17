@@ -1598,6 +1598,80 @@ paths:
     get:
       tags: [Hub points]
       operationId: listActiveHubPoints
+      summary: List active parcel drop-off and collection points
+      description: Active hub points in active zones with current parcel-service availability. This operational directory is not a customer-facing discovery or booking guarantee.
+      x-implementation-status: implemented
+      security: []
+      parameters:
+        - in: query
+          name: countryCode
+          schema: { type: string, minLength: 2, maxLength: 2, default: NG }
+        - in: query
+          name: stateCode
+          schema: { type: string, minLength: 5, maxLength: 5 }
+        - in: query
+          name: lgaName
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - in: query
+          name: serviceZoneId
+          schema: { type: string }
+        - in: query
+          name: q
+          schema: { type: string, minLength: 1, maxLength: 120 }
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Active hub points and cursor metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [items, nextCursor]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, name, address, latitude, longitude, serviceZone]
+                          properties:
+                            id: { type: string }
+                            name: { type: string }
+                            address: { type: string }
+                            latitude: { type: string }
+                            longitude: { type: string }
+                            serviceZone:
+                              type: object
+                              required: [id, code, name, lga, state]
+                              properties:
+                                id: { type: string }
+                                code: { type: string }
+                                name: { type: string }
+                                lga: { type: [string, 'null'] }
+                                state:
+                                  type: object
+                                  required: [code, name, countryCode, countryName]
+                                  properties:
+                                    code: { type: string }
+                                    name: { type: string }
+                                    countryCode: { type: string }
+                                    countryName: { type: string }
+                      nextCursor: { type: [string, 'null'] }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /hub-points/discover:
+    get:
+      tags: [Hub points]
+      operationId: listDiscoverableHubPoints
       summary: List publicly discoverable parcel hubs
       description: Only active hubs explicitly configured for customer drop-off and/or collection, in active zones with current parcel-service availability and eligible partner ownership, are returned. Temporary service closures are excluded.
       x-implementation-status: implemented
@@ -1642,7 +1716,7 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, name, address, latitude, longitude, serviceZone, publicService]
+                          required: [id, name, address, latitude, longitude, serviceZone]
                           properties:
                             id: { type: string }
                             name: { type: string }
