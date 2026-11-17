@@ -73,8 +73,6 @@ export function buildNigeriaGeographyVerificationReport(existing, dataset, sourc
     }
 
     const childRows = lgas.filter(row => row.stateId === actualState.id);
-    const referenceLgaNames = new Set(referenceState.lgas.map(row => normalize(row.name)));
-    const referenceLgaCodes = new Set(referenceState.lgas.map(row => row.code));
     const matchedChildIds = new Set();
     let matchedCount = 0;
     let missingCount = 0;
