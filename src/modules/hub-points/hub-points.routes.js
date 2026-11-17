@@ -45,7 +45,9 @@ export function createHubPointsRouter({ prismaClient = prisma, authMiddleware = 
     validate(hubOperatorMemberParamsSchema, "params"), validate(updateHubOperatorSchema),
     asyncWrapper(operators.update));
 
-  router.get("/admin/:hubPointId/public-service", authMiddleware, requireAdmin, admin.getPublicService);\n  router.put("/admin/:hubPointId/public-service", authMiddleware, requireAdmin, admin.updatePublicService);\n  router.patch("/admin/:hubPointId", authMiddleware, requireAdmin, admin.update);
+  router.get("/admin/:hubPointId/public-service", authMiddleware, requireAdmin, admin.getPublicService);
+  router.put("/admin/:hubPointId/public-service", authMiddleware, requireAdmin, admin.updatePublicService);
+  router.patch("/admin/:hubPointId", authMiddleware, requireAdmin, admin.update);
   router.patch("/admin/:hubPointId/status", authMiddleware, requireAdmin, admin.setStatus);
   router.patch("/admin/:hubPointId/operator-verification", authMiddleware, requireAdmin, admin.reviewOperator);
 
