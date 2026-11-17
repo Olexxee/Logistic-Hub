@@ -448,6 +448,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           if (operationalTariffAssessment.status !== "QUOTED"
             || !sameSnapshot(operationalAssessmentSignature(quote.inputSnapshot.operationalTariffAssessment),
               operationalAssessmentSignature(operationalTariffAssessment))
+            || BigInt(operationalTariffAssessment.totals?.customerChargeMinor ?? "-1") !== quote.transportChargeMinor
             || BigInt(operationalTariffAssessment.totals?.totalCustomerChargeMinor ?? "-1") !== quote.totalCustomerChargeMinor
             || BigInt(operationalTariffAssessment.totals?.platformChargeMinor ?? "-1") !== quote.platformChargeMinor) {
             return conflict("OPERATIONAL_TARIFF_CHANGED", "One or more operational tariffs or availability records changed after this quote was issued. Request a fresh quote.");
