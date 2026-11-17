@@ -20,7 +20,10 @@ function fixture({ boundaryGeoJson = boundary, availability = { isEnabled: true,
       update: async ({ data }) => { updated = { ...zone, ...data }; return updated; },
       findMany: async () => [],
     },
-    serviceAvailability: { findUnique: async () => availability },
+    serviceAvailability: {
+      findUnique: async () => availability,
+      upsert: async ({ create, update }) => ({ id: "availability-1", ...create, ...update }),
+    },
     pricingRule: { findFirst: async ({ where }) => where.serviceZoneId === null ? null : localPricing },
     hubPoint: { count: async () => 0 },
     operationalAuditEvent: { create: async ({ data }) => { auditEvents.push(data); return data; } },
@@ -55,4 +58,19 @@ test("service activation fails closed and does not update or audit an unready zo
   });
   assert.equal(f.updated, null);
   assert.equal(f.auditEvents.length, 0);
+});
+
+test("service availability can be configured before zone activation", async () => {
+  const f = fixture();
+  const result = await f.service.setAvailability("zone-1", {
+    serviceType: "PARCEL_DELIVERY",
+    isEnabled: true,
+    startsAt: null,
+    endsAt: null,
+    config: null,
+  }, "admin-1");
+  assert.equal(result.isEnabled, true);
+  assert.equal(f.updated, null);
+  assert.equal(f.auditEvents.length, 1);
+  assert.equal(f.auditEvents[0].action, "SERVICE_ZONE_AVAILABILITY_UPDATED");
 });
