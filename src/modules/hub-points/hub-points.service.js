@@ -71,7 +71,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
           ...(query.lgaName ? { lga: { is: { name: { equals: query.lgaName, mode: "insensitive" } } } } : {}),
         },
         AND: [
-          { OR: [{ partnerId: null }, { partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } }] },
+          { OR: [{ partnerId: null }, { partner: { is: { status: "ACTIVE", verificationStatus: "VERIFIED" } } }] },
           ...(query.q ? [{
             OR: [
               { name: { contains: query.q, mode: "insensitive" } },
