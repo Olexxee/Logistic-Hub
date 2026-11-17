@@ -185,7 +185,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
         Prisma.sql`(sa."startsAt" IS NULL OR sa."startsAt" <= ${now})`,
         Prisma.sql`(sa."endsAt" IS NULL OR sa."endsAt" >= ${now})`,
         Prisma.sql`(hp."partnerId" IS NULL OR (tp.status = 'ACTIVE' AND tp."verificationStatus" = 'VERIFIED'))`,
-        Prisma.sql`${distanceExpression} <= ${query.radiusMeters}`,
+        Prisma.sql`${distanceExpression} <= ${radiusMeters}`,
       ];
       if (query.stateCode) filters.push(Prisma.sql`st.code = ${query.stateCode}`);
       if (query.serviceZoneId) filters.push(Prisma.sql`sz.id = ${query.serviceZoneId}`);
