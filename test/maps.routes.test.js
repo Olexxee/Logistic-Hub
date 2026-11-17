@@ -20,11 +20,12 @@ async function requestGeocode(provider) {
       server.once("error", reject);
     });
     const { port } = server.address();
-    return await fetch(`http://127.0.0.1:${port}/maps/geocode`, {
+    const response = await fetch(`http://127.0.0.1:${port}/maps/geocode`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ address: "Ikeja, Lagos" }),
     });
+    return { status: response.status, payload: await response.json() };
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
@@ -36,7 +37,7 @@ test("maps provider failures return a sanitized 502 response", async () => {
   });
 
   assert.equal(response.status, 502);
-  assert.deepEqual(await response.json(), {
+  assert.deepEqual(response.payload, {
     success: false,
     error: {
       code: "MAPS_PROVIDER_ERROR",
@@ -54,7 +55,6 @@ test("invalid provider response data is not misreported as client validation fai
   });
 
   assert.equal(response.status, 502);
-  const payload = await response.json();
-  assert.equal(payload.error.code, "MAPS_PROVIDER_ERROR");
-  assert.notEqual(payload.error.code, "VALIDATION_ERROR");
+  assert.equal(response.payload.error.code, "MAPS_PROVIDER_ERROR");
+  assert.notEqual(response.payload.error.code, "VALIDATION_ERROR");
 });
