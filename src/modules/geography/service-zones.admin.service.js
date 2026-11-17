@@ -163,7 +163,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async setAvailability(id, input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
-        if (input.isEnabled && (!current.isActive || !current.state.isActive || !current.state.country.isActive)) throw conflict("SERVICE_ZONE_INACTIVE", "Availability can only be enabled in an active zone, state, and country.");
+        if (input.isEnabled && (!current.state.isActive || !current.state.country.isActive)) throw conflict("GEOGRAPHY_INACTIVE", "Availability can only be enabled under an active state and country. Configure availability before activating the service zone.");
         const { serviceType, ...data } = input;
         const previous = current.availability.find(item => item.serviceType === serviceType) ?? null;
         if (serviceType === "PARCEL_DELIVERY") {
