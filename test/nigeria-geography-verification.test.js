@@ -23,11 +23,11 @@ test("complete seeded geography verifies without proposing writes", () => {
 test("missing state and LGA are reported without changing records", () => {
   const existing = completeExisting();
   existing.states = existing.states.filter(row => row.name !== "Abia");
-  existing.lgas = existing.lgas.filter(row => row.stateId !== "state-0");
+  existing.lgas = existing.lgas.filter((row, index) => index !== 0);
   const report = buildNigeriaGeographyVerificationReport(existing, nigeriaGeography, NIGERIA_GEOGRAPHY_SOURCE);
   assert.equal(report.outcome, "REVIEW_REQUIRED");
   assert.ok(report.issues.some(issue => issue.code === "MISSING_STATE" && issue.state === "Abia"));
-  assert.ok(report.issues.some(issue => issue.code === "UNEXPECTED_LGA" || issue.code === "LGA_WITH_UNMATCHED_PARENT"));
+  assert.ok(report.issues.some(issue => issue.code === "MISSING_LGA"));
 });
 
 test("unexpected administrative records and mismatched codes are flagged", () => {
