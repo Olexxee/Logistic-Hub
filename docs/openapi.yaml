@@ -1619,8 +1619,20 @@ paths:
           name: q
           schema: { type: string, minLength: 1, maxLength: 120 }
         - in: query
+          name: latitude
+          description: Supply together with longitude to enable nearby distance ranking.
+          schema: { type: number, minimum: -90, maximum: 90 }
+        - in: query
+          name: longitude
+          description: Supply together with latitude to enable nearby distance ranking.
+          schema: { type: number, minimum: -180, maximum: 180 }
+        - in: query
+          name: radiusMeters
+          description: Nearby search radius; defaults to 10000 when coordinates are supplied.
+          schema: { type: integer, minimum: 1, maximum: 50000 }
+        - in: query
           name: cursor
-          schema: { type: string }
+          schema: { type: string, maxLength: 512 }
         - in: query
           name: limit
           schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
@@ -1673,7 +1685,7 @@ paths:
       tags: [Hub points]
       operationId: listDiscoverableHubPoints
       summary: List publicly discoverable parcel hubs
-      description: Only active hubs explicitly configured for customer drop-off and/or collection, in active zones with current parcel-service availability and eligible partner ownership, are returned. Temporary service closures are excluded.
+      description: Only active hubs explicitly configured for customer drop-off and/or collection, in active zones with current parcel-service availability and eligible partner ownership, are returned. Temporary service closures are excluded. Supply latitude and longitude together for database-ranked nearby results; radiusMeters defaults to 10000 and is capped at 50000. Nearby responses include distanceMeters and use a distance-bound cursor; without coordinates, results retain alphabetical ordering and ID cursors.
       x-implementation-status: implemented
       security: []
       parameters:
@@ -1723,6 +1735,7 @@ paths:
                             address: { type: string }
                             latitude: { type: string }
                             longitude: { type: string }
+                            distanceMeters: { type: integer, minimum: 0, description: Present only for coordinate-based nearby searches. }
                             publicService:
                               type: object
                               additionalProperties: false
