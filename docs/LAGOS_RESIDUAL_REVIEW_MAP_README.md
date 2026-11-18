@@ -71,6 +71,17 @@ Class 2 is reported separately because dark surfaces are ambiguous. SCL is not g
 
 Do not style missing percentages as zero. Poor observation coverage is inconclusive.
 
+## First generated result snapshot
+
+The CI artifact from run \`44295795926\` processed the 25 selected scenes and emitted all 1,568 Lagos candidate features.
+
+- 1,441 features (91.9%) received at least one raster-grid sample.
+- 127 features (8.1%) received no raster-grid sample. These remain in the GeoJSON with a zero grid-pixel count and null percentages; they are not evidence of zero water or zero vegetation.
+- Among the 1,441 sampled features, median valid-observation coverage was 56.0%; only 54 reached at least 70%, and 7 reached at least 80%.
+- Median per-feature water share was 57.14%; median vegetation share was 0.96%; median bare-soil share was 30.77%.
+
+These figures are a first-pass screening snapshot, not a verdict. In particular, the modest valid-observation coverage means that a high class share can be driven by a limited set of clear observations. Prioritize candidates with stronger coverage and consistent wet/dry evidence, and inspect the source scenes before manual adjudication.
+
 ## Limitations and safeguards
 
 - SCL is 20m; resampling to 10m does not create 10m classification detail.
