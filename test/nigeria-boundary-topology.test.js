@@ -12,7 +12,7 @@ const expectedFeatures = () => [
 ];
 
 test("reports a complete valid 37/774 fixture as verified", () => {
-  const report = buildNigeriaBoundaryTopologyReport({ dataset, features: expectedFeatures() });
+  const report = buildNigeriaBoundaryTopologyReport({ dataset, features: expectedFeatures(), expected: { states: 1, lgas: 773 } });
   assert.equal(report.outcome, "VERIFIED");
   assert.equal(report.validatorVersion, NIGERIA_BOUNDARY_TOPOLOGY_VALIDATOR_VERSION);
   assert.deepEqual(report.counts, { states: 1, lgas: 773, total: 774, valid: 774, invalid: 0, unverified: 0 });
@@ -24,7 +24,7 @@ test("reports self-intersecting rings as invalid without rewriting geometry", ()
   const bowTie = { type: "Polygon", coordinates: [[[0, 0], [2, 2], [0, 2], [2, 0], [0, 0]]] };
   const rows = expectedFeatures();
   rows[0] = feature("STATE", "state-1", bowTie);
-  const report = buildNigeriaBoundaryTopologyReport({ dataset, features: rows });
+  const report = buildNigeriaBoundaryTopologyReport({ dataset, features: rows, expected: { states: 1, lgas: 773 } });
   assert.equal(report.outcome, "REVIEW_REQUIRED");
   assert.equal(report.counts.invalid, 1);
   assert.ok(report.findings.some((finding) => finding.code === "INVALID_GEOMETRY" && finding.sourceFeatureId === "state-1"));
@@ -36,7 +36,7 @@ test("does not misclassify validator complexity limits as valid or invalid", () 
   positions.push(positions[0]);
   const rows = expectedFeatures();
   rows[0] = feature("STATE", "state-1", { type: "Polygon", coordinates: [positions] });
-  const report = buildNigeriaBoundaryTopologyReport({ dataset, features: rows });
+  const report = buildNigeriaBoundaryTopologyReport({ dataset, features: rows, expected: { states: 1, lgas: 773 } });
   assert.equal(report.counts.unverified, 1);
   assert.ok(report.findings.some((finding) => finding.code === "VALIDATION_COMPLEXITY_LIMIT"));
   assert.equal(report.scope.topologyValidated, false);
