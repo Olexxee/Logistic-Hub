@@ -25,7 +25,8 @@
     "db:import:nigeria-boundaries": "node scripts/import-nigeria-boundaries.js",
     "db:verify:nigeria-boundary-integrity": "node scripts/verify-nigeria-boundary-integrity.js",
     "db:verify:nigeria-boundary-topology": "node scripts/verify-nigeria-boundary-topology.js",
-    "db:verify:nigeria-boundary-hierarchy": "node scripts/verify-nigeria-boundary-hierarchy.js"
+    "db:verify:nigeria-boundary-hierarchy": "node scripts/verify-nigeria-boundary-hierarchy.js",
+    "test:nigeria-boundary-hierarchy:source": "node scripts/verify-nigeria-boundary-hierarchy-source.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
