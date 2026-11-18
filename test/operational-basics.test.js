@@ -38,19 +38,30 @@ test("database readiness returns a safe 503 when PostgreSQL is unavailable", asy
   });
 });
 
-test("service-zone endpoint returns active zones from the service layer", async () => {
+test("service-zone endpoint returns only booking-ready active zones from the service layer", async () => {
   const expected = [{
     id: "zone_1",
     code: "LAG-TEST",
     name: "Test Zone",
+    boundaryGeoJson: {
+      type: "Polygon",
+      coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]],
+    },
     state: { code: "NG-LA", name: "Lagos", country: { code: "NG", name: "Nigeria" } },
     lga: { code: "TEST", name: "Test LGA" },
     availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
   }];
   let queryReceived;
+  let pricingQueryReceived;
   const prismaClient = {
     serviceZone: {
       findMany: async (query) => { queryReceived = query; return expected; },
+    },
+    pricingRule: {
+      findMany: async (query) => {
+        pricingQueryReceived = query;
+        return [{ serviceZoneId: "zone_1", serviceType: "PARCEL_DELIVERY" }];
+      },
     },
   };
   const app = express();
@@ -63,6 +74,7 @@ test("service-zone endpoint returns active zones from the service layer", async 
     assert.equal(body.data[0].services[0].serviceType, "PARCEL_DELIVERY");
     assert.equal(queryReceived.where.state.country.code, "NG");
     assert.equal(queryReceived.where.availability.some.serviceType, "PARCEL_DELIVERY");
+    assert.deepEqual(pricingQueryReceived.where.serviceType.in, ["PARCEL_DELIVERY"]);
   });
 });
 
