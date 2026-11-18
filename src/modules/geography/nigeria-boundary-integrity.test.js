@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { buildNigeriaBoundaryIntegrityReport } from "./nigeria-boundary-integrity.js";
 
+const stableStringify = (value) => Array.isArray(value) ? `[${value.map(stableStringify).join(",")}]` : value && typeof value === "object" ? `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}` : JSON.stringify(value);
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const geometry = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] };
 const dataset = {
@@ -27,7 +28,7 @@ function feature(level, sourceFeatureId, sourceCode, parentSourceName = null, pa
     parentSourceName,
     parentSourceCode,
     geometry,
-    geometrySha256: hash(JSON.stringify(geometry)),
+    geometrySha256: hash(stableStringify(geometry)),
   };
 }
 function fixture() {
