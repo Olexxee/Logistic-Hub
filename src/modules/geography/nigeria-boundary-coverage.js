@@ -81,18 +81,19 @@ function pointSegmentDistanceMeters(point, a, b) {
 function nearestLgaBoundary(point, indexedLgas) {
   const latitudeScale = 110574;
   const longitudeScale = 111320 * Math.cos(point[1] * Math.PI / 180);
-  let nearest = null;
+  let nearest = null, bestDistance = Infinity;
   for (const entry of indexedLgas) {
     const dx = point[0] < entry.bounds.minX ? entry.bounds.minX - point[0]
       : point[0] > entry.bounds.maxX ? point[0] - entry.bounds.maxX : 0;
     const dy = point[1] < entry.bounds.minY ? entry.bounds.minY - point[1]
       : point[1] > entry.bounds.maxY ? point[1] - entry.bounds.maxY : 0;
     const boundsDistance = Math.hypot(dx * longitudeScale, dy * latitudeScale);
-    if (nearest && boundsDistance > nearest.distanceMetersApprox) continue;
+    if (boundsDistance > bestDistance) continue;
     for (const ring of ringsOf(entry.lga.geometry)) {
       for (let i = 0; i < ring.length - 1; i += 1) {
         const distance = pointSegmentDistanceMeters(point, ring[i], ring[i + 1]);
-        if (!nearest || distance < nearest.distanceMetersApprox) {
+        if (distance < bestDistance) {
+          bestDistance = distance;
           nearest = { sourceFeatureId: entry.lga.sourceFeatureId, sourceCode: entry.lga.sourceCode ?? null,
             sourceName: entry.lga.sourceName ?? null, distanceMetersApprox: Number(distance.toFixed(1)) };
         }
