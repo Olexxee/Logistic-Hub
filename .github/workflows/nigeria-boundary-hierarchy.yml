@@ -49,5 +49,7 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Run complete Node test suite
+        run: npm test
       - name: Run read-only live-source coverage diagnostics
         run: npm run test:nigeria-boundary-coverage:source
