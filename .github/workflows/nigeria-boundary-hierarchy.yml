@@ -10,6 +10,8 @@ on:
       - "scripts/verify-nigeria-boundary-coverage-source.js"
       - "scripts/screen-nigeria-lga-gap-candidates-worldcover.py"
       - "scripts/diagnose-nigeria-lga-exact-overlay.py"
+      - "scripts/analyze-nigeria-lga-residual-worldcover.py"
+      - "scripts/test_analyze_nigeria_lga_residual_worldcover.py"
       - "scripts/test_diagnose_nigeria_lga_exact_overlay.py"
       - "test/nigeria-boundary-coverage.test.js"
       - "test/nigeria-boundary-hierarchy.test.js"
@@ -94,10 +96,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install pinned geometry engine and projection library
-        run: python -m pip install --disable-pip-version-check shapely==2.1.2 pyproj==3.7.1
+        run: python -m pip install --disable-pip-version-check shapely==2.1.2 pyproj==3.7.1 rasterio==1.4.3
       - name: Run synthetic overlay tests
         working-directory: scripts
         run: python -m unittest -v test_diagnose_nigeria_lga_exact_overlay.py
+      - name: Run synthetic full-polygon WorldCover zonal tests
+        working-directory: scripts
+        run: python -m unittest -v test_analyze_nigeria_lga_residual_worldcover.py
       - name: Run exact-within-precision overlay against GRID3
         run: |
           python scripts/diagnose-nigeria-lga-exact-overlay.py \
@@ -105,12 +110,18 @@ jobs:
             --lgas data/reference/nigeria/grid3-nigeria-lgas.geojson \
             --json-output nigeria-lga-exact-overlay-report.json \
             --geojson-output nigeria-lga-residual-geometries.geojson
-      - name: Upload residual geometry evidence
+      - name: Run full-polygon WorldCover zonal analysis on residuals
+        run: |
+          python scripts/analyze-nigeria-lga-residual-worldcover.py \\
+            --residuals nigeria-lga-residual-geometries.geojson \\
+            --output nigeria-lga-residual-worldcover-report.json
+      - name: Upload residual geometry and land-cover evidence
         uses: actions/upload-artifact@v4
         with:
           name: nigeria-lga-exact-overlay-evidence
           path: |
             nigeria-lga-exact-overlay-report.json
             nigeria-lga-residual-geometries.geojson
+            nigeria-lga-residual-worldcover-report.json
           if-no-files-found: error
           retention-days: 14
