@@ -191,10 +191,19 @@ function pointInPolygon(point, polygon) {
   return 1;
 }
 
+function hasInteriorPoint(polygon, other) {
+  for (const point of polygon[0].slice(0, -1)) {
+    const location = pointInPolygon(point, other);
+    if (location === 1) return true;
+    if (location === -1) return false;
+  }
+  return false;
+}
+
 function polygonsIntersect(a, b, context, { allowPointTouches = false } = {}) {
   if (edgesIntersect(a, b, context, { allowPointTouches })) return true;
   if (context.exceeded) return false;
-  return pointInPolygon(a[0][0], b) === 1 || pointInPolygon(b[0][0], a) === 1;
+  return hasInteriorPoint(a, b) || hasInteriorPoint(b, a);
 }
 
 export function validateServiceZoneBoundary(value) {
