@@ -97,7 +97,7 @@ def item_record(item: Any, aoi) -> dict[str, Any] | None:
         acquired = acquired.isoformat().replace("+00:00", "Z")
     else:
         acquired = str(acquired)
-    orbit_state = str(props.get("sat:orbit_state") or props.get("sat:orbit_state") or "unknown").lower()
+    orbit_state = str(props.get("sat:orbit_state") or "unknown").lower()
     if orbit_state not in {"ascending", "descending"}:
         orbit_state = "unknown"
     relative_orbit = props.get("sat:relative_orbit")
@@ -121,7 +121,7 @@ def choose_monthly_scenes(records: list[dict[str, Any]]) -> list[dict[str, Any]]
         month = record["datetime"][:7]
         groups[(month, record["orbitState"], record["relativeOrbit"])].append(record)
     selected = []
-    for key, items in sorted(groups.items()):
+    for key, items in sorted(groups.items(), key=lambda pair: (pair[0][0], pair[0][1], pair[0][2] if pair[0][2] is not None else -1)):
         selected.append(sorted(
             items,
             key=lambda row: (-row["aoiCoverageFraction"], row["datetime"], row["id"]),
