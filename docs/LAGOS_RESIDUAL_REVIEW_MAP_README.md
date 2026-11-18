@@ -1,0 +1,93 @@
+# Lagos residual review map — Sentinel-2 observation evidence
+
+## What this map is
+
+A GIS review layer for the Lagos non-water land-cover candidate features in the GRID3 state-minus-LGA residual. It attaches multi-date Sentinel-2 Scene Classification Layer (SCL) observation statistics to each candidate polygon.
+
+Outputs:
+- \`lagos-sentinel2-observation-evidence.geojson\` — candidate geometries and per-feature metrics, loadable in QGIS.
+- \`lagos-sentinel2-observation-summary.json\` — source provenance, scene IDs, counts, and interpretation limits.
+
+This is not an authoritative administrative map, legal boundary map, or land-cover classification product.
+
+## Input scope
+
+- Lagos only (\`stateSourceCode=LA\`); other states in the original exact-overlay artifact are filtered out.
+- Residual and candidate GeoJSON from PR #254.
+- Scene manifest from PR #260.
+- 25 selected scenes from 90 filtered STAC results.
+- 1,568 Lagos candidate features.
+
+## Map fields
+
+| Field | Meaning |
+|---|---|
+| \`candidateId\` | Stable input-order identifier (LA-0001, etc.). |
+| \`worldCoverClass\` | Original ESA WorldCover candidate class. |
+| \`sentinel2SceneCount\` | Number of selected scenes processed. |
+| \`sentinel2GridPixelCount\` | Candidate pixels represented on the scene 10m analysis grid. |
+| \`sentinel2ValidPixelObservations\` | Candidate pixel observations not rejected by the SCL mask. |
+| \`sentinel2ValidObservationCoveragePct\` | Valid observations divided by candidate grid pixels × scene count. |
+| \`sentinel2WaterSharePct\` | Share of valid SCL observations assigned to water (class 6). |
+| \`sentinel2VegetationSharePct\` | Share assigned to vegetation (class 4). |
+| \`sentinel2BareSoilSharePct\` | Share assigned to bare soil (class 5). |
+| \`sentinel2DarkAreaSharePct\` | Share assigned to dark area (class 2); ambiguous, inspect separately. |
+| \`sentinel2UnclassifiedSharePct\` | Share assigned to unclassified (class 7). |
+| \`sentinel2SeasonalEvidence\` | Per-window valid observations and class shares. |
+| \`sentinel2ClassPixelObservations\` | Raw SCL class counts, including masked classes. |
+| \`sentinel2Interpretation\` | Always \`OBSERVATION_EVIDENCE_ONLY\`. |
+
+Null percentages mean no usable samples for that denominator, not zero water or vegetation.
+
+## SCL mask and sampling
+
+The 20m SCL COG is nearest-neighbour resampled onto the corresponding Sentinel-2 10m red-band grid over the Lagos residual. Candidate polygons are rasterized on that grid.
+
+Invalid observation classes:
+- 0 no data
+- 1 saturated or defective
+- 3 cloud shadow
+- 8 medium-probability cloud
+- 9 high-probability cloud
+- 10 thin cirrus
+- 11 snow or ice
+
+Retained observation classes:
+- 2 dark area
+- 4 vegetation
+- 5 bare soil
+- 6 water
+- 7 unclassified
+
+Class 2 is reported separately because dark surfaces are ambiguous. SCL is not ground truth. Scene-level cloud cover in the upstream manifest is only an acquisition filter; this map uses per-pixel SCL masks for usable-observation counts.
+
+## QGIS review
+
+1. Load the GeoJSON.
+2. Use categorized symbology on \`worldCoverClass\` to retain original candidate context, or graduated symbology on \`sentinel2WaterSharePct\` / \`sentinel2ValidObservationCoveragePct\`.
+3. Filter low valid-observation coverage before interpreting class shares.
+4. Compare \`sentinel2SeasonalEvidence\` across wet and dry windows; persistent patterns are more informative than one scene.
+5. Inspect original imagery and local context for priority clusters.
+
+Do not style missing percentages as zero. Poor observation coverage is inconclusive.
+
+## Limitations and safeguards
+
+- SCL is 20m; resampling to 10m does not create 10m classification detail.
+- WorldCover candidate polygons and Sentinel grid alignment/rasterization affect sample counts.
+- Selection is limited to one lowest-scene-cloud acquisition per calendar month in each seasonal window.
+- Seasonal windows are samples, not a complete time series.
+- SCL classes cannot prove an administrative omission.
+- The map does not infer LGA identity, amend canonical State/LGA records, or write ServiceZones.
+- \`notConfirmedAdministrativeGap=true\`, \`administrativeBoundaryValidated=false\`, and \`coverageCertified=false\` remain explicit.
+
+## Reproduction
+
+Workflow \`.github/workflows/lagos-sentinel2-observation-map.yml\` downloads the pinned PR #254 and PR #260 artifacts, runs tests, reads public Digital Earth Africa COGs in AWS region \`af-south-1\`, and uploads \`lagos-sentinel2-observation-evidence-map\`.
+
+Sources:
+- [Digital Earth Africa Sentinel-2 L2A C1 specifications](https://docs.digitalearthafrica.org/en/latest/data_specs/Sentinel-2_Level-2A_specs.html)
+- [Digital Earth Africa direct S3 access](https://docs.digitalearthafrica.org/en/latest/platform_tools/direct_access.html)
+- [AWS Open Data Registry — Sentinel-2 L2A C1](https://registry.opendata.aws/deafrica-sentinel-2-c1/)
+
+This map is an evidence aid only. It does not certify administrative coverage.
