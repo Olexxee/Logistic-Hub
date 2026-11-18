@@ -31,33 +31,33 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: nigeria-lga-exact-overlay-evidence
-          repository: \${{ github.repository }}
+          repository: ${{ github.repository }}
           run-id: 44284921378
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           path: artifacts/exact-overlay
       - name: Download Global Mangrove Watch overlap evidence
         uses: actions/download-artifact@v4
         with:
           name: lagos-gmw-screening-evidence
-          repository: \${{ github.repository }}
+          repository: ${{ github.repository }}
           run-id: 44292047604
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           path: artifacts/gmw-lagos
       - name: Download Sentinel-2 SCL and NDVI evidence
         uses: actions/download-artifact@v4
         with:
           name: lagos-sentinel2-observation-evidence-map
-          repository: \${{ github.repository }}
+          repository: ${{ github.repository }}
           run-id: 44299628320
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           path: artifacts/sentinel2-lagos
       - name: Download Sentinel-1 radar evidence
         uses: actions/download-artifact@v4
         with:
           name: lagos-sentinel1-radar-candidate-evidence
-          repository: \${{ github.repository }}
+          repository: ${{ github.repository }}
           run-id: 44299628363
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           path: artifacts/sentinel1-lagos
       - name: Verify pinned source files exist
         run: |
