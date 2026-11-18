@@ -59,6 +59,7 @@ test("recognizes the Federal Capital Territory alias for FCT counts", () => {
   input.lgaFeatureCollection.features = Array.from({ length: 6 }, (_, index) =>
     feature({ statename: "FCT Abuja", lganame: `Council ${index + 1}` }));
   input.expectedLgas = 6;
+  input.expectedFctAreaCouncils = 6;
   input.states = [{ id: "fct", countryId: "ng", code: "NG-FCT", name: "Federal Capital Territory" }];
   input.lgas = input.lgaFeatureCollection.features.map((item, index) => ({
     id: `fct-${index}`, stateId: "fct", code: `FCT00${index}`, name: item.properties.lganame,
