@@ -1,4 +1,5 @@
 name: Lagos Sentinel-2 multi-date scene inventory and observation map
+# Keep the evidence-map README and generated artifacts in the same validation workflow.
 
 on:
   pull_request:
