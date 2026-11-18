@@ -224,3 +224,22 @@ Review each candidate against:
 - source-layer vintage/precision and any mismatch between the state and LGA layers.
 
 Do not automatically close gaps, expand polygons, snap boundaries, or change canonical geography. A candidate should only become a confirmed source-data defect after independent geometry inspection. Nearest-LGA distances are local planar approximations, not geodesic measurements, and a nearest boundary is not proof that the intervening area is land or an administrative gap. The diagnostic still does not compute exact gap polygons; do not infer a gap area from the candidate coordinate or distance. Any exact gap-area claim requires a separately reviewed polygon union/difference method and precision model.
+
+
+#### First candidate review output — GRID3 content version `78873f2e…-e7c307ce…`
+
+The live-source diagnostic found seven uncovered sample points, all within the Lagos parent-state polygon. No LGA interior-overlap pairs were detected. Nearest LGA boundary distances below are approximate local-planar distances:
+
+| Longitude | Latitude | Nearest LGA boundary | Approx. distance |
+|---:|---:|---|---:|
+| 3.42383079 | 6.49282553 | Lagos Mainland | 2,587.3 m |
+| 3.47383079 | 6.49282553 | Eti Osa | 2,698.4 m |
+| 3.52383079 | 6.49282553 | Ikorodu | 2,292.6 m |
+| 3.57383079 | 6.49282553 | Eti Osa | 318.1 m |
+| 3.42383079 | 6.54282553 | Kosofe | 1,848.5 m |
+| 3.62383079 | 6.54282553 | Ikorodu | 64.5 m |
+| 3.47383079 | 6.59282553 | Ikorodu | 823.2 m |
+
+The Lagos State Resilience Strategy describes Lagos as an island/creek/lagoon environment and reports substantial waterbody and wetland coverage (2020, *Lagos Resilience Strategy*, “Geographical and Spatial Context”, pp. 18–19: https://lasbca.lagosstate.gov.ng/wp-content/uploads/2021/05/Lagos_Resilience_Strategy.pdf). This makes water/wetland omission a credible hypothesis, not a finding about these seven coordinates. The nearest-LGA distances also show that some candidates are close to an LGA boundary while others are 2.3–2.7 km away. None should be labelled a confirmed land gap until the coordinates are overlaid against an independent land/water reference and the exact source polygons are visually inspected.
+
+The live-source run remains diagnostic only: 37 states and 774 LGAs processed, zero overlap pairs, zero invalid/unverified states, seven uncovered samples, and `coverageCertified=false`. No source, canonical geography or ServiceZone records were changed.
