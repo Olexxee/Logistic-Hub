@@ -522,6 +522,11 @@ enum SupportTicketMessageVisibility {
   INTERNAL
 }
 
+enum AdministrativeBoundaryLevel {
+  STATE
+  LGA
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // IDENTITY & AUTH
 // ═════════════════════════════════════════════════════════════════════════════
@@ -870,6 +875,49 @@ model LGA {
   @@unique([stateId, code])
   @@index([stateId])
   @@map("lgas")
+}
+
+model AdministrativeBoundaryDataset {
+  id            String   @id @default(cuid())
+  sourceKey     String
+  sourceVersion String
+  sourceName    String
+  sourceUrl     String?
+  license       String
+  attribution   String
+  retrievedAt   DateTime
+  manifest      Json
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  features AdministrativeBoundaryFeature[]
+
+  @@unique([sourceKey, sourceVersion])
+  @@index([sourceKey, retrievedAt])
+  @@map("administrative_boundary_datasets")
+}
+
+model AdministrativeBoundaryFeature {
+  id               String                      @id @default(cuid())
+  datasetId        String
+  level            AdministrativeBoundaryLevel
+  sourceFeatureId  String
+  sourceName       String
+  sourceCode       String?
+  parentSourceName String?
+  parentSourceCode String?
+  geometry         Json
+  geometrySha256   String
+  validationStatus String                      @default("STRUCTURE_VALIDATED")
+  createdAt        DateTime                    @default(now())
+  updatedAt        DateTime                    @updatedAt
+
+  dataset AdministrativeBoundaryDataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  @@unique([datasetId, level, sourceFeatureId])
+  @@index([level, parentSourceCode])
+  @@index([level, sourceCode])
+  @@map("administrative_boundary_features")
 }
 
 model ServiceZone {

@@ -21,7 +21,8 @@
     "db:seed:staging-admin": "node scripts/seed-additional-staging-admin.js",
     "db:verify:nigeria": "node scripts/verify-nigeria-geography.js",
     "db:download:nigeria-boundaries": "node scripts/download-nigeria-boundaries.js",
-    "db:verify:nigeria-boundaries": "node scripts/verify-nigeria-boundaries.js"
+    "db:verify:nigeria-boundaries": "node scripts/verify-nigeria-boundaries.js",
+    "db:import:nigeria-boundaries": "node scripts/import-nigeria-boundaries.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
