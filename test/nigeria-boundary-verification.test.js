@@ -21,7 +21,7 @@ function fixture() {
     feature({ statename: "Alpha", lganame: "Central", lgacode: "001" }),
     feature({ statename: "Alpha", lganame: "North", lgacode: "002" }),
   ] };
-  return { countries, states, lgas, stateFeatureCollection, lgaFeatureCollection, source, expectedStates: 1, expectedLgas: 2 };
+  return { countries, states, lgas, stateFeatureCollection, lgaFeatureCollection, source, expectedStates: 1, expectedLgas: 2, expectedFctAreaCouncils: 0 };
 }
 
 test("matches source state and LGA polygons to existing records without changing identifiers", () => {
