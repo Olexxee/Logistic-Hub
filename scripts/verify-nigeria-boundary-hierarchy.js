@@ -25,6 +25,7 @@ if (process.argv.includes("--json")) {
   console.log(`Dataset: ${report.dataset?.sourceVersion?.slice(0, 12) ?? "not found"}`);
   console.log(`Features: ${counts.valid}/${counts.lgas} valid · ${counts.invalid} invalid · ${counts.unverified} unverified`);
   console.log(`States: ${counts.states} · LGAs: ${counts.lgas}`);
+  console.log(`Parent-boundary contact features: ${counts.boundaryContactFeatures}`);
   console.log(`Findings: ${report.findings.length}`);
   if (report.findings.length) {
     console.log("Action required (up to 10):");
