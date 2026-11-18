@@ -101,3 +101,31 @@ All seven earlier Lagos sampled candidate coordinates fall inside the computed L
 **Interpretation:** the run found no positive-area LGA overlaps and no LGA geometry extending outside its declared parent state. Four states have residuals, overwhelmingly dominated by the Lagos polygon. The next evidence step is to compare the complete residual polygons against an independent, documented land/water mask and inspect them in GIS. Do not convert residuals to canonical LGA records, alter GRID3 source geometry, or use the output to certify legal or operational coverage.
 
 The exact-overlay job and all other jobs in the Nigeria boundary workflow passed on the corrected PR #252 head SHA `f9a392f33aa7caf668b2af56d1431137a6081624`. The artifact `nigeria-lga-exact-overlay-evidence` was retained by GitHub Actions until 2 December 2026.
+
+
+## Full-polygon WorldCover zonal analysis
+
+The follow-on script `scripts/analyze-nigeria-lga-residual-worldcover.py` performs zonal statistics over every residual polygon in the exact-overlay GeoJSON. It is not limited to the seven Lagos sample points.
+
+For each residual feature it:
+
+1. derives the required 3° × 3° ESA WorldCover tile names from the residual's WGS84 bounds;
+2. reads the corresponding v200 2021 10 m Cloud-Optimized GeoTIFF tiles directly from the ESA WorldCover S3 distribution;
+3. counts each raster pixel whose **centre** falls inside the full residual polygon (`all_touched=false`);
+4. reports per-state class counts, class percentages, water/wetland/mangrove percentage, tile-level counts and aggregate totals;
+5. hashes the exact residual GeoJSON input and includes that SHA-256 in the report.
+
+The analysis uses rasterio 1.4.3. Pixel classes are reported as counts and percentages, not square metres: ground area of geographic raster pixels varies with latitude. The script includes no-data pixels in the denominator and reports them as class 0, so the percentage accounting is explicit.
+
+Run after generating the exact residual GeoJSON:
+
+~~~bash
+python -m pip install rasterio==1.4.3
+python scripts/analyze-nigeria-lga-residual-worldcover.py \
+  --residuals nigeria-lga-residual-geometries.geojson \
+  --output nigeria-lga-residual-worldcover-report.json
+~~~
+
+The Nigeria boundary CI now runs synthetic zonal tests and the full residual analysis after the exact overlay. The JSON report is uploaded alongside the overlay report and residual GeoJSON as a 14-day artifact.
+
+**Interpretation remains limited:** this is a complete-polygon zonal summary of a 2021 land-cover product, not a current cadastral land mask. Water/wetland classes do not prove that an area is legally outside an LGA; built-up, cropland, vegetation or bare classes do not prove a missing administrative LGA. Mixed pixels, tidal boundaries, narrow shorelines, reclaimed land and classification errors remain possible. `coverageCertified` stays `false`; no source or operational geometry is changed.
