@@ -1,12 +1,13 @@
 import { listServiceZonesQuerySchema } from "./service-zones.schemas.js";
+import { validateServiceZoneBoundary } from "./geojson-boundary.js";
 
-export function createServiceZonesService({ prismaClient }) {
+export function createServiceZonesService({ prismaClient, clock = () => new Date() }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
   return {
     async listActive(query) {
       const filters = listServiceZonesQuerySchema.parse(query);
-      const now = new Date();
+      const now = clock();
       const activeAvailability = {
         isEnabled: true,
         AND: [
@@ -38,6 +39,7 @@ export function createServiceZonesService({ prismaClient }) {
           id: true,
           code: true,
           name: true,
+          boundaryGeoJson: true,
           state: { select: { code: true, name: true, country: { select: { code: true, name: true } } } },
           lga: { select: { code: true, name: true } },
           availability: {
@@ -48,7 +50,33 @@ export function createServiceZonesService({ prismaClient }) {
         },
       });
 
-      return zones
+      if (zones.length === 0) return [];
+
+      const eligibleZones = zones.filter((zone) =>
+        validateServiceZoneBoundary(zone.boundaryGeoJson).valid
+      );
+      if (eligibleZones.length === 0) return [];
+
+      const serviceTypes = [...new Set(
+        eligibleZones.flatMap((zone) => zone.availability.map((item) => item.serviceType))
+      )];
+      const zoneIds = eligibleZones.map((zone) => zone.id);
+      const pricingRules = await prismaClient.pricingRule.findMany({
+        where: {
+          isActive: true,
+          serviceType: { in: serviceTypes },
+          effectiveFrom: { lte: now },
+          AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gte: now } }] }],
+          OR: [{ serviceZoneId: { in: zoneIds } }, { serviceZoneId: null }],
+        },
+        select: { serviceZoneId: true, serviceType: true },
+      });
+
+      const pricedServices = new Set(
+        pricingRules.map((rule) => `${rule.serviceZoneId ?? "*"}:${rule.serviceType}`)
+      );
+
+      return eligibleZones
         .map((zone) => ({
           id: zone.id,
           code: zone.code,
@@ -57,7 +85,11 @@ export function createServiceZonesService({ prismaClient }) {
           state: { code: zone.state.code, name: zone.state.name },
           lga: zone.lga,
           services: zone.availability
-            .filter((item) => !filters.serviceType || item.serviceType === filters.serviceType)
+            .filter((item) =>
+              (!filters.serviceType || item.serviceType === filters.serviceType) &&
+              (pricedServices.has(`${zone.id}:${item.serviceType}`) ||
+                pricedServices.has(`*:${item.serviceType}`))
+            )
             .map((item) => ({
               serviceType: item.serviceType,
               available: true,
