@@ -177,3 +177,66 @@ Key candidate properties:
 The raster stage is expected to process all 58 selected scenes and retain all 1,568 candidates. CI asserts those invariants and fails if any scene is skipped or any candidate is dropped. This is still a screening dataset; manual imagery review and authoritative boundary evidence remain necessary. No canonical geography, administrative boundary, database record or ServiceZone is modified. `coverageCertified=false` remains mandatory.
 
 Product specifications: [Digital Earth Africa Sentinel-1 RTC data specification](https://docs.digitalearthafrica.org/en/latest/data_specs/Sentinel-1_specs.html), including linear VV/VH measurements and mask semantics (0=no-data, 1=valid, 2=radar shadow).
+
+
+## Polygon evidence assessment — candidate geometry and evidence compilation
+
+The map presentation is intentionally deferred. The current polygon assessment compiles the already-generated evidence into one candidate-level GeoJSON and performs geometry QA without changing any source or canonical geometry.
+
+Implementation:
+- `scripts/assess_lagos_residual_candidates.py`
+- `.github/workflows/lagos-residual-polygon-assessment.yml`
+- Test suite: `scripts/test_assess_lagos_residual_candidates.py`
+
+Pinned inputs:
+- PR #254 exact-overlay candidate and residual GeoJSON.
+- Global Mangrove Watch v4.1.12 candidate overlap output.
+- Sentinel-2 SCL observation evidence and NDVI evidence.
+- Sentinel-1 RTC VV/VH evidence.
+
+The assessment joins Sentinel-2, NDVI and Sentinel-1 by stable `candidateId`, and validates Global Mangrove Watch positional references against the Lagos candidate sequence. It fails on missing/duplicate IDs, mismatched evidence candidate sets, duplicate or out-of-range mangrove indices, or missing residual input. SHA-256 hashes for all six source GeoJSON files are recorded in the summary.
+
+### Geometry QA result
+
+The pinned assessment processed all 1,568 Lagos non-water candidate polygons:
+- 1,568 valid Polygon/MultiPolygon geometries; zero empty or invalid geometries.
+- Zero positive-area overlaps between candidate polygons above the 0.01 m² numerical tolerance.
+- Candidate area sum: 5,447,732.799 m²; candidate union area: 5,447,732.797 m².
+- Candidate union represents approximately 2.60192% of the 209,373,600.086 m² Lagos state-minus-LGA residual.
+- Candidate union outside the Lagos residual: 0.71 m², a small precision sliver retained in the report rather than silently repaired.
+
+Area calculations use EPSG:32631; source and output geometries remain EPSG:4326. Candidate geometries are preserved exactly. No repair, dissolve, deletion, simplification or replacement is performed.
+
+### Evidence coverage snapshot
+
+| Evidence | Candidates with observations / overlap |
+|---|---:|
+| Sentinel-2 SCL | 1,441 of 1,568 |
+| Sentinel-2 NDVI | 1,441 of 1,568 |
+| Sentinel-1 RTC | 885 of 1,568 |
+| Global Mangrove Watch overlap | 56 of 1,568 |
+
+Additional descriptive results:
+- Sentinel-2 valid-observation coverage among candidates with a reported value: median 56.0%, range 32.0–80.59%.
+- Sentinel-2 water-share median: 57.14%.
+- NDVI mean distribution across candidates with observations: median 0.1624, range -0.0705–0.4599.
+- Global Mangrove Watch overlap area: 17,217.899 m² across 56 candidate features.
+- WorldCover candidate classes: grassland 566; bare/sparse vegetation 351; built-up 286; cropland 229; tree cover 133; shrubland 3.
+
+The Sentinel-1 result needs careful reading: 885 candidates received raster samples and valid radar observations; 683 did not receive grid samples. The reported 100% valid-pixel ratio among sampled pixels is not 100% geographic coverage of the 1,568 candidates or the full residual.
+
+The GeoJSON includes a descriptive optical water-share signal for review only: high (at least 70%) 519; low (at most 30%) 430; mixed 492; insufficient optical evidence 127. These cutoffs are transparent triage labels, not a land-cover classification or a verdict about administrative geography. The underlying water, vegetation, bare-soil, dark-area, seasonal, NDVI, radar and mangrove evidence remains attached to each candidate.
+
+### Review fields and safeguards
+
+Each feature receives:
+- `assessmentGeometryAreaSquareMeters` and `assessmentGeometryValid`;
+- `assessmentEvidence.sentinel2`, `assessmentEvidence.ndvi`, `assessmentEvidence.sentinel1`, and `assessmentEvidence.globalMangroveWatch`;
+- `assessmentReview.opticalWaterShareSignal` and explicit evidence-availability flags;
+- `assessmentReview.disposition=PENDING_HUMAN_REVIEW`, with empty reviewer, timestamp and notes fields.
+
+Null observations remain null and are never converted to zero. No human adjudication is represented as completed.
+
+**Scope limitation:** the 1,568 features are the Lagos non-water WorldCover-derived candidate polygons, totaling about 5.448 km². They are not the complete 209.374 km² residual polygon. The remaining residual area is not classified by this assessment. SCL, NDVI, radar backscatter and mangrove overlap are observation/ecological evidence, not authoritative administrative boundary evidence.
+
+No canonical State/LGA geometry, administrative boundary record or ServiceZone is modified. `administrativeBoundaryValidated=false`, `coverageCertified=false`, and `notConfirmedAdministrativeGap=true` remain mandatory. The map interface and manual adjudication are deferred.
