@@ -190,3 +190,15 @@ The CI run also generated **1,596 connected non-water-class review geometries** 
 Do not convert these candidates into LGAs or operational service zones. A separate authoritative hydrography / land reference and current high-resolution imagery review is still required. WorldCover is 2021 land-cover context, not a legal administrative land mask. `coverageCertified` remains `false`.
 
 The successful GitHub Actions run is [Nigeria boundary hierarchy verification #24](https://github.com/Olexxee/Logistic-Hub/actions/runs/44284921378). Its artifact `nigeria-lga-exact-overlay-evidence` contains the overlay report, residual GeoJSON, zonal report and non-water review GeoJSON. The artifact is retained until **2 December 2026**.
+
+
+Candidate layer inspection of the uploaded CI artifact confirmed **1,596 valid polygon features** (no invalid geometries):
+
+| State | Candidate components | Candidate pixel centres |
+|---|---:|---:|
+| Bayelsa | 12 | 17 |
+| Delta | 0 | 0 |
+| Lagos | 1,568 | 64,603 |
+| Ogun | 16 | 26 |
+
+The Bayelsa and Ogun component totals correspond to very small residual slivers and should not be overinterpreted. The Lagos candidate layer is the substantive manual-review workload: 1,568 disconnected non-water-class patches. The largest single connected component contains 8,185 pixel centres. Candidate component count is a raster connectivity result (4-neighbour connectivity), not a count of separate land parcels or administrative units.
