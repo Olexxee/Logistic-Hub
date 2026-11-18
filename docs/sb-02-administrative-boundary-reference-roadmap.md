@@ -1,6 +1,6 @@
 # SB-02 — Administrative Boundary Reference and Service-Zone Boundary Management
 
-**Status:** SB-02A persisted integrity verification passed. SB-02B topology validation passed for all 811 features in the operator-supplied production report. SB-02C read-only hierarchy validator and CLI are implemented in PR review; production hierarchy acceptance is pending its report. SB-02D reference API and frontend consumption remain open.  
+**Status:** SB-02A persisted integrity verified; SB-02B topology verified; SB-02C source-code hierarchy verified by live-source CI; SB-02D read-only LGA overlap and sampled-gap diagnostics implemented pending CI/source execution. Exact gap-free coverage certification and reference API/frontend consumption remain open.  
 **Last reconciled:** 18 November 2026  
 **Scope:** Backend reference-data integrity, validation and read APIs; strict separation from canonical Nigeria geography and operational service zones.
 
@@ -187,3 +187,26 @@ SB-02 does not authorize:
 | SB-02F | Staging acceptance and operational handoff | SB-02A–E |
 
 **Release gate:** no administrative overlay or LGA-to-zone draft action should be presented as validated until the dataset integrity, topology and hierarchy reports are complete and reviewed. The source polygons may be inspected in a restricted diagnostic environment before then, but must be labelled unvalidated reference data.
+
+
+### SB-02D — LGA-to-LGA coverage integrity (diagnostic)
+
+**Implementation in progress.** The read-only coverage report groups LGA features by their exact GRID3 parent state source code and performs:
+
+- Per-state LGA pair candidate pruning using a longitude-sorted bounding-box sweep.
+- Positive-area overlap detection using proper boundary crossings, interior-point classification and exact duplicate-geometry detection. Shared edges and isolated point contacts are not overlap findings.
+- Deterministic 0.05-degree interior sampling of each state polygon. Samples not covered by any LGA assigned to that state are reported as **gap candidates**, not polygonized gaps.
+- Explicit complexity limits; affected states become UNVERIFIED rather than silently passing.
+- Dataset provenance, validator version, per-state findings, and read-only scope flags.
+
+Run against the imported dataset with:
+
+~~~bash
+npm run db:verify:nigeria-boundary-coverage
+~~~
+
+Use `--json` for the complete report.
+
+**Important limitation:** sampled gap detection is not a mathematical proof of complete coverage. A zero uncovered-sample count does not mean there are no gaps smaller than the sample spacing. An uncovered sample is a location to investigate, not a definitive gap polygon. Coastlines, islands, enclaves, water and source precision require review. This phase deliberately does not claim `coverageCertified=true`, perform polygon repair, or modify canonical geography or ServiceZones.
+
+Automated tests cover adjacent polygons sharing an edge, positive-area overlap, identical polygons, uncovered sample candidates and missing-dataset failure. Live-source execution must report overlap findings and sampled candidates before any stronger coverage claim is made. A robust polygon-union/difference implementation with an explicit precision model is still required before exact gap-area certification can be considered complete.
