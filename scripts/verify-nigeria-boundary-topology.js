@@ -16,6 +16,26 @@ const features = dataset
     })
   : [];
 const report = buildNigeriaBoundaryTopologyReport({ dataset, features });
-console.log(JSON.stringify(report, null, 2));
+
+if (process.argv.includes("--json")) {
+  console.log(JSON.stringify(report, null, 2));
+} else {
+  const { counts } = report;
+  console.log(`Topology: ${report.outcome}`);
+  console.log(`Features: ${counts.valid}/${counts.total} valid · ${counts.invalid} invalid · ${counts.unverified} unverified`);
+  if (report.findings.length) {
+    console.log("Action required:");
+    for (const finding of report.findings) {
+      const feature = finding.sourceName
+        ? `${finding.level} ${finding.sourceName} (${finding.sourceFeatureId})`
+        : finding.code;
+      console.log(`- ${feature}: ${finding.message ?? finding.code}`);
+    }
+  } else {
+    console.log("No findings.");
+  }
+  console.log("Full report: rerun with --json");
+}
+
 await prisma.$disconnect();
 if (report.outcome !== "VERIFIED") process.exitCode = 1;
