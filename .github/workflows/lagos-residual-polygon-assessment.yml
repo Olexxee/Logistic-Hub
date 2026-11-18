@@ -63,6 +63,7 @@ jobs:
         run: |
           test -s artifacts/exact-overlay/nigeria-lga-non-water-review-candidates.geojson
           test -s artifacts/exact-overlay/nigeria-lga-residual-geometries.geojson
+          test -s artifacts/exact-overlay/nigeria-lga-residual-worldcover-report.json
           test -s artifacts/gmw-lagos/gmw-lagos-candidate-overlap.geojson
           test -s artifacts/sentinel2-lagos/lagos-sentinel2-observation-evidence.geojson
           test -s artifacts/sentinel2-lagos/lagos-sentinel2-ndvi-evidence.geojson
@@ -78,10 +79,13 @@ jobs:
           root = Path("artifacts")
           summary = json.loads((root / "lagos-assessment/lagos-residual-candidate-assessment-summary.json").read_text())
           output = json.loads((root / "lagos-assessment/lagos-residual-candidate-assessment.geojson").read_text())
+          residual_output = json.loads((root / "lagos-assessment/lagos-residual-polygon-assessment.geojson").read_text())
+          residuals = json.loads((root / "exact-overlay/nigeria-lga-residual-geometries.geojson").read_text())
           candidates = json.loads((root / "exact-overlay/nigeria-lga-non-water-review-candidates.geojson").read_text())
           expected_hashes = {
               "candidateGeoJsonSha256": "2945939b63451a6e19a367d32433736e5e4c571e3ceb32394e0d5f823e108230",
               "residualGeoJsonSha256": "6a897a4c767b469733449b0cbe5e87a2ac34b8d46792719871cb5885ce0ed4ad",
+              "worldCoverResidualReportSha256": "6c67f6add9abd48a6c8c94a78af457ca7ca55fa437b2ac0430c8e453c2b2b398",
               "sentinel2EvidenceGeoJsonSha256": "acf7c9fa6faa91decaac708dfd5118370df6fbb275d3584808155a4f22348567",
               "ndviEvidenceGeoJsonSha256": "196a693237f481bb6e1c4dca3d42d4ed29e20681643fe93ab3734efb45a13744",
               "sentinel1EvidenceGeoJsonSha256": "4a4f7c7353c20d03e767d8a9ad8c03229dd7b5e14cb6cef33315655e6452bb0c",
@@ -89,7 +93,14 @@ jobs:
           }
           assert summary["candidateFeatureCount"] == 1568, summary["candidateFeatureCount"]
           assert len(output["features"]) == 1568, len(output["features"])
+          assert len(residual_output["features"]) == 1, len(residual_output["features"])
           assert summary["sourceHashes"] == expected_hashes, summary["sourceHashes"]
+          assert summary["fullResidualWorldCover"]["waterWetlandMangrovePercent"] == 97.381
+          residual_source = [f for f in residuals["features"] if f["properties"].get("stateSourceCode") == "LA"]
+          assert len(residual_source) == 1
+          assert residual_output["features"][0]["geometry"] == residual_source[0]["geometry"]
+          assert residual_output["features"][0]["properties"]["worldCoverZonalEvidence"]["waterWetlandMangrovePercent"] == 97.381
+          assert residual_output["features"][0]["properties"]["coverageCertified"] is False
           geometry = summary["geometryQuality"]
           assert geometry["emptyOrInvalidGeometryCount"] == 0, geometry
           assert geometry["nonPolygonGeometryCount"] == 0, geometry
