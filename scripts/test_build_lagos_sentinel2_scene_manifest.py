@@ -57,12 +57,12 @@ class SentinelManifestTests(unittest.TestCase):
     def test_item_record_rejects_cloudy_scene(self):
         aoi = box(3.0, 6.0, 3.1, 6.1)
         item = fake_item("cloudy", "2025-06-03T10:00:00Z", 95.0)
-        self.assertIsNone(MODULE.item_record(item, aoi, aoi.area))
+        self.assertIsNone(MODULE.item_record(item, aoi))
 
     def test_item_record_captures_footprint_and_asset_provenance(self):
         aoi = box(3.0, 6.0, 3.1, 6.1)
         item = fake_item("intersects", "2025-06-03T10:00:00Z", 12.5)
-        record = MODULE.item_record(item, aoi, aoi.area)
+        record = MODULE.item_record(item, aoi)
         self.assertEqual(record["id"], "intersects")
         self.assertEqual(record["cloudCoverPercent"], 12.5)
         self.assertEqual(record["assets"]["visual"]["href"], "https://example.invalid/visual.tif")
