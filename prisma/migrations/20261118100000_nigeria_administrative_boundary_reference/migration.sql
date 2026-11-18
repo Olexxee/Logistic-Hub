@@ -13,6 +13,6 @@ CONSTRAINT "administrative_boundary_features_pkey" PRIMARY KEY ("id"),
 CONSTRAINT "administrative_boundary_features_datasetId_fkey" FOREIGN KEY ("datasetId") REFERENCES "administrative_boundary_datasets"("id") ON DELETE CASCADE ON UPDATE CASCADE);
 CREATE UNIQUE INDEX "administrative_boundary_datasets_sourceKey_sourceVersion_key" ON "administrative_boundary_datasets"("sourceKey","sourceVersion");
 CREATE INDEX "administrative_boundary_datasets_sourceKey_retrievedAt_idx" ON "administrative_boundary_datasets"("sourceKey","retrievedAt");
-CREATE UNIQUE INDEX "administrative_boundary_features_datasetId_level_sourceFeatureId_key" ON "administrative_boundary_features"("datasetId","level","sourceFeatureId");
+CREATE UNIQUE INDEX "administrative_boundary_features_datasetId_level_sourceFeat_key" ON "administrative_boundary_features"("datasetId","level","sourceFeatureId");
 CREATE INDEX "administrative_boundary_features_level_parentSourceCode_idx" ON "administrative_boundary_features"("level","parentSourceCode");
 CREATE INDEX "administrative_boundary_features_level_sourceCode_idx" ON "administrative_boundary_features"("level","sourceCode");
