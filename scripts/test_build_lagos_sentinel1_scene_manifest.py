@@ -49,9 +49,11 @@ class Sentinel1ManifestTests(unittest.TestCase):
             {"id": "a2", "datetime": "2025-07-08T00:00:00Z", "orbitState": "ascending", "relativeOrbit": 42, "aoiCoverageFraction": 0.9},
             {"id": "d1", "datetime": "2025-07-05T00:00:00Z", "orbitState": "descending", "relativeOrbit": 137, "aoiCoverageFraction": 0.8},
             {"id": "a3", "datetime": "2025-08-05T00:00:00Z", "orbitState": "ascending", "relativeOrbit": 42, "aoiCoverageFraction": 0.6},
+            {"id": "unknown-track", "datetime": "2025-07-09T00:00:00Z", "orbitState": "descending", "relativeOrbit": None, "aoiCoverageFraction": 0.5},
+            {"id": "other-track", "datetime": "2025-07-10T00:00:00Z", "orbitState": "descending", "relativeOrbit": 22, "aoiCoverageFraction": 0.5},
         ]
         selected = choose_monthly_scenes(rows)
-        self.assertEqual({row["id"] for row in selected}, {"a2", "d1", "a3"})
+        self.assertEqual({row["id"] for row in selected}, {"a2", "d1", "a3", "unknown-track", "other-track"})
 
     def test_load_geojson_filters_lagos_and_rejects_empty(self):
         payload = {"type": "FeatureCollection", "features": [
