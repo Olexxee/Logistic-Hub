@@ -7,12 +7,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
 import geopandas as gpd
 import rasterio
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from leeds_wetland_completeness import assess_wetland_map_completeness
 
 URL = "https://archive.researchdata.leeds.ac.uk/1254/1/Wetland_Data.zip"
 ROOT = Path("artifacts/leeds-wetland")
@@ -62,6 +66,8 @@ def main() -> None:
             for item in sorted(infos, key=lambda entry: entry.filename)
         ]
 
+    completeness = assess_wetland_map_completeness([item["path"] for item in members])
+
     vector_layers = []
     for path in sorted(EXTRACTED.rglob("*.shp")):
         frame = gpd.read_file(path)
@@ -89,6 +95,18 @@ def main() -> None:
                 "nodata": dataset.nodata,
             })
 
+    wetland_vector = next(
+        (layer for layer in vector_layers if PurePosixPath(layer["path"]).name.casefold() == "wetlandmap.shp"),
+        None,
+    )
+    if completeness["vectorPolygonLayerAvailable"]:
+        polygon_types = {"Polygon", "MultiPolygon"}
+        if not wetland_vector or wetland_vector["featureCount"] < 1 or not set(wetland_vector["geometryTypes"]).issubset(polygon_types):
+            completeness["vectorPolygonLayerAvailable"] = False
+            completeness["mapUsableForPolygonReview"] = False
+            completeness["status"] = "INCOMPLETE"
+            completeness["vectorInventoryFailure"] = "Expected Wetlandmap shapefile is empty or does not contain polygon geometry"
+
     if not vector_layers and not raster_layers:
         raise RuntimeError("Archive contains neither readable shapefiles nor GeoTIFF rasters")
 
@@ -99,6 +117,7 @@ def main() -> None:
         "sourceUrl": URL,
         "archive": {"path": str(ARCHIVE), "sizeBytes": ARCHIVE.stat().st_size, "sha256": sha256(ARCHIVE)},
         "members": members,
+        "datasetCompleteness": completeness,
         "vectorLayers": vector_layers,
         "rasterLayers": raster_layers,
         "administrativeBoundaryAuthority": False,
@@ -109,6 +128,7 @@ def main() -> None:
         "archiveBytes": manifest["archive"]["sizeBytes"],
         "archiveSha256": manifest["archive"]["sha256"],
         "members": len(members),
+        "datasetCompleteness": completeness,
         "vectorLayers": vector_layers,
         "rasterLayers": raster_layers,
         "manifest": str(MANIFEST),
