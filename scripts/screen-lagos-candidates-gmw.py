@@ -10,6 +10,7 @@ import gzip
 import hashlib
 import json
 import urllib.request
+import tempfile
 from pathlib import Path
 
 import geopandas as gpd
@@ -23,8 +24,9 @@ EXPECTED_MD5 = "ad1dda154bd21ad14b3cdf6baf3143ed"
 MAX_COMPRESSED_BYTES = 250 * 1024 * 1024
 MAX_EXPANDED_BYTES = 2 * 1024 * 1024 * 1024
 OUTPUT_DIR = Path("artifacts/gmw-lagos")
-SOURCE_GZIP = OUTPUT_DIR / "gmw-2025.gpkg.gz"
-SOURCE_GPKG = OUTPUT_DIR / "gmw-2025.gpkg"
+SOURCE_DIR = Path(tempfile.gettempdir()) / "logistic-hub-gmw-source"
+SOURCE_GZIP = SOURCE_DIR / "gmw-2025.gpkg.gz"
+SOURCE_GPKG = SOURCE_DIR / "gmw-2025.gpkg"
 CANDIDATE_FILE = Path("artifacts/exact-overlay/nigeria-lga-non-water-review-candidates.geojson")
 RESIDUAL_FILE = Path("artifacts/exact-overlay/nigeria-lga-residual-geometries.geojson")
 OVERLAP_FILE = OUTPUT_DIR / "gmw-lagos-candidate-overlap.geojson"
@@ -92,6 +94,7 @@ def load_lagos_candidates() -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
 
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    SOURCE_DIR.mkdir(parents=True, exist_ok=True)
     download_source()
     expand_source()
 
