@@ -144,3 +144,49 @@ The CI artifact now includes:
 - the non-water-class review-candidate GeoJSON.
 
 A candidate cluster is only a place to inspect against newer imagery, authoritative hydrography, and suitable administrative references. The WorldCover 2021 class alone cannot establish whether it is land, reclaimed land, tidal land, a classification artefact, or a true administrative omission.
+
+
+## Full-polygon WorldCover results — 18 November 2026
+
+The live CI run performed pixel-centre zonal statistics over all four residual polygons using ESA WorldCover 10 m 2021 v200. The residual input was SHA-256 `6a897a4c767b469733449b0cbe5e87a2ac34b8d46792719871cb5885ce0ed4ad`.
+
+| Measure | Result |
+|---|---:|
+| Residual polygons analyzed | 4 |
+| WorldCover pixel centres inside residuals | 2,466,791 |
+| Permanent water | 2,219,420 (89.9720%) |
+| Herbaceous wetland | 36,788 (1.4913%) |
+| Mangroves | 145,937 (5.9161%) |
+| **Water + wetland + mangroves** | **97.3793%** |
+| Other classified land-cover classes | 64,646 (2.6207%) |
+| Connected non-water review candidates | 1,596 |
+
+Per-state results:
+
+| State | Residual area from overlay | Pixel centres | Water / wetland / mangroves | Other classes |
+|---|---:|---:|---:|---:|
+| Bayelsa | 2,428.087 m² | 27 | 37.0370% | 62.9630% |
+| Delta | 3,572.626 m² | 43 | 100.0000% | 0.0000% |
+| Lagos | 209.374 km² | 2,466,695 | 97.3810% | 2.6190% |
+| Ogun | 2,249.340 m² | 26 | 0.0000% | 100.0000% |
+
+The Bayelsa and Ogun residuals are extremely small (27 and 26 pixel centres respectively). Their percentages are therefore not stable evidence of broad land/water coverage. Delta's 43 sampled pixel centres were all classed as permanent water. The meaningful large-area result is Lagos: 2,402,092 of 2,466,695 pixel centres (97.3810%) fall in permanent water, wetland or mangrove classes; 64,603 pixel centres (2.6190%) fall in other classes.
+
+Aggregate non-water class counts:
+
+| WorldCover class | Pixel count | Share of all residual pixels |
+|---|---:|---:|
+| Tree cover | 4,756 | 0.1928% |
+| Shrubland | 12 | 0.0005% |
+| Grassland | 26,373 | 1.0691% |
+| Cropland | 2,654 | 0.1076% |
+| Built-up | 10,926 | 0.4429% |
+| Bare / sparse vegetation | 19,925 | 0.8077% |
+
+The CI run also generated **1,596 connected non-water-class review geometries** containing **64,646 pixel centres**. Each feature is clipped to its source residual polygon and tagged `NON_WATER_LAND_COVER_REVIEW_CANDIDATE`; it is not a proposed LGA boundary. The layer exists to help a reviewer locate candidate patches in QGIS alongside the residual and GRID3 source layers.
+
+**Interpretation:** the large Lagos residual is predominantly water, wetland and mangrove under the 2021 WorldCover classification. There remain 64,603 non-water-class pixel centres within the Lagos residual that require spatial review. They may represent land, built-up/reclaimed areas, bare/sparse surfaces, tidal/mixed pixels, or classification error. The small Bayelsa and Ogun residuals are too small for strong percentage-based conclusions.
+
+Do not convert these candidates into LGAs or operational service zones. A separate authoritative hydrography / land reference and current high-resolution imagery review is still required. WorldCover is 2021 land-cover context, not a legal administrative land mask. `coverageCertified` remains `false`.
+
+The successful GitHub Actions run is [Nigeria boundary hierarchy verification #24](https://github.com/Olexxee/Logistic-Hub/actions/runs/44284921378). Its artifact `nigeria-lga-exact-overlay-evidence` contains the overlay report, residual GeoJSON, zonal report and non-water review GeoJSON. The artifact is retained until **2 December 2026**.
