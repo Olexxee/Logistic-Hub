@@ -97,3 +97,30 @@ This review phase is complete only when:
 - no source dataset, canonical State/LGA record or operational ServiceZone is changed by the diagnostic process.
 
 Until those criteria are met, report the LGA coverage result as **not certified**.
+
+
+## Leeds repository archive completeness finding (2026-11-18)
+
+The repository archive at `https://archive.researchdata.leeds.ac.uk/1254/1/Wetland_Data.zip` is retrievable and passes ZIP integrity checks, but its current published 71,014-byte payload is incomplete for spatial review.
+
+Observed archive members include:
+- `GroundControlPoint.shp` and its sidecars (1,051 point features; EPSG:4326).
+- `Wetlandmap.dbf`, `Wetlandmap.prj`, `Wetlandmap.shx`, `Wetlandmap.shp.xml`, and raster sidecars.
+- **Missing** `Wetlandmap.shp` and **missing** `Wetlandmap.tif`.
+
+The `Wetlandmap.shp.xml` metadata describes a polygon layer exported from a raster-to-polygon process, with fields including `gridcode` and `Land_cover`. The auxiliary raster metadata records thematic values, but neither metadata file contains the missing geometry or pixel payload. Do not reconstruct or infer the missing map from sidecars or ground-control points.
+
+The CI acquisition now reports explicit dataset completeness:
+- `vectorPolygonLayerAvailable`
+- `rasterLayerAvailable`
+- `mapUsableForPolygonReview`
+- exact missing payload filenames
+
+The Leeds download job passing means only that the archive is downloadable, ZIP-valid, and its available spatial files are readable. It does **not** mean the wetland map was acquired. The expected state for the current upstream archive is `datasetCompleteness.status = INCOMPLETE` and `mapUsableForPolygonReview = false`.
+
+The repository page still advertises a 71 kB data file and CC BY 4.0 licence, and the associated paper states that the 10 m wetland shapefile and ground-control data are available from this repository:
+- Repository record: `https://archive.researchdata.leeds.ac.uk/1254/`
+- Dataset DOI: `https://doi.org/10.5518/1314`
+- Paper DOI: `https://doi.org/10.1007/s11273-023-09919-2`
+
+Until the missing map payload is restored by the repository or authors, this dataset cannot be used for polygon overlay or feature-level Lagos adjudication. Ground-control points are not a substitute. The ecological evidence remains non-authoritative for administrative boundaries, and `coverageCertified=false` remains mandatory.
