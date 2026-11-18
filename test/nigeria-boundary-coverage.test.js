@@ -36,7 +36,9 @@ test("uncovered interior samples are reported as candidates, not certified gaps"
   const result = run([state, lga("A",square(0,0,0.45,1))]);
   assert.ok(result.counts.gapCandidateSamples > 0);
   assert.ok(result.states[0].sampledCoverage.gapCandidates.length > 0);
-  assert.deepEqual(Object.keys(result.states[0].sampledCoverage.gapCandidates[0]), ["longitude", "latitude"]);
+  assert.deepEqual(Object.keys(result.states[0].sampledCoverage.gapCandidates[0]), ["longitude", "latitude", "nearestLgaBoundary"]);
+  assert.equal(result.states[0].sampledCoverage.gapCandidates[0].nearestLgaBoundary.sourceCode, "A");
+  assert.ok(result.states[0].sampledCoverage.gapCandidates[0].nearestLgaBoundary.distanceMetersApprox > 0);
   assert.equal(result.states[0].sampledCoverage.gapCandidates.length, 100);
   assert.equal(result.states[0].sampledCoverage.gapCandidatesTruncated, true);
   assert.equal(result.scope.coverageCertified,false);
