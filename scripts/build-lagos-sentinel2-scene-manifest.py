@@ -14,14 +14,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from shapely.geometry import shape, box
+from shapely.geometry import shape
 from shapely.ops import transform, unary_union
 from pyproj import Transformer
 
 STAC_URL = "https://explorer.digitalearth.africa/stac/"
 COLLECTION = "s2_l2a_c1"
 CLOUD_LIMIT = 80.0
-MAX_SCENES_PER_MONTH = 1
 SEASONS = [
     {"key": "dry_2023_2024", "kind": "dry", "start": "2023-11-01", "end": "2024-02-29"},
     {"key": "wet_2023", "kind": "wet", "start": "2023-06-01", "end": "2023-09-30"},
@@ -41,12 +40,15 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def load_geojson(path: Path):
+def load_geojson(path: Path, state_source_code: str = "LA"):
     payload = json.loads(path.read_text(encoding="utf-8"))
-    features = payload.get("features", [])
+    features = [
+        feature for feature in payload.get("features", [])
+        if feature.get("properties", {}).get("stateSourceCode") == state_source_code
+    ]
     geometries = [shape(feature["geometry"]) for feature in features if feature.get("geometry")]
     if not geometries:
-        raise ValueError(f"No valid feature geometries found in {path}")
+        raise ValueError(f"No {state_source_code} geometries found in {path}")
     return unary_union(geometries), len(features)
 
 
@@ -59,7 +61,7 @@ def projected_coverage(aoi, footprint) -> float:
     return min(1.0, max(0.0, aoi_m.intersection(footprint_m).area / aoi_m.area))
 
 
-def item_record(item: Any, aoi, aoi_area: float) -> dict[str, Any] | None:
+def item_record(item: Any, aoi) -> dict[str, Any] | None:
     if not item.geometry:
         return None
     footprint = shape(item.geometry)
@@ -69,6 +71,10 @@ def item_record(item: Any, aoi, aoi_area: float) -> dict[str, Any] | None:
     acquired = props.get("datetime") or props.get("start_datetime")
     if not acquired:
         return None
+    if hasattr(acquired, "isoformat"):
+        acquired = acquired.isoformat().replace("+00:00", "Z")
+    else:
+        acquired = str(acquired)
     cloud = props.get("eo:cloud_cover")
     if cloud is None:
         cloud = props.get("cloud_cover")
@@ -125,7 +131,7 @@ def build_manifest(residual_path: Path, candidate_path: Path, stac_client) -> di
         )
         records = []
         for item in search.items():
-            record = item_record(item, aoi, aoi.area)
+            record = item_record(item, aoi)
             if record:
                 records.append(record)
                 all_items[record["id"]] = record
