@@ -46,13 +46,24 @@ test("accepts a valid interior hole and requires holes to be strictly inside", (
   assert.equal(validateServiceZoneBoundary(polygon([square, holeOutside])).valid, false);
 });
 
-test("rejects overlapping or touching MultiPolygon components", () => {
-  const touching = [[square], [[[2, 0], [4, 0], [4, 2], [2, 2], [2, 0]]]];
-  assert.equal(validateServiceZoneBoundary({ type: "MultiPolygon", coordinates: touching }).valid, false);
+test("allows MultiPolygon components that meet at one point", () => {
+  const pointTouching = [[square], [[[2, 2], [4, 2], [4, 4], [2, 4], [2, 2]]]];
+  assert.equal(validateServiceZoneBoundary({ type: "MultiPolygon", coordinates: pointTouching }).valid, true);
 });
 
-test("rejects boundaries exceeding the vertex ceiling", () => {
-  const many = [];
-  for (let i = 0; i < 2001; i += 1) many.push([0, 0]);
-  assert.equal(validateServiceZoneBoundary(polygon([many])).valid, false);
+test("rejects MultiPolygon components that share a boundary segment", () => {
+  const sharedEdge = [[square], [[[2, 0], [4, 0], [4, 2], [2, 2], [2, 0]]]];
+  assert.equal(validateServiceZoneBoundary({ type: "MultiPolygon", coordinates: sharedEdge }).valid, false);
+});
+
+test("validates large rings above the former 2,000-position ceiling", () => {
+  const ring = Array.from({ length: 10_000 }, (_, index) => {
+    const angle = (index / 10_000) * Math.PI * 2;
+    return [Math.cos(angle), Math.sin(angle)];
+  });
+  ring.push(ring[0]);
+  const startedAt = performance.now();
+  const result = validateServiceZoneBoundary(polygon([ring]));
+  assert.equal(result.valid, true, result.issues.join("; "));
+  assert.ok(performance.now() - startedAt < 5_000, "10k-position ring should validate within the regression budget");
 });
