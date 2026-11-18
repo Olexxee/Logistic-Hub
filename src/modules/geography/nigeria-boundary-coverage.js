@@ -67,19 +67,19 @@ function sampleStateCoverage(state, lgas, budget) {
   const width = Math.floor((bounds.maxX - bounds.minX) / SAMPLE_STEP_DEGREES) + 1;
   const height = Math.floor((bounds.maxY - bounds.minY) / SAMPLE_STEP_DEGREES) + 1;
   if (width * height > MAX_SAMPLE_POINTS_PER_STATE) return { status: "UNVERIFIED", sampled: 0, uncovered: 0 };
+  const indexedLgas = lgas.map((lga) => ({ lga, bounds: boundsOf(lga.geometry) }));
   let sampled = 0, uncovered = 0;
   for (let y = bounds.minY + SAMPLE_STEP_DEGREES / 2; y <= bounds.maxY; y += SAMPLE_STEP_DEGREES) {
     for (let x = bounds.minX + SAMPLE_STEP_DEGREES / 2; x <= bounds.maxX; x += SAMPLE_STEP_DEGREES) {
       const point = [x, y];
       if (classifyPointInValidatedServiceZoneBoundary(state.geometry, point) !== "inside") continue;
       sampled += 1;
-      const candidates = lgas.filter((lga) => {
-        const b = boundsOf(lga.geometry);
-        return x >= b.minX - EPSILON && x <= b.maxX + EPSILON &&
-          y >= b.minY - EPSILON && y <= b.maxY + EPSILON;
-      });
-      if (!candidates.some((lga) => classifyPointInValidatedServiceZoneBoundary(lga.geometry, point) === "inside" ||
-          classifyPointInValidatedServiceZoneBoundary(lga.geometry, point) === "boundary")) uncovered += 1;
+      const candidates = indexedLgas.filter(({ bounds: b }) => x >= b.minX - EPSILON && x <= b.maxX + EPSILON &&
+        y >= b.minY - EPSILON && y <= b.maxY + EPSILON);
+      if (!candidates.some(({ lga }) => {
+        const location = classifyPointInValidatedServiceZoneBoundary(lga.geometry, point);
+        return location === "inside" || location === "boundary";
+      })) uncovered += 1;
       budget.samples += 1;
       if (budget.samples > MAX_SAMPLE_POINTS_PER_STATE * 37) return { status: "UNVERIFIED", sampled, uncovered };
     }
