@@ -82,6 +82,24 @@ The CI artifact from run \`44295795926\` processed the 25 selected scenes and em
 
 These figures are a first-pass screening snapshot, not a verdict. In particular, the modest valid-observation coverage means that a high class share can be driven by a limited set of clear observations. Prioritize candidates with stronger coverage and consistent wet/dry evidence, and inspect the source scenes before manual adjudication.
 
+## Spectral cross-check: NDVI
+
+The companion output \`lagos-sentinel2-ndvi-evidence.geojson\` appends a cloud-masked Normalized Difference Vegetation Index (NDVI) summary to each candidate polygon.
+
+\[
+NDVI = \frac{B08-B04}{B08+B04}
+\]
+
+- B08 (near-infrared) and B04 (red) are 10m Level-2A surface-reflectance bands.
+- The 20m SCL layer is nearest-neighbour resampled to the B04 grid. No-data, defective, cloud-shadow, cloud, cirrus and snow classes are excluded.
+- NDVI is calculated per pixel observation and aggregated as an observation-weighted mean per feature and seasonal window.
+- \`sentinel2NdviMean\`, \`sentinel2NdviObservationCount\`, and \`sentinel2NdviSeasonalMean\` are appended to candidate properties.
+- A null NDVI mean means no usable red/NIR observations, not zero vegetation.
+
+NDVI is an independent spectral indicator to compare with SCL vegetation share and the original WorldCover class. It is not a land-cover classifier. Water, wet soil, bare soil, built surfaces, mixed pixels, seasonal vegetation, shadows and low observation counts can affect the index. Do not apply a universal NDVI threshold to declare a candidate vegetated or non-vegetated.
+
+Use NDVI as corroborating evidence only. Inspect RGB/source imagery and candidate geometry before human adjudication. Administrative identity and coverage certification remain outside this workflow.
+
 ## Limitations and safeguards
 
 - SCL is 20m; resampling to 10m does not create 10m classification detail.
