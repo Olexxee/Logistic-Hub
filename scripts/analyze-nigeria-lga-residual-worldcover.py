@@ -118,9 +118,6 @@ def analyze_residuals(collection: dict[str, Any], residual_sha256: str) -> dict[
         tile_reports = []
         total_counts = Counter()
         for tile in _tiles_for_bounds(geometry.bounds):
-            tile_bounds = (
-                math.floor((int(tile[1:3]) * (1 if tile[0] == "N" else -1)) / 3) * 3,
-            )
             # Open the authoritative 3x3-degree COG tile and count only pixel
             # centres inside the residual polygon.
             if tile not in tile_cache:
