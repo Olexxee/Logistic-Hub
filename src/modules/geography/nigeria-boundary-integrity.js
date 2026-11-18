@@ -8,7 +8,7 @@ function stableStringify(value) {
   }
   return JSON.stringify(value);
 }
-const normalize = (value) => String(value ?? "").normalize("NFKC").trim().replace(/\\s+/g, " ").toLocaleLowerCase("en");
+const normalize = (value) => String(value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("en");
 
 function addFinding(findings, severity, code, details = {}) {
   findings.push({ severity, code, ...details });
