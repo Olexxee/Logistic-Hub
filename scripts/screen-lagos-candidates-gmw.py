@@ -187,6 +187,7 @@ def main() -> None:
             "doi": SOURCE_DOI,
             "url": SOURCE_URL,
             "license": "CC BY 4.0",
+            "attribution": "Global Mangrove Watch (2026), version 4.1.12; Bunting et al. and GMW partner institutions; Zenodo DOI 10.5281/zenodo.21346457.",
             "expectedMd5": EXPECTED_MD5,
             "actualMd5": file_digest(SOURCE_GZIP, "md5"),
             "sha256": file_digest(SOURCE_GZIP, "sha256"),
