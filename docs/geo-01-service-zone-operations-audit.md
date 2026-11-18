@@ -1,5 +1,8 @@
 # GEO-01 — Service-Zone Operations and Boundary Audit
 
+> **18 November 2026 reconciliation:** This audit predates the SB-02 GRID3 reference-boundary import. The earlier statement that polygon sourcing/import was a non-goal described GEO-01 at the time; it is superseded by the separately scoped [SB-02 backend roadmap](./sb-02-administrative-boundary-reference-roadmap.md). GRID3 state/LGA reference features are now stored in dedicated versioned `AdministrativeBoundaryDataset` and `AdministrativeBoundaryFeature` models. The operator confirmed both models and their data in Prisma Studio. This does not replace canonical State/LGA records, establish legal boundaries, populate `ServiceZone.boundaryGeoJson`, or activate operational coverage. Persisted-count reconciliation, topology validation, source-code hierarchy validation and the Admin reference API remain outstanding.
+
+
 **Status:** Source audit complete; implementation decisions gated on GEO-02 design review  
 **Audit date:** 2026-11-09  
 **Scope:** Read-only audit of the Logistic Hub backend, Admin frontend and previously completed hosted-database diagnostic  
