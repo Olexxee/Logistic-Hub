@@ -33,10 +33,14 @@ class WorldCoverZonalTests(unittest.TestCase):
                 transform=from_origin(0, 1, 0.1, 0.1),
             ) as dataset:
                 dataset.write(values, 1)
-                counts = zonal._count_geometry_in_dataset(dataset, box(0.2, 0.2, 0.8, 0.8))
+                geometry = box(0.2, 0.2, 0.8, 0.8)
+                counts = zonal._count_geometry_in_dataset(dataset, geometry)
+                candidates = zonal._extract_land_cover_review_candidates(dataset, geometry, "ST", "Test")
         self.assertEqual(counts[80], 12)
         self.assertEqual(counts[50], 24)
         self.assertEqual(sum(counts.values()), 36)
+        self.assertEqual(sum(item["properties"]["pixelCount"] for item in candidates), 24)
+        self.assertEqual({item["properties"]["worldCoverClassCode"] for item in candidates}, {50})
 
     def test_rejects_non_feature_collection(self):
         with self.assertRaisesRegex(ValueError, "FeatureCollection"):
