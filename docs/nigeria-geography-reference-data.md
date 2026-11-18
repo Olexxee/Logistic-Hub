@@ -72,6 +72,17 @@ Run the tests with:
 npm test
 ~~~
 
+
+## Separate administrative reference geometry — GRID3 (SB-02)
+
+The canonical seed described above remains unchanged and authoritative for Logistic Hub's Country/State/LGA records. A separate GRID3 operational-boundary reference dataset has been imported into `AdministrativeBoundaryDataset` and `AdministrativeBoundaryFeature`. The operator confirmed both models and their data are visible in Prisma Studio.
+
+The GRID3 manifest contains 37 state polygons and 774 LGA/FCT Area Council polygons (811 total), in EPSG:4326, under CC BY 4.0. Source attribution and file hashes are stored in the imported dataset manifest. GRID3 geometry is for reference display and boundary reconciliation only; it is not a gazetted legal boundary and does not define Logistic Hub service coverage.
+
+The reference dataset is deliberately not joined to canonical State/LGA records by names. It does not replace, rename, reseed, re-key or activate canonical geography. It is also separate from `ServiceZone.boundaryGeoJson`; importing or validating reference features does not create or activate service zones.
+
+Outstanding SB-02 work: machine-verifiable persisted count/hash/uniqueness checks; full topology validation (self-intersections, hole containment and MultiPolygon validity); source-code-based LGA-to-state parent and spatial containment checks; then a read-only ADMIN reference API. See [SB-02 backend roadmap](./sb-02-administrative-boundary-reference-roadmap.md).
+
 ## Operational note
 
 This implementation does not execute against Render or any other hosted database. Run a dry run first and inspect the exact target and proposed additions. Production execution is a separate operational decision and must be explicitly approved.
