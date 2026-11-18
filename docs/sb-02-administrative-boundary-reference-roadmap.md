@@ -49,9 +49,9 @@ An operational zone may use a reference polygon as the initial geometry for a ne
 
 ### SB-02A — Persisted dataset integrity and import verification
 
-**Implementation in progress on `feat/sb-02a-persisted-integrity-verification`.** A read-only integrity report and `npm run db:verify:nigeria-boundary-integrity` command are being added. The report is scoped to one content-derived dataset version and checks persisted counts, dataset association, duplicate source identities, source-code presence, FCT count, provenance and stored geometry digests. It does not mutate canonical geography or ServiceZones. CI is the acceptance gate; do not treat the implementation as complete until its tests pass on the final PR head.
+**Implemented and merged in PR #241.** A read-only integrity report and `npm run db:verify:nigeria-boundary-integrity` command are available. The report is scoped to one content-derived dataset version and checks persisted counts, dataset association, duplicate source identities, source-code presence, FCT count, provenance and stored geometry digests. It does not mutate canonical geography or ServiceZones. CI is the acceptance gate; do not treat the implementation as complete until its tests pass on the final PR head.
 
-Geometry digests are being standardized using recursively key-sorted JSON serialization because PostgreSQL JSONB does not guarantee preservation of input object-key order. **The currently imported rows were created using the previous serialization.** After this change is merged and deployed, the same source snapshot must be re-imported to refresh stored digests before the new integrity command can pass. That re-import is a transactional replacement of the 811 features for the same dataset version; obtain explicit production-write approval before running it.
+Geometry digests are being standardized using recursively key-sorted JSON serialization because PostgreSQL JSONB does not guarantee preservation of input object-key order. **The currently imported rows were created using the previous serialization.** After the importer with canonical serialization is deployed, the same source snapshot must be re-imported to refresh stored digests before the new integrity command can pass. That re-import is a transactional replacement of the 811 features for the same dataset version; obtain explicit production-write approval before running it.
 
 The command reports:
 
@@ -142,6 +142,8 @@ Reference geometry responses need stable source feature identity, source codes, 
 
 ## 5. Backend tests and acceptance
 
+- [x] Read-only persisted integrity report and verification command implemented (PR #241).
+- [ ] Re-import the unchanged source snapshot with canonical geometry hashing and verify all 811 persisted hashes.
 - [ ] Persisted dataset integrity report returns the expected 37/774/811 counts for the selected version.
 - [ ] Source feature uniqueness and dataset association are verified.
 - [ ] Manifest hashes and stored geometry digests are checked.
