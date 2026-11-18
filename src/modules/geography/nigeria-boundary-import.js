@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
 const sha = value => createHash("sha256").update(value).digest("hex");
+function stableStringify(value) {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
 const props = feature => feature?.properties && typeof feature.properties === "object" ? feature.properties : {};
 const first = (p, keys) => { for (const k of keys) if (p[k] !== undefined && p[k] !== null && String(p[k]).trim()) return String(p[k]).trim(); return null; };
 
@@ -41,7 +49,7 @@ function toRecord(feature, level) {
     parentSourceName:state?null:first(p,["statename","state_name"]),
     parentSourceCode:state?null:first(p,["statecode"]),
     geometry:feature.geometry,
-    geometrySha256:sha(JSON.stringify(feature.geometry)),
+    geometrySha256:sha(stableStringify(feature.geometry)),
     validationStatus:"STRUCTURE_VALIDATED",
   };
 }
