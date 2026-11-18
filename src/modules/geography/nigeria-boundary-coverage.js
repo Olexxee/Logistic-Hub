@@ -4,6 +4,7 @@ export const NIGERIA_BOUNDARY_COVERAGE_VALIDATOR_VERSION = "grid3-lga-coverage/1
 const EPSILON = 1e-12;
 const MAX_PAIR_CANDIDATES = 2_000_000;
 const MAX_SAMPLE_POINTS_PER_STATE = 250_000;
+const MAX_REPORTED_GAP_CANDIDATES_PER_STATE = 100;
 const SAMPLE_STEP_DEGREES = 0.05;
 
 const polygonsOf = (g) => g.type === "Polygon" ? [g.coordinates] : g.coordinates;
@@ -69,9 +70,10 @@ function sampleStateCoverage(state, lgas, budget) {
   const bounds = boundsOf(state.geometry);
   const width = Math.floor((bounds.maxX - bounds.minX) / SAMPLE_STEP_DEGREES) + 1;
   const height = Math.floor((bounds.maxY - bounds.minY) / SAMPLE_STEP_DEGREES) + 1;
-  if (width * height > MAX_SAMPLE_POINTS_PER_STATE) return { status: "UNVERIFIED", sampled: 0, uncovered: 0 };
+  if (width * height > MAX_SAMPLE_POINTS_PER_STATE) return { status: "UNVERIFIED", sampled: 0, uncovered: 0, gapCandidates: [], gapCandidatesTruncated: false };
   const indexedLgas = lgas.map((lga) => ({ lga, bounds: boundsOf(lga.geometry) }));
   let sampled = 0, uncovered = 0;
+  const gapCandidates = [];
   for (let y = bounds.minY + SAMPLE_STEP_DEGREES / 2; y <= bounds.maxY; y += SAMPLE_STEP_DEGREES) {
     for (let x = bounds.minX + SAMPLE_STEP_DEGREES / 2; x <= bounds.maxX; x += SAMPLE_STEP_DEGREES) {
       const point = [x, y];
@@ -82,12 +84,17 @@ function sampleStateCoverage(state, lgas, budget) {
       if (!candidates.some(({ lga }) => {
         const location = classifyPointInValidatedServiceZoneBoundary(lga.geometry, point);
         return location === "inside" || location === "boundary";
-      })) uncovered += 1;
+      })) {
+        uncovered += 1;
+        if (gapCandidates.length < MAX_REPORTED_GAP_CANDIDATES_PER_STATE) {
+          gapCandidates.push({ longitude: Number(x.toFixed(8)), latitude: Number(y.toFixed(8)) });
+        }
+      }
       budget.samples += 1;
-      if (budget.samples > MAX_SAMPLE_POINTS_PER_STATE * 37) return { status: "UNVERIFIED", sampled, uncovered };
+      if (budget.samples > MAX_SAMPLE_POINTS_PER_STATE * 37) return { status: "UNVERIFIED", sampled, uncovered, gapCandidates, gapCandidatesTruncated: uncovered > gapCandidates.length };
     }
   }
-  return { status: "SAMPLED", sampled, uncovered };
+  return { status: "SAMPLED", sampled, uncovered, gapCandidates, gapCandidatesTruncated: uncovered > gapCandidates.length };
 }
 
 /**
