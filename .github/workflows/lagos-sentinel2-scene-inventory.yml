@@ -8,6 +8,8 @@ on:
       - "scripts/test_build_lagos_sentinel2_scene_manifest.py"
       - "scripts/build_lagos_sentinel2_observation_map.py"
       - "scripts/test_build_lagos_sentinel2_observation_map.py"
+      - "scripts/build_lagos_sentinel2_ndvi_evidence.py"
+      - "scripts/test_build_lagos_sentinel2_ndvi_evidence.py"
       - "docs/LAGOS_RESIDUAL_REVIEW_MAP_README.md"
       - ".github/workflows/lagos-sentinel2-scene-inventory.yml"
   workflow_dispatch:
@@ -86,6 +88,11 @@ jobs:
           test -s artifacts/sentinel2-lagos/sentinel2-scene-manifest.json
       - name: Build per-candidate SCL observation evidence map
         run: python scripts/build_lagos_sentinel2_observation_map.py
+      - name: Run NDVI evidence tests
+        working-directory: scripts
+        run: python -m unittest -v test_build_lagos_sentinel2_ndvi_evidence.py
+      - name: Build per-candidate NDVI spectral evidence
+        run: python scripts/build_lagos_sentinel2_ndvi_evidence.py
       - name: Upload observation map and summary
         uses: actions/upload-artifact@v4
         with:
