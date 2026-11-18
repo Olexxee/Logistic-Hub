@@ -31,8 +31,8 @@ test("reports self-intersecting rings as invalid without rewriting geometry", ()
   assert.deepEqual(rows[0].geometry, bowTie);
 });
 
-test("does not misclassify validator complexity limits as valid or invalid", () => {
-  const positions = Array.from({ length: 2001 }, (_, index) => [index / 10000, (index % 2) / 10000]);
+test("does not misclassify position safety limits as valid or invalid", () => {
+  const positions = Array.from({ length: 500001 }, (_, index) => [0, index / 10000000]);
   positions.push(positions[0]);
   const rows = expectedFeatures();
   rows[0] = feature("STATE", "state-1", { type: "Polygon", coordinates: [positions] });

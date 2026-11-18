@@ -1,6 +1,6 @@
 # SB-02 — Administrative Boundary Reference and Service-Zone Boundary Management
 
-**Status:** GRID3 reference dataset downloaded and imported. SB-02A integrity verification passed on the persisted 811-feature snapshot. SB-02B topology diagnostics are implemented in a PR; complete topology acceptance remains dependent on the shared validator's complexity ceiling and report results. Spatial hierarchy validation and frontend consumption remain open.  
+**Status:** GRID3 reference dataset downloaded and imported. SB-02A integrity verification passed on the persisted 811-feature snapshot. SB-02B scalable shared-validator update is in review; full topology acceptance remains dependent on the rerun report. Spatial hierarchy validation and frontend consumption remain open.  
 **Last reconciled:** 18 November 2026  
 **Scope:** Backend reference-data integrity, validation and read APIs; strict separation from canonical Nigeria geography and operational service zones.
 
@@ -71,7 +71,7 @@ Tests must cover repeated import/idempotency, partial failure rollback, wrong ma
 
 ### SB-02B — Full geometry validity and topology
 
-**Diagnostic implementation added in the current PR; acceptance is not yet complete.** The read-only report reuses `src/modules/geography/geojson-boundary.js`, the same Polygon/MultiPolygon engine used by GEO-03 coordinate resolution and GEO-04 service-zone readiness. It does not introduce a second geometry engine or mutate source rows. Run it with `npm run db:verify:nigeria-boundary-topology`. The report includes validator version, dataset version, per-feature status and findings; results are reproducible and recomputed rather than persisted over source records.
+**Read-only diagnostics are implemented; scalable validation update is in review. Acceptance remains open until all 811 features pass.** The read-only report reuses `src/modules/geography/geojson-boundary.js`, the same Polygon/MultiPolygon engine used by GEO-03 coordinate resolution and GEO-04 service-zone readiness. It does not introduce a second geometry engine or mutate source rows. Run it with `npm run db:verify:nigeria-boundary-topology`. The report includes validator version, dataset version, per-feature status and findings; results are reproducible and recomputed rather than persisted over source records. The default terminal output is intentionally concise (outcome, dataset version, counts and up to ten actionable findings); pass `--json` to print the complete provenance and per-feature report.
 
 The shared validator checks and reports:
 
@@ -83,7 +83,7 @@ The shared validator checks and reports:
 - invalid MultiPolygon component relationships, including unintended overlaps or duplicate components;
 - invalid geometry collections or unsupported geometry types.
 
-**Known hard limit:** the shared GEO-03/GEO-04 validator rejects geometries above 2,000 positions to bound its pairwise segment-intersection work. SB-02B reports these as `UNVERIFIED` / `VALIDATION_COMPLEXITY_LIMIT`, never as valid. The current implementation uses planar longitude/latitude arithmetic with a 1e-12 coordinate epsilon; it does not certify geodesic topology or antimeridian-crossing geometries. If any GRID3 feature exceeds this ceiling, a measured, reviewed improvement to the shared engine is required before topology can be accepted for that feature. Do not raise the ceiling blindly: the existing ring-intersection algorithm is quadratic.
+**Scalable validation update:** segment checks use longitude-sorted sweep processing with bounding-box pruning rather than unconditional pairwise comparisons. Safety limits are 500,000 positions and 5,000,000 candidate segment comparisons per geometry; exceeding either produces `UNVERIFIED` / `VALIDATION_COMPLEXITY_LIMIT`. Isolated point contacts between MultiPolygon components are permitted, while interior overlap and shared boundary segments are rejected. The engine retains planar longitude/latitude arithmetic with a 1e-12 coordinate epsilon and does not certify geodesic topology or antimeridian-crossing geometries.
 
 Preserve source geometry. Validation must produce findings and status; it must not silently repair, simplify, snap, close, reorder or otherwise rewrite imported source coordinates. Any proposed repair belongs in a separately versioned derived artifact with explicit provenance and review.
 
@@ -149,7 +149,7 @@ Reference geometry responses need stable source feature identity, source codes, 
 - [ ] Source feature uniqueness and dataset association are verified.
 - [ ] Manifest hashes and stored geometry digests are checked.
 - [ ] SB-02B topology report passes for all 37 state and 774 LGA features; no invalid or complexity-limited features remain.
-- [x] Initial read-only topology report and per-feature diagnostic command added; reuses the GEO-03/GEO-04 geometry engine and explicitly reports its 2,000-position limit.
+- [x] Initial read-only topology report and per-feature diagnostic command added; reuses the GEO-03/GEO-04 geometry engine and reports complexity-budget exceptions as unverified.
 - [ ] Parent hierarchy checks use source codes and geometry containment, not names.
 - [ ] Validation findings do not mutate source geometry.
 - [ ] Reference APIs are ADMIN-authorized, read-only, paginated/viewport-bounded and documented in OpenAPI.
