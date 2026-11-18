@@ -129,3 +129,18 @@ python scripts/analyze-nigeria-lga-residual-worldcover.py \
 The Nigeria boundary CI now runs synthetic zonal tests and the full residual analysis after the exact overlay. The JSON report is uploaded alongside the overlay report and residual GeoJSON as a 14-day artifact.
 
 **Interpretation remains limited:** this is a complete-polygon zonal summary of a 2021 land-cover product, not a current cadastral land mask. Water/wetland classes do not prove that an area is legally outside an LGA; built-up, cropland, vegetation or bare classes do not prove a missing administrative LGA. Mixed pixels, tidal boundaries, narrow shorelines, reclaimed land and classification errors remain possible. `coverageCertified` stays `false`; no source or operational geometry is changed.
+
+
+### Non-water-class review layer
+
+The zonal script also writes an optional GeoJSON review layer using `--review-geojson-output`. It polygonizes connected 4-neighbour clusters of WorldCover classes other than permanent water, herbaceous wetland, mangroves and no-data, then clips each pixel-cluster footprint to its source residual polygon.
+
+Each feature carries the state source code, WorldCover class, pixel count and the explicit interpretation `NON_WATER_LAND_COVER_REVIEW_CANDIDATE`. This layer is intended for QGIS visual review alongside the residual polygons and original GRID3 state/LGA layers. It is not a set of proposed LGA boundaries and must not be imported into canonical geography.
+
+The CI artifact now includes:
+- the exact-overlay JSON report;
+- the state-minus-LGA residual GeoJSON;
+- the full-polygon WorldCover zonal report;
+- the non-water-class review-candidate GeoJSON.
+
+A candidate cluster is only a place to inspect against newer imagery, authoritative hydrography, and suitable administrative references. The WorldCover 2021 class alone cannot establish whether it is land, reclaimed land, tidal land, a classification artefact, or a true administrative omission.
