@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { buildNigeriaBoundaryIntegrityReport } from "./nigeria-boundary-integrity.js";
+
+const hash = (value) => createHash("sha256").update(value).digest("hex");
+const geometry = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] };
+const dataset = {
+  id: "dataset-1",
+  sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+  sourceVersion: "states-hash-lgas-hash",
+  sourceName: "GRID3 Nigeria Operational Administrative Boundaries",
+  sourceUrl: "https://grid3.gov.ng/",
+  license: "CC BY 4.0",
+  attribution: "GRID3 attribution",
+  retrievedAt: new Date("2026-11-18T05:47:04.378Z"),
+  manifest: { files: { states: { sha256: "states-hash" }, lgas: { sha256: "lgas-hash" } } },
+};
+function feature(level, sourceFeatureId, sourceCode, parentSourceName = null, parentSourceCode = null) {
+  return {
+    id: `${level}-${sourceFeatureId}`,
+    datasetId: dataset.id,
+    level,
+    sourceFeatureId,
+    sourceName: sourceFeatureId,
+    sourceCode,
+    parentSourceName,
+    parentSourceCode,
+    geometry,
+    geometrySha256: hash(JSON.stringify(geometry)),
+  };
+}
+function fixture() {
+  return {
+    dataset,
+    features: [
+      feature("STATE", "state-1", "NG-01"),
+      ...Array.from({ length: 6 }, (_, i) => feature("LGA", `fct-${i}`, `FCT-${i}`, "FCT", "FCT")),
+      ...Array.from({ length: 767 }, (_, i) => feature("LGA", `lga-${i}`, `LGA-${i}`, "Other State", "NG-01")),
+    ],
+  };
+}
+const expected = { states: 1, lgas: 773, fctAreaCouncils: 6 };
+
+test("reports a clean persisted snapshot as verified", () => {
+  const report = buildNigeriaBoundaryIntegrityReport({ ...fixture(), expected });
+  assert.equal(report.outcome, "VERIFIED");
+  assert.equal(report.counts.total, 774);
+  assert.equal(report.scope.databaseMutationPerformed, false);
+});
+
+test("detects a changed stored geometry digest", () => {
+  const data = fixture();
+  data.features[0].geometrySha256 = "bad";
+  const report = buildNigeriaBoundaryIntegrityReport({ ...data, expected });
+  assert.equal(report.outcome, "REVIEW_REQUIRED");
+  assert.ok(report.findings.some((item) => item.code === "GEOMETRY_HASH_MISMATCH"));
+});
+
+test("detects duplicate source identity and missing parent source code", () => {
+  const data = fixture();
+  data.features.push({ ...data.features[0], id: "duplicate" });
+  data.features[1].parentSourceCode = null;
+  const report = buildNigeriaBoundaryIntegrityReport({ ...data, expected });
+  assert.ok(report.findings.some((item) => item.code === "DUPLICATE_SOURCE_FEATURE_ID"));
+  assert.ok(report.findings.some((item) => item.code === "PARENT_SOURCE_CODE_MISSING"));
+});
+
+test("fails closed when the expected dataset is absent", () => {
+  const report = buildNigeriaBoundaryIntegrityReport({ dataset: null, features: [], expected });
+  assert.equal(report.outcome, "FAILED");
+  assert.equal(report.findings[0].code, "DATASET_NOT_FOUND");
+});
