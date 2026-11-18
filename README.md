@@ -12,6 +12,7 @@
 - [Platform route pricing weight-band policy](docs/platform-route-weight-bands.md) — seven enforced parcel bands from 0.001 kg to 30 kg; heavier freight requires manual assessment. The ADMIN API also lists configured directed route availability.
 
 - [GEO-01 Service-Zone Operations Audit](docs/geo-01-service-zone-operations-audit.md) — verified geography/service-zone foundation and GEO roadmap.
+- [SB-02 Administrative Boundary Reference Roadmap](docs/sb-02-administrative-boundary-reference-roadmap.md) — GRID3 reference dataset persistence, integrity/topology/hierarchy validation, read-only Admin API and strict separation from operational ServiceZones.
 - [GEO-03 Coordinate-to-Service-Zone Resolution](docs/geo-03-coordinate-service-zone-resolution.md) — server-authoritative point-in-polygon rules and fail-closed booking resolution.
 - [GEO-04 Service-Zone Readiness Audit](docs/geo-04-service-zone-readiness-audit.md) — Admin preflight for zone boundaries, availability, pricing, configured driver coverage and active overlaps.
 - [GEO-04 Staging Acceptance Record](docs/geo-04-staging-acceptance.md) — deployment evidence, environment blockers, and the controlled read-only data acceptance checklist.
