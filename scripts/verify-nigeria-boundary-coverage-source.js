@@ -20,6 +20,15 @@ try {
     sourceVersion: report.dataset?.sourceVersion,
     counts: report.counts,
     findings: report.findings.slice(0, 20),
+    gapCandidateStates: report.states
+      .filter((state) => state.sampledCoverage?.uncovered > 0)
+      .map((state) => ({
+        stateSourceCode: state.sourceCode,
+        stateName: state.sourceName,
+        uncoveredSampleCount: state.sampledCoverage.uncovered,
+        reportedCandidateCoordinates: state.sampledCoverage.gapCandidates,
+        coordinatesTruncated: state.sampledCoverage.gapCandidatesTruncated,
+      })),
     readOnly: report.scope.readOnly,
     databaseMutationPerformed: report.scope.databaseMutationPerformed,
     canonicalRecordsModified: report.scope.canonicalRecordsModified,

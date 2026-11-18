@@ -1,6 +1,6 @@
 # SB-02 — Administrative Boundary Reference and Service-Zone Boundary Management
 
-**Status:** SB-02A persisted integrity verified; SB-02B topology verified; SB-02C source-code hierarchy verified by live-source CI; SB-02D read-only LGA overlap and sampled-gap diagnostics implemented pending CI/source execution. Exact gap-free coverage certification and reference API/frontend consumption remain open.  
+**Status:** SB-02A persisted integrity verified; SB-02B topology verified; SB-02C source-code hierarchy verified by live-source CI; SB-02D read-only LGA overlap and sampled-gap diagnostics merged (PR #247), with candidate-coordinate review in progress. Exact gap-free coverage certification and reference API/frontend consumption remain open.  
 **Last reconciled:** 18 November 2026  
 **Scope:** Backend reference-data integrity, validation and read APIs; strict separation from canonical Nigeria geography and operational service zones.
 
@@ -191,7 +191,7 @@ SB-02 does not authorize:
 
 ### SB-02D — LGA-to-LGA coverage integrity (diagnostic)
 
-**Implementation in progress.** The read-only coverage report groups LGA features by their exact GRID3 parent state source code and performs:
+**Implemented and merged in PR #247. Candidate-coordinate review is a follow-up diagnostic enhancement.** The read-only coverage report groups LGA features by their exact GRID3 parent state source code and performs:
 
 - Per-state LGA pair candidate pruning using a longitude-sorted bounding-box sweep.
 - Positive-area overlap detection using proper boundary crossings, interior-point classification and exact duplicate-geometry detection. Shared edges and isolated point contacts are not overlap findings.
@@ -210,3 +210,17 @@ Use `--json` for the complete report.
 **Important limitation:** sampled gap detection is not a mathematical proof of complete coverage. A zero uncovered-sample count does not mean there are no gaps smaller than the sample spacing. An uncovered sample is a location to investigate, not a definitive gap polygon. Coastlines, islands, enclaves, water and source precision require review. This phase deliberately does not claim `coverageCertified=true`, perform polygon repair, or modify canonical geography or ServiceZones.
 
 Automated tests cover adjacent polygons sharing an edge, positive-area overlap, identical polygons, uncovered sample candidates and missing-dataset failure. Live-source execution must report overlap findings and sampled candidates before any stronger coverage claim is made. A robust polygon-union/difference implementation with an explicit precision model is still required before exact gap-area certification can be considered complete.
+
+
+### SB-02D candidate-coordinate review
+
+The first live-source run on the imported GRID3 content version reported zero positive-area LGA overlap pairs and seven uncovered sample points across the state polygons. These are not confirmed gaps. The sampling grid is deliberately coarse (0.05 degrees), and coastal geometry, islands, enclaves, source precision, and differences between the state and LGA source layers can produce candidates.
+
+The follow-up diagnostic enhancement retains up to 100 candidate coordinates per state and prints each candidate's state source code/name, total uncovered sample count, and longitude/latitude. If more than 100 candidates occur in a state, the output explicitly marks the coordinate list as truncated. Candidate coordinates are deterministic for a fixed source snapshot and validator version.
+
+Review each candidate against:
+- the parent state's actual polygon interior and the LGA layer's spatial extent;
+- nearby LGA polygon boundaries and whether the candidate falls in water, coastline, an island, or an enclave;
+- source-layer vintage/precision and any mismatch between the state and LGA layers.
+
+Do not automatically close gaps, expand polygons, snap boundaries, or change canonical geography. A candidate should only become a confirmed source-data defect after independent geometry inspection. The current algorithm still does not compute nearest-LGA distance or exact gap polygons; do not infer either from the candidate coordinate. Any exact gap-area claim requires a separately reviewed polygon union/difference method and precision model.
