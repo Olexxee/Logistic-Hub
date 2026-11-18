@@ -68,3 +68,36 @@ A passing job means the overlay completed under the declared precision model. It
 ## Next review gate
 
 Review residual geometries by state in a GIS viewer. For Lagos, compare the seven prior WorldCover permanent-water centre pixels with the full residual geometry, not just the centre pixels. Only after this spatial review should we decide whether a separate land-mask analysis or source-layer reconciliation is justified. Do not edit canonical geography or operational service zones as part of this review.
+
+
+## First live GRID3 overlay result — 18 November 2026
+
+The live-source CI run completed the overlay for all 37 state features and 774 LGA features using the source snapshot downloaded during that run. It produced a JSON report and residual GeoJSON artifact. The report outcome was `OVERLAY_COMPLETED`.
+
+| Measure | Result |
+|---|---:|
+| States processed | 37 |
+| LGAs processed | 774 |
+| States with state-minus-LGA residual | 4 |
+| Residual geometry components | 5 |
+| States with LGA geometry outside parent | 0 |
+| States with positive-area LGA overlap | 0 |
+| LGA overlap area detected | 0 m² |
+
+Residuals reported under the 1 cm fixed-precision model:
+
+| State | Residual area | Components |
+|---|---:|---:|
+| Bayelsa | 2,428.087 m² | 2 |
+| Delta | 3,572.626 m² | 1 |
+| Lagos | 209,373,600.086 m² (209.374 km²) | 1 |
+| Ogun | 2,249.340 m² | 1 |
+| **Total** | **209,381,850.139 m² (209.382 km²)** | **5** |
+
+These are computed state-minus-LGA residuals, not confirmed missing land. In particular, the Lagos residual is a large polygon and must not be treated as an LGA defect solely because of its area.
+
+All seven earlier Lagos sampled candidate coordinates fall inside the computed Lagos residual geometry. The independent ESA WorldCover 2021 v200 screen classified every candidate centre pixel as permanent water (class 80); all seven 50 m and 250 m neighbourhood windows were also 100% class 80. At the 1 km window, some locations include built-up/other land-cover classes (for example candidate 4 had 72.63% water/wetland/mangrove, candidate 7 had 97.42%). This makes water a strong explanation for those sampled points, but it does not classify the entire 209.374 km² residual. A point-buffer screen is not a full-polygon zonal analysis.
+
+**Interpretation:** the run found no positive-area LGA overlaps and no LGA geometry extending outside its declared parent state. Four states have residuals, overwhelmingly dominated by the Lagos polygon. The next evidence step is to compare the complete residual polygons against an independent, documented land/water mask and inspect them in GIS. Do not convert residuals to canonical LGA records, alter GRID3 source geometry, or use the output to certify legal or operational coverage.
+
+The exact-overlay job and all other jobs in the Nigeria boundary workflow passed on the corrected PR #252 head SHA `f9a392f33aa7caf668b2af56d1431137a6081624`. The artifact `nigeria-lga-exact-overlay-evidence` was retained by GitHub Actions until 2 December 2026.
