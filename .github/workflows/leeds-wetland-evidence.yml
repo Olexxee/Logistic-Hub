@@ -21,7 +21,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
       - name: Install geospatial readers
         run: python -m pip install --disable-pip-version-check geopandas==1.0.1 rasterio==1.4.3
       - name: Download, validate, and inventory Leeds dataset
