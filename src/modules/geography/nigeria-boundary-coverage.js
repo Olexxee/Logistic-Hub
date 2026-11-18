@@ -66,6 +66,41 @@ function featureLabel(feature) {
   return { sourceFeatureId: feature.sourceFeatureId, sourceCode: feature.sourceCode ?? null,
     sourceName: feature.sourceName ?? null, parentSourceCode: feature.parentSourceCode ?? null };
 }
+function pointSegmentDistanceMeters(point, a, b) {
+  const latitudeScale = 110574;
+  const longitudeScale = 111320 * Math.cos(point[1] * Math.PI / 180);
+  const ax = (a[0] - point[0]) * longitudeScale;
+  const ay = (a[1] - point[1]) * latitudeScale;
+  const bx = (b[0] - point[0]) * longitudeScale;
+  const by = (b[1] - point[1]) * latitudeScale;
+  const dx = bx - ax, dy = by - ay;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared));
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+function nearestLgaBoundary(point, indexedLgas) {
+  const latitudeScale = 110574;
+  const longitudeScale = 111320 * Math.cos(point[1] * Math.PI / 180);
+  let nearest = null;
+  for (const entry of indexedLgas) {
+    const dx = point[0] < entry.bounds.minX ? entry.bounds.minX - point[0]
+      : point[0] > entry.bounds.maxX ? point[0] - entry.bounds.maxX : 0;
+    const dy = point[1] < entry.bounds.minY ? entry.bounds.minY - point[1]
+      : point[1] > entry.bounds.maxY ? point[1] - entry.bounds.maxY : 0;
+    const boundsDistance = Math.hypot(dx * longitudeScale, dy * latitudeScale);
+    if (nearest && boundsDistance > nearest.distanceMetersApprox) continue;
+    for (const ring of ringsOf(entry.lga.geometry)) {
+      for (let i = 0; i < ring.length - 1; i += 1) {
+        const distance = pointSegmentDistanceMeters(point, ring[i], ring[i + 1]);
+        if (!nearest || distance < nearest.distanceMetersApprox) {
+          nearest = { sourceFeatureId: entry.lga.sourceFeatureId, sourceCode: entry.lga.sourceCode ?? null,
+            sourceName: entry.lga.sourceName ?? null, distanceMetersApprox: Number(distance.toFixed(1)) };
+        }
+      }
+    }
+  }
+  return nearest;
+}
 function sampleStateCoverage(state, lgas, budget) {
   const bounds = boundsOf(state.geometry);
   const width = Math.floor((bounds.maxX - bounds.minX) / SAMPLE_STEP_DEGREES) + 1;
@@ -87,7 +122,8 @@ function sampleStateCoverage(state, lgas, budget) {
       })) {
         uncovered += 1;
         if (gapCandidates.length < MAX_REPORTED_GAP_CANDIDATES_PER_STATE) {
-          gapCandidates.push({ longitude: Number(x.toFixed(8)), latitude: Number(y.toFixed(8)) });
+          gapCandidates.push({ longitude: Number(x.toFixed(8)), latitude: Number(y.toFixed(8)),
+            nearestLgaBoundary: nearestLgaBoundary(point, indexedLgas) });
         }
       }
       budget.samples += 1;
