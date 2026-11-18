@@ -243,3 +243,18 @@ The live-source diagnostic found seven uncovered sample points, all within the L
 The Lagos State Resilience Strategy describes Lagos as an island/creek/lagoon environment and reports substantial waterbody and wetland coverage (2020, *Lagos Resilience Strategy*, “Geographical and Spatial Context”, pp. 18–19: https://lasbca.lagosstate.gov.ng/wp-content/uploads/2021/05/Lagos_Resilience_Strategy.pdf). This makes water/wetland omission a credible hypothesis, not a finding about these seven coordinates. The nearest-LGA distances also show that some candidates are close to an LGA boundary while others are 2.3–2.7 km away. None should be labelled a confirmed land gap until the coordinates are overlaid against an independent land/water reference and the exact source polygons are visually inspected.
 
 The live-source run remains diagnostic only: 37 states and 774 LGAs processed, zero overlap pairs, zero invalid/unverified states, seven uncovered samples, and `coverageCertified=false`. No source, canonical geography or ServiceZone records were changed.
+
+
+### Independent land-cover screen — Lagos candidate points
+
+The seven sampled candidates are pinned to the exact GRID3 content version shown above and screened against the ESA WorldCover 10 m 2021 v200 COG tile `N06E003`. The script `scripts/screen-nigeria-lga-gap-candidates-worldcover.py` reads the centre pixel and class histograms within approximate 50 m, 250 m and 1,000 m neighbourhood radii. It reports the raw class codes, percentages, product provenance, license and attribution. It is a read-only diagnostic and is run in CI.
+
+Relevant WorldCover classes are 80 (permanent water), 90 (herbaceous wetland) and 95 (mangroves). These classes provide environmental context only: water/wetland classification is not proof that an area is outside an administrative LGA, and non-water classes are not proof of a missing administrative polygon. WorldCover 2021 v200 has a reported global overall accuracy of 76.7%; local class errors are possible. The dataset is from 2021, while GRID3 boundaries have a different source vintage. Do not infer present-day land use or legal boundary authority from this overlay.
+
+Run locally with Python 3.12 and `rasterio==1.4.3`:
+
+~~~bash
+python scripts/screen-nigeria-lga-gap-candidates-worldcover.py
+~~~
+
+The optional first argument must equal the pinned GRID3 source version. The script intentionally fails if the source version, raster CRS/band count, or candidate-to-tile coverage does not match expectations. It does not change the GRID3 source, canonical geography, or ServiceZones. Its report always keeps `coverageCertified=false`. A human must inspect the point locations, raster neighbourhoods and original polygons before classifying any candidate as water, wetland, land gap or source-layer mismatch.

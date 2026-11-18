@@ -8,6 +8,7 @@ on:
       - "scripts/download-nigeria-boundaries.js"
       - "scripts/verify-nigeria-boundary-hierarchy-source.js"
       - "scripts/verify-nigeria-boundary-coverage-source.js"
+      - "scripts/screen-nigeria-lga-gap-candidates-worldcover.py"
       - "test/nigeria-boundary-coverage.test.js"
       - "test/nigeria-boundary-hierarchy.test.js"
       - "package.json"
@@ -53,3 +54,19 @@ jobs:
         run: node --test test/nigeria-boundary-coverage.test.js
       - name: Run read-only live-source coverage diagnostics
         run: npm run test:nigeria-boundary-coverage:source
+
+  screen-lagos-gap-candidates-worldcover:
+    name: Screen seven Lagos candidates against ESA WorldCover 2021
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install raster reader
+        run: python -m pip install --disable-pip-version-check rasterio==1.4.3
+      - name: Screen pinned GRID3 candidates using WorldCover COG
+        run: python scripts/screen-nigeria-lga-gap-candidates-worldcover.py
