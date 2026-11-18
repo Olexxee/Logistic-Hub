@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+function stableStringify(value) {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
 const normalize = (value) => String(value ?? "").normalize("NFKC").trim().replace(/\\s+/g, " ").toLocaleLowerCase("en");
 
 function addFinding(findings, severity, code, details = {}) {
@@ -55,7 +62,7 @@ export function buildNigeriaBoundaryIntegrityReport({ dataset, features, expecte
     } else if (!feature.geometrySha256) {
       missingGeometryHashes += 1;
       addFinding(findings, "ERROR", "GEOMETRY_HASH_MISSING", { featureId: feature.id });
-    } else if (sha256(JSON.stringify(feature.geometry)) === feature.geometrySha256) {
+    } else if (sha256(stableStringify(feature.geometry)) === feature.geometrySha256) {
       geometryHashMatches += 1;
     } else {
       addFinding(findings, "ERROR", "GEOMETRY_HASH_MISMATCH", { featureId: feature.id, sourceFeatureId: feature.sourceFeatureId });
