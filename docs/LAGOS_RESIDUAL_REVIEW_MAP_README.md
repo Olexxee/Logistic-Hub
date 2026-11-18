@@ -245,3 +245,43 @@ No canonical State/LGA geometry, administrative boundary record or ServiceZone i
 The assessment also emits `lagos-residual-polygon-assessment.geojson`, a separate one-feature GeoJSON that preserves the complete Lagos state-minus-LGA residual geometry and attaches the existing full-polygon ESA WorldCover zonal summary (2021 class counts, percentages, and pixel-centre inclusion rule), alongside aggregate candidate-coverage metrics. The existing WorldCover report records 97.3810% of Lagos residual pixel centres in permanent-water, herbaceous-wetland or mangrove classes; this remains a 2021 land-cover observation, not a legal or cadastral land mask. The full residual report is hash-checked against the exact residual geometry before use. This prevents the candidate-only multi-sensor layer from being mistaken for a complete assessment of the 209.374 km² residual.
 
 The candidate layer and full residual layer are separate on purpose: the former contains 1,568 non-water review candidates with multi-sensor evidence; the latter is the unchanged full residual polygon with its existing WorldCover zonal statistics. Neither output is an administrative correction or land-cover verdict.
+
+## Map work stop point — deferred implementation boundary
+
+**Current decision (18 November 2026): stop after the evidence and GIS-review-data preparation stage. Do not continue building the in-application map in the current workstream.** PR #265 is merged; its assessment outputs and CI checks are the stopping artefacts for this phase.
+
+### Completed before the stop
+
+- Exact GRID3 state-minus-LGA overlay and residual diagnostics are available from the earlier SB-02D work.
+- The Lagos residual's full geometry is preserved in a separate assessment output with its existing ESA WorldCover 2021 zonal summary.
+- The 1,568 Lagos non-water WorldCover-derived candidate polygons have candidate-level Sentinel-2 SCL, NDVI, Sentinel-1 RTC and Global Mangrove Watch evidence compiled by stable candidate ID.
+- Geometry QA and evidence provenance are recorded in the PR #265 assessment summary; the source geometries are not repaired or rewritten.
+- GeoJSON outputs can be inspected manually in desktop GIS software such as QGIS. This is an analyst workflow, not an in-product map.
+
+### Explicitly not implemented — do not treat as available
+
+- No customer-facing or admin-facing interactive map page for this residual review.
+- No browser map renderer, basemap configuration, map-provider key setup, or production map-tile integration for this review.
+- No layer toggle/legend experience, candidate clustering/navigation, viewport loading, spatial filtering, or candidate detail panel.
+- No in-app reviewer assignment, adjudication controls, disposition changes, reviewer notes, evidence attachments, or review audit trail.
+- No automated determination that any candidate is a missing administrative polygon.
+- No approved boundary corrections, canonical State/LGA updates, or ServiceZone updates from this assessment.
+
+### Resume criteria
+
+Reopen map implementation only when a separate task explicitly authorizes it and the following are agreed:
+
+1. **Product scope and permissions:** decide whether this is a restricted admin diagnostic tool or a broader operational map. Define who can view evidence and who can submit/review adjudications.
+2. **Data contract:** provide a documented, ADMIN-authorized, read-only API for versioned reference features and assessment evidence. The browser must not depend on CI artifact downloads, hard-coded GeoJSON, or unbounded retrieval of all detailed geometries.
+3. **Map interaction:** define the basemap/provider, viewport-based loading, layer controls, legend, candidate selection, evidence summaries, and clear treatment of missing/null observations.
+4. **Human review lifecycle:** define allowed dispositions, reviewer identity, timestamps, notes, supporting evidence, audit history, and who can approve any proposed correction. A visual map alone is not an adjudication workflow.
+5. **Safety and acceptance:** test geometry rendering, large-data performance, access control, evidence provenance, and the invariant that viewing/reviewing reference data cannot mutate canonical geography or operational ServiceZones.
+
+### Non-negotiable safeguards on resumption
+
+- GRID3 remains an operational reference source, not a gazetted legal boundary authority.
+- Satellite and land-cover layers remain supporting observations, not proof of administrative identity or omission.
+- Keep `administrativeBoundaryValidated=false`, `coverageCertified=false`, and `notConfirmedAdministrativeGap=true` until a separately defined and reviewed certification process supports changing them.
+- Preserve original source geometry. Any proposed correction must be a separately versioned, human-approved change with provenance; never silently repair or replace canonical geometry from this review.
+
+**Handoff:** the next geography work may proceed independently of this map UI. The deferred map is not a blocker for other backend geography or operational-boundary tasks, but those tasks must not assume this review has certified Lagos coverage.
