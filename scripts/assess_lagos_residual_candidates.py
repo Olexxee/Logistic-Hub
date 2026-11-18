@@ -128,8 +128,9 @@ def geometry_metrics(geometries: list[Any]) -> dict[str, Any]:
     }
 
 
-def build_assessment(candidates_path: Path, residual_path: Path, sentinel2_path: Path, ndvi_path: Path,
-                     sentinel1_path: Path, gmw_path: Path, output_path: Path, summary_path: Path) -> dict[str, Any]:
+def build_assessment(candidates_path: Path, residual_path: Path, worldcover_report_path: Path,
+                     sentinel2_path: Path, ndvi_path: Path, sentinel1_path: Path, gmw_path: Path,
+                     output_path: Path, residual_output_path: Path, summary_path: Path) -> dict[str, Any]:
     features, geometries = load_candidates(candidates_path)
     candidate_ids = [feature["properties"]["candidateId"] for feature in features]
     candidate_set = set(candidate_ids)
@@ -145,14 +146,24 @@ def build_assessment(candidates_path: Path, residual_path: Path, sentinel2_path:
     mangrove = load_mangrove_overlaps(gmw_path, len(features))
     transformer = Transformer.from_crs("EPSG:4326", STATE_CRS, always_xy=True)
     geometry_report = geometry_metrics(geometries)
-    residuals = [
-        shape(feature["geometry"])
-        for feature in read_json(residual_path).get("features", [])
+    residual_features = [
+        feature for feature in read_json(residual_path).get("features", [])
         if (feature.get("properties") or {}).get("stateSourceCode") == STATE_CODE and feature.get("geometry")
     ]
-    if len(residuals) != 1:
-        raise ValueError(f"Expected exactly one Lagos residual feature, found {len(residuals)}")
-    residual_projected = transform_geometry(transformer.transform, residuals[0])
+    if len(residual_features) != 1:
+        raise ValueError(f"Expected exactly one Lagos residual feature, found {len(residual_features)}")
+    residual_feature = residual_features[0]
+    residual_projected = transform_geometry(transformer.transform, shape(residual_feature["geometry"]))
+    worldcover_report = read_json(worldcover_report_path)
+    if worldcover_report.get("residualGeoJsonSha256") != sha256(residual_path):
+        raise ValueError("WorldCover report residual hash does not match the supplied residual GeoJSON")
+    worldcover_rows = [
+        row for row in worldcover_report.get("features", [])
+        if row.get("stateSourceCode") == STATE_CODE
+    ]
+    if len(worldcover_rows) != 1:
+        raise ValueError(f"Expected exactly one Lagos WorldCover report row, found {len(worldcover_rows)}")
+    worldcover_lagos = worldcover_rows[0]
     candidate_union = geometry_report["union"]
     outside_area = candidate_union.difference(residual_projected).area
     residual_area = residual_projected.area
@@ -260,11 +271,67 @@ def build_assessment(candidates_path: Path, residual_path: Path, sentinel2_path:
         "type": "FeatureCollection", "name": "lagos-residual-candidate-assessment", "features": features,
     }, separators=(",", ":")) + "\n", encoding="utf-8")
 
+    residual_output_path.parent.mkdir(parents=True, exist_ok=True)
+    residual_properties = residual_feature.get("properties") or {}
+    worldcover_properties = {
+        "product": worldcover_report["worldCover"].get("product"),
+        "resolutionMeters": worldcover_report["worldCover"].get("resolutionMeters"),
+        "pixelCountInsideResidual": worldcover_lagos.get("worldCoverPixelCountInsideResidual"),
+        "classCounts": worldcover_lagos.get("classCounts"),
+        "classPercentages": worldcover_lagos.get("classPercentages"),
+        "waterWetlandMangrovePixelCount": worldcover_lagos.get("waterWetlandMangrovePixelCount"),
+        "waterWetlandMangrovePercent": worldcover_lagos.get("waterWetlandMangrovePercent"),
+        "pixelInclusionRule": worldcover_report["worldCover"].get("pixelInclusionRule"),
+        "vintage": worldcover_report["interpretation"].get("worldCoverVintage"),
+    }
+    residual_assessment = {
+        "type": "Feature",
+        "geometry": residual_feature["geometry"],
+        "properties": {
+            "stateSourceCode": STATE_CODE,
+            "stateName": residual_properties.get("stateName", "Lagos"),
+            "assessmentType": "STATE_MINUS_LGA_RESIDUAL_POLYGON",
+            "residualAreaSquareMeters": residual_properties.get("areaSquareMeters"),
+            "worldCoverZonalEvidence": worldcover_properties,
+            "nonWaterCandidateAssessment": {
+                "candidateFeatureCount": len(features),
+                "candidateUnionAreaSquareMeters": round(candidate_union.area, 3),
+                "candidateShareOfResidualPct": round(100 * candidate_union.area / residual_area, 6) if residual_area else None,
+                "candidateFeaturesWithSentinel2Observations": optical_sampled,
+                "candidateFeaturesWithNdviObservations": sum(int(evidence["ndvi"][cid].get("sentinel2NdviObservationCount") or 0) > 0 for cid in candidate_ids),
+                "candidateFeaturesWithSentinel1Observations": radar_sampled,
+                "candidateFeaturesIntersectingGlobalMangroveWatch": features_with_gmw,
+                "globalMangroveWatchOverlapAreaSquareMeters": round(mangrove_area, 3),
+            },
+            "reviewDisposition": "PENDING_HUMAN_REVIEW",
+            "notConfirmedAdministrativeGap": True,
+            "administrativeBoundaryValidated": False,
+            "coverageCertified": False,
+            "interpretation": "WORLD_COVER_ZONAL_EVIDENCE_AND_CANDIDATE_EVIDENCE_ONLY",
+        },
+    }
+    residual_output_path.write_text(json.dumps({
+        "type": "FeatureCollection",
+        "name": "lagos-residual-polygon-assessment",
+        "features": [residual_assessment],
+    }, separators=(",", ":")) + "\n", encoding="utf-8")
+
     summary = {
         "schemaVersion": SCHEMA_VERSION,
         "assessment": "LAGOS_RESIDUAL_CANDIDATE_EVIDENCE_COMPILATION",
         "stateSourceCode": STATE_CODE,
         "candidateFeatureCount": len(features),
+        "fullResidualWorldCover": {
+            "product": worldcover_report["worldCover"].get("product"),
+            "resolutionMeters": worldcover_report["worldCover"].get("resolutionMeters"),
+            "pixelCountInsideResidual": worldcover_lagos.get("worldCoverPixelCountInsideResidual"),
+            "classCounts": worldcover_lagos.get("classCounts"),
+            "classPercentages": worldcover_lagos.get("classPercentages"),
+            "waterWetlandMangrovePixelCount": worldcover_lagos.get("waterWetlandMangrovePixelCount"),
+            "waterWetlandMangrovePercent": worldcover_lagos.get("waterWetlandMangrovePercent"),
+            "pixelInclusionRule": worldcover_report["worldCover"].get("pixelInclusionRule"),
+            "vintage": worldcover_report["interpretation"].get("worldCoverVintage"),
+        },
         "candidateArea": {
             "crs": STATE_CRS,
             "sumSquareMeters": geometry_report["metrics"]["candidateAreaSumSquareMeters"],
@@ -293,6 +360,7 @@ def build_assessment(candidates_path: Path, residual_path: Path, sentinel2_path:
         "sourceHashes": {
             "candidateGeoJsonSha256": sha256(candidates_path),
             "residualGeoJsonSha256": sha256(residual_path),
+            "worldCoverResidualReportSha256": sha256(worldcover_report_path),
             "sentinel2EvidenceGeoJsonSha256": sha256(sentinel2_path),
             "ndviEvidenceGeoJsonSha256": sha256(ndvi_path),
             "sentinel1EvidenceGeoJsonSha256": sha256(sentinel1_path),
@@ -309,7 +377,7 @@ def build_assessment(candidates_path: Path, residual_path: Path, sentinel2_path:
             "reviewDisposition": "PENDING_HUMAN_REVIEW",
             "limitations": [
                 "The 1,568 features are Lagos non-water WorldCover-derived candidate polygons, not the complete 209.374 km2 residual polygon.",
-                "The remaining residual area is not classified by this assessment.",
+                "The full residual has 2021 WorldCover zonal statistics only; candidate-level multi-sensor evidence is attached to the 1,568 non-water candidate polygons, not every location in the residual.",
                 "Sentinel-2 SCL, NDVI, Sentinel-1 backscatter and mangrove overlap are observations or ecological context, not administrative boundary authority.",
                 "Null or missing observations are inconclusive and are not converted to zero.",
                 "Optical water-share signals are descriptive triage only, not land-cover classifications.",
@@ -327,14 +395,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidates", type=Path, default=Path("artifacts/exact-overlay/nigeria-lga-non-water-review-candidates.geojson"))
     parser.add_argument("--residuals", type=Path, default=Path("artifacts/exact-overlay/nigeria-lga-residual-geometries.geojson"))
+    parser.add_argument("--worldcover-report", type=Path, default=Path("artifacts/exact-overlay/nigeria-lga-residual-worldcover-report.json"))
     parser.add_argument("--sentinel2", type=Path, default=Path("artifacts/sentinel2-lagos/lagos-sentinel2-observation-evidence.geojson"))
     parser.add_argument("--ndvi", type=Path, default=Path("artifacts/sentinel2-lagos/lagos-sentinel2-ndvi-evidence.geojson"))
     parser.add_argument("--sentinel1", type=Path, default=Path("artifacts/sentinel1-lagos/lagos-sentinel1-radar-evidence.geojson"))
     parser.add_argument("--gmw", type=Path, default=Path("artifacts/gmw-lagos/gmw-lagos-candidate-overlap.geojson"))
     parser.add_argument("--output", type=Path, default=Path("artifacts/lagos-assessment/lagos-residual-candidate-assessment.geojson"))
+    parser.add_argument("--residual-output", type=Path, default=Path("artifacts/lagos-assessment/lagos-residual-polygon-assessment.geojson"))
     parser.add_argument("--summary", type=Path, default=Path("artifacts/lagos-assessment/lagos-residual-candidate-assessment-summary.json"))
     args = parser.parse_args()
-    build_assessment(args.candidates, args.residuals, args.sentinel2, args.ndvi, args.sentinel1, args.gmw, args.output, args.summary)
+    build_assessment(args.candidates, args.residuals, args.worldcover_report, args.sentinel2, args.ndvi,
+                     args.sentinel1, args.gmw, args.output, args.residual_output, args.summary)
 
 
 if __name__ == "__main__":
