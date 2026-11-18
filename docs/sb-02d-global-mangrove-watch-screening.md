@@ -27,7 +27,7 @@ The GMW README describes annual 1985–2025 extent layers, vector GeoPackages wi
 2. Enforces compressed and expanded size limits, verifies the published MD5, and checks the GeoPackage SQLite header.
 3. Downloads the exact-overlay evidence artifact produced by workflow run `44284921378` (PR #254), rather than relying on manually copied local files.
 4. Selects Lagos candidates by the GRID3 state source code `LA`, validates CRS, and spatially filters the GMW polygons to the candidate extent.
-5. Intersects candidate polygons with GMW mangrove geometry and reports candidate counts, pixel counts, projected intersection area, source hashes, and input hashes.
+5. Intersects candidate polygons with GMW mangrove geometry and reports candidate counts, whole-feature pixel counts for intersecting connected components (not only overlapped pixels), projected intersection area, source hashes, and input hashes.
 6. Uploads the GeoJSON intersections and JSON report as a CI artifact.
 
 The workflow is repeatable via GitHub Actions and runs on relevant pull requests. It does not write to Postgres, canonical State/LGA records, imported GRID3 boundary records, or operational ServiceZone records.
@@ -35,6 +35,7 @@ The workflow is repeatable via GitHub Actions and runs on relevant pull requests
 ## Interpretation rules
 
 - A candidate intersecting GMW is evidence of mapped mangrove extent in the 2025 product, not proof that the entire candidate is mangrove.
+- `pixelCountInFeaturesWithAnyGmwIntersection` sums all WorldCover pixel centres in connected candidate features that have any GMW intersection; it is not a count of the pixels or area actually intersecting mangroves. Use the projected intersection-area metric for the geometric overlap.
 - No GMW intersection does not prove dry land, development, reclamation, or an administrative omission.
 - GMW is ecological evidence only. It is not an authoritative legal or administrative boundary dataset.
 - The GMW global accuracy statistic is not a local confidence score for Lagos.
