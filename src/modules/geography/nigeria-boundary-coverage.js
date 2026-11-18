@@ -49,7 +49,7 @@ function interiorOverlap(a, b, budget) {
     }
     active.push(edge);
   }
-  const samples = (g) => ringsOf(g).flatMap((ring) => ring.slice(0, -1));
+  const samples = (g) => ringsOf(g).flatMap((ring) => ring.slice(0, -1).flatMap((point, index) => {\n    const next = ring[index + 1];\n    return [point, [(point[0] + next[0]) / 2, (point[1] + next[1]) / 2]];\n  }));
   for (const point of samples(a)) {
     if (classifyPointInValidatedServiceZoneBoundary(b, point) === "inside") return true;
   }
