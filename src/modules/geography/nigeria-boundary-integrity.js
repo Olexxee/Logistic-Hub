@@ -16,7 +16,7 @@ function addFinding(findings, severity, code, details = {}) {
 
 /**
  * Reconciles a persisted GRID3 dataset snapshot without writing to the database.
- * Geometry hashes intentionally use the same JSON.stringify representation as the importer.
+ * Geometry hashes intentionally use the same canonical JSON representation as the importer.
  */
 export function buildNigeriaBoundaryIntegrityReport({ dataset, features, expected = { states: 37, lgas: 774, fctAreaCouncils: 6 } }) {
   const findings = [];
