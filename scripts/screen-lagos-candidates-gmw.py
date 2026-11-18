@@ -63,7 +63,7 @@ def expand_source() -> None:
         while chunk := source.read(1024 * 1024):
             expanded += len(chunk)
             if expanded > MAX_EXPANDED_BYTES:
-                raise RuntimeError("GMW GeoPackage exceeds the 2 GiB expansion safety limit")
+                raise RuntimeError("GMW GeoPackage exceeds the 4 GiB expansion safety limit")
             target.write(chunk)
 
     with SOURCE_GPKG.open("rb") as source:
