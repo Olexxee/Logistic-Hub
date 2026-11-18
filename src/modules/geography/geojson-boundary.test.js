@@ -56,6 +56,12 @@ test("rejects MultiPolygon components that share a boundary segment", () => {
   assert.equal(validateServiceZoneBoundary({ type: "MultiPolygon", coordinates: sharedEdge }).valid, false);
 });
 
+test("rejects MultiPolygon components that overlap after a single boundary contact", () => {
+  const container = [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]]];
+  const contained = [[[0, 2], [1, 1], [1, 3], [0, 2]]];
+  assert.equal(validateServiceZoneBoundary({ type: "MultiPolygon", coordinates: [container, contained] }).valid, false);
+});
+
 test("validates large rings above the former 2,000-position ceiling", () => {
   const ring = Array.from({ length: 10_000 }, (_, index) => {
     const angle = (index / 10_000) * Math.PI * 2;
