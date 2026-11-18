@@ -101,16 +101,18 @@ function geometrySamples(geometry) {
 
 function inspectContainment(child, parent, parentIndexes, parentEdges, budget) {
   const childEdges = boundaryEdges(child);
+  let boundaryContacts = 0;
   for (const point of geometrySamples(child)) {
     const location = classifyPoint(point, parent, parentIndexes, budget);
-    if (location === "OUTSIDE") return "OUTSIDE";
-    if (location === "UNVERIFIED" || budget.exceeded) return "UNVERIFIED";
+    if (location === "OUTSIDE") return { status: "OUTSIDE", boundaryContacts };
+    if (location === "BOUNDARY") boundaryContacts += 1;
+    if (location === "UNVERIFIED" || budget.exceeded) return { status: "UNVERIFIED", boundaryContacts };
   }
   for (const edge of childEdges) {
-    if (segmentCrossesBoundary(edge.a, edge.b, parentEdges, budget)) return "CROSSES";
-    if (budget.exceeded) return "UNVERIFIED";
+    if (segmentCrossesBoundary(edge.a, edge.b, parentEdges, budget)) return { status: "CROSSES", boundaryContacts };
+    if (budget.exceeded) return { status: "UNVERIFIED", boundaryContacts };
   }
-  return "CONTAINED";
+  return { status: "CONTAINED", boundaryContacts };
 }
 
 function addFinding(findings, severity, code, details = {}) {
@@ -138,6 +140,7 @@ export function buildNigeriaBoundaryHierarchyReport({ dataset, features, expecte
   const states = rows.filter((feature) => feature.level === "STATE");
   const lgas = rows.filter((feature) => feature.level === "LGA");
   const findings = [];
+  const notices = [];
   const stateByCode = new Map();
   const duplicateStateCodes = new Set();
 
@@ -192,9 +195,12 @@ export function buildNigeriaBoundaryHierarchyReport({ dataset, features, expecte
     const budget = { count: 0, exceeded: false };
     const childEdges = boundaryEdges(lga.geometry);
     const containment = inspectContainment(lga.geometry, parent.feature.geometry, parent.indexes, parent.edges, budget);
-    if (containment === "UNVERIFIED") return { ...base, status: "UNVERIFIED", findings: [{ severity: "REVIEW", code: "HIERARCHY_VALIDATION_COMPLEXITY_LIMIT", comparisons: budget.count }] };
-    if (containment !== "CONTAINED") {
-      return { ...base, status: "INVALID", findings: [{ severity: "ERROR", code: containment === "CROSSES" ? "LGA_CROSSES_PARENT_STATE_BOUNDARY" : "LGA_OUTSIDE_PARENT_STATE" }] };
+    if (containment.status === "UNVERIFIED") return { ...base, status: "UNVERIFIED", findings: [{ severity: "REVIEW", code: "HIERARCHY_VALIDATION_COMPLEXITY_LIMIT", comparisons: budget.count }] };
+    if (containment.status !== "CONTAINED") {
+      return { ...base, status: "INVALID", findings: [{ severity: "ERROR", code: containment.status === "CROSSES" ? "LGA_CROSSES_PARENT_STATE_BOUNDARY" : "LGA_OUTSIDE_PARENT_STATE" }] };
+    }
+    if (containment.boundaryContacts > 0) {
+      notices.push({ severity: "INFO", code: "PARENT_BOUNDARY_CONTACT", sourceFeatureId: lga.sourceFeatureId, sourceName: lga.sourceName, parentSourceCode: lga.parentSourceCode, sampledBoundaryContacts: containment.boundaryContacts });
     }
 
     for (const [otherCode, otherState] of preparedStates) {
@@ -251,8 +257,9 @@ export function buildNigeriaBoundaryHierarchyReport({ dataset, features, expecte
       sourceName: dataset.sourceName, sourceUrl: dataset.sourceUrl, license: dataset.license,
       attribution: dataset.attribution, retrievedAt: dataset.retrievedAt,
     },
-    counts: { states: states.length, lgas: lgas.length, total: rows.length, valid, invalid, unverified },
+    counts: { states: states.length, lgas: lgas.length, total: rows.length, valid, invalid, unverified, boundaryContactFeatures: notices.length },
     findings,
+    notices,
     features: results,
     engine: {
       identityResolution: "exact parentSourceCode to unique STATE sourceCode within the same dataset version; names are never used for matching",
@@ -260,7 +267,7 @@ export function buildNigeriaBoundaryHierarchyReport({ dataset, features, expecte
       numericalTolerance: EPSILON,
       maxSegmentCandidatesPerFeature: MAX_SEGMENT_CANDIDATES,
       containmentChecks: ["all LGA ring vertices", "all LGA segment midpoints", "proper crossings between LGA and parent-state boundaries"],
-      boundarySemantics: "shared parent/child boundary segments and point contacts are permitted; any sampled exterior point or proper boundary crossing fails containment",
+      boundarySemantics: "shared parent/child boundary segments and point contacts are permitted and reported as informational notices; any sampled exterior point or proper boundary crossing fails containment",
       limitations: ["This is a deterministic diagnostic, not legal-boundary certification.", "Planar longitude/latitude arithmetic does not certify geodesic topology or antimeridian-crossing geometry.", "LGA-to-state containment does not prove gap-free or overlap-free coverage among all LGAs."],
     },
     scope: {
