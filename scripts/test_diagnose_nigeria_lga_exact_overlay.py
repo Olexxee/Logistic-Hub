@@ -32,7 +32,7 @@ class ExactOverlayTests(unittest.TestCase):
             feature(f"L{i}", f"LGA {i}", geometry, "ST")
             for i, geometry in enumerate(lga_geometries)
         ]}
-        return overlay.analyze_feature_collections(states, lgas)
+        return overlay.analyze_feature_collections(states, lgas, expected={"states": 1, "lgas": 2})
 
     def test_shared_edge_complete_coverage_has_zero_residual(self):
         report = self.run_overlay([
