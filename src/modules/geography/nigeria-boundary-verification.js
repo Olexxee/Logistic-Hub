@@ -85,7 +85,7 @@ function isFct(value) {
 
 export function buildNigeriaBoundaryVerificationReport({
   countries = [], states = [], lgas = [], stateFeatureCollection, lgaFeatureCollection,
-  source, expectedStates = 37, expectedLgas = 774,
+  source, expectedStates = 37, expectedLgas = 774, expectedFctAreaCouncils = 6,
 }) {
   const issues = [];
   const warnings = [];
@@ -172,8 +172,8 @@ export function buildNigeriaBoundaryVerificationReport({
     if (matches.length > 1) issues.push({ code: "DUPLICATE_DATABASE_LGA_IDENTITY", key, count: matches.length });
     if (!sourceLgaKeys.has(key)) issues.push({ code: "DATABASE_LGA_WITHOUT_SOURCE_FEATURE", stateId: matches[0]?.stateId, lga: matches[0]?.name });
   }
-  if (fctSourceCount.actual !== 6) {
-    issues.push({ code: "SOURCE_FCT_AREA_COUNCIL_COUNT", expected: 6, actual: fctSourceCount.actual });
+  if (fctSourceCount.actual !== expectedFctAreaCouncils) {
+    issues.push({ code: "SOURCE_FCT_AREA_COUNCIL_COUNT", expected: expectedFctAreaCouncils, actual: fctSourceCount.actual });
   }
 
   for (const feature of lgaFeatures) {
