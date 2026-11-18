@@ -124,3 +124,26 @@ The repository page still advertises a 71 kB data file and CC BY 4.0 licence, an
 - Paper DOI: `https://doi.org/10.1007/s11273-023-09919-2`
 
 Until the missing map payload is restored by the repository or authors, this dataset cannot be used for polygon overlay or feature-level Lagos adjudication. Ground-control points are not a substitute. The ecological evidence remains non-authoritative for administrative boundaries, and `coverageCertified=false` remains mandatory.
+
+
+## Independent mangrove cross-check: Global Mangrove Watch v4.1.12
+
+Because the Leeds archive currently omits its actual wetland-map geometry and raster, the review pipeline adds an independent mangrove-only cross-check using Global Mangrove Watch (GMW) v4.1.12, 2025 epoch.
+
+Source:
+- Dataset DOI: https://doi.org/10.5281/zenodo.21346457
+- 2025 vector file: `gmw_v4112_2025_mng_ext_cntry_info_vec.gpkg.gz`
+- Source file MD5: `ad1dda154bd21ad14b3cdf6baf3143ed`
+- Licence: CC BY 4.0
+- Product resolution: 30 m
+- Product years: 1985–2025
+
+GMW v4.1 combines Landsat and Sentinel-2 time series with JAXA L-band SAR. Its published global accuracy assessment reports an F1 score of 0.9276, but the authors caution that accuracy varies locally and by year. These global statistics are not a Lagos-specific accuracy guarantee.
+
+The CI workflow downloads and checksum-verifies the 2025 vector dataset, extracts it under compressed/expanded size limits, reads polygon features intersecting the Lagos non-water candidate extent, and intersects the mangrove union with the original Lagos candidate features from the exact-overlay evidence artifact. It emits:
+- `gmw-lagos-candidate-screening-report.json`
+- `gmw-lagos-candidate-overlap.geojson`
+
+The result is a screening layer only. GMW maps mangrove extent, not all wetlands, all water, legal shoreline, administrative units, parcels, or service coverage. A positive intersection means the candidate overlaps a mapped mangrove extent in the 2025 product; it does not prove that the candidate is an administrative omission. A negative intersection does not prove dry land or built-up status. Differences from ESA WorldCover 2021 may reflect different dates, resolutions, classes, sensors, or classification methods.
+
+No GMW geometry is inserted into canonical State/LGA records or operational ServiceZones. The source polygons and candidate evidence remain unchanged. `coverageCertified=false` remains mandatory.
