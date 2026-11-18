@@ -32,7 +32,7 @@ test("verifies source-code-linked LGA fully contained by its declared parent", (
   const result = report([state("ST-A", square(0, 0, 10, 10)), lga("LGA-1", "ST-A", square(1, 1, 2, 2))]);
   assert.equal(result.outcome, "VERIFIED");
   assert.equal(result.validatorVersion, NIGERIA_BOUNDARY_HIERARCHY_VALIDATOR_VERSION);
-  assert.deepEqual(result.counts, { states: 1, lgas: 1, total: 2, valid: 1, invalid: 0, unverified: 0 });
+  assert.deepEqual(result.counts, { states: 1, lgas: 1, total: 2, valid: 1, invalid: 0, unverified: 0, boundaryContactFeatures: 0 });
   assert.equal(result.scope.databaseMutationPerformed, false);
   assert.equal(result.scope.sourceGeometryModified, false);
   assert.equal(result.scope.canonicalRecordsModified, false);
@@ -80,6 +80,7 @@ test("allows LGA and parent to share a boundary segment", () => {
     lga("LGA-1", "ST-A", square(9, 1, 10, 2)),
   ], { states: 2, lgas: 1 });
   assert.equal(result.features[0].status, "VALID");
+  assert.ok(result.notices.some((notice) => notice.code === "PARENT_BOUNDARY_CONTACT"));
 });
 
 test("rejects an LGA spatially overlapping a second state polygon", () => {
