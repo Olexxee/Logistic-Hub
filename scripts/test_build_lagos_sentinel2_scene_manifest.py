@@ -2,6 +2,8 @@
 """Tests for Sentinel-2 scene metadata selection."""
 import importlib.util
 import unittest
+import json
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -23,6 +25,21 @@ def fake_item(item_id, date, cloud, geometry=None):
 
 
 class SentinelManifestTests(unittest.TestCase):
+    def test_geojson_loader_filters_to_lagos_source_code(self):
+        payload = {
+            "type": "FeatureCollection",
+            "features": [
+                {"type": "Feature", "properties": {"stateSourceCode": "LA"}, "geometry": box(3, 6, 3.1, 6.1).__geo_interface__},
+                {"type": "Feature", "properties": {"stateSourceCode": "DE"}, "geometry": box(5, 5, 5.1, 5.1).__geo_interface__},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "residual.geojson"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            geometry, count = MODULE.load_geojson(path)
+        self.assertEqual(count, 1)
+        self.assertAlmostEqual(geometry.area, 0.01)
+
     def test_monthly_selection_prefers_lowest_cloud(self):
         rows = [
             {"id": "scene-cloudy", "datetime": "2025-06-03T10:00:00Z", "cloudCoverPercent": 40.0},
@@ -35,7 +52,7 @@ class SentinelManifestTests(unittest.TestCase):
     def test_item_record_rejects_non_intersecting_footprint(self):
         aoi = box(3.0, 6.0, 3.1, 6.1)
         item = fake_item("outside", "2025-06-03T10:00:00Z", 5.0, box(4.0, 7.0, 4.1, 7.1))
-        self.assertIsNone(MODULE.item_record(item, aoi, aoi.area))
+        self.assertIsNone(MODULE.item_record(item, aoi))
 
     def test_item_record_rejects_cloudy_scene(self):
         aoi = box(3.0, 6.0, 3.1, 6.1)
