@@ -24,7 +24,7 @@ Sentinel-2 Level-2A provides atmospherically corrected surface reflectance and s
 - Wet: Jun–Sep 2023, 2024, 2025 and 2026.
 
 For each window it:
-1. Queries STAC by the exact residual bounding box and date range.
+1. Filters both GeoJSON inputs to `stateSourceCode=LA`, then queries STAC by the Lagos residual bounding box and date range.
 2. Retains scene footprints intersecting the residual geometry.
 3. Retains scenes whose scene-level `eo:cloud_cover` metadata is at most 80%.
 4. Selects at most one scene per calendar month: the lowest scene-level cloud percentage, with deterministic date/ID tie-breaks.
