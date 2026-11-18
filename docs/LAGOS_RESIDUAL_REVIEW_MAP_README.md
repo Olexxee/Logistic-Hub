@@ -237,6 +237,11 @@ Each feature receives:
 
 Null observations remain null and are never converted to zero. No human adjudication is represented as completed.
 
-**Scope limitation:** the 1,568 features are the Lagos non-water WorldCover-derived candidate polygons, totaling about 5.448 km². They are not the complete 209.374 km² residual polygon. The remaining residual area is not classified by this assessment. SCL, NDVI, radar backscatter and mangrove overlap are observation/ecological evidence, not authoritative administrative boundary evidence.
+**Scope limitation:** the 1,568 features are the Lagos non-water WorldCover-derived candidate polygons, totaling about 5.448 km². They are not the complete 209.374 km² residual polygon. The full residual carries the existing 2021 WorldCover zonal statistics; candidate-level multi-sensor evidence is attached only to the 1,568 non-water candidate polygons. SCL, NDVI, radar backscatter and mangrove overlap are observation/ecological evidence, not authoritative administrative boundary evidence.
 
 No canonical State/LGA geometry, administrative boundary record or ServiceZone is modified. `administrativeBoundaryValidated=false`, `coverageCertified=false`, and `notConfirmedAdministrativeGap=true` remain mandatory. The map interface and manual adjudication are deferred.
+
+
+The assessment also emits `lagos-residual-polygon-assessment.geojson`, a separate one-feature GeoJSON that preserves the complete Lagos state-minus-LGA residual geometry and attaches the existing full-polygon ESA WorldCover zonal summary (2021 class counts, percentages, and pixel-centre inclusion rule), alongside aggregate candidate-coverage metrics. The full residual report is hash-checked against the exact residual geometry before use. This prevents the candidate-only multi-sensor layer from being mistaken for a complete assessment of the 209.374 km² residual.
+
+The candidate layer and full residual layer are separate on purpose: the former contains 1,568 non-water review candidates with multi-sensor evidence; the latter is the unchanged full residual polygon with its existing WorldCover zonal statistics. Neither output is an administrative correction or land-cover verdict.
