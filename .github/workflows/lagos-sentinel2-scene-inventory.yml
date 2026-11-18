@@ -1,0 +1,49 @@
+name: Lagos Sentinel-2 multi-date scene inventory
+
+on:
+  pull_request:
+    paths:
+      - "scripts/build-lagos-sentinel2-scene-manifest.py"
+      - "scripts/test_build_lagos_sentinel2_scene_manifest.py"
+      - ".github/workflows/lagos-sentinel2-scene-inventory.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  inventory-scenes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install STAC and geometry dependencies
+        run: python -m pip install --disable-pip-version-check pystac-client==0.8.6 shapely==2.0.6 pyproj==3.7.0
+      - name: Run scene selection tests
+        working-directory: scripts
+        run: python -m unittest -v test_build_lagos_sentinel2_scene_manifest.py
+      - name: Download exact-overlay evidence from PR #254
+        uses: actions/download-artifact@v4
+        with:
+          name: nigeria-lga-exact-overlay-evidence
+          repository: ${{ github.repository }}
+          run-id: 44284921378
+          github-token: ${{ github.token }}
+          path: artifacts/exact-overlay
+      - name: Verify exact-overlay inputs
+        run: |
+          test -s artifacts/exact-overlay/nigeria-lga-residual-geometries.geojson
+          test -s artifacts/exact-overlay/nigeria-lga-non-water-review-candidates.geojson
+      - name: Query Digital Earth Africa Sentinel-2 STAC
+        run: python scripts/build-lagos-sentinel2-scene-manifest.py
+      - name: Upload scene manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: lagos-sentinel2-scene-manifest
+          path: artifacts/sentinel2-lagos/sentinel2-scene-manifest.json
+          if-no-files-found: error
+          retention-days: 30
