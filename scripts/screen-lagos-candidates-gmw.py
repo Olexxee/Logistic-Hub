@@ -22,7 +22,7 @@ SOURCE_URL = "https://zenodo.org/records/21346457/files/gmw_v4112_2025_mng_ext_c
 SOURCE_DOI = "https://doi.org/10.5281/zenodo.21346457"
 EXPECTED_MD5 = "ad1dda154bd21ad14b3cdf6baf3143ed"
 MAX_COMPRESSED_BYTES = 250 * 1024 * 1024
-MAX_EXPANDED_BYTES = 2 * 1024 * 1024 * 1024
+MAX_EXPANDED_BYTES = 4 * 1024 * 1024 * 1024
 OUTPUT_DIR = Path("artifacts/gmw-lagos")
 SOURCE_DIR = Path(tempfile.gettempdir()) / "logistic-hub-gmw-source"
 SOURCE_GZIP = SOURCE_DIR / "gmw-2025.gpkg.gz"
@@ -92,6 +92,22 @@ def load_lagos_candidates() -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
     return candidates, residuals
 
 
+def screen_candidate_geometries(candidates: gpd.GeoDataFrame, mangrove_geometry) -> gpd.GeoDataFrame:
+    """Return candidate/mangrove intersections; inputs must share EPSG:4326."""
+    if candidates.crs is None or candidates.crs.to_epsg() != 4326:
+        raise ValueError("Candidate geometries must use EPSG:4326")
+    mangrove = gpd.GeoDataFrame(
+        {"gmwSourceLayerCount": [1]}, geometry=[mangrove_geometry], crs="EPSG:4326"
+    )
+    return gpd.overlay(
+        candidates[["candidateFeatureIndex", "pixelCount", "geometry"]],
+        mangrove,
+        how="intersection",
+        keep_geom_type=True,
+        make_valid=True,
+    )
+
+
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     SOURCE_DIR.mkdir(parents=True, exist_ok=True)
@@ -143,18 +159,7 @@ def main() -> None:
         crs="EPSG:4326",
     )
     gmw_union = gmw.geometry.union_all()
-    gmw_screen = gpd.GeoDataFrame(
-        {"gmwSourceLayerCount": [int(gmw["gmwSourceLayer"].nunique())]},
-        geometry=[gmw_union],
-        crs="EPSG:4326",
-    )
-    overlap = gpd.overlay(
-        candidates[["candidateFeatureIndex", "pixelCount", "geometry"]],
-        gmw_screen,
-        how="intersection",
-        keep_geom_type=True,
-        make_valid=True,
-    )
+    overlap = screen_candidate_geometries(candidates, gmw_union)
 
     candidates_projected = candidates.to_crs("EPSG:32631")
     overlap_projected = overlap.to_crs("EPSG:32631") if not overlap.empty else overlap
