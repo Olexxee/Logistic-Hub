@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 import geopandas as gpd
+import pandas as pd
 import pyogrio
 from shapely.geometry import box
 
@@ -134,13 +135,19 @@ def main() -> None:
         raise RuntimeError("No GMW polygon features intersect the Lagos candidate extent")
 
     gmw = gpd.GeoDataFrame(
-        gpd.pd.concat(gmw_frames, ignore_index=True),
+        pd.concat(gmw_frames, ignore_index=True),
         geometry="geometry",
+        crs="EPSG:4326",
+    )
+    gmw_union = gmw.geometry.union_all()
+    gmw_screen = gpd.GeoDataFrame(
+        {"gmwSourceLayerCount": [int(gmw["gmwSourceLayer"].nunique())]},
+        geometry=[gmw_union],
         crs="EPSG:4326",
     )
     overlap = gpd.overlay(
         candidates[["candidateFeatureIndex", "pixelCount", "geometry"]],
-        gmw[["gmwSourceLayer", "gmwFeatureIndex", "geometry"]],
+        gmw_screen,
         how="intersection",
         keep_geom_type=True,
         make_valid=True,
@@ -159,11 +166,10 @@ def main() -> None:
     if not overlap.empty:
         overlap.to_crs("EPSG:4326").to_file(OVERLAP_FILE, driver="GeoJSON")
     else:
-        gpd.GeoDataFrame(
-            {"candidateFeatureIndex": [], "gmwFeatureIndex": [], "geometry": []},
-            geometry="geometry",
-            crs="EPSG:4326",
-        ).to_file(OVERLAP_FILE, driver="GeoJSON")
+        OVERLAP_FILE.write_text(
+            json.dumps({"type": "FeatureCollection", "features": []}) + "\n",
+            encoding="utf-8",
+        )
 
     report = {
         "source": {
