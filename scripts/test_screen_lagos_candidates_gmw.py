@@ -9,9 +9,9 @@ from shapely.geometry import box
 
 SCRIPT_PATH = Path(__file__).with_name("screen-lagos-candidates-gmw.py")
 SPEC = importlib.util.spec_from_file_location("screen_lagos_candidates_gmw", SCRIPT_PATH)
-SCREENING = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(SCREENING)
-screen_candidate_geometries = SCREENING.screen_candidate_geometries
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+screen_candidate_geometries = MODULE.screen_candidate_geometries
 
 
 class MangroveScreeningTests(unittest.TestCase):
