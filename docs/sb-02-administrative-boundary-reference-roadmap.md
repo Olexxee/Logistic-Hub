@@ -1,6 +1,6 @@
 # SB-02 — Administrative Boundary Reference and Service-Zone Boundary Management
 
-**Status:** GRID3 reference dataset downloaded and imported. SB-02A integrity verification passed on the persisted 811-feature snapshot. SB-02B scalable shared-validator update is in review; full topology acceptance remains dependent on the rerun report. Spatial hierarchy validation and frontend consumption remain open.  
+**Status:** SB-02A persisted integrity verification passed. SB-02B topology validation passed for all 811 features in the operator-supplied production report. SB-02C read-only hierarchy validator and CLI are implemented in PR review; production hierarchy acceptance is pending its report. SB-02D reference API and frontend consumption remain open.  
 **Last reconciled:** 18 November 2026  
 **Scope:** Backend reference-data integrity, validation and read APIs; strict separation from canonical Nigeria geography and operational service zones.
 
@@ -19,7 +19,7 @@ The operator confirmed that both models and their data are visible in Prisma Stu
 78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4-e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9
 ```
 
-Prisma Studio visibility is evidence that rows exist, not a substitute for a repeatable integrity report. Exact persisted counts, dataset-to-feature association, duplicate detection and geometry digests still need automated verification.
+Prisma Studio visibility was not treated as proof of correctness. The operator-supplied SB-02A report verified persisted counts, dataset-to-feature association, duplicate detection and geometry digests.
 
 ### Source identity and authority
 
@@ -51,7 +51,7 @@ An operational zone may use a reference polygon as the initial geometry for a ne
 
 **Implemented and merged in PR #241; production report verified on 18 November 2026.** The operator supplied a read-only report for dataset `cmwlpkm660000wbik0jxtj3do`: 37 states, 774 LGAs, 811 total, 811 matching geometry hashes, zero missing hashes and no findings. Canonical records and ServiceZones were unchanged. The report is scoped to one content-derived dataset version and checks persisted counts, dataset association, duplicate source identities, source-code presence, FCT count, provenance and stored geometry digests. It does not mutate canonical geography or ServiceZones. CI is the acceptance gate; do not treat the implementation as complete until its tests pass on the final PR head.
 
-Geometry digests are being standardized using recursively key-sorted JSON serialization because PostgreSQL JSONB does not guarantee preservation of input object-key order. **The currently imported rows were created using the previous serialization.** After the importer with canonical serialization is deployed, the same source snapshot must be re-imported to refresh stored digests before the new integrity command can pass. That re-import is a transactional replacement of the 811 features for the same dataset version; obtain explicit production-write approval before running it.
+Geometry digests use recursively key-sorted JSON serialization because PostgreSQL JSONB does not guarantee preservation of input object-key order. The operator re-imported the unchanged source snapshot after this canonical serialization was introduced; the subsequent persisted integrity report returned 811 matching hashes and zero findings. Re-import remains a deliberate production write and must not be repeated without a reason and explicit authorization.
 
 The command reports:
 
@@ -71,7 +71,7 @@ Tests must cover repeated import/idempotency, partial failure rollback, wrong ma
 
 ### SB-02B — Full geometry validity and topology
 
-**Read-only diagnostics are implemented; scalable validation update is in review. Acceptance remains open until all 811 features pass.** The read-only report reuses `src/modules/geography/geojson-boundary.js`, the same Polygon/MultiPolygon engine used by GEO-03 coordinate resolution and GEO-04 service-zone readiness. It does not introduce a second geometry engine or mutate source rows. Run it with `npm run db:verify:nigeria-boundary-topology`. The report includes validator version, dataset version, per-feature status and findings; results are reproducible and recomputed rather than persisted over source records. The default terminal output is intentionally concise (outcome, dataset version, counts and up to ten actionable findings); pass `--json` to print the complete provenance and per-feature report.
+**Implemented and merged in PR #244; SB-02B production acceptance passed.** The operator supplied a read-only report with 37/37 states and 774/774 LGAs valid (811/811 total), zero invalid, zero unverified and zero findings, using `geojson-boundary/2.0.0`. The read-only report reuses `src/modules/geography/geojson-boundary.js`, the same Polygon/MultiPolygon engine used by GEO-03 coordinate resolution and GEO-04 service-zone readiness. It does not introduce a second geometry engine or mutate source rows. Run it with `npm run db:verify:nigeria-boundary-topology`. The report includes validator version, dataset version, per-feature status and findings; results are reproducible and recomputed rather than persisted over source records. The default terminal output is intentionally concise (outcome, dataset version, counts and up to ten actionable findings); pass `--json` to print the complete provenance and per-feature report.
 
 The shared validator checks and reports:
 
@@ -93,16 +93,19 @@ Persist or reproducibly compute validation results with a validator version so a
 
 ### SB-02C — Spatial hierarchy validation
 
-Validate the GRID3 hierarchy using source identifiers, not names:
+**Read-only implementation added in PR review; production acceptance is pending the first run.** Run `npm run db:verify:nigeria-boundary-hierarchy`; use `--json` for the full report. The command reads only the selected persisted GRID3 dataset version and does not write to the database.
 
-- Each LGA's source `statecode` must resolve to exactly one state feature's `statecode` within the same dataset version.
-- The LGA geometry must be spatially contained by its declared parent state geometry, subject only to a documented numerical tolerance.
-- Report features outside their parent, features spanning multiple state polygons, unmatched parent codes, duplicate parent codes and borderline/tolerance cases separately.
-- Validate all 774 LGA-level features, including all six FCT Area Councils.
-- Do not auto-assign an LGA to a different parent because its geometry appears closer to another state.
-- Do not infer canonical State/LGA identity from this test.
+The validator:
 
-A hierarchy failure is a review finding, not permission to edit source attributes or canonical geography. The release report must include counts and feature-level diagnostics so an operator can inspect exceptions.
+- Resolves each LGA's `parentSourceCode` to exactly one STATE `sourceCode` in the same dataset version. Source names are display-only and are never used to resolve identity.
+- Marks missing, unmatched and duplicate parent codes as `UNVERIFIED`; it never guesses or auto-assigns a different parent.
+- Checks LGA ring vertices and segment midpoints against the declared parent geometry and detects proper LGA/parent boundary crossings. An outside sample or crossing is `INVALID`.
+- Checks spatial overlap with non-parent state polygons and reports `LGA_SPANS_MULTIPLE_STATE_POLYGONS` when the LGA extends into another state.
+- Allows shared parent/child boundary segments and point contacts. These are reported separately as informational `PARENT_BOUNDARY_CONTACT` notices and do not fail containment.
+- Uses a documented planar-coordinate epsilon of `1e-12`; exceeding the 5,000,000 segment-candidate budget or encountering invalid source geometry yields `UNVERIFIED`, never a pass.
+- Reports all LGA-level features individually, including the six FCT Area Councils, and fails acceptance unless exactly 37 states and 774 LGAs are present and all 774 LGAs are valid with zero invalid/unverified results.
+
+This is a deterministic diagnostic, not legal-boundary certification. It does not prove gap-free or overlap-free coverage among all LGAs, and it does not establish canonical State/LGA identity. A hierarchy failure is a review finding, not permission to edit source attributes, source geometry or canonical geography.
 
 ### SB-02D — Admin read-only reference API
 
@@ -144,13 +147,14 @@ Reference geometry responses need stable source feature identity, source codes, 
 ## 5. Backend tests and acceptance
 
 - [x] Read-only persisted integrity report and verification command implemented (PR #241).
-- [ ] Re-import the unchanged source snapshot with canonical geometry hashing and verify all 811 persisted hashes.
-- [ ] Persisted dataset integrity report returns the expected 37/774/811 counts for the selected version.
+- [x] Re-import the unchanged source snapshot with canonical geometry hashing and verify all 811 persisted hashes (operator-supplied SB-02A report).
+- [x] Persisted dataset integrity report returns the expected 37/774/811 counts for the selected version (operator-supplied SB-02A report).
 - [ ] Source feature uniqueness and dataset association are verified.
 - [ ] Manifest hashes and stored geometry digests are checked.
 - [ ] SB-02B topology report passes for all 37 state and 774 LGA features; no invalid or complexity-limited features remain.
-- [x] Initial read-only topology report and per-feature diagnostic command added; reuses the GEO-03/GEO-04 geometry engine and reports complexity-budget exceptions as unverified.
-- [ ] Parent hierarchy checks use source codes and geometry containment, not names.
+- [x] Read-only topology report and per-feature diagnostic command added; reuses the GEO-03/GEO-04 geometry engine and reports complexity-budget exceptions as unverified.
+- [x] SB-02B operator-supplied production report verifies all 811 features with zero invalid, unverified or findings.
+- [ ] Parent hierarchy checks use source codes and geometry containment, not names; SB-02C code is implemented, but the production report must show 774/774 valid and zero invalid/unverified.
 - [ ] Validation findings do not mutate source geometry.
 - [ ] Reference APIs are ADMIN-authorized, read-only, paginated/viewport-bounded and documented in OpenAPI.
 - [ ] ServiceZone boundary validation is consistent with GEO-03/GEO-04.
@@ -176,8 +180,8 @@ SB-02 does not authorize:
 | Slice | Deliverable | Dependency |
 |---|---|---|
 | SB-02A | Persisted dataset integrity and import verification | Imported dataset |
-| SB-02B | Read-only topology diagnostics; full acceptance requires all 811 features valid and within engine limits | SB-02A |
-| SB-02C | Source-code hierarchy and spatial containment validation | SB-02A, SB-02B |
+| SB-02B | Read-only topology diagnostics; production report verified all 811 features | SB-02A |
+| SB-02C | Source-code hierarchy and spatial containment validation; implementation in PR review, production report pending | SB-02A, SB-02B |
 | SB-02D | ADMIN read-only reference API and OpenAPI | SB-02A; expose validation state from SB-02B/C |
 | SB-02E | ServiceZone boundary contract alignment and tests | Existing GEO-03/GEO-04 audit |
 | SB-02F | Staging acceptance and operational handoff | SB-02A–E |
