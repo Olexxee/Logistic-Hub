@@ -1,10 +1,10 @@
 import { validateServiceZoneBoundary } from "./geojson-boundary.js";
 
-export const NIGERIA_BOUNDARY_TOPOLOGY_VALIDATOR_VERSION = "geojson-boundary/1.0.0";
+export const NIGERIA_BOUNDARY_TOPOLOGY_VALIDATOR_VERSION = "geojson-boundary/2.0.0";
 const EXPECTED = { states: 37, lgas: 774 };
 
 function classifyIssues(issues) {
-  const limited = issues.some((issue) => issue.includes("validation complexity limit") || issue.includes("position limit"));
+  const limited = issues.some((issue) => issue.includes("validation complexity limit") || issue.includes("position safety limit") || issue.includes("segment candidate budget"));
   return {
     status: limited ? "UNVERIFIED" : "INVALID",
     code: limited ? "VALIDATION_COMPLEXITY_LIMIT" : "INVALID_GEOMETRY",
@@ -99,10 +99,12 @@ export function buildNigeriaBoundaryTopologyReport({ dataset, features, expected
       implementation: "src/modules/geography/geojson-boundary.js (shared GEO-03/GEO-04 implementation)",
       coordinateModel: "WGS84 longitude/latitude evaluated in planar XY coordinates",
       orientationTolerance: 1e-12,
-      maxPositionsPerGeometry: 2000,
-      checks: ["Polygon/MultiPolygon structure", "finite WGS84 positions", "ring closure and minimum size", "adjacent duplicate positions", "non-zero ring area", "ring self-intersection", "hole containment and hole intersection", "MultiPolygon component overlap or touching"],
+      maxPositionsPerGeometry: 500000,
+      maxSegmentCandidatesPerGeometry: 5000000,
+      intersectionStrategy: "longitude-sorted sweep with bounding-box pruning",
+      checks: ["Polygon/MultiPolygon structure", "finite WGS84 positions", "ring closure and minimum size", "adjacent duplicate positions", "non-zero ring area", "ring self-intersection", "hole containment and hole intersection", "MultiPolygon interior overlap and shared boundary segments; isolated point contacts are permitted"],
       limitations: [
-        "Features exceeding the shared validator's 2,000-position ceiling are UNVERIFIED, not valid.",
+        "Features exceeding the 500,000-position safety limit or 5,000,000 segment-candidate budget are UNVERIFIED, not valid.",
         "The shared validator uses planar longitude/latitude arithmetic; this report does not certify geodesic topology or antimeridian-crossing geometry.",
         "This is a deterministic diagnostic, not a legal-boundary certification.",
       ],
