@@ -10,7 +10,7 @@ The script `scripts/diagnose-nigeria-lga-exact-overlay.py` reads downloaded GRID
 For each of the 37 parent-state source codes:
 
 1. Validate source Polygon/MultiPolygon geometries. Invalid source geometry fails closed; the script does not call `make_valid`, simplify, snap source coordinates, or repair anything.
-2. Project the state and assigned LGAs from EPSG:4326 into the local UTM zone derived from the parent-state centroid (EPSG:326xx north, EPSG:327xx south).
+2. Densify source segments in EPSG:4326 to a maximum 0.005-degree segment length, then project the state and assigned LGAs into the local UTM zone derived from the parent-state centroid (EPSG:326xx north, EPSG:327xx south). Densification is necessary because projecting only sparse segment endpoints makes long geographic edges become straight projected chords and can create artificial residual slivers.
 3. Apply a fixed precision grid of **0.01 metres** using Shapely/GEOS precision-aware operations.
 4. Compute the union of all assigned LGA geometries.
 5. Compute `state polygon − LGA union` (unclassified residual geometry).
