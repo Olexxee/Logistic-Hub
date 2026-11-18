@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Unit tests for Lagos/GMW ecological screening geometry."""
+import importlib.util
 import unittest
+from pathlib import Path
 
 import geopandas as gpd
 from shapely.geometry import box
 
-from screen_lagos_candidates_gmw import screen_candidate_geometries
+SCRIPT_PATH = Path(__file__).with_name("screen-lagos-candidates-gmw.py")
+SPEC = importlib.util.spec_from_file_location("screen_lagos_candidates_gmw", SCRIPT_PATH)
+SCREENING = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(SCREENING)
+screen_candidate_geometries = SCREENING.screen_candidate_geometries
 
 
 class MangroveScreeningTests(unittest.TestCase):
