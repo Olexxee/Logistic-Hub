@@ -67,16 +67,28 @@ def summarize_scene_arrays(
     feature_count: int,
 ) -> dict[int, dict[str, float | int]]:
     valid = valid_backscatter(vv, vh, mask) & (labels > 0)
+    valid_labels = labels[valid]
+    if valid_labels.size == 0:
+        return {}
+    valid_vv_db = 10.0 * np.log10(vv[valid].astype(np.float64))
+    valid_vh_db = 10.0 * np.log10(vh[valid].astype(np.float64))
+    order = np.argsort(valid_labels, kind="stable")
+    sorted_labels = valid_labels[order]
+    sorted_vv = valid_vv_db[order]
+    sorted_vh = valid_vh_db[order]
+    boundaries = np.flatnonzero(np.diff(sorted_labels)) + 1
+    starts = np.concatenate(([0], boundaries))
+    ends = np.concatenate((boundaries, [len(sorted_labels)]))
     result: dict[int, dict[str, float | int]] = {}
-    for feature_id in np.unique(labels[valid]):
-        selected = valid & (labels == feature_id)
-        vv_db = 10.0 * np.log10(vv[selected].astype(np.float64))
-        vh_db = 10.0 * np.log10(vh[selected].astype(np.float64))
-        result[int(feature_id)] = {
-            "validPixelCount": int(selected.sum()),
-            "vvMedianDb": float(np.median(vv_db)),
-            "vhMedianDb": float(np.median(vh_db)),
-            "vhMinusVvMedianDb": float(np.median(vh_db - vv_db)),
+    for start, end in zip(starts, ends):
+        feature_id = int(sorted_labels[start])
+        vv_group = sorted_vv[start:end]
+        vh_group = sorted_vh[start:end]
+        result[feature_id] = {
+            "validPixelCount": int(end - start),
+            "vvMedianDb": float(np.median(vv_group)),
+            "vhMedianDb": float(np.median(vh_group)),
+            "vhMinusVvMedianDb": float(np.median(vh_group - vv_group)),
         }
     return result
 
@@ -142,7 +154,7 @@ def build_evidence(candidate_path: Path, manifest_path: Path, output_path: Path,
         raise ValueError("Sentinel-1 manifest contains no selected scenes")
 
     per_feature_scene_records: list[list[dict[str, Any]]] = [[] for _ in features]
-    grid_pixel_counts = np.zeros(len(features), dtype=np.int64)
+    candidate_pixel_scene_observations = np.zeros(len(features), dtype=np.int64)
     valid_observations = np.zeros(len(features), dtype=np.int64)
     scene_errors: list[dict[str, str]] = []
     processed_scenes = 0
@@ -153,10 +165,9 @@ def build_evidence(candidate_path: Path, manifest_path: Path, output_path: Path,
             scene_errors.append({"sceneId": scene["id"], "reason": "No overlap with candidate extent"})
             continue
         labels, vv, vh, mask = arrays
-        # Count represented grid cells once; the scene grids are checked for exact alignment.
-        if processed_scenes == 0:
-            for feature_id in range(1, len(features) + 1):
-                grid_pixel_counts[feature_id - 1] = int(np.count_nonzero(labels == feature_id))
+        # The candidate denominator is accumulated per scene so slight grid-origin
+        # differences do not silently bias observation coverage.
+        candidate_pixel_scene_observations += np.bincount(labels.ravel(), minlength=len(features) + 1)[1:len(features) + 1]
         stats = summarize_scene_arrays(labels, vv, vh, mask, len(features))
         for feature_id, record in stats.items():
             index = feature_id - 1
@@ -176,10 +187,11 @@ def build_evidence(candidate_path: Path, manifest_path: Path, output_path: Path,
 
     for index, feature in enumerate(features):
         records = per_feature_scene_records[index]
-        pixel_count = int(grid_pixel_counts[index])
+        pixel_count = int(candidate_pixel_scene_observations[index])
         valid_count = int(valid_observations[index])
         feature["properties"].update({
-            "sentinel1GridPixelCount": pixel_count,
+            "sentinel1CandidatePixelSceneObservations": int(candidate_pixel_scene_observations[index]),
+            "sentinel1MeanGridPixelCountPerScene": round(float(candidate_pixel_scene_observations[index]) / processed_scenes, 2) if processed_scenes else None,
             "sentinel1SceneCount": processed_scenes,
             "sentinel1ValidPixelObservations": valid_count,
             "sentinel1ValidObservationCoveragePct": round(100.0 * valid_count / (pixel_count * processed_scenes), 2) if pixel_count and processed_scenes else None,
@@ -210,7 +222,7 @@ def build_evidence(candidate_path: Path, manifest_path: Path, output_path: Path,
         "features": features,
     }, separators=(",", ":")) + "\n", encoding="utf-8")
 
-    sampled = sum(1 for value in grid_pixel_counts if value > 0)
+    sampled = sum(1 for value in candidate_pixel_scene_observations if value > 0)
     covered = sum(1 for value in valid_observations if value > 0)
     summary = {
         "schemaVersion": "1.0.0",
@@ -222,6 +234,7 @@ def build_evidence(candidate_path: Path, manifest_path: Path, output_path: Path,
         "featuresWithGridSamples": sampled,
         "featuresWithValidRadarObservations": covered,
         "featuresWithoutValidRadarObservations": len(features) - covered,
+        "candidatePixelSceneObservations": int(candidate_pixel_scene_observations.sum()),
         "validPixelObservations": int(valid_observations.sum()),
         "sceneErrors": scene_errors,
         "interpretation": {
