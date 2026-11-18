@@ -69,10 +69,14 @@ function edgesIntersect(ringsA, ringsB, context, { sameSet = false, allowPointTo
   let active = [];
 
   for (const current of edges) {
+    context.segmentCandidates += active.length * 2;
+    if (context.segmentCandidates > MAX_SEGMENT_CANDIDATES) {
+      context.exceeded = true;
+      return false;
+    }
     active = active.filter(edge => edge.maxX + EPSILON >= current.minX);
     for (const candidate of active) {
       if (sameSet) {
-        if (candidate.index >= current.index && candidate.ringIndex === current.ringIndex) continue;
         if (candidate.ringIndex === current.ringIndex &&
             (Math.abs(candidate.index - current.index) === 1 ||
              Math.abs(candidate.index - current.index) === current.count - 1)) continue;
@@ -81,11 +85,6 @@ function edgesIntersect(ringsA, ringsB, context, { sameSet = false, allowPointTo
       }
       if (candidate.maxY + EPSILON < current.minY || current.maxY + EPSILON < candidate.minY) continue;
 
-      context.segmentCandidates += 1;
-      if (context.segmentCandidates > MAX_SEGMENT_CANDIDATES) {
-        context.exceeded = true;
-        return false;
-      }
       const kind = segmentIntersectionKind(candidate.a, candidate.b, current.a, current.b);
       if (kind && (!allowPointTouches || kind === "cross" || kind === "overlap")) return true;
     }
