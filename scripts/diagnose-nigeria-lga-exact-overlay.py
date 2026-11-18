@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from pyproj import Transformer
-from shapely import difference, get_parts, set_precision, union_all
+from shapely import difference, get_parts, segmentize, set_precision, union_all
 from shapely.geometry import shape, mapping
 from shapely.ops import transform
 
@@ -110,11 +110,11 @@ def analyze_feature_collections(states_collection: dict, lgas_collection: dict) 
         inverse = Transformer.from_crs(f"EPSG:{epsg}", "EPSG:4326", always_xy=True).transform
 
         projected_state = set_precision(
-            _polygonal(transform(forward, state["geometry"])),
+            _polygonal(transform(forward, segmentize(state["geometry"], max_segment_length=0.005))),
             PRECISION_GRID_METERS,
         )
         projected_lgas = [
-            set_precision(_polygonal(transform(forward, row["geometry"])), PRECISION_GRID_METERS)
+            set_precision(_polygonal(transform(forward, segmentize(row["geometry"], max_segment_length=0.005))), PRECISION_GRID_METERS)
             for row in children
         ]
         if not projected_state.is_valid or any(not item.is_valid for item in projected_lgas):
