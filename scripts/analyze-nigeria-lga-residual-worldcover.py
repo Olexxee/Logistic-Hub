@@ -17,9 +17,9 @@ from typing import Any
 
 import rasterio
 from rasterio.errors import RasterioIOError
-from rasterio.features import geometry_mask
+from rasterio.features import geometry_mask, shapes
 from rasterio.windows import Window, from_bounds, intersection, transform as window_transform
-from shapely.geometry import box, shape
+from shapely.geometry import box, mapping, shape
 
 WORLD_COVER_VERSION = "ESA WorldCover 10 m 2021 v200"
 WORLD_COVER_BASE_URL = (
@@ -33,6 +33,7 @@ CLASS_LABELS = {
     100: "moss_lichen", 0: "no_data",
 }
 WATER_WETLAND_CLASSES = {80, 90, 95}
+NON_WATER_REVIEW_CLASSES = {10, 20, 30, 40, 50, 60, 100}
 
 
 def _tile_name(longitude: float, latitude: float) -> str:
@@ -88,7 +89,55 @@ def _count_geometry_in_dataset(dataset, geometry) -> Counter:
     return Counter(int(value) for value in values[inside])
 
 
-def analyze_residuals(collection: dict[str, Any], residual_sha256: str) -> dict[str, Any]:
+def _extract_land_cover_review_candidates(dataset, geometry, state_code: str, state_name: str) -> list[dict[str, Any]]:
+    """Polygonize non-water WorldCover pixel clusters for manual GIS review."""
+    window = _window_for_geometry(dataset, geometry)
+    if window.width <= 0 or window.height <= 0:
+        return []
+    values = dataset.read(1, window=window)
+    transform_for_window = window_transform(window, dataset.transform)
+    inside = geometry_mask(
+        [geometry.__geo_interface__],
+        out_shape=values.shape,
+        transform=transform_for_window,
+        all_touched=False,
+        invert=True,
+    )
+    candidate_mask = inside & np.isin(values, list(NON_WATER_REVIEW_CLASSES))
+    pixel_area_degrees = abs(dataset.transform.a * dataset.transform.e)
+    features = []
+    for raw_geometry, raw_value in shapes(
+        values,
+        mask=candidate_mask,
+        transform=transform_for_window,
+        connectivity=4,
+    ):
+        class_code = int(raw_value)
+        if class_code not in NON_WATER_REVIEW_CLASSES:
+            continue
+        pixel_geometry = shape(raw_geometry)
+        clipped_geometry = pixel_geometry.intersection(geometry)
+        if clipped_geometry.is_empty or clipped_geometry.area <= 0:
+            continue
+        pixel_count = max(1, round(pixel_geometry.area / pixel_area_degrees))
+        features.append({
+            "type": "Feature",
+            "properties": {
+                "stateSourceCode": state_code,
+                "stateName": state_name,
+                "worldCoverClassCode": class_code,
+                "worldCoverClass": CLASS_LABELS.get(class_code, "unknown"),
+                "pixelCount": pixel_count,
+                "interpretation": "NON_WATER_LAND_COVER_REVIEW_CANDIDATE",
+                "notConfirmedAdministrativeGap": True,
+            },
+            "geometry": mapping(clipped_geometry),
+        })
+    return features
+
+
+def analyze_residuals(collection: dict[str, Any], residual_sha256: str, review_features: list | None = None) -> dict[str, Any]:
+    review_features = review_features if review_features is not None else []
     if collection.get("type") != "FeatureCollection":
         raise ValueError("Residual input must be a GeoJSON FeatureCollection")
     features = collection.get("features")
@@ -131,6 +180,7 @@ def analyze_residuals(collection: dict[str, Any], residual_sha256: str) -> dict[
             if clipped.is_empty:
                 continue
             counts = _count_geometry_in_dataset(dataset, geometry)
+            review_features.extend(_extract_land_cover_review_candidates(dataset, geometry, state_code, state_name))
             total_counts.update(counts)
             tile_reports.append({
                 "tile": tile,
@@ -184,6 +234,8 @@ def analyze_residuals(collection: dict[str, Any], residual_sha256: str) -> dict[
             "classLabels": CLASS_LABELS,
         },
         "featureCount": len(feature_reports),
+        "nonWaterReviewCandidateFeatureCount": len(review_features),
+        "nonWaterReviewCandidatePixelCount": sum(feature["properties"]["pixelCount"] for feature in review_features),
         "totalPixelCountInsideResiduals": all_total,
         "aggregateClassCounts": {str(code): all_counts[code] for code in sorted(all_counts)},
         "aggregateClassPercentages": {
@@ -213,12 +265,19 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--residuals", required=True, type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--review-geojson-output", type=Path)
     args = parser.parse_args()
     raw = args.residuals.read_bytes()
-    report = analyze_residuals(json.loads(raw), hashlib.sha256(raw).hexdigest())
+    review_features = []
+    report = analyze_residuals(json.loads(raw), hashlib.sha256(raw).hexdigest(), review_features)
     serialized = json.dumps(report, indent=2)
     if args.output:
         args.output.write_text(serialized + "\n", encoding="utf-8")
+    if args.review_geojson_output:
+        args.review_geojson_output.write_text(
+            json.dumps({"type": "FeatureCollection", "features": review_features}, separators=(",", ":")) + "\n",
+            encoding="utf-8",
+        )
     print(serialized)
 
 
