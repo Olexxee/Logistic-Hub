@@ -114,7 +114,8 @@ jobs:
         run: |
           python scripts/analyze-nigeria-lga-residual-worldcover.py \
             --residuals nigeria-lga-residual-geometries.geojson \
-            --output nigeria-lga-residual-worldcover-report.json
+            --output nigeria-lga-residual-worldcover-report.json \\
+            --review-geojson-output nigeria-lga-non-water-review-candidates.geojson
       - name: Upload residual geometry and land-cover evidence
         uses: actions/upload-artifact@v4
         with:
@@ -123,5 +124,6 @@ jobs:
             nigeria-lga-exact-overlay-report.json
             nigeria-lga-residual-geometries.geojson
             nigeria-lga-residual-worldcover-report.json
+            nigeria-lga-non-water-review-candidates.geojson
           if-no-files-found: error
           retention-days: 14
