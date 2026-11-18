@@ -144,3 +144,36 @@ The radar inventory is metadata-only at this stage. Candidate-level radar metric
 Source specification: [Digital Earth Africa Sentinel-1 Normalised Radar Backscatter](https://docs.digitalearthafrica.org/en/latest/data_specs/Sentinel-1_specs.html). The product is distributed as `s1_rtc` in AWS region `af-south-1`, with VV/VH and a validity/shadow mask.
 
 The Sentinel-1 inventory workflow is `.github/workflows/lagos-sentinel1-scene-inventory.yml`. It uses the same exact-overlay candidate and residual inputs as the Sentinel-2 workflow. No canonical geography or ServiceZone is modified, and `coverageCertified=false` remains mandatory.
+
+
+### Candidate-level radar evidence
+
+The Sentinel-1 raster stage is implemented by `scripts/build-lagos-sentinel1-radar-evidence.py` and runs through `.github/workflows/lagos-sentinel1-radar-evidence.yml`.
+
+It processes the 58 selected RTC acquisitions (28 ascending, 30 descending) and samples the 1,568 Lagos candidate polygons. For each scene, the script:
+- reads VV, VH and MASK Cloud-Optimized GeoTIFF assets directly from the public Digital Earth Africa S3 bucket using HTTPS range reads;
+- verifies that VV, VH and MASK have identical CRS, affine transform, width and height;
+- rasterizes candidate polygons on that scene's native EPSG:4326 grid with `all_touched=true`;
+- accepts only MASK=1 pixels with finite, positive VV and VH values; MASK=0 (no-data) and MASK=2 (radar shadow) are excluded;
+- converts linear gamma-zero backscatter to decibels with `10 × log10(linear power)`;
+- calculates per-candidate, per-scene median VV dB, VH dB and VH−VV dB, then summarizes those scene-level medians by seasonal window and orbit direction.
+
+The candidate observation-coverage denominator is accumulated separately on each scene grid. This avoids assuming every COG has an identical pixel origin or footprint. The output retains every candidate, including candidates with no valid radar observations; null statistics are not zero measurements.
+
+Output files:
+- `lagos-sentinel1-radar-evidence.geojson` — original candidate geometries and properties plus radar observation summaries.
+- `lagos-sentinel1-radar-summary.json` — processed scene counts, candidate sampling counts, observation totals and explicit interpretation safeguards.
+
+Key candidate properties:
+- `sentinel1CandidatePixelSceneObservations` — sum of candidate rasterized pixels over successfully processed scenes.
+- `sentinel1MeanGridPixelCountPerScene` — mean candidate grid-cell count per processed scene.
+- `sentinel1ValidPixelObservations` and `sentinel1ValidObservationCoveragePct` — valid radar observations and their coverage of the per-scene candidate-pixel denominator.
+- `sentinel1VvMedianDb`, `sentinel1VhMedianDb`, `sentinel1VhMinusVvMedianDb` — median of per-scene candidate medians, not a pooled pixel-weighted temporal mean.
+- `sentinel1SeasonalEvidence` — season- and orbit-specific scene counts, valid observations, and median/p25/p75 of per-scene median backscatter values.
+- `sentinel1Interpretation` — always `RADAR_OBSERVATION_EVIDENCE_ONLY`.
+
+**Interpretation limits:** Digital Earth Africa publishes VV and VH as linear gamma-zero backscatter, not dB. Low backscatter may be consistent with smooth open water, but it is not unique to water. Moisture, surface roughness, vegetation structure, urban geometry, incidence angle, radar shadow and speckle all affect the signal. Ascending and descending observations are summarized separately because their viewing geometry differs. No threshold or automatic land-cover classification is applied.
+
+The raster stage is expected to process all 58 selected scenes and retain all 1,568 candidates. CI asserts those invariants and fails if any scene is skipped or any candidate is dropped. This is still a screening dataset; manual imagery review and authoritative boundary evidence remain necessary. No canonical geography, administrative boundary, database record or ServiceZone is modified. `coverageCertified=false` remains mandatory.
+
+Product specifications: [Digital Earth Africa Sentinel-1 RTC data specification](https://docs.digitalearthafrica.org/en/latest/data_specs/Sentinel-1_specs.html), including linear VV/VH measurements and mask semantics (0=no-data, 1=valid, 2=radar shadow).
