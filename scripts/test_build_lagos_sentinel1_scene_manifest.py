@@ -1,3 +1,4 @@
+import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
@@ -5,20 +6,17 @@ from types import SimpleNamespace
 
 from shapely.geometry import mapping, box
 
-from build_lagos_sentinel1_scene_manifest import (
-    choose_monthly_scenes,
-    item_record,
-    load_geojson,
-)
+SCRIPT = Path(__file__).with_name("build-lagos-sentinel1-scene-manifest.py")
+SPEC = importlib.util.spec_from_file_location("sentinel1_manifest", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+choose_monthly_scenes = MODULE.choose_monthly_scenes
+item_record = MODULE.item_record
+load_geojson = MODULE.load_geojson
 
 
 def asset(href):
-    return SimpleNamespace(
-        href=href,
-        media_type="image/tiff; application=geotiff",
-        roles=["data"],
-        title=None,
-    )
+    return SimpleNamespace(href=href, media_type="image/tiff; application=geotiff", roles=["data"], title=None)
 
 
 def item(item_id, acquired, orbit="ascending", relative_orbit=42, coverage_assets=True):
@@ -28,12 +26,7 @@ def item(item_id, acquired, orbit="ascending", relative_orbit=42, coverage_asset
     return SimpleNamespace(
         id=item_id,
         geometry=mapping(box(3.0, 6.0, 4.0, 7.0)),
-        properties={
-            "datetime": acquired,
-            "sat:orbit_state": orbit,
-            "sat:relative_orbit": relative_orbit,
-            "platform": "sentinel-1a",
-        },
+        properties={"datetime": acquired, "sat:orbit_state": orbit, "sat:relative_orbit": relative_orbit, "platform": "sentinel-1a"},
         assets=assets,
     )
 
@@ -61,13 +54,10 @@ class Sentinel1ManifestTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in selected}, {"a2", "d1", "a3"})
 
     def test_load_geojson_filters_lagos_and_rejects_empty(self):
-        payload = {
-            "type": "FeatureCollection",
-            "features": [
-                {"type": "Feature", "geometry": mapping(box(3, 6, 4, 7)), "properties": {"stateSourceCode": "LA"}},
-                {"type": "Feature", "geometry": mapping(box(5, 6, 6, 7)), "properties": {"stateSourceCode": "DE"}},
-            ],
-        }
+        payload = {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "geometry": mapping(box(3, 6, 4, 7)), "properties": {"stateSourceCode": "LA"}},
+            {"type": "Feature", "geometry": mapping(box(5, 6, 6, 7)), "properties": {"stateSourceCode": "DE"}},
+        ]}
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "candidates.geojson"
             path.write_text(__import__("json").dumps(payload), encoding="utf-8")
