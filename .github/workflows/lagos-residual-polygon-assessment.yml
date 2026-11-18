@@ -1,0 +1,122 @@
+name: Lagos residual polygon evidence assessment
+
+on:
+  pull_request:
+    paths:
+      - "scripts/assess_lagos_residual_candidates.py"
+      - "scripts/test_assess_lagos_residual_candidates.py"
+      - "docs/LAGOS_RESIDUAL_REVIEW_MAP_README.md"
+      - ".github/workflows/lagos-residual-polygon-assessment.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  assess-candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned geometry dependencies
+        run: python -m pip install --disable-pip-version-check pyproj==3.7.0 shapely==2.0.6
+      - name: Run assessment unit tests
+        working-directory: scripts
+        run: python -m unittest -v test_assess_lagos_residual_candidates.py
+      - name: Download exact-overlay candidate and residual polygons from PR #254
+        uses: actions/download-artifact@v4
+        with:
+          name: nigeria-lga-exact-overlay-evidence
+          repository: \${{ github.repository }}
+          run-id: 44284921378
+          github-token: \${{ github.token }}
+          path: artifacts/exact-overlay
+      - name: Download Global Mangrove Watch overlap evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: lagos-gmw-screening-evidence
+          repository: \${{ github.repository }}
+          run-id: 44292047604
+          github-token: \${{ github.token }}
+          path: artifacts/gmw-lagos
+      - name: Download Sentinel-2 SCL and NDVI evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: lagos-sentinel2-observation-evidence-map
+          repository: \${{ github.repository }}
+          run-id: 44299628320
+          github-token: \${{ github.token }}
+          path: artifacts/sentinel2-lagos
+      - name: Download Sentinel-1 radar evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: lagos-sentinel1-radar-candidate-evidence
+          repository: \${{ github.repository }}
+          run-id: 44299628363
+          github-token: \${{ github.token }}
+          path: artifacts/sentinel1-lagos
+      - name: Verify pinned source files exist
+        run: |
+          test -s artifacts/exact-overlay/nigeria-lga-non-water-review-candidates.geojson
+          test -s artifacts/exact-overlay/nigeria-lga-residual-geometries.geojson
+          test -s artifacts/gmw-lagos/gmw-lagos-candidate-overlap.geojson
+          test -s artifacts/sentinel2-lagos/lagos-sentinel2-observation-evidence.geojson
+          test -s artifacts/sentinel2-lagos/lagos-sentinel2-ndvi-evidence.geojson
+          test -s artifacts/sentinel1-lagos/lagos-sentinel1-radar-evidence.geojson
+      - name: Compile candidate evidence and validate polygon geometry
+        run: python scripts/assess_lagos_residual_candidates.py
+      - name: Verify assessment completeness, provenance and safeguards
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("artifacts")
+          summary = json.loads((root / "lagos-assessment/lagos-residual-candidate-assessment-summary.json").read_text())
+          output = json.loads((root / "lagos-assessment/lagos-residual-candidate-assessment.geojson").read_text())
+          candidates = json.loads((root / "exact-overlay/nigeria-lga-non-water-review-candidates.geojson").read_text())
+          expected_hashes = {
+              "candidateGeoJsonSha256": "2945939b63451a6e19a367d32433736e5e4c571e3ceb32394e0d5f823e108230",
+              "residualGeoJsonSha256": "6a897a4c767b469733449b0cbe5e87a2ac34b8d46792719871cb5885ce0ed4ad",
+              "sentinel2EvidenceGeoJsonSha256": "acf7c9fa6faa91decaac708dfd5118370df6fbb275d3584808155a4f22348567",
+              "ndviEvidenceGeoJsonSha256": "196a693237f481bb6e1c4dca3d42d4ed29e20681643fe93ab3734efb45a13744",
+              "sentinel1EvidenceGeoJsonSha256": "4a4f7c7353c20d03e767d8a9ad8c03229dd7b5e14cb6cef33315655e6452bb0c",
+              "gmwOverlapGeoJsonSha256": "80e422b0939de54068e80911ccd300d7b8a8c5573e271bba5a76a8f4e1f1e736",
+          }
+          assert summary["candidateFeatureCount"] == 1568, summary["candidateFeatureCount"]
+          assert len(output["features"]) == 1568, len(output["features"])
+          assert summary["sourceHashes"] == expected_hashes, summary["sourceHashes"]
+          geometry = summary["geometryQuality"]
+          assert geometry["emptyOrInvalidGeometryCount"] == 0, geometry
+          assert geometry["nonPolygonGeometryCount"] == 0, geometry
+          assert geometry["positiveAreaOverlapPairCount"] == 0, geometry
+          assert summary["candidateArea"]["outsideLagosResidualSquareMeters"] <= 1.0
+          coverage = summary["evidenceCoverage"]
+          assert coverage["sentinel2FeaturesWithValidObservations"] == 1441, coverage
+          assert coverage["ndviFeaturesWithObservations"] == 1441, coverage
+          assert coverage["sentinel1FeaturesWithValidObservations"] == 885, coverage
+          assert coverage["globalMangroveWatchIntersectingFeatures"] == 56, coverage
+          assert all(f["properties"]["assessmentReview"]["disposition"] == "PENDING_HUMAN_REVIEW" for f in output["features"])
+          assert all(f["properties"]["notConfirmedAdministrativeGap"] is True for f in output["features"])
+          assert summary["interpretation"]["humanAdjudicationPerformed"] is False
+          assert summary["interpretation"]["landCoverClassificationPerformed"] is False
+          assert summary["interpretation"]["administrativeBoundaryValidated"] is False
+          assert summary["interpretation"]["canonicalGeographyModified"] is False
+          assert summary["interpretation"]["serviceZonesModified"] is False
+          assert summary["interpretation"]["coverageCertified"] is False
+          source_lagos = [f for f in candidates["features"] if f["properties"].get("stateSourceCode") == "LA"]
+          assert len(source_lagos) == 1568
+          assert [f["geometry"] for f in source_lagos] == [f["geometry"] for f in output["features"]]
+          print(json.dumps(summary, indent=2))
+          PY
+      - name: Upload Lagos residual polygon assessment
+        uses: actions/upload-artifact@v4
+        with:
+          name: lagos-residual-polygon-assessment
+          path: artifacts/lagos-assessment/
+          if-no-files-found: error
+          retention-days: 30
