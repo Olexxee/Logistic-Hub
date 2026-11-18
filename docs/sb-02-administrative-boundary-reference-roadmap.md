@@ -71,7 +71,7 @@ Tests must cover repeated import/idempotency, partial failure rollback, wrong ma
 
 ### SB-02B — Full geometry validity and topology
 
-**Read-only diagnostics are implemented; scalable validation update is in review. Acceptance remains open until all 811 features pass.** The read-only report reuses `src/modules/geography/geojson-boundary.js`, the same Polygon/MultiPolygon engine used by GEO-03 coordinate resolution and GEO-04 service-zone readiness. It does not introduce a second geometry engine or mutate source rows. Run it with `npm run db:verify:nigeria-boundary-topology`. The report includes validator version, dataset version, per-feature status and findings; results are reproducible and recomputed rather than persisted over source records.
+**Read-only diagnostics are implemented; scalable validation update is in review. Acceptance remains open until all 811 features pass.** The read-only report reuses `src/modules/geography/geojson-boundary.js`, the same Polygon/MultiPolygon engine used by GEO-03 coordinate resolution and GEO-04 service-zone readiness. It does not introduce a second geometry engine or mutate source rows. Run it with `npm run db:verify:nigeria-boundary-topology`. The report includes validator version, dataset version, per-feature status and findings; results are reproducible and recomputed rather than persisted over source records. The default terminal output is intentionally concise (outcome, dataset version, counts and up to ten actionable findings); pass `--json` to print the complete provenance and per-feature report.
 
 The shared validator checks and reports:
 
