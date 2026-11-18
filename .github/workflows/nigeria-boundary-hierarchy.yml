@@ -112,8 +112,8 @@ jobs:
             --geojson-output nigeria-lga-residual-geometries.geojson
       - name: Run full-polygon WorldCover zonal analysis on residuals
         run: |
-          python scripts/analyze-nigeria-lga-residual-worldcover.py \\
-            --residuals nigeria-lga-residual-geometries.geojson \\
+          python scripts/analyze-nigeria-lga-residual-worldcover.py \
+            --residuals nigeria-lga-residual-geometries.geojson \
             --output nigeria-lga-residual-worldcover-report.json
       - name: Upload residual geometry and land-cover evidence
         uses: actions/upload-artifact@v4
