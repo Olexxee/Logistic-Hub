@@ -120,3 +120,27 @@ Sources:
 - [AWS Open Data Registry — Sentinel-2 L2A C1](https://registry.opendata.aws/deafrica-sentinel-2-c1/)
 
 This map is an evidence aid only. It does not certify administrative coverage.
+
+
+## Radar cross-check: Sentinel-1 RTC
+
+The next complementary evidence source is Digital Earth Africa Sentinel-1 Radiometric Terrain Corrected (RTC) gamma-zero backscatter. The inventory workflow records scenes from collection `s1_rtc` across the same wet/dry review windows used for Sentinel-2.
+
+The Sentinel-1 product provides:
+- VV and VH linear backscatter measurements;
+- a data mask where 0 is no-data, 1 is valid, and 2 is invalid/in or near radar shadow;
+- nominal approximately 20m spatial resolution and a 6–12 day acquisition cadence;
+- radiometric terrain correction to reduce variation caused by changing acquisition geometry.
+
+The manifest selects at most one acquisition per calendar month, orbit state, and relative orbit, preferring the scene with the greatest AOI footprint coverage. Ascending and descending passes and distinct relative-orbit tracks remain separate because viewing geometry can change backscatter. The manifest records asset links and provenance; it does not download or classify radar pixels.
+
+**Important interpretation limit:** low backscatter can be consistent with open water, but moisture, roughness, vegetation structure, urban geometry, incidence angle and speckle also affect VV/VH. Radar evidence must be interpreted as a time series and in combination with optical imagery and local reference data. Do not use a universal VV/VH threshold to classify candidate polygons.
+
+Output:
+- `sentinel1-scene-manifest.json` — selected scene IDs, dates, orbit tracks, AOI coverage and VV/VH/MASK asset references.
+
+The radar inventory is metadata-only at this stage. Candidate-level radar metrics and any interpretation remain a separate implementation and review step.
+
+Source specification: [Digital Earth Africa Sentinel-1 Normalised Radar Backscatter](https://docs.digitalearthafrica.org/en/latest/data_specs/Sentinel-1_specs.html). The product is distributed as `s1_rtc` in AWS region `af-south-1`, with VV/VH and a validity/shadow mask.
+
+The Sentinel-1 inventory workflow is `.github/workflows/lagos-sentinel1-scene-inventory.yml`. It uses the same exact-overlay candidate and residual inputs as the Sentinel-2 workflow. No canonical geography or ServiceZone is modified, and `coverageCertified=false` remains mandatory.
