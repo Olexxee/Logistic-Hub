@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Acquire and inventory the University of Leeds southern Nigeria wetland dataset.
 
-This is an evidence-ingestion step only. It does not modify application data or
-interpret ecological classes as administrative boundaries.
+Read-only evidence ingestion. Ecological classes are not administrative boundaries.
 """
 from __future__ import annotations
 
@@ -10,7 +9,7 @@ import hashlib
 import json
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import geopandas as gpd
 import rasterio
@@ -20,6 +19,8 @@ ROOT = Path("artifacts/leeds-wetland")
 ARCHIVE = ROOT / "Wetland_Data.zip"
 EXTRACTED = ROOT / "extracted"
 MANIFEST = ROOT / "dataset-manifest.json"
+MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
 
 
 def sha256(path: Path) -> str:
@@ -34,23 +35,32 @@ def main() -> None:
     ROOT.mkdir(parents=True, exist_ok=True)
     request = urllib.request.Request(URL, headers={"User-Agent": "Logistic-Hub-geospatial-evidence/1.0"})
     with urllib.request.urlopen(request, timeout=90) as response, ARCHIVE.open("wb") as target:
-        target.write(response.read())
+        while chunk := response.read(1024 * 1024):
+            target.write(chunk)
+            if target.tell() > MAX_ARCHIVE_BYTES:
+                raise RuntimeError("Downloaded archive exceeds the 100 MiB safety limit")
 
-    if ARCHIVE.stat().st_size < 1024:
-        raise RuntimeError("Downloaded archive is unexpectedly small")
-    if not zipfile.is_zipfile(ARCHIVE):
-        raise RuntimeError("Leeds download is not a valid ZIP archive")
+    if ARCHIVE.stat().st_size < 1024 or not zipfile.is_zipfile(ARCHIVE):
+        raise RuntimeError("Leeds download is too small or is not a valid ZIP archive")
 
+    EXTRACTED.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(ARCHIVE) as archive:
+        infos = [item for item in archive.infolist() if not item.is_dir()]
+        uncompressed_bytes = sum(item.file_size for item in infos)
+        if uncompressed_bytes > MAX_UNCOMPRESSED_BYTES:
+            raise RuntimeError("ZIP expands beyond the 2 GiB safety limit")
+        for item in infos:
+            member_path = PurePosixPath(item.filename)
+            if member_path.is_absolute() or ".." in member_path.parts:
+                raise RuntimeError(f"Unsafe ZIP member path: {item.filename}")
         bad_member = archive.testzip()
         if bad_member:
             raise RuntimeError(f"ZIP integrity failure: {bad_member}")
         archive.extractall(EXTRACTED)
-        members = sorted(
+        members = [
             {"path": item.filename, "sizeBytes": item.file_size}
-            for item in archive.infolist()
-            if not item.is_dir()
-        )
+            for item in sorted(infos, key=lambda entry: entry.filename)
+        ]
 
     vector_layers = []
     for path in sorted(EXTRACTED.rglob("*.shp")):
@@ -78,6 +88,9 @@ def main() -> None:
                 "transform": [float(value) for value in dataset.transform],
                 "nodata": dataset.nodata,
             })
+
+    if not vector_layers and not raster_layers:
+        raise RuntimeError("Archive contains neither readable shapefiles nor GeoTIFF rasters")
 
     manifest = {
         "source": "University of Leeds Research Data Repository, item 1254",
