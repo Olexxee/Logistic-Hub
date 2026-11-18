@@ -15,7 +15,7 @@ function classifyIssues(issues) {
  * Read-only topology diagnostics for one persisted GRID3 dataset version.
  * Geometry is passed unchanged to the existing GEO-03/GEO-04 validator.
  */
-export function buildNigeriaBoundaryTopologyReport({ dataset, features }) {
+export function buildNigeriaBoundaryTopologyReport({ dataset, features, expected = EXPECTED }) {
   if (!dataset) {
     return {
       reportType: "NIGERIA_ADMINISTRATIVE_BOUNDARY_TOPOLOGY",
@@ -70,11 +70,11 @@ export function buildNigeriaBoundaryTopologyReport({ dataset, features }) {
     sourceName: feature.sourceName,
   })));
 
-  if (states !== EXPECTED.states) findings.push({ severity: "ERROR", code: "STATE_COUNT_MISMATCH", expected: EXPECTED.states, actual: states });
-  if (lgas !== EXPECTED.lgas) findings.push({ severity: "ERROR", code: "LGA_COUNT_MISMATCH", expected: EXPECTED.lgas, actual: lgas });
+  if (states !== expected.states) findings.push({ severity: "ERROR", code: "STATE_COUNT_MISMATCH", expected: expected.states, actual: states });
+  if (lgas !== expected.lgas) findings.push({ severity: "ERROR", code: "LGA_COUNT_MISMATCH", expected: expected.lgas, actual: lgas });
 
-  const topologyValidated = rows.length === EXPECTED.states + EXPECTED.lgas &&
-    states === EXPECTED.states && lgas === EXPECTED.lgas && valid === rows.length &&
+  const topologyValidated = rows.length === expected.states + expected.lgas &&
+    states === expected.states && lgas === expected.lgas && valid === rows.length &&
     invalid === 0 && unverified === 0;
 
   return {
