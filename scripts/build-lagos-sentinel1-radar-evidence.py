@@ -109,11 +109,11 @@ def _read_scene_arrays(scene: dict[str, Any], geometries: list[Any]):
                 max(g.bounds[2] for g in geometries),
                 max(g.bounds[3] for g in geometries),
             )
-            window = from_bounds(*bounds, transform=vv_ds.transform).round_offsets().round_lengths()
-            col_off = max(0, int(window.col_off))
-            row_off = max(0, int(window.row_off))
-            col_end = min(vv_ds.width, int(window.col_off + window.width))
-            row_end = min(vv_ds.height, int(window.row_off + window.height))
+            raw_window = from_bounds(*bounds, transform=vv_ds.transform)
+            col_off = max(0, math.floor(raw_window.col_off))
+            row_off = max(0, math.floor(raw_window.row_off))
+            col_end = min(vv_ds.width, math.ceil(raw_window.col_off + raw_window.width))
+            row_end = min(vv_ds.height, math.ceil(raw_window.row_off + raw_window.height))
             if col_end <= col_off or row_end <= row_off:
                 return None
             window = Window(col_off, row_off, col_end - col_off, row_end - row_off)
