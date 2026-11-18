@@ -67,6 +67,7 @@ function edgesIntersect(ringsA, ringsB, context, { sameSet = false, allowPointTo
     : [...makeEdges(ringsA, 0), ...makeEdges(ringsB, 1)];
   edges.sort((a, b) => a.minX - b.minX || a.minY - b.minY);
   let active = [];
+  let pointTouchDetected = false;
 
   for (const current of edges) {
     context.segmentCandidates += active.length * 2;
@@ -87,10 +88,11 @@ function edgesIntersect(ringsA, ringsB, context, { sameSet = false, allowPointTo
 
       const kind = segmentIntersectionKind(candidate.a, candidate.b, current.a, current.b);
       if (kind && (!allowPointTouches || kind === "cross" || kind === "overlap")) return true;
+      if (kind === "touch") pointTouchDetected = true;
     }
     active.push(current);
   }
-  return false;
+  return pointTouchDetected ? "touch" : false;
 }
 
 function signedArea(ring) {
@@ -101,9 +103,16 @@ function signedArea(ring) {
   return area / 2;
 }
 
-function pointInRing(point, ring) {
+function pointInRing(point, ring, context) {
   let inside = false;
   for (let i = 0, j = ring.length - 2; i < ring.length - 1; j = i, i += 1) {
+    if (context) {
+      context.segmentCandidates += 1;
+      if (context.segmentCandidates > MAX_SEGMENT_CANDIDATES) {
+        context.exceeded = true;
+        return 0;
+      }
+    }
     const a = ring[i];
     const b = ring[j];
     if (onSegment(a, b, point)) return 0;
@@ -165,14 +174,14 @@ function validatePolygon(rings, path, issues, context) {
   const exterior = rings[0];
   for (let i = 1; i < rings.length; i += 1) {
     const hole = rings[i];
-    if (ringEdgesIntersect(exterior, hole, context) || pointInRing(hole[0], exterior) !== 1) {
+    if (ringEdgesIntersect(exterior, hole, context) || pointInRing(hole[0], exterior, context) !== 1) {
       issues.push(`${path}[${i}] must be strictly inside the exterior ring and must not touch it.`);
     }
     if (context.exceeded) return false;
     for (let j = 1; j < i; j += 1) {
       if (ringEdgesIntersect(rings[j], hole, context) ||
-          pointInRing(hole[0], rings[j]) !== -1 ||
-          pointInRing(rings[j][0], hole) !== -1) {
+          pointInRing(hole[0], rings[j], context) !== -1 ||
+          pointInRing(rings[j][0], hole, context) !== -1) {
         issues.push(`${path}[${i}] must not overlap or touch another hole.`);
       }
       if (context.exceeded) return false;
@@ -181,29 +190,36 @@ function validatePolygon(rings, path, issues, context) {
   return true;
 }
 
-function pointInPolygon(point, polygon) {
-  const outer = pointInRing(point, polygon[0]);
+function pointInPolygon(point, polygon, context) {
+  const outer = pointInRing(point, polygon[0], context);
   if (outer !== 1) return outer;
   for (let i = 1; i < polygon.length; i += 1) {
-    const hole = pointInRing(point, polygon[i]);
+    const hole = pointInRing(point, polygon[i], context);
     if (hole === 0 || hole === 1) return -1;
   }
   return 1;
 }
 
-function hasInteriorPoint(polygon, other) {
-  for (const point of polygon[0].slice(0, -1)) {
-    const location = pointInPolygon(point, other);
-    if (location === 1) return true;
-    if (location === -1) return false;
+function hasInteriorPoint(polygon, other, context) {
+  const ring = polygon[0];
+  for (let index = 0; index < ring.length - 1; index += 1) {
+    const point = ring[index];
+    if (pointInPolygon(point, other, context) === 1) return true;
+    if (context.exceeded) return false;
+    const next = ring[index + 1];
+    const midpoint = [(point[0] + next[0]) / 2, (point[1] + next[1]) / 2];
+    if (pointInPolygon(midpoint, other, context) === 1) return true;
+    if (context.exceeded) return false;
   }
   return false;
 }
 
 function polygonsIntersect(a, b, context, { allowPointTouches = false } = {}) {
-  if (edgesIntersect(a, b, context, { allowPointTouches })) return true;
+  const edgeResult = edgesIntersect(a, b, context, { allowPointTouches });
+  if (edgeResult === true) return true;
   if (context.exceeded) return false;
-  return hasInteriorPoint(a, b) || hasInteriorPoint(b, a);
+  if (edgeResult === "touch") return hasInteriorPoint(a, b, context) || hasInteriorPoint(b, a, context);
+  return pointInPolygon(a[0][0], b, context) === 1 || pointInPolygon(b[0][0], a, context) === 1;
 }
 
 export function validateServiceZoneBoundary(value) {
