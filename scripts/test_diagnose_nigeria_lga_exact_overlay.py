@@ -1,7 +1,11 @@
-import copy
+import importlib.util
+from pathlib import Path
 import unittest
 
-import diagnose_nigeria_lga_exact_overlay as overlay
+MODULE_PATH = Path(__file__).with_name("diagnose-nigeria-lga-exact-overlay.py")
+SPEC = importlib.util.spec_from_file_location("nigeria_lga_exact_overlay", MODULE_PATH)
+overlay = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(overlay)
 
 
 def feature(code, name, coordinates, parent=None):
