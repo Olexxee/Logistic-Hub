@@ -3,7 +3,7 @@ import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import { createHubPointsAdminController } from "./hub-points.admin.controller.js";
 import { prisma } from "../../db/prisma.js";
 import { createHubPointsService } from "./hub-points.service.js";
-import { listHubPointsQuerySchema } from "./hub-points.schemas.js";
+import { listHubPointsQuerySchema, listOperationalHubPointsQuerySchema } from "./hub-points.schemas.js";
 import { asyncWrapper } from "../../shared/http/async-wrapper.js";
 import { createHubOperatorsAdminController } from "./hub-operators.admin.controller.js";
 import {
@@ -51,31 +51,16 @@ export function createHubPointsRouter({ prismaClient = prisma, authMiddleware = 
   router.patch("/admin/:hubPointId/status", authMiddleware, requireAdmin, admin.setStatus);
   router.patch("/admin/:hubPointId/operator-verification", authMiddleware, requireAdmin, admin.reviewOperator);
 
-  router.get("/discover", async (req, res, next) => {
-    const parsed = listHubPointsQuerySchema.safeParse(req.query);
-    if (!parsed.success) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: "VALIDATION_ERROR",
-          message: "One or more query parameters are invalid.",
-          details: parsed.error.issues.map(({ path, message }) => ({ path: path.join("."), message })),
-        },
-      });
-    }
-    try {
-      const result = await service.listDiscoverable(parsed.data);
-      return res.status(200).json({
-        success: true,
-        data: { items: result.data, nextCursor: result.nextCursor },
-      });
-    } catch (error) {
-      return next(error);
-    }
-  });
+  router.get("/discover", validate(listHubPointsQuerySchema, "query"), asyncWrapper(async (req, res) => {
+    const result = await service.listDiscoverable(req.validatedQuery);
+    return res.status(200).json({
+      success: true,
+      data: { items: result.data, nextCursor: result.nextCursor },
+    });
+  }));
 
   router.get("/", async (req, res, next) => {
-    const parsed = listHubPointsQuerySchema.safeParse(req.query);
+    const parsed = listOperationalHubPointsQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       return res.status(400).json({
         success: false,

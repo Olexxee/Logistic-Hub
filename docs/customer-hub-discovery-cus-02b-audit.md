@@ -1,6 +1,6 @@
 # CUS-02B — Public Hub Discovery Backend Audit
 
-**Status:** Backend public eligibility and admin configuration implemented in PR #226; coordinate/radius discovery and frontend Explore remain pending.
+**Status:** Backend public eligibility/admin configuration merged in PR #226; database-ranked nearby discovery is implemented in the current backend increment; frontend Explore remains pending.
 **Scope:** Customer-facing discovery of parcel hubs and service coverage.
 **Repositories:** `Olexxee/Logistic-Hub` and `Olexxee/logistic-frontend`
 **Parent blueprint:** Frontend `docs/customer-dashboard-explore-blueprint-cus-02.md`
@@ -141,7 +141,7 @@ Keep the existing geography endpoint conceptually separate. The first release ca
 - Public response projection includes only customer-facing action flags/instructions/notices.
 - Added schema validation and a PostgreSQL integration scenario proving a hub remains hidden before opt-in.
 
-**Not yet implemented:** coordinate/radius validation, database-side distance filtering/order, distance-aware cursor pagination, and frontend Explore. These remain merge-gated work; PR #226 does not claim them.
+**CUS-02B2 backend nearby-search increment (current PR):** paired coordinate validation, a 10 km default radius (50 km hard maximum), PostgreSQL Haversine distance filtering/order before LIMIT, distance-in-metres response values, and opaque cursors bound to origin, radius and active filters. Searches without coordinates retain the existing alphabetical order and ID cursor. Frontend Explore remains pending.
 
 ## 6. Implementation sequence
 
@@ -149,11 +149,11 @@ Keep the existing geography endpoint conceptually separate. The first release ca
 1. Confirm database spatial capabilities and deployment compatibility.
 2. Add the service-scoped public hub configuration model and migration.
 3. Add Admin create/update/read support with audit events and validation.
-4. Add customer discovery query validation, including paired coordinates and bounded radius.
-5. Implement DB-side distance filtering, ordering and stable cursor pagination.
-6. Enforce hub, zone, geography, partner and public-service eligibility in the repository query.
-7. Add customer-safe response serialization and OpenAPI parity.
-8. Add unit, route, migration and PostgreSQL integration tests.
+4. Add customer discovery query validation, including paired coordinates and bounded radius. **Implemented in current backend increment.**
+5. Implement DB-side distance filtering, ordering and stable cursor pagination. **Implemented with PostgreSQL Haversine SQL and filter-bound cursor.**
+6. Enforce hub, zone, geography, partner and public-service eligibility in the repository query. **Preserved in the nearby SQL query.**
+7. Add customer-safe response serialization and OpenAPI parity. **Distance is added only for coordinate-based results.**
+8. Add unit, route, migration and PostgreSQL integration tests. **Nearby validation and SQL ordering have unit coverage; final PR CI remains the merge gate.**
 
 ### CUS-02B2 — Customer Explore interface
 1. Add a customer-only `/customer/explore` route and navigation entry.

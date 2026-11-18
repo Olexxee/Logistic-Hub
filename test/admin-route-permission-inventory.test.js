@@ -12,6 +12,7 @@ const inventoriedAdminRouteFiles = [
   "src/modules/assignments/assignments.routes.js",
   "src/modules/audit/audit.routes.js",
   "src/modules/custody/custody.routes.js",
+  "src/modules/customer-transport-partners/customer-transport-partners.routes.js",
   "src/modules/delivery-legs/delivery-leg-dispatch.routes.js",
   "src/modules/execution-readiness/execution-readiness.routes.js",
   "src/modules/discovery/discovery.routes.js",

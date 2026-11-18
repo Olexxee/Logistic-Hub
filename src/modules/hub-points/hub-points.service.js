@@ -142,20 +142,131 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
           }] : []),
         ],
       };
-      const points = await prismaClient.hubPoint.findMany({
-        where,
-        include: {
-          publicServices: { where: { serviceType: "PARCEL_DELIVERY", isDiscoverable: true }, take: 1 },
-          serviceZone: {
-            include: {
-              lga: { select: { name: true } },
-              state: { include: { country: { select: { code: true, name: true } } } },
-            },
+      const include = {
+        publicServices: { where: { serviceType: "PARCEL_DELIVERY", isDiscoverable: true }, take: 1 },
+        serviceZone: {
+          include: {
+            lga: { select: { name: true } },
+            state: { include: { country: { select: { code: true, name: true } } } },
           },
         },
-        ...pagination(query),
+      };
+
+      if (query.latitude === undefined) {
+        const points = await prismaClient.hubPoint.findMany({
+          where,
+          include,
+          ...pagination(query),
+        });
+        return pageResult(points, query.limit, serializeDiscoverableHubPoint);
+      }
+
+      // Nearby discovery uses PostgreSQL Haversine distance, filtering and ordering
+      // before LIMIT. The cursor binds the last exact distance and hub ID.
+      const { Prisma } = await import("@prisma/client");
+      const radiusMeters = query.radiusMeters ?? 10000;
+      const distanceExpression = Prisma.sql`(
+        6371000.0 * 2.0 * ASIN(SQRT(LEAST(1.0,
+          POWER(SIN(RADIANS(hp.latitude::double precision - ${query.latitude}) / 2.0), 2.0) +
+          COS(RADIANS(${query.latitude})) * COS(RADIANS(hp.latitude::double precision)) *
+          POWER(SIN(RADIANS(hp.longitude::double precision - ${query.longitude}) / 2.0), 2.0)
+        )))
+      )`;
+      const filters = [
+        Prisma.sql`hp.status = 'ACTIVE'`,
+        Prisma.sql`ps."isDiscoverable" = TRUE`,
+        Prisma.sql`ps."serviceType" = 'PARCEL_DELIVERY'`,
+        Prisma.sql`(ps."acceptsDropOff" = TRUE OR ps."supportsCollection" = TRUE)`,
+        Prisma.sql`(ps."unavailableFrom" IS NULL OR ps."unavailableFrom" > ${now} OR ps."unavailableUntil" <= ${now})`,
+        Prisma.sql`sz."isActive" = TRUE`,
+        Prisma.sql`st."isActive" = TRUE`,
+        Prisma.sql`co."isActive" = TRUE AND co.code = ${query.countryCode}`,
+        Prisma.sql`sa."isEnabled" = TRUE AND sa."serviceType" = 'PARCEL_DELIVERY'`,
+        Prisma.sql`(sa."startsAt" IS NULL OR sa."startsAt" <= ${now})`,
+        Prisma.sql`(sa."endsAt" IS NULL OR sa."endsAt" >= ${now})`,
+        Prisma.sql`(hp."partnerId" IS NULL OR (tp.status = 'ACTIVE' AND tp."verificationStatus" = 'VERIFIED'))`,
+        Prisma.sql`${distanceExpression} <= ${radiusMeters}`,
+      ];
+      if (query.stateCode) filters.push(Prisma.sql`st.code = ${query.stateCode}`);
+      if (query.serviceZoneId) filters.push(Prisma.sql`sz.id = ${query.serviceZoneId}`);
+      if (query.lgaName) filters.push(Prisma.sql`LOWER(l.name) = LOWER(${query.lgaName})`);
+      if (query.q) {
+        const pattern = `%${query.q}%`;
+        filters.push(Prisma.sql`(hp.name ILIKE ${pattern} OR hp.address ILIKE ${pattern})`);
+      }
+
+      const searchKey = JSON.stringify({
+        latitude: query.latitude,
+        longitude: query.longitude,
+        radiusMeters,
+        countryCode: query.countryCode,
+        stateCode: query.stateCode ?? null,
+        serviceZoneId: query.serviceZoneId ?? null,
+        lgaName: query.lgaName ?? null,
+        q: query.q ?? null,
       });
-      return pageResult(points, query.limit, serializeDiscoverableHubPoint);
+      let cursorDistance = null;
+      let cursorId = null;
+      if (query.cursor) {
+        try {
+          const decoded = JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8"));
+          if (decoded?.v !== 1 || decoded.searchKey !== searchKey || !Number.isFinite(decoded.distanceMeters) ||
+              typeof decoded.id !== "string" || !decoded.id) {
+            throw new Error("Invalid nearby cursor");
+          }
+          cursorDistance = decoded.distanceMeters;
+          cursorId = decoded.id;
+        } catch {
+          const error = new Error("The nearby search cursor is invalid. Restart the search.");
+          error.statusCode = 400;
+          error.code = "VALIDATION_ERROR";
+          throw error;
+        }
+        filters.push(Prisma.sql`(
+          ${distanceExpression} > ${cursorDistance} OR
+          (${distanceExpression} = ${cursorDistance} AND hp.id > ${cursorId})
+        )`);
+      }
+
+      const ranked = await prismaClient.$queryRaw(Prisma.sql`
+        SELECT hp.id, ${distanceExpression} AS "distanceMeters"
+        FROM hub_points hp
+        JOIN service_zones sz ON sz.id = hp."serviceZoneId"
+        JOIN states st ON st.id = sz."stateId"
+        JOIN countries co ON co.id = st."countryId"
+        LEFT JOIN lgas l ON l.id = sz."lgaId" AND l."stateId" = sz."stateId"
+        LEFT JOIN transport_partners tp ON tp.id = hp."partnerId"
+        JOIN service_availability sa ON sa."serviceZoneId" = sz.id
+        JOIN hub_public_services ps ON ps."hubPointId" = hp.id
+        WHERE ${Prisma.join(filters, " AND ")}
+        ORDER BY "distanceMeters" ASC, hp.id ASC
+        LIMIT ${query.limit + 1}
+      `);
+
+      const hasMore = ranked.length > query.limit;
+      const pageRanks = hasMore ? ranked.slice(0, query.limit) : ranked;
+      if (!pageRanks.length) return { data: [], nextCursor: null };
+
+      const points = await prismaClient.hubPoint.findMany({
+        where: { ...where, id: { in: pageRanks.map(item => item.id) } },
+        include,
+      });
+      const byId = new Map(points.map(point => [point.id, point]));
+      const data = pageRanks.flatMap(item => {
+        const point = byId.get(item.id);
+        return point ? [{
+          ...serializeDiscoverableHubPoint(point),
+          distanceMeters: Math.round(Number(item.distanceMeters)),
+        }] : [];
+      });
+      const last = pageRanks[pageRanks.length - 1];
+      const nextCursor = hasMore ? Buffer.from(JSON.stringify({
+        v: 1,
+        searchKey,
+        distanceMeters: Number(last.distanceMeters),
+        id: last.id,
+      })).toString("base64url") : null;
+      return { data, nextCursor };
     },
   };
 }

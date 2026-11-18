@@ -19,6 +19,7 @@ test("public geography and hub discovery expose only currently eligible operatio
   let state;
   let zone;
   let availability;
+  let pricingRule;
   let hub;
   let auditActor;
   let hubManager;
@@ -33,8 +34,20 @@ test("public geography and hub discovery expose only currently eligible operatio
     });
 auditActor = await prisma.user.create({ data: { fullName: "Hub Integration Admin " + suffix, email: "hub-admin-" + suffix.toLowerCase() + "@example.test", role: "ADMIN", status: "ACTIVE", emailVerifiedAt: new Date() } });
     const zoneAdmin = createServiceZonesAdminService({ prismaClient: prisma });
-    zone = await zoneAdmin.create({ stateId: state.id, code: `Z${suffix}`, name: `Hub Test Zone ${suffix}`, isActive: true }, auditActor.id);
+    zone = await zoneAdmin.create({
+      stateId: state.id, code: `Z${suffix}`, name: `Hub Test Zone ${suffix}`,
+      boundaryGeoJson: { type: "Polygon", coordinates: [[[3.2, 6.4], [3.5, 6.4], [3.5, 6.7], [3.2, 6.7], [3.2, 6.4]]] },
+    }, auditActor.id);
     availability = await zoneAdmin.setAvailability(zone.id, { serviceType: "PARCEL_DELIVERY", isEnabled: true }, auditActor.id);
+    pricingRule = await prisma.pricingRule.create({
+      data: {
+        serviceZoneId: zone.id, serviceType: "PARCEL_DELIVERY", currency: "NGN",
+        fixedConnectionFeeMinor: 100n, minimumDriverFareMinor: 0n, baseFareMinor: 0n,
+        perKmMinor: 0n, perMinuteMinor: 0n, isActive: true,
+        effectiveFrom: new Date(Date.now() - 60_000),
+      },
+    });
+    zone = await zoneAdmin.setActive(zone.id, true, auditActor.id);
     const hubAdmin = createHubPointsAdminService({ prismaClient: prisma });
     hub = await hubAdmin.create({
       serviceZoneId: zone.id,
@@ -83,6 +96,18 @@ auditActor = await prisma.user.create({ data: { fullName: "Hub Integration Admin
     });
     assert.ok(hubs.data.some((item) => item.id === hub.id));
 
+    // Exercise the PostgreSQL Haversine query against the disposable integration database.
+    const nearbyHubs = await publicHubs.listDiscoverable({
+      countryCode,
+      latitude: 6.5244,
+      longitude: 3.3792,
+      radiusMeters: 1000,
+      limit: 10,
+    });
+    const nearbyHub = nearbyHubs.data.find((item) => item.id === hub.id);
+    assert.ok(nearbyHub);
+    assert.equal(nearbyHub.distanceMeters, 0);
+
     // Coverage cannot be withdrawn while a hub is ACTIVE. Suspend it first,
     // then disable the service and verify that reactivation is rejected.
     await hubAdmin.setStatus(hub.id, "SUSPENDED", auditActor.id);
@@ -110,6 +135,7 @@ auditActor = await prisma.user.create({ data: { fullName: "Hub Integration Admin
     if (hubManager) await prisma.user.delete({ where: { id: hubManager.id } });
     if (auditActor) await prisma.user.delete({ where: { id: auditActor.id } });
     if (availability) await prisma.serviceAvailability.deleteMany({ where: { id: availability.id } });
+    if (pricingRule) await prisma.pricingRule.deleteMany({ where: { id: pricingRule.id } });
     if (zone) await prisma.serviceZone.deleteMany({ where: { id: zone.id } });
     if (state) await prisma.state.deleteMany({ where: { id: state.id } });
     if (country) await prisma.country.deleteMany({ where: { id: country.id } });
