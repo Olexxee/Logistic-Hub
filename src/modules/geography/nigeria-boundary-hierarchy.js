@@ -41,7 +41,7 @@ function classifyPoint(point, geometry, indexes, budget) {
       let inside = false;
       for (const edge of edges) {
         if (edge.minY > point[1] + EPSILON) break;
-        if (edge.maxY < point[1] - EPSILON || edge.minX > point[0] + EPSILON) continue;
+        if (edge.maxY < point[1] - EPSILON) continue;
         budget.count += 1;
         if (budget.count > MAX_SEGMENT_CANDIDATES) {
           budget.exceeded = true;
