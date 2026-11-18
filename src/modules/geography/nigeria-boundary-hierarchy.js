@@ -190,10 +190,40 @@ export function buildNigeriaBoundaryHierarchyReport({ dataset, features, expecte
       return { ...base, status: "INVALID", findings: [{ severity: "ERROR", code: "LGA_OUTSIDE_PARENT_STATE" }] };
     }
     const budget = { count: 0, exceeded: false };
+    const childEdges = boundaryEdges(lga.geometry);
     const containment = inspectContainment(lga.geometry, parent.feature.geometry, parent.indexes, parent.edges, budget);
     if (containment === "UNVERIFIED") return { ...base, status: "UNVERIFIED", findings: [{ severity: "REVIEW", code: "HIERARCHY_VALIDATION_COMPLEXITY_LIMIT", comparisons: budget.count }] };
     if (containment !== "CONTAINED") {
       return { ...base, status: "INVALID", findings: [{ severity: "ERROR", code: containment === "CROSSES" ? "LGA_CROSSES_PARENT_STATE_BOUNDARY" : "LGA_OUTSIDE_PARENT_STATE" }] };
+    }
+
+    for (const [otherCode, otherState] of preparedStates) {
+      if (otherCode === lga.parentSourceCode || !boundsOverlap(childBounds, otherState.bounds)) continue;
+      let overlapsOtherState = false;
+      for (const point of geometrySamples(lga.geometry)) {
+        const location = classifyPoint(point, otherState.feature.geometry, otherState.indexes, budget);
+        if (location === "INSIDE") {
+          overlapsOtherState = true;
+          break;
+        }
+        if (location === "UNVERIFIED" || budget.exceeded) {
+          return { ...base, status: "UNVERIFIED", findings: [{ severity: "REVIEW", code: "HIERARCHY_VALIDATION_COMPLEXITY_LIMIT", comparisons: budget.count }] };
+        }
+      }
+      if (!overlapsOtherState) {
+        for (const edge of childEdges) {
+          if (segmentCrossesBoundary(edge.a, edge.b, otherState.edges, budget)) {
+            overlapsOtherState = true;
+            break;
+          }
+          if (budget.exceeded) {
+            return { ...base, status: "UNVERIFIED", findings: [{ severity: "REVIEW", code: "HIERARCHY_VALIDATION_COMPLEXITY_LIMIT", comparisons: budget.count }] };
+          }
+        }
+      }
+      if (overlapsOtherState) {
+        return { ...base, status: "INVALID", findings: [{ severity: "ERROR", code: "LGA_SPANS_MULTIPLE_STATE_POLYGONS", intersectingStateSourceCode: otherCode }] };
+      }
     }
     return { ...base, status: "VALID", findings: [] };
   });
