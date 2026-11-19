@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Iterable
 
 import psycopg
 from psycopg import sql
@@ -83,6 +82,7 @@ def inventory(conn: psycopg.Connection) -> dict[str, tuple[tuple, ...]]:
               FROM pg_proc p
               JOIN pg_namespace n ON n.oid = p.pronamespace
              WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+               AND p.prokind IN ('f', 'p')
              ORDER BY n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)
         """,
         "extensions": """
