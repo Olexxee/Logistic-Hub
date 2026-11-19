@@ -90,6 +90,13 @@ def inventory(conn: psycopg.Connection) -> dict[str, tuple[tuple, ...]]:
               FROM pg_extension
              ORDER BY extname
         """,
+        "sequence_definitions": """
+            SELECT schemaname, sequencename, data_type, start_value,
+                   min_value, max_value, increment_by, cycle, cache_size
+              FROM pg_sequences
+             WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+             ORDER BY schemaname, sequencename
+        """,
         "row_security_policies": """
             SELECT schemaname, tablename, policyname, permissive, roles,
                    cmd, qual, with_check
@@ -124,6 +131,15 @@ def table_row_counts(conn: psycopg.Connection) -> dict[str, int]:
             )
             counts[f"{schema_name}.{table_name}"] = int(cur.fetchone()[0])
     return counts
+
+
+def sequence_values(conn: psycopg.Connection) -> tuple[tuple, ...]:
+    return fetch_rows(conn, """
+        SELECT schemaname, sequencename, last_value
+          FROM pg_sequences
+         WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+         ORDER BY schemaname, sequencename
+    """)
 
 
 def main() -> int:
@@ -163,6 +179,14 @@ def main() -> int:
                 print(f"PASS {name}: {len(source_inventory[name])} entries")
 
         if args.compare_row_counts:
+            source_sequences = sequence_values(source)
+            target_sequences = sequence_values(target)
+            if source_sequences != target_sequences:
+                failed = True
+                print("FAIL sequence values differ between source and target")
+            else:
+                print(f"PASS sequence values: {len(source_sequences)} sequences")
+
             source_counts = table_row_counts(source)
             target_counts = table_row_counts(target)
             if source_counts != target_counts:
