@@ -158,8 +158,6 @@ jobs:
           umask 077
           dump_file="$RUNNER_TEMP/logistic-hub-production.dump"
           encrypted_file="$RUNNER_TEMP/logistic-hub-production.dump.age"
-          trap 'rm -f "$dump_file" "$encrypted_file"' EXIT
-
           pg_dump --format=custom --compress=6 --no-owner --no-acl \
             --file "$dump_file" "$SOURCE_DATABASE_URL"
 
@@ -168,9 +166,8 @@ jobs:
 
           age --recipient "$AGE_RECIPIENT" --output "$encrypted_file" "$dump_file"
           test -s "$encrypted_file"
-          rm -f "$dump_file"
 
-          echo "Encrypted backup created; plaintext dump removed."
+          echo "Encrypted backup created from the consistent dump; the same dump will be used for restore if requested."
           echo "encrypted_file=$encrypted_file" >> "$GITHUB_OUTPUT"
 
       - name: Upload encrypted production backup
@@ -192,8 +189,8 @@ jobs:
           else
             TARGET_DATABASE_URL="$NEON_CUTOVER_DATABASE_URL"
           fi
-          dump_file="$RUNNER_TEMP/logistic-hub-production.restore.dump"
-          trap 'rm -f "$dump_file"' EXIT
+          dump_file="$RUNNER_TEMP/logistic-hub-production.dump"
+          test -s "$dump_file" || { echo "::error::The consistent dump from the backup step is missing."; exit 1; }
 
           # Recheck emptiness immediately before restore to guard against an intervening change.
           target_objects="$(psql "$TARGET_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p','v','m','S','f') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%'")"
@@ -202,14 +199,18 @@ jobs:
             exit 1
           }
 
-          # Recreate the dump only in this ephemeral runner; it is never uploaded unencrypted.
-          pg_dump --format=custom --compress=6 --no-owner --no-acl \
-            --file "$dump_file" "$SOURCE_DATABASE_URL"
+          # Restore the exact dump whose encrypted copy was uploaded as the backup artifact.
           pg_restore --exit-on-error --single-transaction --no-owner --no-acl \
             --dbname "$TARGET_DATABASE_URL" "$dump_file"
 
           rm -f "$dump_file"
           echo "Restore completed. No production connection string was changed."
+
+      - name: Remove plaintext dump from ephemeral runner
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/logistic-hub-production.dump" "$RUNNER_TEMP/logistic-hub-production.dump.age" "$RUNNER_TEMP/archive-contents.txt"
 
       - name: Verify restored schema and objects
         if: ${{ inputs.restore_to_neon }}
