@@ -258,3 +258,20 @@ python scripts/screen-nigeria-lga-gap-candidates-worldcover.py
 ~~~
 
 The optional first argument must equal the pinned GRID3 source version. The script intentionally fails if the source version, raster CRS/band count, or candidate-to-tile coverage does not match expectations. It does not change the GRID3 source, canonical geography, or ServiceZones. Its report always keeps `coverageCertified=false`. A human must inspect the point locations, raster neighbourhoods and original polygons before classifying any candidate as water, wetland, land gap or source-layer mismatch.
+
+## Map implementation stop point and deferred handoff (18 November 2026)
+
+The Lagos residual polygon evidence phase is complete through the merged PR #265 assessment workflow. **The in-application map implementation is intentionally paused here.** This is a scope boundary, not a claim that a usable product map or human-review workflow has shipped.
+
+Completed evidence preparation is documented in [Lagos residual review map README](./LAGOS_RESIDUAL_REVIEW_MAP_README.md): the full Lagos residual geometry and its WorldCover zonal summary are preserved separately from the 1,568 candidate polygons carrying compiled multi-sensor evidence. Geometry QA, evidence joins and provenance checks are automated. The GeoJSON artefacts are available for desktop GIS inspection.
+
+Still deferred:
+- in-product interactive map and basemap/provider integration;
+- browser-side layer controls, legends, candidate navigation/clustering, viewport loading and evidence detail views;
+- ADMIN read-only API consumption by a map UI (the API work in SB-02 remains a distinct backend deliverable and must not be marked complete merely because CI artefacts exist);
+- human adjudication workflow, reviewer permissions, disposition persistence, notes, evidence attachments and audit history;
+- any canonical geography correction or ServiceZone change based on candidate evidence.
+
+Do not start the UI by embedding the CI GeoJSON or loading all 811 reference features / 1,568 candidates into the browser without a bounded data contract. Resume only under a separately scoped task after roles, API contract, map provider, viewport strategy, evidence presentation and human-review lifecycle are agreed. The resumed work must retain the non-authoritative GRID3/source-evidence caveats and must not mutate canonical geography or ServiceZones as a side effect.
+
+This pause does **not** block independent backend geography verification or operational-boundary work. It does mean that no team member should describe the Lagos residual as visually reviewed, human-adjudicated, administratively corrected or coverage-certified.
