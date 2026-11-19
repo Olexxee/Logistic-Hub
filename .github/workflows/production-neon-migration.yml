@@ -1,0 +1,247 @@
+name: Logistic Hub production database migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Restore destination. staging is for rehearsal; cutover is the final frozen-write copy.
+        required: true
+        type: choice
+        options:
+          - staging
+          - cutover
+        default: staging
+      restore_to_neon:
+        description: Restore the encrypted source dump to the selected EMPTY Neon database.
+        required: true
+        type: boolean
+        default: false
+      source_writes_frozen:
+        description: Confirm the production application is in maintenance/read-only mode (required for cutover).
+        required: true
+        type: boolean
+        default: false
+      confirm_production_restore:
+        description: Type RESTORE-PRODUCTION-CUTOVER to authorize the final production-target restore.
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: logistic-hub-production-database-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Backup and optionally restore production snapshot
+    runs-on: ubuntu-latest
+    environment: production-migration
+    timeout-minutes: 180
+    env:
+      SOURCE_DATABASE_URL: ${{ secrets.SOURCE_DATABASE_URL }}
+      NEON_STAGING_DATABASE_URL: ${{ secrets.NEON_STAGING_DATABASE_URL }}
+      NEON_CUTOVER_DATABASE_URL: ${{ secrets.NEON_CUTOVER_DATABASE_URL }}
+      AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+      TARGET: ${{ inputs.target }}
+      RESTORE_TO_NEON: ${{ inputs.restore_to_neon }}
+      SOURCE_WRITES_FROZEN: ${{ inputs.source_writes_frozen }}
+      CONFIRM_PRODUCTION_RESTORE: ${{ inputs.confirm_production_restore }}
+      PGSSLMODE: require
+      PGCONNECT_TIMEOUT: "15"
+
+    steps:
+      - name: Check out migration verifier
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 17 client and age
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates curl gnupg age
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor --yes -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+          pg_dump --version
+          pg_restore --version
+          age --version
+
+      - name: Validate inputs and database connectivity
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$SOURCE_DATABASE_URL" ]]; then
+            echo "::error::Missing environment secret SOURCE_DATABASE_URL"
+            exit 1
+          fi
+          if [[ -z "$AGE_RECIPIENT" ]]; then
+            echo "::error::Missing repository variable BACKUP_AGE_RECIPIENT"
+            exit 1
+          fi
+
+          case "$TARGET" in
+            staging)
+              TARGET_DATABASE_URL="$NEON_STAGING_DATABASE_URL"
+              ;;
+            cutover)
+              TARGET_DATABASE_URL="$NEON_CUTOVER_DATABASE_URL"
+              if [[ "$RESTORE_TO_NEON" == "true" ]]; then
+                [[ "$SOURCE_WRITES_FROZEN" == "true" ]] || {
+                  echo "::error::Cutover restore requires source_writes_frozen=true"
+                  exit 1
+                }
+                [[ "$CONFIRM_PRODUCTION_RESTORE" == "RESTORE-PRODUCTION-CUTOVER" ]] || {
+                  echo "::error::Cutover restore requires the exact confirmation phrase"
+                  exit 1
+                }
+              fi
+              ;;
+            *)
+              echo "::error::Unknown target"
+              exit 1
+              ;;
+          esac
+          if [[ "$RESTORE_TO_NEON" == "true" && -z "$TARGET_DATABASE_URL" ]]; then
+            echo "::error::Missing Neon destination secret for target '$TARGET'"
+            exit 1
+          fi
+
+          source_version="$(psql "$SOURCE_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num')"
+          source_major=$((source_version / 10000))
+          if (( source_major < 14 || source_major > 17 )); then
+            echo "::error::Expected a PostgreSQL 14-17 source compatible with pg_dump 17; found server_version_num=$source_version"
+            exit 1
+          fi
+          echo "Source PostgreSQL major version: $source_major"
+
+          source_tables="$(psql "$SOURCE_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%'")"
+          echo "Source application table count: $source_tables"
+          echo "source_tables=$source_tables" >> "$GITHUB_OUTPUT"
+
+          if [[ "$RESTORE_TO_NEON" == "true" ]]; then
+            target_version="$(psql "$TARGET_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num')"
+            target_major=$((target_version / 10000))
+            if (( target_major != 18 )); then
+              echo "::error::Expected Neon PostgreSQL 18; found server_version_num=$target_version"
+              exit 1
+            fi
+            target_objects="$(psql "$TARGET_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p','v','m','S','f') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%'")"
+            if [[ "$target_objects" != "0" ]]; then
+              echo "::error::Destination is not empty ($target_objects user objects found). Refusing to overwrite."
+              exit 1
+            fi
+            custom_schemas="$(psql "$TARGET_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_namespace WHERE nspname NOT IN ('pg_catalog','information_schema','public') AND nspname NOT LIKE 'pg_toast%' AND nspname NOT LIKE 'pg_temp_%'")"
+            if [[ "$custom_schemas" != "0" ]]; then
+              echo "::error::Destination contains custom schemas. Refusing to restore."
+              exit 1
+            fi
+            echo "Neon target is PostgreSQL 18 and has no user objects."
+          fi
+
+          if [[ "$TARGET" == "cutover" && "$RESTORE_TO_NEON" == "true" ]]; then
+            echo "::notice::Final cutover restore preflight passed. Production writes must remain frozen until verification and application cutover are complete."
+          fi
+
+      - name: Create consistent PostgreSQL custom-format dump
+        id: dump
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dump_file="$RUNNER_TEMP/logistic-hub-production.dump"
+          encrypted_file="$RUNNER_TEMP/logistic-hub-production.dump.age"
+          trap 'rm -f "$dump_file" "$encrypted_file"' EXIT
+
+          pg_dump --format=custom --compress=6 --no-owner --no-acl \
+            --file "$dump_file" "$SOURCE_DATABASE_URL"
+
+          pg_restore --list "$dump_file" > "$RUNNER_TEMP/archive-contents.txt"
+          test -s "$RUNNER_TEMP/archive-contents.txt"
+
+          age --recipient "$AGE_RECIPIENT" --output "$encrypted_file" "$dump_file"
+          test -s "$encrypted_file"
+          rm -f "$dump_file"
+
+          echo "Encrypted backup created; plaintext dump removed."
+          echo "encrypted_file=$encrypted_file" >> "$GITHUB_OUTPUT"
+
+      - name: Upload encrypted production backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: logistic-hub-production-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/logistic-hub-production.dump.age
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+      - name: Restore into empty Neon destination
+        if: ${{ inputs.restore_to_neon }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET" == "staging" ]]; then
+            TARGET_DATABASE_URL="$NEON_STAGING_DATABASE_URL"
+          else
+            TARGET_DATABASE_URL="$NEON_CUTOVER_DATABASE_URL"
+          fi
+          dump_file="$RUNNER_TEMP/logistic-hub-production.restore.dump"
+          trap 'rm -f "$dump_file"' EXIT
+
+          # Recheck emptiness immediately before restore to guard against an intervening change.
+          target_objects="$(psql "$TARGET_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p','v','m','S','f') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%'")"
+          [[ "$target_objects" == "0" ]] || {
+            echo "::error::Destination is no longer empty. Restore aborted."
+            exit 1
+          }
+
+          # Recreate the dump only in this ephemeral runner; it is never uploaded unencrypted.
+          pg_dump --format=custom --compress=6 --no-owner --no-acl \
+            --file "$dump_file" "$SOURCE_DATABASE_URL"
+          pg_restore --exit-on-error --single-transaction --no-owner --no-acl \
+            --dbname "$TARGET_DATABASE_URL" "$dump_file"
+
+          rm -f "$dump_file"
+          echo "Restore completed. No production connection string was changed."
+
+      - name: Verify restored schema and objects
+        if: ${{ inputs.restore_to_neon }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET" == "staging" ]]; then
+            TARGET_DATABASE_URL="$NEON_STAGING_DATABASE_URL"
+          else
+            TARGET_DATABASE_URL="$NEON_CUTOVER_DATABASE_URL"
+          fi
+          python -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+          export TARGET_DATABASE_URL
+          if [[ "$TARGET" == "cutover" ]]; then
+            python scripts/verify-postgres-migration.py --compare-row-counts
+          else
+            python scripts/verify-postgres-migration.py
+          fi
+
+      - name: Migration summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Logistic Hub database migration"
+            echo ""
+            echo "- Target: `$TARGET`"
+            echo "- Restore requested: `$RESTORE_TO_NEON`"
+            echo "- Source writes frozen: `$SOURCE_WRITES_FROZEN`"
+            echo "- Source table count at preflight: `${{ steps.preflight.outputs.source_tables || 'not available' }}`"
+            echo "- Production DATABASE_URL changed: **No**"
+            echo "- Source database modified: **No**"
+            echo ""
+            echo "The encrypted backup artifact is retained for 30 days. Preserve it in approved long-term backup storage before its expiry."
+          } >> "$GITHUB_STEP_SUMMARY"
