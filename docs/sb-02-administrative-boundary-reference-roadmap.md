@@ -1,6 +1,6 @@
 # SB-02 — Administrative Boundary Reference and Service-Zone Boundary Management
 
-**Status:** SB-02A persisted integrity verification passed. SB-02B topology validation passed for all 811 features in the operator-supplied production report. SB-02C read-only hierarchy validator and CLI are implemented in PR review; production hierarchy acceptance is pending its report. SB-02D reference API and frontend consumption remain open.  
+**Status:** SB-02A persisted integrity verified; SB-02B topology verified; SB-02C source-code hierarchy verified by live-source CI; SB-02D read-only LGA overlap and sampled-gap diagnostics merged (PR #247), with candidate-coordinate review in progress. Exact gap-free coverage certification and reference API/frontend consumption remain open.  
 **Last reconciled:** 18 November 2026  
 **Scope:** Backend reference-data integrity, validation and read APIs; strict separation from canonical Nigeria geography and operational service zones.
 
@@ -187,3 +187,74 @@ SB-02 does not authorize:
 | SB-02F | Staging acceptance and operational handoff | SB-02A–E |
 
 **Release gate:** no administrative overlay or LGA-to-zone draft action should be presented as validated until the dataset integrity, topology and hierarchy reports are complete and reviewed. The source polygons may be inspected in a restricted diagnostic environment before then, but must be labelled unvalidated reference data.
+
+
+### SB-02D — LGA-to-LGA coverage integrity (diagnostic)
+
+**Implemented and merged in PR #247. Candidate-coordinate review is a follow-up diagnostic enhancement.** The read-only coverage report groups LGA features by their exact GRID3 parent state source code and performs:
+
+- Per-state LGA pair candidate pruning using a longitude-sorted bounding-box sweep.
+- Positive-area overlap detection using proper boundary crossings, interior-point classification and exact duplicate-geometry detection. Shared edges and isolated point contacts are not overlap findings.
+- Deterministic 0.05-degree interior sampling of each state polygon. Samples not covered by any LGA assigned to that state are reported as **gap candidates**, not polygonized gaps.
+- Explicit complexity limits; affected states become UNVERIFIED rather than silently passing.
+- Dataset provenance, validator version, per-state findings, and read-only scope flags.
+
+Run against the imported dataset with:
+
+~~~bash
+npm run db:verify:nigeria-boundary-coverage
+~~~
+
+Use `--json` for the complete report.
+
+**Important limitation:** sampled gap detection is not a mathematical proof of complete coverage. A zero uncovered-sample count does not mean there are no gaps smaller than the sample spacing. An uncovered sample is a location to investigate, not a definitive gap polygon. Coastlines, islands, enclaves, water and source precision require review. This phase deliberately does not claim `coverageCertified=true`, perform polygon repair, or modify canonical geography or ServiceZones.
+
+Automated tests cover adjacent polygons sharing an edge, positive-area overlap, identical polygons, uncovered sample candidates and missing-dataset failure. Live-source execution must report overlap findings and sampled candidates before any stronger coverage claim is made. A robust polygon-union/difference implementation with an explicit precision model is still required before exact gap-area certification can be considered complete.
+
+
+### SB-02D candidate-coordinate review
+
+The first live-source run on the imported GRID3 content version reported zero positive-area LGA overlap pairs and seven uncovered sample points across the state polygons. These are not confirmed gaps. The sampling grid is deliberately coarse (0.05 degrees), and coastal geometry, islands, enclaves, source precision, and differences between the state and LGA source layers can produce candidates.
+
+The follow-up diagnostic enhancement retains up to 100 candidate coordinates per state and prints each candidate's state source code/name, total uncovered sample count, and longitude/latitude. It also identifies the nearest assigned LGA boundary and reports an approximate local equirectangular distance in metres. If more than 100 candidates occur in a state, the output explicitly marks the coordinate list as truncated. Candidate coordinates and proximity results are deterministic for a fixed source snapshot and validator version.
+
+Review each candidate against:
+- the parent state's actual polygon interior and the LGA layer's spatial extent;
+- nearby LGA polygon boundaries and whether the candidate falls in water, coastline, an island, or an enclave;
+- source-layer vintage/precision and any mismatch between the state and LGA layers.
+
+Do not automatically close gaps, expand polygons, snap boundaries, or change canonical geography. A candidate should only become a confirmed source-data defect after independent geometry inspection. Nearest-LGA distances are local planar approximations, not geodesic measurements, and a nearest boundary is not proof that the intervening area is land or an administrative gap. The diagnostic still does not compute exact gap polygons; do not infer a gap area from the candidate coordinate or distance. Any exact gap-area claim requires a separately reviewed polygon union/difference method and precision model.
+
+
+#### First candidate review output — GRID3 content version `78873f2e…-e7c307ce…`
+
+The live-source diagnostic found seven uncovered sample points, all within the Lagos parent-state polygon. No LGA interior-overlap pairs were detected. Nearest LGA boundary distances below are approximate local-planar distances:
+
+| Longitude | Latitude | Nearest LGA boundary | Approx. distance |
+|---:|---:|---|---:|
+| 3.42383079 | 6.49282553 | Lagos Mainland | 2,587.3 m |
+| 3.47383079 | 6.49282553 | Eti Osa | 2,698.4 m |
+| 3.52383079 | 6.49282553 | Ikorodu | 2,292.6 m |
+| 3.57383079 | 6.49282553 | Eti Osa | 318.1 m |
+| 3.42383079 | 6.54282553 | Kosofe | 1,848.5 m |
+| 3.62383079 | 6.54282553 | Ikorodu | 64.5 m |
+| 3.47383079 | 6.59282553 | Ikorodu | 823.2 m |
+
+The Lagos State Resilience Strategy describes Lagos as an island/creek/lagoon environment and reports substantial waterbody and wetland coverage (2020, *Lagos Resilience Strategy*, “Geographical and Spatial Context”, pp. 18–19: https://lasbca.lagosstate.gov.ng/wp-content/uploads/2021/05/Lagos_Resilience_Strategy.pdf). This makes water/wetland omission a credible hypothesis, not a finding about these seven coordinates. The nearest-LGA distances also show that some candidates are close to an LGA boundary while others are 2.3–2.7 km away. None should be labelled a confirmed land gap until the coordinates are overlaid against an independent land/water reference and the exact source polygons are visually inspected.
+
+The live-source run remains diagnostic only: 37 states and 774 LGAs processed, zero overlap pairs, zero invalid/unverified states, seven uncovered samples, and `coverageCertified=false`. No source, canonical geography or ServiceZone records were changed.
+
+
+### Independent land-cover screen — Lagos candidate points
+
+The seven sampled candidates are pinned to the exact GRID3 content version shown above and screened against the ESA WorldCover 10 m 2021 v200 COG tile `N06E003`. The script `scripts/screen-nigeria-lga-gap-candidates-worldcover.py` reads the centre pixel and class histograms within approximate 50 m, 250 m and 1,000 m neighbourhood radii. It reports the raw class codes, percentages, product provenance, license and attribution. It is a read-only diagnostic and is run in CI.
+
+Relevant WorldCover classes are 80 (permanent water), 90 (herbaceous wetland) and 95 (mangroves). These classes provide environmental context only: water/wetland classification is not proof that an area is outside an administrative LGA, and non-water classes are not proof of a missing administrative polygon. WorldCover 2021 v200 has a reported global overall accuracy of 76.7%; local class errors are possible. The dataset is from 2021, while GRID3 boundaries have a different source vintage. Do not infer present-day land use or legal boundary authority from this overlay.
+
+Run locally with Python 3.12 and `rasterio==1.4.3`:
+
+~~~bash
+python scripts/screen-nigeria-lga-gap-candidates-worldcover.py
+~~~
+
+The optional first argument must equal the pinned GRID3 source version. The script intentionally fails if the source version, raster CRS/band count, or candidate-to-tile coverage does not match expectations. It does not change the GRID3 source, canonical geography, or ServiceZones. Its report always keeps `coverageCertified=false`. A human must inspect the point locations, raster neighbourhoods and original polygons before classifying any candidate as water, wetland, land gap or source-layer mismatch.

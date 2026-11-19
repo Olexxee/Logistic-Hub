@@ -1,0 +1,76 @@
+name: Lagos Sentinel-1 radar candidate evidence
+
+on:
+  pull_request:
+    paths:
+      - "scripts/build-lagos-sentinel1-radar-evidence.py"
+      - "scripts/test_build_lagos_sentinel1_radar_evidence.py"
+      - "docs/LAGOS_RESIDUAL_REVIEW_MAP_README.md"
+      - ".github/workflows/lagos-sentinel1-radar-evidence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-radar-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install raster and geometry dependencies
+        run: python -m pip install --disable-pip-version-check numpy==1.26.4 rasterio==1.4.3 shapely==2.0.6
+      - name: Run Sentinel-1 radar evidence tests
+        working-directory: scripts
+        run: python -m unittest -v test_build_lagos_sentinel1_radar_evidence.py
+      - name: Download exact-overlay candidate evidence from PR #254
+        uses: actions/download-artifact@v4
+        with:
+          name: nigeria-lga-exact-overlay-evidence
+          repository: ${{ github.repository }}
+          run-id: 44284921378
+          github-token: ${{ github.token }}
+          path: artifacts/exact-overlay
+      - name: Download selected Sentinel-1 scene manifest from PR #263
+        uses: actions/download-artifact@v4
+        with:
+          name: lagos-sentinel1-scene-manifest
+          repository: ${{ github.repository }}
+          run-id: 44298608618
+          github-token: ${{ github.token }}
+          path: artifacts/sentinel1-lagos
+      - name: Verify pinned inputs
+        run: |
+          test -s artifacts/exact-overlay/nigeria-lga-non-water-review-candidates.geojson
+          test -s artifacts/sentinel1-lagos/sentinel1-scene-manifest.json
+      - name: Build candidate-level VV and VH evidence
+        run: python scripts/build-lagos-sentinel1-radar-evidence.py
+      - name: Verify complete candidate retention and scene processing
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          summary = json.loads(Path("artifacts/sentinel1-lagos/lagos-sentinel1-radar-summary.json").read_text())
+          evidence = json.loads(Path("artifacts/sentinel1-lagos/lagos-sentinel1-radar-evidence.geojson").read_text())
+          manifest = json.loads(Path("artifacts/sentinel1-lagos/sentinel1-scene-manifest.json").read_text())
+          assert summary["candidateFeatureCount"] == 1568, summary
+          assert len(evidence["features"]) == 1568, len(evidence["features"])
+          assert summary["processedSceneCount"] == manifest["uniqueSelectedSceneCount"], summary
+          assert summary["failedOrNonOverlappingSceneCount"] == 0, summary["sceneErrors"]
+          assert all(feature["properties"]["sentinel1Interpretation"] == "RADAR_OBSERVATION_EVIDENCE_ONLY" for feature in evidence["features"])
+          assert summary["interpretation"]["coverageCertified"] is False
+          print(json.dumps(summary, indent=2))
+          PY
+      - name: Upload Sentinel-1 radar evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: lagos-sentinel1-radar-candidate-evidence
+          path: |
+            artifacts/sentinel1-lagos/lagos-sentinel1-radar-evidence.geojson
+            artifacts/sentinel1-lagos/lagos-sentinel1-radar-summary.json
+          if-no-files-found: error
+          retention-days: 30

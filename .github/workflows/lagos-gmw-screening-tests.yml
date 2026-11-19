@@ -1,0 +1,27 @@
+name: Lagos GMW screening unit tests
+
+on:
+  pull_request:
+    paths:
+      - "scripts/screen-lagos-candidates-gmw.py"
+      - "scripts/test_screen_lagos_candidates_gmw.py"
+      - ".github/workflows/lagos-gmw-screening-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gmw-screening-unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install geospatial dependencies
+        run: python -m pip install --disable-pip-version-check geopandas==1.0.1 pyogrio==0.13.0 shapely==2.0.6
+      - name: Run synthetic intersection tests
+        working-directory: scripts
+        run: python -m unittest -v test_screen_lagos_candidates_gmw.py

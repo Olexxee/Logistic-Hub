@@ -1,0 +1,38 @@
+name: Lagos wetland evidence acquisition
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/acquire-leeds-wetland-evidence.py"
+      - "scripts/leeds_wetland_completeness.py"
+      - "scripts/test_leeds_wetland_completeness.py"
+      - ".github/workflows/leeds-wetland-evidence.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  acquire-and-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install geospatial readers
+        run: python -m pip install --disable-pip-version-check geopandas==1.0.1 rasterio==1.4.3
+      - name: Test archive completeness detection
+        run: python scripts/test_leeds_wetland_completeness.py -v
+      - name: Download, validate, and inventory Leeds dataset
+        run: python scripts/acquire-leeds-wetland-evidence.py
+      - name: Upload source archive and extracted evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: leeds-southern-nigeria-wetland-evidence
+          path: artifacts/leeds-wetland/
+          if-no-files-found: error
+          retention-days: 14

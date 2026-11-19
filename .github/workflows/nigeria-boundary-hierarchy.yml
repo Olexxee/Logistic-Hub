@@ -1,0 +1,129 @@
+name: Nigeria boundary hierarchy verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/modules/geography/**"
+      - "scripts/download-nigeria-boundaries.js"
+      - "scripts/verify-nigeria-boundary-hierarchy-source.js"
+      - "scripts/verify-nigeria-boundary-coverage-source.js"
+      - "scripts/screen-nigeria-lga-gap-candidates-worldcover.py"
+      - "scripts/diagnose-nigeria-lga-exact-overlay.py"
+      - "scripts/analyze-nigeria-lga-residual-worldcover.py"
+      - "scripts/test_analyze_nigeria_lga_residual_worldcover.py"
+      - "scripts/test_diagnose_nigeria_lga_exact_overlay.py"
+      - "test/nigeria-boundary-coverage.test.js"
+      - "test/nigeria-boundary-hierarchy.test.js"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/nigeria-boundary-hierarchy.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-grid3-hierarchy:
+    name: Verify all 774 GRID3 LGA parent relationships
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify live GRID3 hierarchy without database writes
+        run: npm run test:nigeria-boundary-hierarchy:source
+
+  verify-grid3-lga-coverage:
+    name: Diagnose overlap and sampled gaps across all 774 GRID3 LGAs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run focused LGA coverage tests
+        run: node --test test/nigeria-boundary-coverage.test.js
+      - name: Run read-only live-source coverage diagnostics
+        run: npm run test:nigeria-boundary-coverage:source
+
+  screen-lagos-gap-candidates-worldcover:
+    name: Screen seven Lagos candidates against ESA WorldCover 2021
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install raster reader
+        run: python -m pip install --disable-pip-version-check rasterio==1.4.3
+      - name: Screen pinned GRID3 candidates using WorldCover COG
+        run: python scripts/screen-nigeria-lga-gap-candidates-worldcover.py
+
+  exact-state-minus-lga-overlay:
+    name: Compute fixed-precision state-minus-LGA residual geometries
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Download current GRID3 source snapshot
+        run: |
+          npm ci
+          npm run db:download:nigeria-boundaries
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned geometry engine and projection library
+        run: python -m pip install --disable-pip-version-check shapely==2.1.2 pyproj==3.7.1 rasterio==1.4.3
+      - name: Run synthetic overlay tests
+        working-directory: scripts
+        run: python -m unittest -v test_diagnose_nigeria_lga_exact_overlay.py
+      - name: Run synthetic full-polygon WorldCover zonal tests
+        working-directory: scripts
+        run: python -m unittest -v test_analyze_nigeria_lga_residual_worldcover.py
+      - name: Run exact-within-precision overlay against GRID3
+        run: |
+          python scripts/diagnose-nigeria-lga-exact-overlay.py \
+            --states data/reference/nigeria/grid3-nigeria-states.geojson \
+            --lgas data/reference/nigeria/grid3-nigeria-lgas.geojson \
+            --json-output nigeria-lga-exact-overlay-report.json \
+            --geojson-output nigeria-lga-residual-geometries.geojson
+      - name: Run full-polygon WorldCover zonal analysis on residuals
+        run: |
+          python scripts/analyze-nigeria-lga-residual-worldcover.py \
+            --residuals nigeria-lga-residual-geometries.geojson \
+            --output nigeria-lga-residual-worldcover-report.json \
+            --review-geojson-output nigeria-lga-non-water-review-candidates.geojson
+      - name: Upload residual geometry and land-cover evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: nigeria-lga-exact-overlay-evidence
+          path: |
+            nigeria-lga-exact-overlay-report.json
+            nigeria-lga-residual-geometries.geojson
+            nigeria-lga-residual-worldcover-report.json
+            nigeria-lga-non-water-review-candidates.geojson
+          if-no-files-found: error
+          retention-days: 14
