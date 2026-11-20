@@ -1,4 +1,6 @@
-import { NotFoundError } from "../../shared/http/app-error.js";
+import { ConflictError, NotFoundError } from "../../shared/http/app-error.js";
+
+const MAX_CUSTOMER_SAVED_ADDRESSES = 20;
 import { createCustomerAddressesRepository } from "./customer-addresses.repository.js";
 
 function view(address) {
@@ -38,6 +40,9 @@ export function createCustomerAddressesService({ prismaClient, repository }) {
     async create({ userId, input }) {
       const result = await prismaClient.$transaction(async tx => {
         const existingCount = await tx.savedCustomerAddress.count({ where: { userId } });
+        if (existingCount >= MAX_CUSTOMER_SAVED_ADDRESSES) {
+          throw new ConflictError(`A customer can save at most ${MAX_CUSTOMER_SAVED_ADDRESSES} addresses.`, "CUSTOMER_ADDRESS_LIMIT_REACHED");
+        }
         const makePreferred = input.isPreferredPickup === true || existingCount === 0;
         if (makePreferred) await repo.clearPreferred(tx, userId);
         const created = await repo.create(tx, userId, {
