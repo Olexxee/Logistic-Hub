@@ -7060,6 +7060,49 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /geography/admin/lgas/{id}/reference-boundary:
+    get:
+      tags: [Geography administration]
+      operationId: getLgaReferenceBoundaryAdmin
+      summary: Retrieve an LGA administrative outline for service-area editing
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      responses:
+        '200':
+          description: Administrative outline lookup result. The outline is a guide and is not an operational service boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [available, lga]
+                    properties:
+                      available: { type: boolean }
+                      reason: { type: string }
+                      lga:
+                        type: object
+                        required: [id, name, stateName]
+                        properties:
+                          id: { type: string }
+                          name: { type: string }
+                          stateName: { type: string }
+                      geometry: { type: object, additionalProperties: true }
+                      source:
+                        type: object
+                        properties:
+                          name: { type: string }
+                          version: { type: string }
+                          attribution: { type: string }
+                          license: { type: string }
+                          retrievedAt: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/NotFound' }
   /geography/admin/lgas/{id}:
     patch:
       tags: [Geography administration]
