@@ -7153,6 +7153,47 @@ paths:
         '204': { description: LGA deleted. }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /service-zones/admin/route-pricing-options:
+    get:
+      tags: [Service zones]
+      operationId: listAdminRoutePricingZoneOptions
+      summary: List service zones eligible for direct-route tariff setup
+      description: Returns Nigeria service zones for admin route-pricing selectors. Valid inactive zones can be used for draft tariffs only; route availability requires active zones with effective parcel-delivery availability.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Admin route-pricing zone options and eligibility flags.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, code, name, isActive, state, geographyActive, boundary, parcelAvailabilityEffective, draftEligible, routeAvailabilityEligible]
+                          properties:
+                            id: { type: string }
+                            code: { type: string }
+                            name: { type: string }
+                            isActive: { type: boolean }
+                            state: { type: object, additionalProperties: true }
+                            geographyActive: { type: boolean }
+                            boundary: { type: object, additionalProperties: true }
+                            parcelAvailabilityEffective: { type: boolean }
+                            draftEligible: { type: boolean }
+                            routeAvailabilityEligible: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /service-zones/admin/readiness:
     get:
       tags: [Service zones]
@@ -7197,7 +7238,7 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, code, name, isActive, geographyActive, boundary, availability, pricingConfigured, enabledDriverCoverageCount, bookingReady, dispatchCoverageConfigured, blockers]
+                          required: [id, code, name, isActive, geographyActive, boundary, availability, pricingConfigured, enabledDriverCoverageCount, bookingReady, zoneActivationReady, corridorPricingRequired, corridorPricingConfigured, dispatchCoverageConfigured, blockers]
                           properties:
                             id: { type: string }
                             code: { type: string }
@@ -7214,6 +7255,9 @@ paths:
                             pricingConfigured: { type: boolean }
                             enabledDriverCoverageCount: { type: integer, minimum: 0 }
                             bookingReady: { type: boolean }
+                            zoneActivationReady: { type: boolean }
+                            corridorPricingRequired: { type: boolean }
+                            corridorPricingConfigured: { type: [boolean, 'null'] }
                             dispatchCoverageConfigured: { type: boolean }
                             blockers: { type: array, items: { type: string } }
                       overlapWarnings:
