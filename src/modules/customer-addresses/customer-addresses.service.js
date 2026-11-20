@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError } from "../../shared/http/app-error.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../shared/http/app-error.js";
 import { createCustomerAddressesRepository } from "./customer-addresses.repository.js";
 
 const MAX_CUSTOMER_SAVED_ADDRESSES = 20;
@@ -21,6 +21,12 @@ function view(address) {
   };
 }
 
+function assertRegionPair(stateId, lgaId) {
+  if (Boolean(stateId) !== Boolean(lgaId)) {
+    throw new ValidationError("Provide both the State and LGA references, or omit both.", [{ field: "stateId", message: "State and LGA must be supplied together." }]);
+  }
+}
+
 function dbData(input) {
   const data = { ...input };
   if (data.latitude !== undefined) data.latitude = String(data.latitude);
@@ -38,6 +44,7 @@ export function createCustomerAddressesService({ prismaClient, repository }) {
     },
 
     async create({ userId, input }) {
+      assertRegionPair(input.stateId, input.lgaId);
       const result = await prismaClient.$transaction(async tx => {
         const existingCount = await tx.savedCustomerAddress.count({ where: { userId } });
         if (existingCount >= MAX_CUSTOMER_SAVED_ADDRESSES) {
@@ -59,6 +66,7 @@ export function createCustomerAddressesService({ prismaClient, repository }) {
         const existing = await repo.findOwned(tx, userId, addressId);
         if (!existing) throw new NotFoundError("Saved address was not found.", "CUSTOMER_ADDRESS_NOT_FOUND");
         const data = dbData(input);
+        assertRegionPair(data.stateId === undefined ? existing.stateId : data.stateId, data.lgaId === undefined ? existing.lgaId : data.lgaId);
         if (data.isPreferredPickup === true) await repo.clearPreferred(tx, userId, addressId);
         const updated = await repo.update(tx, userId, addressId, data);
         if (updated.count !== 1) throw new NotFoundError("Saved address was not found.", "CUSTOMER_ADDRESS_NOT_FOUND");
