@@ -129,26 +129,55 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         };
       });
       const overlapWarnings = [];
+      const activationConflictsByZoneId = new Map(assessed.map(zone => [zone.id, []]));
+      const eligibleForGeographicComparison = zone =>
+        zone.geographyActive &&
+        zone.boundary.status === "VALID" &&
+        zone.availability?.effective;
+
+      // Active-active conflicts affect current coordinate resolution and booking readiness.
       for (let i = 0; i < zones.length; i += 1) {
         const first = zones[i];
-        if (!assessed[i].isActive || !assessed[i].geographyActive || assessed[i].boundary.status !== "VALID") continue;
+        if (!assessed[i].isActive || !eligibleForGeographicComparison(assessed[i])) continue;
         for (let j = i + 1; j < zones.length; j += 1) {
           const second = zones[j];
-          if (!assessed[j].isActive || !assessed[j].geographyActive || assessed[j].boundary.status !== "VALID") continue;
+          if (!assessed[j].isActive || !eligibleForGeographicComparison(assessed[j])) continue;
           if (serviceZoneBoundariesOverlapValidated(first.boundaryGeoJson, second.boundaryGeoJson)) {
             overlapWarnings.push({
               zoneIds: [first.id, second.id],
               zones: [{ id: first.id, code: first.code, name: first.name }, { id: second.id, code: second.code, name: second.name }],
-              severity: assessed[i].availability?.effective && assessed[j].availability?.effective ? "BLOCKING" : "WARNING",
-              affectsCurrentService: Boolean(assessed[i].availability?.effective && assessed[j].availability?.effective),
+              severity: "BLOCKING",
+              affectsCurrentService: true,
               code: "ACTIVE_ZONE_BOUNDARY_OVERLAP",
               message: "These active service-zone boundaries overlap or touch. Coordinates in the shared area may be rejected as ambiguous.",
             });
           }
         }
       }
+
+      // An inactive candidate must be assessed against active zones before it is labelled ready.
+      // This mirrors assertServiceActivationReady(), which rejects the same conflict at mutation time.
+      for (let i = 0; i < zones.length; i += 1) {
+        const candidate = zones[i];
+        const candidateAssessment = assessed[i];
+        if (candidateAssessment.isActive || !eligibleForGeographicComparison(candidateAssessment)) continue;
+        for (let j = 0; j < zones.length; j += 1) {
+          if (i === j || !assessed[j].isActive || !eligibleForGeographicComparison(assessed[j])) continue;
+          const activeZone = zones[j];
+          if (!serviceZoneBoundariesOverlapValidated(candidate.boundaryGeoJson, activeZone.boundaryGeoJson)) continue;
+          activationConflictsByZoneId.get(candidate.id).push({
+            id: activeZone.id,
+            code: activeZone.code,
+            name: activeZone.name,
+          });
+        }
+        if (activationConflictsByZoneId.get(candidate.id).length > 0 &&
+            !candidateAssessment.blockers.includes("ACTIVE_ZONE_BOUNDARY_OVERLAP")) {
+          candidateAssessment.blockers.push("ACTIVE_ZONE_BOUNDARY_OVERLAP");
+        }
+      }
+
       for (const warning of overlapWarnings) {
-        if (!warning.affectsCurrentService) continue;
         for (const zoneId of warning.zoneIds) {
           const zone = assessed.find(item => item.id === zoneId);
           if (zone && !zone.blockers.includes("ACTIVE_ZONE_BOUNDARY_OVERLAP")) {
@@ -156,6 +185,10 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
             zone.bookingReady = false;
           }
         }
+      }
+      for (const zone of assessed) {
+        zone.activationConflicts = activationConflictsByZoneId.get(zone.id);
+        zone.zoneActivationReady = zone.blockers.every(code => code === "ZONE_INACTIVE");
       }
       return {
         serviceType, assessedAt: now,
