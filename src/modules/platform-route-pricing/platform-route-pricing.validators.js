@@ -63,7 +63,13 @@ export const rateSchema = z.object({
     path: ["effectiveUntil"],
   });
 
-export const updateRateSchema = rateSchema;
+export const updateRateSchema = rateSchema.extend({
+  maxLengthMm: z.number().int().positive().nullable().optional(),
+  maxWidthMm: z.number().int().positive().nullable().optional(),
+  maxHeightMm: z.number().int().positive().nullable().optional(),
+  estimatedTransitMinutes: z.number().int().positive().nullable().optional(),
+  effectiveUntil: z.coerce.date().nullable().optional(),
+}).strict();
 
 export const reasonSchema = z.object({ reason }).strict();
 export const listSchema = z.object({
