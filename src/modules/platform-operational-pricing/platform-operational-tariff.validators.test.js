@@ -8,7 +8,7 @@ const base = {
   scope: "LOCAL_ZONE",
   serviceZoneId: "zone-1",
   legType: "LOCAL_PICKUP",
-  parcelCategory: "GENERAL",
+  parcelCategory: "other",
   minWeightGrams: 1,
   maxWeightGrams: 1000,
   currency: "ngn",
