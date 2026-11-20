@@ -117,7 +117,7 @@ test("publishes a valid draft only after route and endpoint eligibility checks",
   assert.equal(calls.audit[0].data.action, "PLATFORM_ROUTE_RATE_PUBLISHED");
   assert.equal(calls.audit[0].data.actorUserId, "admin-1");
   assert.equal(calls.audit[0].data.reason, "Commercial rates approved");
-  assert.equal(calls.overlapQuery.status, "ACTIVE");
+  assert.equal(calls.overlapQuery.where.status, "ACTIVE");
 });
 
 test("does not publish when the directed route is disabled or outside its effective window", async () => {
