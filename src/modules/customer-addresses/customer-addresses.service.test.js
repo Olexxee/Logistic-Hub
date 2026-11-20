@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCustomerAddressesService } from "./customer-addresses.service.js";
-import { NotFoundError } from "../../shared/http/app-error.js";
+import { ConflictError, NotFoundError } from "../../shared/http/app-error.js";
 
 function fixture(initial = []) {
   const rows = initial.map(row => ({ ...row }));
@@ -77,4 +77,17 @@ test("deleting a preferred address promotes the oldest remaining address", async
   const second = await service.create({ userId: "customer-1", input: input({ label: "Office" }) });
   await service.remove({ userId: "customer-1", addressId: first.id });
   assert.equal(rows.find(row => row.id === second.id).isPreferredPickup, true);
+});
+
+test("customers cannot exceed the saved address limit", async () => {
+  const initial = Array.from({ length: 20 }, (_, index) => ({
+    id: `address-${index+1}`, userId: "customer-1", label: `Place ${index+1}`,
+    formattedAddress: "12 Test Road, Ikeja, Lagos", latitude: 6.6, longitude: 3.35,
+    isPreferredPickup: index === 0, createdAt: new Date(index), updatedAt: new Date(index),
+  }));
+  const { service } = fixture(initial);
+  await assert.rejects(
+    service.create({ userId: "customer-1", input: input({ label: "Twenty first" }) }),
+    error => error instanceof ConflictError && error.code === "CUSTOMER_ADDRESS_LIMIT_REACHED",
+  );
 });
