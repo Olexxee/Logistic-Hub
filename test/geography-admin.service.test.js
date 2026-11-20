@@ -8,6 +8,7 @@ function prismaMock(overrides = {}) {
     state: { findUnique: async () => null, create: async ({ data }) => ({ id: "state-1", ...data }), update: async ({ data }) => data, count: async () => 0, ...overrides.state },
     lGA: { findUnique: async () => null, create: async ({ data }) => ({ id: "lga-1", ...data }), update: async ({ data }) => data, delete: async ({ where }) => where, ...overrides.lGA },
     serviceZone: { count: async () => 0, ...overrides.serviceZone },
+    administrativeBoundaryDataset: { findFirst: async () => null, ...overrides.administrativeBoundaryDataset },
   });
   const root = models();
   root.$transaction = async callback => callback({
@@ -105,4 +106,34 @@ test("geography mutations do not retry non-serialization failures", async () => 
 
   await assert.rejects(service.createCountry({ code: "ng", name: "Nigeria" }, "admin-1"), failure);
   assert.equal(attempts, 1);
+});
+
+test("LGA reference boundary resolves only an exact LGA and parent-state match", async () => {
+  const geometry = { type: "Polygon", coordinates: [[[3, 6], [3.1, 6], [3.1, 6.1], [3, 6]]] };
+  const prisma = prismaMock({
+    lGA: { findUnique: async () => ({ id: "lga-1", name: "Ikeja", state: { name: "Lagos" } }) },
+    administrativeBoundaryDataset: {
+      findFirst: async () => ({
+        sourceName: "GRID3 Nigeria boundaries", sourceVersion: "v1", attribution: "GRID3",
+        license: "CC BY 4.0", retrievedAt: new Date("2026-01-01T00:00:00.000Z"),
+        features: [{ geometry, validationStatus: "STRUCTURE_VALIDATED" }],
+      }),
+    },
+  });
+  const result = await createGeographyAdminService({ prismaClient: prisma }).getLgaReferenceBoundary("lga-1");
+  assert.equal(result.available, true);
+  assert.deepEqual(result.geometry, geometry);
+  assert.equal(result.source.license, "CC BY 4.0");
+});
+
+test("LGA reference boundary refuses ambiguous source matches", async () => {
+  const prisma = prismaMock({
+    lGA: { findUnique: async () => ({ id: "lga-1", name: "Ikeja", state: { name: "Lagos" } }) },
+    administrativeBoundaryDataset: {
+      findFirst: async () => ({ features: [{}, {}] }),
+    },
+  });
+  const result = await createGeographyAdminService({ prismaClient: prisma }).getLgaReferenceBoundary("lga-1");
+  assert.equal(result.available, false);
+  assert.equal(result.reason, "AMBIGUOUS_MATCH");
 });

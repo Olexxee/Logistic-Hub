@@ -11,6 +11,15 @@ export function createGeographyAdminRepository({ prismaClient }) {
     updateState: (id, data) => prismaClient.state.update({ where: { id }, data }),
     listLgas: (where = {}) => prismaClient.lGA.findMany({ where, orderBy: { name: "asc" }, include: { state: { include: { country: true } }, _count: { select: { zones: true } } } }),
     findLga: (id) => prismaClient.lGA.findUnique({ where: { id }, include: { state: { include: { country: true } }, _count: { select: { zones: true } } } }),
+    findLatestLgaBoundary: async (lgaName, stateName) => {
+      const dataset = await prismaClient.administrativeBoundaryDataset.findFirst({
+        where: { sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES" },
+        orderBy: [{ retrievedAt: "desc" }, { createdAt: "desc" }],
+        include: { features: { where: { level: "LGA", sourceName: { equals: lgaName, mode: "insensitive" }, parentSourceName: { equals: stateName, mode: "insensitive" } }, take: 2 } },
+      });
+      if (!dataset) return null;
+      return { dataset, features: dataset.features };
+    },
     createLga: (data) => prismaClient.lGA.create({ data }),
     updateLga: (id, data) => prismaClient.lGA.update({ where: { id }, data }),
     deleteLga: (id) => prismaClient.lGA.delete({ where: { id } }),

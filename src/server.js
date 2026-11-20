@@ -6,13 +6,17 @@ import { createOutboxWorker } from "./shared/jobs/outbox-worker.service.js";
 import { createDriverAssignmentExpiryWorker } from "./shared/jobs/driver-assignment-expiry.service.js";
 import { createDriverEligibilityAlertWorker } from "./shared/jobs/driver-eligibility-alert-worker.service.js";
 import { createIntegrationWebhookDeliveryWorker } from "./shared/jobs/integration-webhook-delivery-worker.service.js";
+import { computeWorkerPollDelayMs } from "./shared/jobs/worker-polling.js";
 
 const startedAt = Date.now();
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 const OUTBOX_POLL_INTERVAL_MS = 1_000;
+const OUTBOX_IDLE_POLL_INTERVAL_MS = 30_000;
 const ASSIGNMENT_EXPIRY_POLL_INTERVAL_MS = 30_000;
+const ASSIGNMENT_EXPIRY_IDLE_POLL_INTERVAL_MS = 60_000;
 const DRIVER_ELIGIBILITY_ALERT_POLL_INTERVAL_MS = 60_000;
 const WEBHOOK_DELIVERY_POLL_INTERVAL_MS = 1_000;
+const WEBHOOK_DELIVERY_IDLE_POLL_INTERVAL_MS = 30_000;
 let shutdownPromise;
 let outboxWorker;
 let outboxWorkerTimer;
@@ -72,9 +76,11 @@ function startOutboxWorker() {
 async function pollOutbox() {
   if (outboxWorkerStopping || !outboxWorker) return;
 
+  let hasWork = false;
   outboxWorkerPoll = (async () => {
     try {
-      await outboxWorker.runOnce();
+      const results = await outboxWorker.runOnce();
+      hasWork = results.length > 0;
       outboxWorkerFailures = 0;
     } catch (error) {
       outboxWorkerFailures += 1;
@@ -91,9 +97,13 @@ async function pollOutbox() {
   outboxWorkerPoll = undefined;
 
   if (!outboxWorkerStopping) {
-    const retryDelayMs = outboxWorkerFailures
-      ? Math.min(30_000, OUTBOX_POLL_INTERVAL_MS * (2 ** Math.min(outboxWorkerFailures, 5)))
-      : OUTBOX_POLL_INTERVAL_MS;
+    const retryDelayMs = computeWorkerPollDelayMs({
+      hasWork,
+      consecutiveFailures: outboxWorkerFailures,
+      activeIntervalMs: OUTBOX_POLL_INTERVAL_MS,
+      idleIntervalMs: OUTBOX_IDLE_POLL_INTERVAL_MS,
+      maxFailureDelayMs: 30_000,
+    });
     outboxWorkerTimer = setTimeout(() => void pollOutbox(), retryDelayMs);
     outboxWorkerTimer.unref?.();
   }
@@ -137,9 +147,11 @@ function startWebhookDeliveryWorker() {
 
 async function pollWebhookDeliveries() {
   if (webhookDeliveryStopping || !webhookDeliveryWorker) return;
+  let hasWork = false;
   webhookDeliveryPoll = (async () => {
     try {
-      await webhookDeliveryWorker.runOnce();
+      const results = await webhookDeliveryWorker.runOnce();
+      hasWork = results.length > 0;
       webhookDeliveryFailures = 0;
     } catch (error) {
       webhookDeliveryFailures += 1;
@@ -154,9 +166,13 @@ async function pollWebhookDeliveries() {
   await webhookDeliveryPoll;
   webhookDeliveryPoll = undefined;
   if (!webhookDeliveryStopping) {
-    const delayMs = webhookDeliveryFailures
-      ? Math.min(30_000, WEBHOOK_DELIVERY_POLL_INTERVAL_MS * (2 ** Math.min(webhookDeliveryFailures, 5)))
-      : WEBHOOK_DELIVERY_POLL_INTERVAL_MS;
+    const delayMs = computeWorkerPollDelayMs({
+      hasWork,
+      consecutiveFailures: webhookDeliveryFailures,
+      activeIntervalMs: WEBHOOK_DELIVERY_POLL_INTERVAL_MS,
+      idleIntervalMs: WEBHOOK_DELIVERY_IDLE_POLL_INTERVAL_MS,
+      maxFailureDelayMs: 30_000,
+    });
     webhookDeliveryTimer = setTimeout(() => void pollWebhookDeliveries(), delayMs);
     webhookDeliveryTimer.unref?.();
   }
@@ -234,9 +250,11 @@ function startDriverAssignmentExpiryWorker() {
 
 async function pollDriverAssignmentExpiry() {
   if (assignmentExpiryStopping || !assignmentExpiryWorker) return;
+  let hasWork = false;
   assignmentExpiryPoll = (async () => {
     try {
       const result = await assignmentExpiryWorker.runOnce();
+      hasWork = result.scanned > 0;
       assignmentExpiryFailures = 0;
       if (result.expired > 0) log("info", "driver.assignment.reservations_expired", result);
     } catch (error) {
@@ -252,9 +270,13 @@ async function pollDriverAssignmentExpiry() {
   await assignmentExpiryPoll;
   assignmentExpiryPoll = undefined;
   if (!assignmentExpiryStopping) {
-    const retryDelayMs = assignmentExpiryFailures
-      ? Math.min(5 * 60_000, ASSIGNMENT_EXPIRY_POLL_INTERVAL_MS * (2 ** Math.min(assignmentExpiryFailures, 4)))
-      : ASSIGNMENT_EXPIRY_POLL_INTERVAL_MS;
+    const retryDelayMs = computeWorkerPollDelayMs({
+      hasWork,
+      consecutiveFailures: assignmentExpiryFailures,
+      activeIntervalMs: ASSIGNMENT_EXPIRY_POLL_INTERVAL_MS,
+      idleIntervalMs: ASSIGNMENT_EXPIRY_IDLE_POLL_INTERVAL_MS,
+      maxFailureDelayMs: 5 * 60_000,
+    });
     assignmentExpiryTimer = setTimeout(() => void pollDriverAssignmentExpiry(), retryDelayMs);
     assignmentExpiryTimer.unref?.();
   }

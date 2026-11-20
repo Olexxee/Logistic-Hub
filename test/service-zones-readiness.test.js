@@ -53,6 +53,21 @@ test("readiness marks active overlapping parcel zones blocked for the current se
   assert.equal(result.overlapWarnings[0].affectsCurrentService, true);
 });
 
+test("inactive zone readiness is blocked when it overlaps an active zone offering the same service", async () => {
+  const result = await serviceFor([
+    zone("active-zone"),
+    zone("inactive-candidate", { isActive: false, boundaryGeoJson: squareOverlap }),
+  ]).listReadiness();
+  const candidate = result.zones.find(item => item.id === "inactive-candidate");
+  assert.equal(candidate.zoneActivationReady, false);
+  assert.equal(candidate.blockers.includes("ACTIVE_ZONE_BOUNDARY_OVERLAP"), true);
+  assert.deepEqual(candidate.activationConflicts, [{
+    id: "active-zone",
+    code: "ACTIVE-ZONE",
+    name: "active-zone",
+  }]);
+});
+
 test("readiness treats overlap as a warning when one zone has no effective service availability", async () => {
   const result = await serviceFor([zone("zone-a"), zone("zone-b", { boundaryGeoJson: squareOverlap, availability: false })]).listReadiness();
   assert.equal(result.overlapWarnings[0].severity, "WARNING");
@@ -60,7 +75,7 @@ test("readiness treats overlap as a warning when one zone has no effective servi
   assert.equal(result.zones[0].bookingReady, true);
 });
 
-test("readiness reports missing boundaries, availability, pricing and driver coverage separately", async () => {
+test("parcel zone readiness separates activation from corridor pricing and driver coverage", async () => {
   const result = await serviceFor([
     zone("ready-no-coverage", { coverage: false }),
     zone("missing-boundary", { boundaryGeoJson: null }),
@@ -72,7 +87,10 @@ test("readiness reports missing boundaries, availability, pricing and driver cov
   assert.equal(byId["ready-no-coverage"].bookingReady, true);
   assert.equal(byId["ready-no-coverage"].dispatchCoverageConfigured, false);
   assert.equal(byId["missing-boundary"].blockers.includes("BOUNDARY_MISSING"), true);
-  assert.equal(byId["missing-pricing"].blockers.includes("PRICING_UNAVAILABLE"), true);
+  assert.equal(byId["missing-pricing"].pricingConfigured, false);
+  assert.equal(byId["missing-pricing"].blockers.includes("PRICING_UNAVAILABLE"), false);
+  assert.equal(byId["missing-pricing"].bookingReady, true);
+  assert.equal(byId["missing-pricing"].corridorPricingRequired, true);
   assert.equal(byId["inactive-availability"].blockers.includes("SERVICE_AVAILABILITY_INACTIVE"), true);
   assert.equal(byId["inactive-geography"].blockers.includes("GEOGRAPHY_INACTIVE"), true);
   assert.equal(result.summary.zonesWithoutDispatchCoverage, 1);

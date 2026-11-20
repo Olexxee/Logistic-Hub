@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PACKAGE_CATEGORY_IDS } from "../../shared/domain/package-categories.js";
 
 const id = z.string().trim().min(1).max(128);
 const coordinates = z.object({
@@ -8,7 +9,7 @@ const coordinates = z.object({
 
 const packageSchema = z.object({
   externalPackageRef: z.string().trim().min(1).max(100).optional(),
-  packageCategory: z.string().trim().min(2).max(80),
+  packageCategory: z.enum(PACKAGE_CATEGORY_IDS),
   description: z.string().trim().max(500).optional(),
   weightGrams: z.number().int().positive().max(100_000_000).optional(),
   lengthMm: z.number().int().positive().max(1_000_000).optional(),

@@ -83,8 +83,21 @@ test("activation rejects enabled service availability outside its effective wind
   assert.equal(f.updateCalls, 0);
 });
 
-test("activation rejects missing effective service pricing", async () => {
+test("parcel zone activation does not require a corridor tariff", async () => {
   const f = fixture({ zoneActive: false, pricingRules: [] });
+  const result = await f.service.setActive("zone-1", true, "admin-1");
+  assert.equal(result.isActive, true);
+  assert.equal(f.auditEvents.length, 1);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, null);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].corridorTariffRequiredForActivation, false);
+});
+
+test("non-parcel service activation still requires effective PricingRule coverage", async () => {
+  const f = fixture({
+    zoneActive: false,
+    availability: [{ id: "availability-1", serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }],
+    pricingRules: [],
+  });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "PRICING_UNAVAILABLE", statusCode: 409 });
   assert.equal(f.updateCalls, 0);
   assert.equal(f.auditEvents.length, 0);
@@ -110,7 +123,8 @@ test("successful activation records the service-specific readiness snapshot", as
   assert.equal(result.isActive, true);
   assert.equal(f.auditEvents.length, 1);
   assert.equal(f.auditEvents[0].metadata.activationReadiness[0].serviceType, "PARCEL_DELIVERY");
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, true);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, null);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].corridorTariffRequiredForActivation, false);
 });
 
 test("availability can be configured before a zone is activated", async () => {
@@ -180,4 +194,28 @@ test("service zone creation cannot bypass the readiness-checked activation actio
   });
   assert.equal(f.updateCalls, 0);
   assert.equal(f.auditEvents.length, 0);
+});
+
+
+test("admin route pricing options expose valid inactive zones for draft setup only", async () => {
+  const prismaClient = {
+    serviceZone: {
+      findMany: async () => [{
+        id: "zone-1",
+        code: "ZONE1",
+        name: "Central Zone",
+        isActive: false,
+        boundaryGeoJson: square,
+        state: { id: "state-1", code: "NG-LA", name: "Lagos", isActive: true, country: { isActive: true } },
+        availability: [],
+      }],
+    },
+  };
+  const service = createServiceZonesAdminService({ prismaClient, clock: () => now });
+  const [zone] = await service.listRoutePricingOptions();
+  assert.equal(zone.draftEligible, true);
+  assert.equal(zone.routeAvailabilityEligible, false);
+  assert.equal(zone.boundary.status, "VALID");
+  assert.equal(zone.isActive, false);
+  assert.equal(zone.parcelAvailabilityEffective, false);
 });

@@ -8,7 +8,7 @@ const base = {
   scope: "LOCAL_ZONE",
   serviceZoneId: "zone-1",
   legType: "LOCAL_PICKUP",
-  parcelCategory: "GENERAL",
+  parcelCategory: "other",
   minWeightGrams: 1,
   maxWeightGrams: 1000,
   currency: "ngn",
@@ -61,4 +61,10 @@ test("availability accepts only a valid scope locator and bounded effective wind
 
 test("availability locator scope is mandatory", () => {
   assert.equal(availabilitySchema.safeParse({ isEnabled: false, reason: "Disable coverage" }).success, false);
+});
+
+test("operational tariffs reject unsupported package categories", () => {
+ for (const parcelCategory of ["food", "fragile", "GENERAL"]) {
+  assert.equal(tariffSchema.safeParse({...base, parcelCategory}).success, false, parcelCategory);
+ }
 });

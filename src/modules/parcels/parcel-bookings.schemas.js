@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PACKAGE_CATEGORY_IDS } from "../../shared/domain/package-categories.js";
 
 const coordinatesSchema = z.object({
   latitude: z.number().finite().min(-90).max(90),
@@ -8,7 +9,7 @@ const coordinatesSchema = z.object({
 const minorAmountSchema = z.string().regex(/^(0|[1-9][0-9]{0,14})$/);
 const packageSchema = z.object({
   externalPackageRef: z.string().trim().min(1).max(128).optional(),
-  packageCategory: z.string().trim().min(1).max(80),
+  packageCategory: z.enum(PACKAGE_CATEGORY_IDS),
   description: z.string().trim().max(2000).optional(),
   weightGrams: z.number().int().positive().max(1_000_000).optional(),
   lengthMm: z.number().int().positive().max(100_000).optional(),
@@ -28,7 +29,6 @@ const packageSchema = z.object({
 });
 
 export const createParcelBookingSchema = z.object({
-  // Optional compatibility hints only; the backend resolves authoritative zones from coordinates.
   pickupServiceZoneId: z.string().trim().min(1).max(128).optional(),
   destinationServiceZoneId: z.string().trim().min(1).max(128).optional(),
   pickupStateId: z.string().trim().min(1).max(128).optional(),
@@ -42,8 +42,7 @@ export const createParcelBookingSchema = z.object({
   destination: coordinatesSchema,
   recipientName: z.string().trim().min(1).max(160),
   recipientPhone: z.string().trim().min(7).max(32),
-  // Legacy single-package fields remain accepted during the client migration.
-  parcelCategory: z.string().trim().min(1).max(80).optional(),
+  parcelCategory: z.enum(PACKAGE_CATEGORY_IDS).optional(),
   parcelDescription: z.string().trim().max(2000).optional(),
   parcelSize: z.string().trim().min(1).max(80).optional(),
   weightGrams: z.number().int().positive().max(1_000_000).optional(),
@@ -51,7 +50,6 @@ export const createParcelBookingSchema = z.object({
   widthMm: z.number().int().positive().max(100_000).optional(),
   heightMm: z.number().int().positive().max(100_000).optional(),
   declaredValueMinor: minorAmountSchema.optional(),
-  // Canonical package representation for new clients; package assessment is server-owned.
   packages: z.array(packageSchema).min(1).max(10).optional(),
   handlingInstructions: z.string().trim().max(1000).optional(),
 }).strict().superRefine((booking, ctx) => {

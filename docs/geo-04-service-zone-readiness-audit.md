@@ -10,13 +10,17 @@ Give Admin a read-only operational audit before enabling parcel service in a zon
 ## API
 
 - `GET /api/v1/service-zones/admin/readiness?serviceType=PARCEL_DELIVERY`
+- `GET /api/v1/service-zones/admin/route-pricing-options` returns Nigeria service zones with boundary, activation and parcel-availability eligibility for the admin direct-route pricing workspace. Inactive zones with valid saved boundaries are selectable for draft tariffs only.
 - Requires authentication and `ADMIN` role.
 - `serviceType` defaults to `PARCEL_DELIVERY` and accepts the existing `ServiceType` enum.
 - The endpoint is read-only. It does not change zone activation, availability, pricing, boundaries, driver coverage, or bookings.
 
 ## Readiness semantics
 
-- `bookingReady` requires an active zone, active state/country, valid boundary, currently effective availability for the requested service, and at least one effective zone-specific or global fallback pricing rule.
+- Geographic zone activation requires active state/country, a valid saved boundary, currently effective service availability, and no blocking active-boundary overlap.
+- For `PARCEL_DELIVERY`, activation does **not** require a `PricingRule` or a corridor tariff. Direct corridor pricing is configured separately through `PlatformRouteAvailability` and `PlatformRouteRate`; a corridor can only be enabled and its tariff published when both endpoint zones are active and parcel-serviceable.
+- Other service types retain the effective zone-specific or global `PricingRule` activation prerequisite.
+- `bookingReady` remains a legacy readiness field; use `zoneActivationReady` to identify whether the zone's geographic/service prerequisites are satisfied. It does not prove that a directed corridor has an active tariff.
 - Missing and invalid boundaries are separate blockers.
 - Overlap/touching between active, geographically active boundaries is reported as a warning when the two zones are not both currently available for the requested service.
 - An overlap is a blocking issue for both zones when both currently have effective availability for the requested service. This reflects GEO-03 booking-time ambiguity behavior.
@@ -36,7 +40,7 @@ No new environment variable or package is introduced in GEO-04. The Maps browser
 
 ## Validation and rollout
 
-Automated tests cover overlapping, touching, disjoint, and hole-contained polygons; active overlap blocking; overlap warnings when one zone is not currently available; missing/invalid boundaries; inactive geography/availability; pricing absence; and driver coverage reporting.
+Automated tests cover overlapping, touching, disjoint, and hole-contained polygons; active overlap blocking; overlap warnings when one zone is not currently available; missing/invalid boundaries; inactive geography/availability; non-parcel pricing absence; parcel activation without a corridor tariff; and driver coverage reporting.
 
 Before production readiness is claimed:
 

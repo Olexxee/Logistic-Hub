@@ -76,6 +76,15 @@ export function createGeographyAdminService({ prismaClient }) {
       });
     },
     listLgas: stateId => read.listLgas(stateId ? { stateId } : {}),
+    async getLgaReferenceBoundary(id) {
+      const lga = await read.findLga(id);
+      if (!lga) return null;
+      const match = await read.findLatestLgaBoundary(lga.name, lga.state.name);
+      if (!match || match.features.length !== 1) return { available: false, reason: match?.features.length > 1 ? "AMBIGUOUS_MATCH" : "BOUNDARY_NOT_AVAILABLE", lga: { id: lga.id, name: lga.name, stateName: lga.state.name } };
+      const feature = match.features[0];
+      if (feature.validationStatus !== "STRUCTURE_VALIDATED") return { available: false, reason: "BOUNDARY_NOT_VALIDATED", lga: { id: lga.id, name: lga.name, stateName: lga.state.name } };
+      return { available: true, lga: { id: lga.id, name: lga.name, stateName: lga.state.name }, geometry: feature.geometry, source: { name: match.dataset.sourceName, version: match.dataset.sourceVersion, attribution: match.dataset.attribution, license: match.dataset.license, retrievedAt: match.dataset.retrievedAt } };
+    },
     async createLga(input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const state = await r.findState(input.stateId); if (!state) return null;

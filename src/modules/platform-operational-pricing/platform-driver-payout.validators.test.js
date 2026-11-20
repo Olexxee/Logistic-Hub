@@ -10,7 +10,7 @@ import {
 const valid = {
   serviceZoneId: "zone-1",
   legType: "LOCAL_PICKUP",
-  parcelCategory: "GENERAL",
+  parcelCategory: "other",
   minWeightGrams: 0,
   maxWeightGrams: 1000,
   currency: "ngn",
@@ -45,4 +45,10 @@ test("rejects unknown properties and malformed list filters", () => {
   assert.equal(driverPayoutListSchema.safeParse({ status: "PENDING" }).success, false);
   assert.equal(driverPayoutReasonSchema.safeParse({ reason: "ok" }).success, false);
   assert.equal(driverPayoutRuleIdSchema.safeParse({ ruleId: "" }).success, false);
+});
+
+test("driver payout rules reject unsupported package categories", () => {
+ for (const parcelCategory of ["food", "fragile", "GENERAL"]) {
+  assert.equal(driverPayoutRuleSchema.safeParse({...valid, parcelCategory}).success, false, parcelCategory);
+ }
 });
