@@ -76,3 +76,27 @@ test("sender geography assertions require State and LGA IDs as a pair for each e
   assert.equal(createParcelBookingSchema.safeParse({ ...validBooking, pickupStateId: "state-a" }).success, false);
   assert.equal(createParcelBookingSchema.safeParse({ ...validBooking, destinationLgaId: "lga-b" }).success, false);
 });
+
+test("new parcel requests accept only the four supported contents categories", () => {
+  for (const category of ["documents", "clothing", "electronics", "other"]) {
+    assert.equal(createParcelBookingSchema.safeParse({
+      ...validBooking,
+      parcelCategory: category,
+    }).success, true, category);
+  }
+  for (const category of ["food", "fragile", "box", "DOCUMENTS", "STANDARD"]) {
+    assert.equal(createParcelBookingSchema.safeParse({
+      ...validBooking,
+      parcelCategory: category,
+    }).success, false, category);
+  }
+  const { parcelCategory, parcelSize, ...base } = validBooking;
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...base,
+    packages: [{ packageCategory: "food", weightGrams: 500 }],
+  }).success, false);
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...base,
+    packages: [{ packageCategory: "fragile", weightGrams: 500 }],
+  }).success, false);
+});
