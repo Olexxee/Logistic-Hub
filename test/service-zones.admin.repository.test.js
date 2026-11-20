@@ -33,6 +33,7 @@ test("route pricing zone options include inactive zones and expose boundary and 
   };
   const repository = createServiceZonesAdminRepository({ prismaClient });
   await repository.listRoutePricingOptions({ serviceType: "PARCEL_DELIVERY" });
+  assert.deepEqual(receivedArgs.where, { state: { country: { code: "NG" } } });
   assert.equal(receivedArgs.select.boundaryGeoJson, true);
   assert.equal(receivedArgs.select.isActive, true);
   assert.deepEqual(receivedArgs.select.availability.where, { serviceType: "PARCEL_DELIVERY" });
