@@ -46,3 +46,9 @@ test("rejects unknown properties and malformed list filters", () => {
   assert.equal(driverPayoutReasonSchema.safeParse({ reason: "ok" }).success, false);
   assert.equal(driverPayoutRuleIdSchema.safeParse({ ruleId: "" }).success, false);
 });
+
+test("driver payout rules reject unsupported package categories", () => {
+ for (const parcelCategory of ["food", "fragile", "GENERAL"]) {
+  assert.equal(driverPayoutRuleSchema.safeParse({...valid, parcelCategory}).success, false, parcelCategory);
+ }
+});
