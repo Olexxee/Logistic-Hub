@@ -24,6 +24,14 @@ export function createServiceZonesAdminController({ prismaClient }) {
       try { return res.status(200).json({ success: true, data: await service.listReadiness(parsed.data.serviceType) }); }
       catch (error) { return next(error); }
     },
+    routePricingOptions: async (req, res, next) => {
+      try {
+        return res.status(200).json({
+          success: true,
+          data: { items: await service.listRoutePricingOptions("PARCEL_DELIVERY") },
+        });
+      } catch (error) { return next(error); }
+    },
     list: async (req, res, next) => {
       try { return res.status(200).json({ success: true, data: { items: await service.list() } }); }
       catch (error) { return next(error); }
