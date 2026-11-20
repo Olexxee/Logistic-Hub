@@ -1,7 +1,7 @@
 import { ConflictError, NotFoundError } from "../../shared/http/app-error.js";
+import { createCustomerAddressesRepository } from "./customer-addresses.repository.js";
 
 const MAX_CUSTOMER_SAVED_ADDRESSES = 20;
-import { createCustomerAddressesRepository } from "./customer-addresses.repository.js";
 
 function view(address) {
   return {
