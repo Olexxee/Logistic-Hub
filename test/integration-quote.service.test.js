@@ -15,9 +15,9 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     agreement: { id: "partner_agreement_1", partner: { id: "partner_1", displayName: "Contracted carrier" } },
   };
   const rates = [
-    { id: "rate_box", rateCardId: "card_1", parcelCategory: "box", minWeightGrams: 0, maxWeightGrams: 10000,
+    { id: "rate_box", rateCardId: "card_1", parcelCategory: "electronics", minWeightGrams: 0, maxWeightGrams: 10000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 2500n, estimatedTransitMinutes: 180, rateCard },
-    { id: "rate_carton", rateCardId: "card_1", parcelCategory: "carton", minWeightGrams: 0, maxWeightGrams: 20000,
+    { id: "rate_carton", rateCardId: "card_1", parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 4000n, estimatedTransitMinutes: 240, rateCard },
   ];
   const alternateRateCard = {
@@ -25,9 +25,9 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     agreement: { id: "partner_agreement_2", partner: { id: "partner_2", displayName: "Alternate carrier" } },
   };
   rates.push(
-    { id: "rate_box_alt", rateCardId: "card_2", parcelCategory: "box", minWeightGrams: 0, maxWeightGrams: 10000,
+    { id: "rate_box_alt", rateCardId: "card_2", parcelCategory: "electronics", minWeightGrams: 0, maxWeightGrams: 10000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 3000n, estimatedTransitMinutes: 150, rateCard: alternateRateCard },
-    { id: "rate_carton_alt", rateCardId: "card_2", parcelCategory: "carton", minWeightGrams: 0, maxWeightGrams: 20000,
+    { id: "rate_carton_alt", rateCardId: "card_2", parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 4500n, estimatedTransitMinutes: 200, rateCard: alternateRateCard },
   );
   const tx = {
@@ -128,8 +128,8 @@ const baseInput = {
   destinationAddress: "Recipient address", destination: { latitude: 7.4, longitude: 3.9 },
   recipientName: "Recipient", recipientPhone: "08012345678",
   packages: [
-    { externalPackageRef: "carton-1", packageCategory: "box", weightGrams: 1000 },
-    { externalPackageRef: "carton-2", packageCategory: "carton", weightGrams: 2000 },
+    { externalPackageRef: "carton-1", packageCategory: "electronics", weightGrams: 1000 },
+    { externalPackageRef: "carton-2", packageCategory: "documents", weightGrams: 2000 },
   ],
   expiresInMinutes: 60,
 };
@@ -157,9 +157,9 @@ test("quote session prices every package against one contracted rate card", asyn
 test("hub-assisted routes require fixed local pickup and final-mile pricing before quote options are offered", async () => {
   const hubs = [
     { id: "origin_hub", name: "Origin Hub", serviceZoneId: "zone_a", latitude: 6.51, longitude: 3.31,
-      acceptedParcelTypes: ["box", "carton"], capacityConfig: { maxParcels: 10 } },
+      acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
     { id: "destination_hub", name: "Destination Hub", serviceZoneId: "zone_b", latitude: 7.41, longitude: 3.91,
-      acceptedParcelTypes: ["box", "carton"], capacityConfig: { maxParcels: 10 } },
+      acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
   ];
   const { prismaClient, state } = mockPrisma({ hubs });
   const service = createIntegrationQuoteService({ prismaClient });
@@ -177,10 +177,10 @@ test("hub-assisted routes require fixed local pickup and final-mile pricing befo
 
 test("local direct routes use one active platform tariff per package and keep driver payout private", async () => {
   const platformRates = [
-    { id: "platform_rate_box", version: 2, parcelCategory: "box", minWeightGrams: 1, maxWeightGrams: 1000,
+    { id: "platform_rate_box", version: 2, parcelCategory: "electronics", minWeightGrams: 1, maxWeightGrams: 1000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 2500n,
       platformChargeMinor: 300n, driverPayoutMinor: 1800n, estimatedTransitMinutes: 60 },
-    { id: "platform_rate_carton", version: 1, parcelCategory: "carton", minWeightGrams: 1001, maxWeightGrams: 3000,
+    { id: "platform_rate_carton", version: 1, parcelCategory: "documents", minWeightGrams: 1001, maxWeightGrams: 3000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 4000n,
       platformChargeMinor: 400n, driverPayoutMinor: 2800n, estimatedTransitMinutes: 90 },
   ];
@@ -218,7 +218,7 @@ test("local direct route without explicit corridor approval remains unavailable"
 test("missing declared weight creates a measurement-required session without price options", async () => {
   const { prismaClient, state } = mockPrisma();
   const service = createIntegrationQuoteService({ prismaClient });
-  const input = { ...baseInput, externalReference: "order-1002", packages: [{ packageCategory: "box" }] };
+  const input = { ...baseInput, externalReference: "order-1002", packages: [{ packageCategory: "electronics" }] };
   const result = await service.createQuote({ client, idempotencyKey: "quote-create-002", input });
   assert.equal(result.body.quoteSession.status, "REQUIRES_MEASUREMENT");
   assert.equal(result.body.options.length, 0);
@@ -271,9 +271,9 @@ test("quote creation refuses billing models whose financial workflows are not im
 
 const hubAssistedHubs = [
   { id: "hub_origin", name: "Origin hub", serviceZoneId: "zone_a", latitude: 6.51, longitude: 3.31,
-    acceptedParcelTypes: ["box", "carton"], capacityConfig: { maxParcels: 20 } },
+    acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 20 } },
   { id: "hub_destination", name: "Destination hub", serviceZoneId: "zone_b", latitude: 7.39, longitude: 3.89,
-    acceptedParcelTypes: ["box", "carton"], capacityConfig: { maxParcels: 20 } },
+    acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 20 } },
 ];
 
 function hubOperationalTariffs() {
@@ -285,11 +285,11 @@ function hubOperationalTariffs() {
   ];
   for (const [index, locator] of scopes.entries()) {
     rows.push(
-      { id: `tariff_${index}_box`, version: 1, ...locator, parcelCategory: "box",
+      { id: `tariff_${index}_box`, version: 1, ...locator, parcelCategory: "electronics",
         minWeightGrams: 1, maxWeightGrams: 1000, maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
         currency: "NGN", customerChargeMinor: 1000n, platformChargeMinor: 100n,
         effectiveFrom: new Date("2026-01-01T00:00:00Z"), effectiveUntil: null, status: "ACTIVE" },
-      { id: `tariff_${index}_carton`, version: 1, ...locator, parcelCategory: "carton",
+      { id: `tariff_${index}_carton`, version: 1, ...locator, parcelCategory: "documents",
         minWeightGrams: 1001, maxWeightGrams: 3000, maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
         currency: "NGN", customerChargeMinor: 2000n, platformChargeMinor: 200n,
         effectiveFrom: new Date("2026-01-01T00:00:00Z"), effectiveUntil: null, status: "ACTIVE" },

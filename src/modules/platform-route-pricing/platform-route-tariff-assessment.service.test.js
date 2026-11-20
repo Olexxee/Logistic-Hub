@@ -5,7 +5,7 @@ import { assessPlatformRouteTariffs, rateFitsPackage } from "./platform-route-ta
 const now = new Date("2026-11-13T12:00:00.000Z");
 const routeSnapshot = { originServiceZoneId: "origin", destinationServiceZoneId: "destination" };
 const pkg = (overrides = {}) => ({
-  packageCategory: "GENERAL",
+  packageCategory: "other",
   weightGrams: 1500,
   lengthMm: 200,
   widthMm: 150,
@@ -15,7 +15,7 @@ const pkg = (overrides = {}) => ({
 const rate = (overrides = {}) => ({
   id: "rate-1",
   version: 1,
-  parcelCategory: "GENERAL",
+  parcelCategory: "other",
   minWeightGrams: 1001,
   maxWeightGrams: 3000,
   maxLengthMm: 300,
@@ -128,4 +128,11 @@ test("ignores legacy noncanonical active tariff ranges", async () => {
   const { tx } = transaction({ rates: [rate({ minWeightGrams: 1000, maxWeightGrams: 3000 })] });
   const result = await assess(tx);
   assert.equal(result.status, "NO_COVERAGE");
+});
+
+test("other requires an explicit other tariff and never falls back to another category", async () => {
+  const { tx } = transaction({ rates: [rate({ parcelCategory: "electronics" })] });
+  const result = await assess(tx, [pkg({ packageCategory: "other" })]);
+  assert.equal(result.status, "NO_COVERAGE");
+  assert.equal(result.options.length, 0);
 });
