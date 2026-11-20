@@ -173,3 +173,54 @@ Work can proceed in parallel after agreeing on the shared API contract. Backend 
 - Whether candidate corridors should be suggested from demand/settlement data or entered manually by operations.
 
 Do not create or activate additional production zones, alter existing boundaries, or publish tariffs as part of this documentation decision.
+
+
+## 11. Confirmed product direction — retain zone-to-zone routing
+
+**Decision confirmed:** Continue with the existing service-zone and directed zone-to-zone routing model. Do not introduce parent/child geographic regions, nested-zone precedence, or a new route-discovery pricing model as part of this work.
+
+A service zone can offer **multiple service types**. A zone is the geographic coverage unit; service availability is configured per zone and service type. For example, the same Ife service zone may offer parcel delivery and other supported services when the operational prerequisites for each service are met. Enabling one service must not implicitly enable every other service.
+
+The route-pricing model remains:
+- Resolve an origin coordinate to its service zone.
+- Resolve a destination coordinate to its service zone.
+- Select the applicable service/pricing engine.
+- For `LOCAL_DIRECT`, assess the explicit directed origin-zone → destination-zone corridor and its matching tariff.
+- Keep reverse-direction pricing explicit.
+- Keep `HUB_ASSISTED` and `END_TO_END` on their existing separate pricing contracts.
+
+A boundary covering a broad area is still valid when that entire area is intended to behave as one service zone. It will not create internal route pairs between towns contained by that same zone. If internal journeys need separate origin/destination pricing, those locations must be represented by distinct non-overlapping service zones under the current model.
+
+### Scope clarification
+
+The work documented in GEO-05 is limited to making the current model correct and easier to operate:
+- Correct overlap/readiness consistency.
+- Reuse geographic eligibility checks across activation and route availability.
+- Preserve multiple service types per zone and validate readiness independently per service.
+- Improve route-zone selection and explain eligibility.
+- Establish canonical parcel categories after tracing existing package/booking values.
+- Improve map search, point inspection, boundary drawing, and conflict feedback without introducing nested-zone semantics.
+
+**Out of scope for this implementation:**
+- Parent-region/child-zone hierarchy.
+- Allowing nested active polygons for the same service.
+- Automatic generation of every possible road route inside a polygon.
+- Replacing zone-to-zone pricing with address-to-address or road-distance pricing.
+- Automatically creating service zones from geocoded places.
+
+### Updated work split
+
+| Workstream | Scope | Acceptance criteria |
+|---|---|---|
+| A. GEO readiness correctness | Evaluate activation conflicts for inactive candidates; return blocker codes and conflicting zone details; apply checks per service type | Readiness and activation agree for each service; same-service overlap is blocked; different service types are assessed independently where the existing model permits |
+| B. Route eligibility | Reuse the authoritative GEO checks when enabling route availability and publishing tariffs | Both endpoints must be eligible for the relevant service; draft tariff preparation remains possible for valid inactive zones; directed route semantics are unchanged |
+| C. Package category contract | Trace and unify existing package-category values across quotes, bookings, pricing engines, and integrations | Route tariffs use the same canonical category values as the parcel/quote domain |
+| D. Service-area admin UX | Improve place search, map inspection, polygon drawing, and pre-save/pre-activation conflict feedback | Admin can understand which locations a zone covers and which service is blocked, without device geolocation |
+| E. Route-pricing admin UX | Searchable zone selectors, service/category context, eligibility reasons, and mobile layout | Admin can configure explicit zone-to-zone corridors without guessing category strings or endpoint eligibility |
+| F. Verification | Test multi-service zones, per-service overlaps, activation/readiness parity, route availability, tariff lifecycle, and UI regressions | CI passes; existing pricing-engine boundaries remain intact; no production boundary or activation changes without approval |
+
+### Service-type overlap rule
+
+Overlap must be assessed in the context of the service being activated or offered. Two zones overlapping geographically is not automatically a conflict if they offer different service types and the coordinate resolver can unambiguously resolve the requested service. For the **same service type**, overlapping active zones remain blocked under the current flat-zone resolution model.
+
+The implementation must confirm that coordinate resolution is service-aware before relaxing any overlap rule. If it is not, retain the current conservative rule until resolution can safely distinguish service types. Do not weaken overlap protection based on this product decision alone.
