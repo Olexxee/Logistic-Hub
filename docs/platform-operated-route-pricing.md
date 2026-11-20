@@ -10,7 +10,7 @@
 
 ## Completion and payout review
 
-A driver who becomes ineligible after taking custody must still be able to complete the delivery through the recipient-verification flow; the parcel must not be stranded. The completion transaction records the in-custody eligibility exception and sets `payoutReviewRequired` on that assignment. It must not create the automatic PENDING driver payout. Operations must review and clear the payout hold through the authorized review workflow before payout creation can proceed.
+A driver who becomes ineligible after taking custody must still be able to complete the delivery through the recipient-verification flow; the parcel must not be stranded. The completion transaction records the in-custody eligibility exception and sets `payoutReviewRequired` on that assignment. It must not create the automatic PENDING driver payout. Operations review is required before any manual payout decision. The current API does not expose a dedicated payout-review release action; do not treat this flag as an automatically clearable hold.
 
 This exception does not waive existing safety holds, and it does not authorize settlement or a bank transfer.
 
