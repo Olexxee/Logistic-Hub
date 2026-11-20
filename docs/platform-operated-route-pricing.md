@@ -8,6 +8,10 @@
 - Driver payout is stored independently and is never calculated by subtracting a margin from the customer charge or copied from it.
 - Driver eligibility, dispatch capacity and operational readiness remain separate controls. A published tariff is not dispatch authorization.
 
+## Deferred regression tracking
+
+The remaining failures from the 20 November 2026 full local test run are tracked in [the deferred local test defect register](./deferred-local-test-defects.md). The route-rate category validation failure is addressed in the current feature branch; it remains pending targeted test execution.
+
 ## Parcel category policy
 
 New platform route tariffs accept only the canonical package categories: `documents`, `clothing`, `electronics`, and `other`. Category matching is exact and case-sensitive after trimming surrounding whitespace. `food`, `fragile`, legacy labels such as `STANDARD`, and arbitrary strings are not accepted for new tariffs. `fragile` is a handling attribute, not a contents category. Existing historical tariff snapshots remain readable; this validation does not rewrite stored data or introduce a Prisma enum migration.
