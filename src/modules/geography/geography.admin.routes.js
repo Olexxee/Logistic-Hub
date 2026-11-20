@@ -7,7 +7,7 @@ export function createGeographyAdminRouter({prismaClient=prisma,authMiddleware=r
  router.use(authMiddleware,admin);
  router.get("/countries",c.listCountries); router.post("/countries",c.createCountry); router.patch("/countries/:id",c.updateCountry); router.patch("/countries/:id/status",c.setCountryActive);
  router.get("/states",c.listStates); router.post("/states",c.createState); router.patch("/states/:id",c.updateState); router.patch("/states/:id/status",c.setStateActive);
- router.get("/lgas",c.listLgas); router.post("/lgas",c.createLga); router.patch("/lgas/:id",c.updateLga); router.delete("/lgas/:id",c.deleteLga);
+ router.get("/lgas",c.listLgas); router.get("/lgas/:id/reference-boundary",c.getLgaReferenceBoundary); router.post("/lgas",c.createLga); router.patch("/lgas/:id",c.updateLga); router.delete("/lgas/:id",c.deleteLga);
  return router;
 }
 export const geographyAdminRouter=createGeographyAdminRouter();
