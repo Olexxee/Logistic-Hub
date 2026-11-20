@@ -10,7 +10,7 @@ Customer-owned saved addresses are reusable booking conveniences. They are not p
 - Store a Maps-verified formatted Nigerian address and selected coordinates.
 - Optional state/LGA references, apartment or unit, floor, and delivery instructions.
 - At most one preferred pickup address per customer, enforced by a partial unique database index.
-- The first saved address becomes preferred unless the customer explicitly marks another address preferred.
+- The first saved address becomes preferred unless the customer explicitly marks another address preferred. Up to 20 addresses are allowed per customer.
 - Deleting a preferred address promotes the oldest remaining address.
 - All reads and mutations are scoped to the authenticated CUSTOMER user.
 - Historical ParcelBooking pickup/destination snapshots are never updated when an address changes or is deleted.
@@ -25,7 +25,7 @@ Customer-owned saved addresses are reusable booking conveniences. They are not p
 | PATCH | /api/v1/customer/addresses/:addressId | Update an owned saved address |
 | DELETE | /api/v1/customer/addresses/:addressId | Delete an owned saved address |
 
-The API returns the selected coordinates and optional address metadata. It does not return route coverage, quote values, or serviceability guarantees.
+The API returns the selected coordinates and optional address metadata. It does not return route coverage, quote values, or serviceability guarantees. The booking API separately stores pickup and destination instructions so saved apartment/floor/access details remain attached to the correct stop.
 
 ## Customer UX
 
