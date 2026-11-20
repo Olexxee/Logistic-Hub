@@ -72,7 +72,10 @@ test("readiness treats overlap as a warning when one zone has no effective servi
   const result = await serviceFor([zone("zone-a"), zone("zone-b", { boundaryGeoJson: squareOverlap, availability: false })]).listReadiness();
   assert.equal(result.overlapWarnings[0].severity, "WARNING");
   assert.equal(result.overlapWarnings[0].affectsCurrentService, false);
+  assert.equal(result.overlapWarnings[0].code, "ACTIVE_ZONE_BOUNDARY_OVERLAP");
   assert.equal(result.zones[0].bookingReady, true);
+  assert.equal(result.zones[1].bookingReady, false);
+  assert.equal(result.zones[0].blockers.includes("ACTIVE_ZONE_BOUNDARY_OVERLAP"), false);
 });
 
 test("parcel zone readiness separates activation from corridor pricing and driver coverage", async () => {
