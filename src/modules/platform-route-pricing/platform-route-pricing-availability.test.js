@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import { availabilityListSchema } from "./platform-route-pricing.validators.js";
 import { createPlatformRoutePricingService } from "./platform-route-pricing.service.js";
 
+const validBoundary = {
+  type: "Polygon",
+  coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]],
+};
+
 test("availability list filters accept only supported directed-route filters", () => {
   assert.equal(availabilityListSchema.safeParse({}).success, true);
   assert.equal(availabilityListSchema.safeParse({
@@ -90,4 +95,69 @@ test("enabling a directed route rejects inactive or boundary-less endpoint zones
     reason: "Enable this directed corridor",
   }, "admin-1"), { code: "ENDPOINT_ZONE_UNAVAILABLE" });
   assert.equal(availabilityWriteCalled, false);
+});
+
+
+test("draft tariff creation accepts valid inactive endpoint zones", async () => {
+  const zoneRows = [
+    { id: "origin-zone", isActive: false, boundaryGeoJson: validBoundary },
+    { id: "destination-zone", isActive: false, boundaryGeoJson: validBoundary },
+  ];
+  const service = createPlatformRoutePricingService({
+    prismaClient: {
+      $transaction: async callback => callback({
+        serviceZone: { findMany: async () => zoneRows },
+        platformRouteRate: {
+          findFirst: async () => null,
+          create: async ({ data }) => ({ id: "draft-rate", status: "DRAFT", ...data }),
+        },
+        operationalAuditEvent: { create: async ({ data }) => ({ id: "audit-1", ...data }) },
+      }),
+    },
+  });
+  const result = await service.create({
+    originServiceZoneId: "origin-zone",
+    destinationServiceZoneId: "destination-zone",
+    serviceType: "PARCEL_DELIVERY",
+    parcelCategory: "STANDARD",
+    minWeightGrams: 1,
+    maxWeightGrams: 1000,
+    currency: "NGN",
+    customerTransportChargeMinor: "150000",
+    platformChargeMinor: "5000",
+    driverPayoutMinor: "100000",
+    effectiveFrom: new Date("2026-11-20T00:00:00.000Z"),
+    reason: "Prepare the corridor tariff",
+  }, "admin-1");
+  assert.equal(result.id, "draft-rate");
+  assert.equal(result.status, "DRAFT");
+});
+
+test("draft tariff creation rejects endpoint zones without valid saved boundaries", async () => {
+  const service = createPlatformRoutePricingService({
+    prismaClient: {
+      $transaction: async callback => callback({
+        serviceZone: {
+          findMany: async () => [
+            { id: "origin-zone", boundaryGeoJson: null },
+            { id: "destination-zone", boundaryGeoJson: validBoundary },
+          ],
+        },
+      }),
+    },
+  });
+  await assert.rejects(service.create({
+    originServiceZoneId: "origin-zone",
+    destinationServiceZoneId: "destination-zone",
+    serviceType: "PARCEL_DELIVERY",
+    parcelCategory: "STANDARD",
+    minWeightGrams: 1,
+    maxWeightGrams: 1000,
+    currency: "NGN",
+    customerTransportChargeMinor: "150000",
+    platformChargeMinor: "5000",
+    driverPayoutMinor: "100000",
+    effectiveFrom: new Date("2026-11-20T00:00:00.000Z"),
+    reason: "Prepare the corridor tariff",
+  }, "admin-1"), { code: "PLATFORM_ROUTE_RATE_NOT_FOUND" });
 });
