@@ -121,7 +121,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           availability: availability ? { isEnabled: availability.isEnabled, startsAt: availability.startsAt, endsAt: availability.endsAt, effective: availabilityEffective } : null,
           pricingConfigured, enabledDriverCoverageCount,
           bookingReady: blockers.length === 0,
-          zoneActivationReady: blockers.every(code => code !== "ZONE_INACTIVE"),
+          zoneActivationReady: blockers.every(code => code === "ZONE_INACTIVE"),
           corridorPricingRequired: serviceType === "PARCEL_DELIVERY",
           corridorPricingConfigured: null,
           dispatchCoverageConfigured: enabledDriverCoverageCount > 0,
