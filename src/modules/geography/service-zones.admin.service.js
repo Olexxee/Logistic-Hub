@@ -135,23 +135,31 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         zone.boundary.status === "VALID" &&
         zone.availability?.effective;
 
-      // Active-active conflicts affect current coordinate resolution and booking readiness.
+      // Compare active zones with valid geography even when availability is currently
+      // ineffective. Only two currently serviceable zones block booking; otherwise
+      // the overlap is a warning so administrators can resolve it before re-enabling.
+      const hasValidGeography = zone =>
+        zone.geographyActive && zone.boundary.status === "VALID";
       for (let i = 0; i < zones.length; i += 1) {
         const first = zones[i];
-        if (!assessed[i].isActive || !eligibleForGeographicComparison(assessed[i])) continue;
+        if (!assessed[i].isActive || !hasValidGeography(assessed[i])) continue;
         for (let j = i + 1; j < zones.length; j += 1) {
           const second = zones[j];
-          if (!assessed[j].isActive || !eligibleForGeographicComparison(assessed[j])) continue;
-          if (serviceZoneBoundariesOverlapValidated(first.boundaryGeoJson, second.boundaryGeoJson)) {
-            overlapWarnings.push({
-              zoneIds: [first.id, second.id],
-              zones: [{ id: first.id, code: first.code, name: first.name }, { id: second.id, code: second.code, name: second.name }],
-              severity: "BLOCKING",
-              affectsCurrentService: true,
-              code: "ACTIVE_ZONE_BOUNDARY_OVERLAP",
-              message: "These active service-zone boundaries overlap or touch. Coordinates in the shared area may be rejected as ambiguous.",
-            });
-          }
+          if (!assessed[j].isActive || !hasValidGeography(assessed[j])) continue;
+          if (!serviceZoneBoundariesOverlapValidated(first.boundaryGeoJson, second.boundaryGeoJson)) continue;
+          const affectsCurrentService =
+            eligibleForGeographicComparison(assessed[i]) &&
+            eligibleForGeographicComparison(assessed[j]);
+          overlapWarnings.push({
+            zoneIds: [first.id, second.id],
+            zones: [{ id: first.id, code: first.code, name: first.name }, { id: second.id, code: second.code, name: second.name }],
+            severity: affectsCurrentService ? "BLOCKING" : "WARNING",
+            affectsCurrentService,
+            code: "ACTIVE_ZONE_BOUNDARY_OVERLAP",
+            message: affectsCurrentService
+              ? "These active zones currently offer this service and their boundaries overlap or touch. Shared coordinates may be rejected as ambiguous."
+              : "These active zone boundaries overlap or touch, but at least one zone is not currently available for this service. Resolve the overlap before enabling the service.",
+          });
         }
       }
 

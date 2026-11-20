@@ -60,17 +60,22 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
       const serviceTypes = [...new Set(
         eligibleZones.flatMap((zone) => zone.availability.map((item) => item.serviceType))
       )];
+      // Parcel delivery is priced per directed service-zone corridor through
+      // PlatformRouteAvailability + PlatformRouteRate, not legacy PricingRule.
+      const legacyPricedServiceTypes = serviceTypes.filter((serviceType) => serviceType !== "PARCEL_DELIVERY");
       const zoneIds = eligibleZones.map((zone) => zone.id);
-      const pricingRules = await prismaClient.pricingRule.findMany({
-        where: {
-          isActive: true,
-          serviceType: { in: serviceTypes },
-          effectiveFrom: { lte: now },
-          AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gte: now } }] }],
-          OR: [{ serviceZoneId: { in: zoneIds } }, { serviceZoneId: null }],
-        },
-        select: { serviceZoneId: true, serviceType: true },
-      });
+      const pricingRules = legacyPricedServiceTypes.length === 0
+        ? []
+        : await prismaClient.pricingRule.findMany({
+            where: {
+              isActive: true,
+              serviceType: { in: legacyPricedServiceTypes },
+              effectiveFrom: { lte: now },
+              AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gte: now } }] }],
+              OR: [{ serviceZoneId: { in: zoneIds } }, { serviceZoneId: null }],
+            },
+            select: { serviceZoneId: true, serviceType: true },
+          });
 
       const pricedServices = new Set(
         pricingRules.map((rule) => `${rule.serviceZoneId ?? "*"}:${rule.serviceType}`)
@@ -87,7 +92,8 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
           services: zone.availability
             .filter((item) =>
               (!filters.serviceType || item.serviceType === filters.serviceType) &&
-              (pricedServices.has(`${zone.id}:${item.serviceType}`) ||
+              (item.serviceType === "PARCEL_DELIVERY" ||
+                pricedServices.has(`${zone.id}:${item.serviceType}`) ||
                 pricedServices.has(`*:${item.serviceType}`))
             )
             .map((item) => ({
