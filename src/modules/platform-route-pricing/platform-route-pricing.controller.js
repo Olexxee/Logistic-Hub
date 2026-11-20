@@ -1,5 +1,5 @@
 import { createPlatformRoutePricingService } from "./platform-route-pricing.service.js";
-import { availabilityListSchema, availabilitySchema, rateSchema, reasonSchema, listSchema } from "./platform-route-pricing.validators.js";
+import { availabilityListSchema, availabilitySchema, rateSchema, updateRateSchema, reasonSchema, listSchema } from "./platform-route-pricing.validators.js";
 
 const invalid = (res, issues) => res.status(400).json({
   success: false,
@@ -45,6 +45,15 @@ export function createPlatformRoutePricingController({ prismaClient }) {
       if (!parsed.success) return invalid(res, parsed.error.issues);
       try {
         return res.status(201).json({ success: true, data: { rate: await service.create(parsed.data, req.user.id) } });
+      } catch (error) {
+        return next(error);
+      }
+    },
+    updateDraft: async (req, res, next) => {
+      const parsed = updateRateSchema.safeParse(req.body);
+      if (!parsed.success) return invalid(res, parsed.error.issues);
+      try {
+        return res.status(200).json({ success: true, data: { rate: await service.updateDraft(req.params.rateId, parsed.data, req.user.id) } });
       } catch (error) {
         return next(error);
       }
