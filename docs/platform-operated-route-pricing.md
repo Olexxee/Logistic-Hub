@@ -10,7 +10,7 @@
 
 ## Deferred regression tracking
 
-The remaining failures from the 20 November 2026 full local test run are tracked in [the deferred local test defect register](./deferred-local-test-defects.md). The route-rate category validation failure is addressed in the current feature branch; it remains pending targeted test execution.
+The 18 failures recorded from the earlier 20 November 2026 local run are retained in [the deferred local test defect register](./deferred-local-test-defects.md) as historical traceability. A subsequent user-reported test run had no failures. The earlier register should not be treated as the current test status; exact per-defect closure evidence can be reconciled at the next milestone.
 
 ## Parcel category policy
 
@@ -19,6 +19,8 @@ New platform route tariffs accept only the canonical package categories: `docume
 ## Rate lifecycle
 
 Create a DRAFT rate with route, package category, weight band, optional dimension ceilings, currency, customer transport charge, platform charge, driver payout and effective dates. Enable route availability independently. Publishing requires an enabled route and both endpoint zones to remain active and parcel-serviceable. Active rates are immutable; changes require a new version. Overlapping active weight/effective ranges for the same directed route, package category and currency are rejected. Create, publish, retire and route-availability mutations require a reason and write actor-attributed operational audit events.
+
+The publish/retire service lifecycle has dedicated regression coverage in `platform-route-pricing-lifecycle.test.js`: successful publication and retirement, inactive/unsupplied endpoints, disabled or out-of-window availability, invalid weight bands, overlap rejection, and audit attribution. Run this test alongside the availability and tariff-assessment tests before treating the lifecycle as verified.
 
 ## Admin API
 
