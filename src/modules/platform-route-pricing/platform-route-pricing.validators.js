@@ -38,16 +38,16 @@ export const rateSchema = z.object({
   }),
   minWeightGrams: z.number().int().positive(),
   maxWeightGrams: z.number().int().positive(),
-  maxLengthMm: z.number().int().positive().optional(),
-  maxWidthMm: z.number().int().positive().optional(),
-  maxHeightMm: z.number().int().positive().optional(),
+  maxLengthMm: z.number().int().positive().nullable().optional(),
+  maxWidthMm: z.number().int().positive().nullable().optional(),
+  maxHeightMm: z.number().int().positive().nullable().optional(),
   currency: z.string().trim().length(3).default("NGN").transform(value => value.toUpperCase()),
   customerTransportChargeMinor: z.string().regex(/^[1-9][0-9]{0,14}$/),
   platformChargeMinor: z.string().regex(/^(0|[1-9][0-9]{0,14})$/).default("0"),
   driverPayoutMinor: z.string().regex(/^[1-9][0-9]{0,14}$/),
-  estimatedTransitMinutes: z.number().int().positive().optional(),
+  estimatedTransitMinutes: z.number().int().positive().nullable().optional(),
   effectiveFrom: z.coerce.date().default(() => new Date()),
-  effectiveUntil: z.coerce.date().optional(),
+  effectiveUntil: z.coerce.date().nullable().optional(),
   reason,
 }).strict()
   .refine(value => value.originServiceZoneId !== value.destinationServiceZoneId, {
@@ -63,13 +63,7 @@ export const rateSchema = z.object({
     path: ["effectiveUntil"],
   });
 
-export const updateRateSchema = rateSchema.extend({
-  maxLengthMm: z.number().int().positive().nullable().optional(),
-  maxWidthMm: z.number().int().positive().nullable().optional(),
-  maxHeightMm: z.number().int().positive().nullable().optional(),
-  estimatedTransitMinutes: z.number().int().positive().nullable().optional(),
-  effectiveUntil: z.coerce.date().nullable().optional(),
-}).strict();
+export const updateRateSchema = rateSchema;
 
 export const reasonSchema = z.object({ reason }).strict();
 export const listSchema = z.object({
