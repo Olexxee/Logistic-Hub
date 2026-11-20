@@ -60,7 +60,7 @@ test("readiness treats overlap as a warning when one zone has no effective servi
   assert.equal(result.zones[0].bookingReady, true);
 });
 
-test("readiness reports missing boundaries, availability, pricing and driver coverage separately", async () => {
+test("parcel zone readiness separates activation from corridor pricing and driver coverage", async () => {
   const result = await serviceFor([
     zone("ready-no-coverage", { coverage: false }),
     zone("missing-boundary", { boundaryGeoJson: null }),
@@ -72,7 +72,10 @@ test("readiness reports missing boundaries, availability, pricing and driver cov
   assert.equal(byId["ready-no-coverage"].bookingReady, true);
   assert.equal(byId["ready-no-coverage"].dispatchCoverageConfigured, false);
   assert.equal(byId["missing-boundary"].blockers.includes("BOUNDARY_MISSING"), true);
-  assert.equal(byId["missing-pricing"].blockers.includes("PRICING_UNAVAILABLE"), true);
+  assert.equal(byId["missing-pricing"].pricingConfigured, false);
+  assert.equal(byId["missing-pricing"].blockers.includes("PRICING_UNAVAILABLE"), false);
+  assert.equal(byId["missing-pricing"].bookingReady, true);
+  assert.equal(byId["missing-pricing"].corridorPricingRequired, true);
   assert.equal(byId["inactive-availability"].blockers.includes("SERVICE_AVAILABILITY_INACTIVE"), true);
   assert.equal(byId["inactive-geography"].blockers.includes("GEOGRAPHY_INACTIVE"), true);
   assert.equal(result.summary.zonesWithoutDispatchCoverage, 1);
