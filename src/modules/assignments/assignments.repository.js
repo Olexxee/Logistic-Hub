@@ -414,7 +414,12 @@ export function createAssignmentsRepository(prismaClient = prisma) {
     const consumed=await tx.verificationToken.updateMany({where:{id:token.id,status:"ACTIVE",expiresAt:{gt:now},failedAttempts:{lt:MAX_VERIFICATION_CODE_ATTEMPTS}},data:{status:"CONSUMED",consumedAt:now,consumedByUserId:driverUserId}});
     if(consumed.count!==1)return {invalid:true};
     const nextStatus=action==="PICKUP"?"PICKUP_CONFIRMED":"COMPLETED";
-    await tx.driverAssignment.update({where:{id:a.id},data:{status:nextStatus,...(action==="PICKUP"?{pickupAt:now}:{completedAt:now})}});
+    const payoutEligibilityException = isParcel && action === "DELIVERY" && Boolean(eligibilityIssue);
+    await tx.driverAssignment.update({where:{id:a.id},data:{
+     status:nextStatus,
+     ...(action==="PICKUP"?{pickupAt:now}:{completedAt:now}),
+     ...(payoutEligibilityException ? {payoutReviewRequired:true} : {}),
+    }});
     let nextDeliveryLegId = null;
     let nextLegPendingOperationalReviewId = null;
     let finalDeliveryLeg = true;
@@ -464,7 +469,13 @@ export function createAssignmentsRepository(prismaClient = prisma) {
       },
      }});
     }
-    if(action==="DELIVERY"){await tx.driverProfile.update({where:{id:a.driverProfileId},data:{completedJobs:{increment:1}}});if(a.driverProfile.kycTier==="FULL"&&!a.payoutReviewRequired)await tx.driverPayout.upsert({where:{idempotencyKey:"completion-"+a.id},create:{driverProfileId:a.driverProfileId,...(a.parcelBookingId?{parcelBookingId:a.parcelBookingId}:{rideBookingId:a.rideBookingId}),amountMinor:a.agreedFareMinor,currency:a.currency,status:"PENDING",provider:"PAYSTACK",idempotencyKey:"completion-"+a.id},update:{}});}
+    if(action==="DELIVERY"){
+     await tx.driverProfile.update({where:{id:a.driverProfileId},data:{completedJobs:{increment:1}}});
+     // Complete existing custody even when eligibility has changed, but never
+     // auto-create a payout while that exception requires financial review.
+     if(a.driverProfile.kycTier==="FULL"&&!a.payoutReviewRequired&&!payoutEligibilityException)
+      await tx.driverPayout.upsert({where:{idempotencyKey:"completion-"+a.id},create:{driverProfileId:a.driverProfileId,...(a.parcelBookingId?{parcelBookingId:a.parcelBookingId}:{rideBookingId:a.rideBookingId}),amountMinor:a.agreedFareMinor,currency:a.currency,status:"PENDING",provider:"PAYSTACK",idempotencyKey:"completion-"+a.id},update:{}});
+    }
     return {id:a.id,status:nextStatus,bookingStatus:action==="PICKUP"?(isParcel?"PICKED_UP":"TRIP_IN_PROGRESS"):isParcel?(finalDeliveryLeg?"COMPLETED":"IN_TRANSIT"):"COMPLETED",nextDeliveryLegId,nextLegPendingOperationalReviewId,verifiedAt:now};
    });
   },

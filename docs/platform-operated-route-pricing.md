@@ -8,6 +8,12 @@
 - Driver payout is stored independently and is never calculated by subtracting a margin from the customer charge or copied from it.
 - Driver eligibility, dispatch capacity and operational readiness remain separate controls. A published tariff is not dispatch authorization.
 
+## Completion and payout review
+
+A driver who becomes ineligible after taking custody must still be able to complete the delivery through the recipient-verification flow; the parcel must not be stranded. The completion transaction records the in-custody eligibility exception and sets `payoutReviewRequired` on that assignment. It must not create the automatic PENDING driver payout. Operations review is required before any manual payout decision. The current API does not expose a dedicated payout-review release action; do not treat this flag as an automatically clearable hold.
+
+This exception does not waive existing safety holds, and it does not authorize settlement or a bank transfer.
+
 ## Deferred regression tracking
 
 The 18 failures recorded from the earlier 20 November 2026 local run are retained in [the deferred local test defect register](./deferred-local-test-defects.md) as historical traceability. A subsequent user-reported test run had no failures. The earlier register should not be treated as the current test status; exact per-defect closure evidence can be reconciled at the next milestone.
