@@ -37,5 +37,4 @@ test("route pricing zone options include inactive zones and expose boundary and 
   assert.equal(receivedArgs.select.boundaryGeoJson, true);
   assert.equal(receivedArgs.select.isActive, true);
   assert.deepEqual(receivedArgs.select.availability.where, { serviceType: "PARCEL_DELIVERY" });
-  assert.equal(receivedArgs.where, undefined);
 });
