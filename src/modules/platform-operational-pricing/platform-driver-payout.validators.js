@@ -10,7 +10,7 @@ const weight = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const driverPayoutListSchema = z.object({
   serviceZoneId: id.optional(),
   legType: z.enum(["LOCAL_PICKUP", "FINAL_MILE"]).optional(),
-  parcelCategory: category.optional(),
+  parcelCategory: z.string().trim().min(1).max(80).optional(),
   currency: currency.optional(),
   status: z.enum(["DRAFT", "ACTIVE", "RETIRED"]).optional(),
 }).strict();
