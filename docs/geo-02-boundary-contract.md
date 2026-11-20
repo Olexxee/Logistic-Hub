@@ -58,3 +58,8 @@ The existing Admin assignment endpoint was tightened in this increment: the requ
 ## Verification
 
 The GEO-02A test suite covers valid Polygon/MultiPolygon inputs and malformed coordinates, ring closure, insufficient positions, duplicate points, self-intersections, invalid holes, component overlap/touch, and vertex-limit enforcement.
+
+
+## Service-zone boundary save transaction budget
+
+Admin service-zone mutations use a bounded Prisma interactive transaction with a 5-second acquisition wait and a 15-second execution timeout. The default interactive-transaction execution timeout is too short for boundary saves against remote/pooler-backed PostgreSQL when the update must also validate the geometry, check overlaps for enabled services, and write the operational audit event. Serializable isolation is retained so eligibility checks and the boundary write remain in the same consistency boundary. If saves still approach the 15-second ceiling, profile the geometry and database work rather than raising the timeout indefinitely.

@@ -25,6 +25,7 @@ function fixture({
   let upsertedAvailability = null;
   const auditEvents = [];
   let updateCalls = 0;
+  let transactionOptions = null;
   const tx = {
     serviceZone: {
       findUnique: async () => zone,
@@ -44,7 +45,7 @@ function fixture({
   };
   const prismaClient = {
     serviceZone: { findMany: async () => [] },
-    $transaction: async callback => callback(tx),
+    $transaction: async (callback, options) => { transactionOptions = options; return callback(tx); },
   };
   return {
     service: createServiceZonesAdminService({ prismaClient, clock: () => now }),
@@ -52,8 +53,20 @@ function fixture({
     get upsertedAvailability() { return upsertedAvailability; },
     get auditEvents() { return auditEvents; },
     get updateCalls() { return updateCalls; },
+    get transactionOptions() { return transactionOptions; },
   };
 }
+
+
+test("service-zone mutations use an explicit bounded transaction timeout", async () => {
+  const f = fixture();
+  await f.service.update("zone-1", { boundaryGeoJson: square }, "admin-1");
+  assert.deepEqual(f.transactionOptions, {
+    isolationLevel: "Serializable",
+    maxWait: 5_000,
+    timeout: 15_000,
+  });
+});
 
 test("service zone cannot be deactivated while active hubs remain", async () => {
   const f = fixture({ activeHubs: 2 });
