@@ -83,8 +83,21 @@ test("activation rejects enabled service availability outside its effective wind
   assert.equal(f.updateCalls, 0);
 });
 
-test("activation rejects missing effective service pricing", async () => {
+test("parcel zone activation does not require a corridor tariff", async () => {
   const f = fixture({ zoneActive: false, pricingRules: [] });
+  const result = await f.service.setActive("zone-1", true, "admin-1");
+  assert.equal(result.isActive, true);
+  assert.equal(f.auditEvents.length, 1);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, null);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].corridorTariffRequiredForActivation, false);
+});
+
+test("non-parcel service activation still requires effective PricingRule coverage", async () => {
+  const f = fixture({
+    zoneActive: false,
+    availability: [{ id: "availability-1", serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }],
+    pricingRules: [],
+  });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "PRICING_UNAVAILABLE", statusCode: 409 });
   assert.equal(f.updateCalls, 0);
   assert.equal(f.auditEvents.length, 0);
@@ -110,7 +123,8 @@ test("successful activation records the service-specific readiness snapshot", as
   assert.equal(result.isActive, true);
   assert.equal(f.auditEvents.length, 1);
   assert.equal(f.auditEvents[0].metadata.activationReadiness[0].serviceType, "PARCEL_DELIVERY");
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, true);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, null);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].corridorTariffRequiredForActivation, false);
 });
 
 test("availability can be configured before a zone is activated", async () => {
