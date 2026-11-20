@@ -15,6 +15,7 @@ export function createGeographyAdminController({prismaClient}) {
   updateState:async(q,res,next)=>{const v=parse(res,stateUpdateSchema,q.body);if(!v)return;try{const x=await s.updateState(q.params.id,v,q.user.id);return x?res.json({success:true,data:{state:x}}):missing(res,"State")}catch(e){next(e)}},
   setStateActive:async(q,res,next)=>{const v=parse(res,activeSchema,q.body);if(!v)return;try{const x=await s.setStateActive(q.params.id,v.isActive,q.user.id);return x?res.json({success:true,data:{state:x}}):missing(res,"State")}catch(e){next(e)}},
   listLgas:async(q,res,next)=>{const v=parse(res,lgaFilterSchema,q.query);if(!v)return;try{return res.json({success:true,data:{items:await s.listLgas(v.stateId)}})}catch(e){next(e)}},
+  getLgaReferenceBoundary:async(q,res,next)=>{try{const result=await s.getLgaReferenceBoundary(q.params.id);return result?res.json({success:true,data:result}):missing(res,"LGA")}catch(e){next(e)}},
   createLga:async(q,res,next)=>{const v=parse(res,lgaCreateSchema,q.body);if(!v)return;try{const x=await s.createLga(v,q.user.id);return x?res.status(201).json({success:true,data:{lga:x}}):missing(res,"State")}catch(e){next(e)}},
   updateLga:async(q,res,next)=>{const v=parse(res,lgaUpdateSchema,q.body);if(!v)return;try{const x=await s.updateLga(q.params.id,v,q.user.id);return x?res.json({success:true,data:{lga:x}}):missing(res,"LGA")}catch(e){next(e)}},
   deleteLga:async(q,res,next)=>{try{const x=await s.deleteLga(q.params.id,q.user.id);return x?res.status(204).end():missing(res,"LGA")}catch(e){next(e)}}
