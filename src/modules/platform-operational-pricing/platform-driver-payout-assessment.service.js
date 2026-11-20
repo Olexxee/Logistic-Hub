@@ -51,11 +51,14 @@ export async function assessPlatformDriverPayout({ tx, leg, packages, currency, 
     };
   }
 
-  if (packages.some(pkg => !pkg || typeof pkg.packageCategory !== "string"
-    || !pkg.packageCategory.trim() || !positiveInteger(pkg.weightGrams))) {
+  if (packages.some(pkg => !pkg || !isSupportedPackageCategory(pkg.packageCategory))) {
+    throw inputError("Every package must use a supported package category.");
+  }
+
+  if (packages.some(pkg => !positiveInteger(pkg.weightGrams))) {
     return {
       status: "REQUIRES_MEASUREMENT",
-      reason: "Every package requires a category and a positive measured weight in whole grams before driver compensation can be resolved.",
+      reason: "Every package requires a positive measured weight in whole grams before driver compensation can be resolved.",
       deliveryLegId: leg.id,
       legType: leg.type,
       serviceZoneId,
