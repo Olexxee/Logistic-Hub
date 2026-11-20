@@ -158,9 +158,10 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           const second = zones[j];
           if (!assessed[j].isActive || !hasValidGeography(assessed[j])) continue;
           if (!serviceZoneBoundariesOverlapValidated(first.boundaryGeoJson, second.boundaryGeoJson)) continue;
-          const affectsCurrentService =
+          const affectsCurrentService = Boolean(
             eligibleForGeographicComparison(assessed[i]) &&
-            eligibleForGeographicComparison(assessed[j]);
+            eligibleForGeographicComparison(assessed[j])
+          );
           overlapWarnings.push({
             zoneIds: [first.id, second.id],
             zones: [{ id: first.id, code: first.code, name: first.name }, { id: second.id, code: second.code, name: second.name }],
@@ -197,6 +198,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
       }
 
       for (const warning of overlapWarnings) {
+        // A warning is informational until both zones effectively offer this service.
+        // Only a blocking overlap should change booking readiness.
+        if (warning.severity !== "BLOCKING") continue;
         for (const zoneId of warning.zoneIds) {
           const zone = assessed.find(item => item.id === zoneId);
           if (zone && !zone.blockers.includes("ACTIVE_ZONE_BOUNDARY_OVERLAP")) {
