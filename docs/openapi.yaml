@@ -10864,13 +10864,13 @@ components:
         pickupAddress:
           type: string
         pickupInstructions:
-          type: string
+          type: [string, "null"]
         pickup:
           $ref: '#/components/schemas/Coordinates'
         destinationAddress:
           type: string
         destinationInstructions:
-          type: string
+          type: [string, "null"]
         destination:
           $ref: '#/components/schemas/Coordinates'
         recipientName:
