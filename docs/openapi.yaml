@@ -9099,6 +9099,51 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+    patch:
+      tags: [Platform route pricing]
+      operationId: updateDraftPlatformRouteRate
+      summary: Update an existing draft platform-operated route tariff
+      description: Only DRAFT tariffs can be edited. ACTIVE and RETIRED tariffs are immutable; create a new tariff version for post-publication commercial changes.
+      x-implementation-status: implemented
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: rateId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [originServiceZoneId, destinationServiceZoneId, parcelCategory, minWeightGrams, maxWeightGrams, customerTransportChargeMinor, driverPayoutMinor, reason]
+              properties:
+                originServiceZoneId: { type: string }
+                destinationServiceZoneId: { type: string }
+                serviceType: { type: string, const: PARCEL_DELIVERY }
+                parcelCategory: { type: string }
+                minWeightGrams: { type: integer, minimum: 1 }
+                maxWeightGrams: { type: integer, minimum: 1 }
+                maxLengthMm: { type: [integer, 'null'], minimum: 1 }
+                maxWidthMm: { type: [integer, 'null'], minimum: 1 }
+                maxHeightMm: { type: [integer, 'null'], minimum: 1 }
+                currency: { type: string, minLength: 3, maxLength: 3 }
+                customerTransportChargeMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                platformChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
+                driverPayoutMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                estimatedTransitMinutes: { type: [integer, 'null'], minimum: 1 }
+                effectiveFrom: { type: string, format: date-time }
+                effectiveUntil: { type: [string, 'null'], format: date-time }
+                reason: { type: string, minLength: 5, maxLength: 1000 }
+      responses:
+        '200': { description: Draft route tariff updated. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /admin/platform-route-pricing/availability:
     get:
       tags: [Platform route pricing]
