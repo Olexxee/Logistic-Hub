@@ -10,7 +10,7 @@ import {
 const valid = {
   serviceZoneId: "zone-1",
   legType: "LOCAL_PICKUP",
-  parcelCategory: "GENERAL",
+  parcelCategory: "other",
   minWeightGrams: 0,
   maxWeightGrams: 1000,
   currency: "ngn",
