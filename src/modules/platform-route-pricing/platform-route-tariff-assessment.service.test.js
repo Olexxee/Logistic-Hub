@@ -5,7 +5,7 @@ import { assessPlatformRouteTariffs, rateFitsPackage } from "./platform-route-ta
 const now = new Date("2026-11-13T12:00:00.000Z");
 const routeSnapshot = { originServiceZoneId: "origin", destinationServiceZoneId: "destination" };
 const pkg = (overrides = {}) => ({
-  packageCategory: "GENERAL",
+  packageCategory: "other",
   weightGrams: 1500,
   lengthMm: 200,
   widthMm: 150,
@@ -15,7 +15,7 @@ const pkg = (overrides = {}) => ({
 const rate = (overrides = {}) => ({
   id: "rate-1",
   version: 1,
-  parcelCategory: "GENERAL",
+  parcelCategory: "other",
   minWeightGrams: 1001,
   maxWeightGrams: 3000,
   maxLengthMm: 300,
