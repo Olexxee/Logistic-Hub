@@ -16,3 +16,10 @@ test("route availability requires explicit directed route and valid effective wi
  assert.equal(availabilitySchema.safeParse({...base,destinationServiceZoneId:"zone-a"}).success,false);
  assert.equal(availabilitySchema.safeParse({...base,startsAt:"2026-11-12T00:00:00Z",endsAt:"2026-11-11T00:00:00Z"}).success,false);
 });
+
+test("platform route tariffs reject unsupported package categories", () => {
+ const base={originServiceZoneId:"zone-a",destinationServiceZoneId:"zone-b",parcelCategory:"other",minWeightGrams:1,maxWeightGrams:1000,customerTransportChargeMinor:"250000",driverPayoutMinor:"160000",platformChargeMinor:"30000",reason:"Approved commercial tariff"};
+ for (const parcelCategory of ["food", "fragile", "STANDARD"]) {
+  assert.equal(rateSchema.safeParse({...base, parcelCategory}).success, false, parcelCategory);
+ }
+});
