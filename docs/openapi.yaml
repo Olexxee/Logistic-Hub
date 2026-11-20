@@ -2272,6 +2272,9 @@ paths:
                   type: string
                   minLength: 3
                   maxLength: 500
+                destinationInstructions:
+                  type: string
+                  maxLength: 1000
                 destination:
                   $ref: '#/components/schemas/Coordinates'
                 recipientName:
@@ -10865,6 +10868,8 @@ components:
         pickup:
           $ref: '#/components/schemas/Coordinates'
         destinationAddress:
+          type: string
+        destinationInstructions:
           type: string
         destination:
           $ref: '#/components/schemas/Coordinates'
