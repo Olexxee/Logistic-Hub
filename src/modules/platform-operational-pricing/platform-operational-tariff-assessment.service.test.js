@@ -11,7 +11,7 @@ const route = {
     { sequence: 3, type: "FINAL_MILE", destinationServiceZoneId: "zone-b", originHubPointId: "hub-b" },
   ],
 };
-const packages = [{ id: "pkg-1", packageCategory: "GENERAL", weightGrams: 1500, lengthMm: 10, widthMm: 10, heightMm: 10 }];
+const packages = [{ id: "pkg-1", packageCategory: "other", weightGrams: 1500, lengthMm: 10, widthMm: 10, heightMm: 10 }];
 
 function tariff(scope, legType, locator, id, charge) {
   return {
@@ -19,7 +19,7 @@ function tariff(scope, legType, locator, id, charge) {
     serviceZoneId: locator.serviceZoneId ?? null,
     originHubPointId: locator.originHubPointId ?? null,
     destinationHubPointId: locator.destinationHubPointId ?? null,
-    hubPointId: null, parcelCategory: "GENERAL",
+    hubPointId: null, parcelCategory: "other",
     minWeightGrams: 1001, maxWeightGrams: 3000,
     maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
     currency: "NGN", customerChargeMinor: BigInt(charge),
@@ -64,7 +64,7 @@ test("assesses each resolved local and directed hub-pair leg without choosing to
     && t.serviceZoneId === where.serviceZoneId
     && t.originHubPointId === where.originHubPointId
     && t.destinationHubPointId === where.destinationHubPointId
-    && t.parcelCategory === "GENERAL" && t.currency === where.currency && t.status === "ACTIVE");
+    && t.parcelCategory === "other" && t.currency === where.currency && t.status === "ACTIVE");
   const result = await assessPlatformOperationalTariffs({ tx, route, packages, currency: "NGN", now });
   assert.equal(result.status, "QUOTED");
   assert.equal(result.legs.length, 3);
@@ -151,6 +151,17 @@ test("rejects a hub-assisted route missing its interstate segment", async () => 
 test("rejects non-hub-assisted routes and invalid route topology", async () => {
   await assert.rejects(
     assessPlatformOperationalTariffs({ tx: client(), route: { ...route, routeMode: "END_TO_END" }, packages, currency: "NGN", now }),
+    error => error.code === "INVALID_OPERATIONAL_TARIFF_ASSESSMENT_INPUT",
+  );
+});
+
+test("hub-assisted assessment rejects categories outside the shared package registry", async () => {
+  await assert.rejects(
+    assessPlatformOperationalTariffs({
+      tx: client(), route,
+      packages: [{ ...packages[0], packageCategory: "fragile" }],
+      currency: "NGN", now,
+    }),
     error => error.code === "INVALID_OPERATIONAL_TARIFF_ASSESSMENT_INPUT",
   );
 });
