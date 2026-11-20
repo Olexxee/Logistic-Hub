@@ -2,7 +2,7 @@
 
 **Audit date:** 2026-11-20  
 **Scope:** customer bookings, integration quotes, partner rate cards, platform route tariffs, hub-assisted operational tariffs, and driver payout rules.  
-**Status:** audit only; no schema, API, or production-data changes.
+**Status:** audit completed; first-release category contract implemented on the companion feature branch. No Prisma enum or production-data changes.
 
 ## Executive finding
 
@@ -91,7 +91,8 @@ Before enforcing a taxonomy:
 
 ## Files inspected
 
-- `prisma/schema.prisma`
+- `prisma/schema.prisma` (confirmed no enum or data migration is required for this phase)
+- `src/shared/domain/package-categories.js`
 - `src/modules/parcels/parcel-bookings.schemas.js`
 - `src/modules/parcels/parcel-bookings.validators.js`
 - `src/modules/parcels/parcel-bookings.service.js`
@@ -107,6 +108,7 @@ Before enforcing a taxonomy:
 - `src/features/parcel-bookings/schemas/parcel-booking.schema.ts` in `Olexxee/logistic-frontend`
 - `src/features/admin/pages/AdminPlatformRoutePricingPage.tsx` in `Olexxee/logistic-frontend`
 - `src/features/admin/components/AdminHubAssistedOperationalPricingPanel.tsx` in `Olexxee/logistic-frontend`
+- `src/features/admin/pages/AdminPartnerCommercialPage.tsx` in `Olexxee/logistic-frontend`
 
 
 ## Implemented first-release contract
