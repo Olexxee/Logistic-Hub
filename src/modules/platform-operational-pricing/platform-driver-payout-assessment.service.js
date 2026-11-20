@@ -1,3 +1,5 @@
+import { isSupportedPackageCategory } from "../../shared/domain/package-categories.js";
+
 function inputError(message) {
   const error = new TypeError(message);
   error.code = "INVALID_DRIVER_PAYOUT_ASSESSMENT";
