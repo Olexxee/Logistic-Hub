@@ -1,3 +1,4 @@
+import { assessEndToEndPartnerRates } from "../src/modules/partner-pricing/end-to-end-partner-rate-assessment.service.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildPartnerRateEligibilityWhere, getRateCardPublishBlocker, isPositiveMinorAmount } from "../src/modules/partner-pricing/partner-pricing.routes.js";
@@ -59,4 +60,49 @@ test("rate-card publication requires an active verified partner, active agreemen
     effectiveFrom: new Date("2026-11-01T00:00:00.000Z"),
   }, now), "OUTSIDE_EFFECTIVE_DATES");
   assert.equal(getRateCardPublishBlocker({ ...eligible, rates: [] }, now), "NO_ACTIVE_RATES");
+});
+
+test("contracted partner assessment rejects non-registry categories before database lookup", async () => {
+  let lookups = 0;
+  const tx = {
+    pricingRule: { findMany: async () => { lookups += 1; return []; } },
+    partnerRate: { findMany: async () => { lookups += 1; return []; } },
+  };
+  await assert.rejects(() => assessEndToEndPartnerRates({
+    tx,
+    originServiceZoneId: "origin",
+    destinationServiceZoneId: "destination",
+    packages: [{ packageCategory: "fragile", weightGrams: 500 }],
+    currency: "NGN",
+    now: new Date("2026-11-20T12:00:00.000Z"),
+  }), /category/);
+  assert.equal(lookups, 0);
+});
+
+test("other does not wildcard-match a contracted electronics rate", async () => {
+  const now = new Date("2026-11-20T12:00:00.000Z");
+  const tx = {
+    pricingRule: { findMany: async () => [{
+      id: "connection-fee", serviceZoneId: "origin", version: 1, fixedConnectionFeeMinor: 100n,
+    }] },
+    partnerRate: { findMany: async () => [{
+      id: "electronics-rate", rateCardId: "card-1", parcelCategory: "electronics",
+      minWeightGrams: 1, maxWeightGrams: 1000, transportChargeMinor: 500n,
+      estimatedTransitMinutes: 60,
+      rateCard: {
+        agreementId: "agreement-1", version: 1,
+        agreement: { partnerId: "partner-1", partner: { displayName: "Carrier" } },
+      },
+    }] },
+  };
+  const result = await assessEndToEndPartnerRates({
+    tx,
+    originServiceZoneId: "origin",
+    destinationServiceZoneId: "destination",
+    packages: [{ packageCategory: "other", weightGrams: 500 }],
+    currency: "NGN",
+    now,
+  });
+  assert.equal(result.status, "NO_COVERAGE");
+  assert.equal(result.options.length, 0);
 });
