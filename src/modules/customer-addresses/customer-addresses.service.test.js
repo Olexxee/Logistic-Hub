@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCustomerAddressesService } from "./customer-addresses.service.js";
-import { ConflictError, NotFoundError } from "../../shared/http/app-error.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../shared/http/app-error.js";
 
 function fixture(initial = []) {
   const rows = initial.map(row => ({ ...row }));
@@ -89,5 +89,13 @@ test("customers cannot exceed the saved address limit", async () => {
   await assert.rejects(
     service.create({ userId: "customer-1", input: input({ label: "Twenty first" }) }),
     error => error instanceof ConflictError && error.code === "CUSTOMER_ADDRESS_LIMIT_REACHED",
+  );
+});
+
+test("saved addresses reject an incomplete State/LGA reference pair", async () => {
+  const { service } = fixture();
+  await assert.rejects(
+    service.create({ userId: "customer-1", input: input({ lgaId: null }) }),
+    error => error instanceof ValidationError,
   );
 });
