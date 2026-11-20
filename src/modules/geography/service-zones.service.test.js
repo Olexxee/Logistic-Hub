@@ -53,9 +53,20 @@ test("public listing excludes active zones without a valid boundary", async () =
   assert.deepEqual(result.map((item) => item.id), ["zone-1"]);
 });
 
-test("public listing excludes zones without effective local or global pricing", async () => {
-  const { service } = makeService({ pricingRules: [] });
-  assert.deepEqual(await service.listActive({}), []);
+test("public parcel listing does not require legacy zone or global PricingRule records", async () => {
+  const { service, calls } = makeService({ pricingRules: [] });
+  const result = await service.listActive({ serviceType: "PARCEL_DELIVERY" });
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].services.map((item) => item.serviceType), ["PARCEL_DELIVERY"]);
+  assert.equal(calls.pricingQuery, null);
+});
+
+test("public listing still requires legacy pricing for non-parcel services", async () => {
+  const { service } = makeService({
+    zones: [zone({ availability: [{ serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }] })],
+    pricingRules: [],
+  });
+  assert.deepEqual(await service.listActive({ serviceType: "PASSENGER_RIDE" }), []);
 });
 
 test("public listing accepts an effective zone-specific pricing rule", async () => {
