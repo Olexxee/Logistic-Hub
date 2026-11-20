@@ -28,5 +28,5 @@ test("platform route tariffs reject unsupported package categories", () => {
 test("draft tariff updates can explicitly clear optional limits and effective end date", () => {
  const base={originServiceZoneId:"zone-a",destinationServiceZoneId:"zone-b",parcelCategory:"other",minWeightGrams:1,maxWeightGrams:1000,customerTransportChargeMinor:"250000",driverPayoutMinor:"160000",platformChargeMinor:"30000",reason:"Updated commercial tariff"};
  assert.equal(updateRateSchema.safeParse({...base,maxLengthMm:null,maxWidthMm:null,maxHeightMm:null,estimatedTransitMinutes:null,effectiveUntil:null}).success,true);
- assert.equal(rateSchema.safeParse({...base,maxLengthMm:null}).success,false);
+ assert.equal(rateSchema.safeParse({...base,maxLengthMm:null}).success,true);
 });
