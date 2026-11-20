@@ -5,6 +5,22 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
       orderBy: [{ state: { name: "asc" } }, { name: "asc" }],
       include: { state: { include: { country: true } }, lga: true, availability: true },
     }),
+    listRoutePricingOptions: ({ serviceType }) => prismaClient.serviceZone.findMany({
+      orderBy: [{ state: { name: "asc" } }, { name: "asc" }],
+      select: {
+        id: true, code: true, name: true, isActive: true, boundaryGeoJson: true,
+        state: {
+          select: {
+            id: true, code: true, name: true, isActive: true,
+            country: { select: { isActive: true } },
+          },
+        },
+        availability: {
+          where: { serviceType },
+          select: { serviceType: true, isEnabled: true, startsAt: true, endsAt: true },
+        },
+      },
+    }),
     listReadiness: ({ serviceType, now }) => prismaClient.serviceZone.findMany({
       orderBy: [{ state: { name: "asc" } }, { name: "asc" }],
       include: {
