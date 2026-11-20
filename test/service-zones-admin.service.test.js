@@ -195,3 +195,27 @@ test("service zone creation cannot bypass the readiness-checked activation actio
   assert.equal(f.updateCalls, 0);
   assert.equal(f.auditEvents.length, 0);
 });
+
+
+test("admin route pricing options expose valid inactive zones for draft setup only", async () => {
+  const prismaClient = {
+    serviceZone: {
+      findMany: async () => [{
+        id: "zone-1",
+        code: "ZONE1",
+        name: "Central Zone",
+        isActive: false,
+        boundaryGeoJson: square,
+        state: { id: "state-1", code: "NG-LA", name: "Lagos", isActive: true, country: { isActive: true } },
+        availability: [],
+      }],
+    },
+  };
+  const service = createServiceZonesAdminService({ prismaClient, clock: () => now });
+  const [zone] = await service.listRoutePricingOptions();
+  assert.equal(zone.draftEligible, true);
+  assert.equal(zone.routeAvailabilityEligible, false);
+  assert.equal(zone.boundary.status, "VALID");
+  assert.equal(zone.isActive, false);
+  assert.equal(zone.parcelAvailabilityEffective, false);
+});
