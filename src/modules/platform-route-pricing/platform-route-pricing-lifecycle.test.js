@@ -33,6 +33,7 @@ const eligibleZones = overrides => [
     isActive: true,
     boundaryGeoJson: validBoundary,
     state: { isActive: true, country: { isActive: true } },
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
     ...overrides,
   },
   {
@@ -43,6 +44,7 @@ const eligibleZones = overrides => [
       coordinates: [[[8, 6], [9, 6], [9, 7], [8, 7], [8, 6]]],
     },
     state: { isActive: true, country: { isActive: true } },
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
     ...overrides,
   },
 ];
@@ -70,7 +72,18 @@ function createHarness({
       findUnique: async () => route,
     },
     serviceZone: {
-      findMany: async () => zones,
+      findMany: async ({ where } = {}) => zones.filter(zone =>
+        (!where?.id?.in || where.id.in.includes(zone.id))
+        && (where?.isActive !== true || zone.isActive === true)
+        && (where?.state?.isActive !== true || zone.state?.isActive === true)
+        && (where?.state?.country?.isActive !== true || zone.state?.country?.isActive === true)
+        && (!where?.availability?.some || (zone.availability ?? []).some(item =>
+          item.serviceType === where.availability.some.serviceType
+          && item.isEnabled === true
+          && (!item.startsAt || item.startsAt <= now)
+          && (!item.endsAt || item.endsAt > now)
+        ))
+      ),
     },
     operationalAuditEvent: {
       create: async args => {
