@@ -6,6 +6,7 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
       include: { state: { include: { country: true } }, lga: true, availability: true },
     }),
     listRoutePricingOptions: ({ serviceType }) => prismaClient.serviceZone.findMany({
+      where: { state: { country: { code: "NG" } } },
       orderBy: [{ state: { name: "asc" } }, { name: "asc" }],
       select: {
         id: true, code: true, name: true, isActive: true, boundaryGeoJson: true,
