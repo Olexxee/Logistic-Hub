@@ -3382,15 +3382,15 @@ model IntegrationPackingEvidence {
 model SavedCustomerAddress {
   id                   String   @id @default(cuid())
   userId               String
-  label                String
-  formattedAddress     String
+  label                String   @db.VarChar(50)
+  formattedAddress     String   @db.VarChar(500)
   latitude             Decimal  @db.Decimal(10, 7)
   longitude            Decimal  @db.Decimal(10, 7)
   stateId              String?
   lgaId                String?
-  apartmentOrUnit      String?
-  floor                String?
-  deliveryInstructions String?
+  apartmentOrUnit      String?  @db.VarChar(160)
+  floor                String?  @db.VarChar(80)
+  deliveryInstructions String?  @db.VarChar(1000)
   isPreferredPickup    Boolean  @default(false)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
