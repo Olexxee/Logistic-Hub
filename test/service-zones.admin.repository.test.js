@@ -20,3 +20,21 @@ test("readiness repository scopes availability, coverage and pricing to service 
   assert.equal(globalPricingQuery.where.serviceZoneId, null);
   assert.equal(globalPricingQuery.where.effectiveFrom.lte, now);
 });
+
+test("route pricing zone options include inactive zones and expose boundary and activation inputs", async () => {
+  let receivedArgs;
+  const prismaClient = {
+    serviceZone: {
+      findMany: async args => {
+        receivedArgs = args;
+        return [];
+      },
+    },
+  };
+  const repository = createServiceZonesAdminRepository({ prismaClient });
+  await repository.listRoutePricingOptions({ serviceType: "PARCEL_DELIVERY" });
+  assert.equal(receivedArgs.select.boundaryGeoJson, true);
+  assert.equal(receivedArgs.select.isActive, true);
+  assert.deepEqual(receivedArgs.select.availability.where, { serviceType: "PARCEL_DELIVERY" });
+  assert.equal(receivedArgs.where, undefined);
+});
