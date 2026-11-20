@@ -28,7 +28,8 @@ const booking = overrides => ({
 });
 
 function createHarness({ bookingRecord = booking(), availability = true, parcelServiceability = true, rates = [] } = {}) {
-  const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [] };
+  const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [], legCreate: [], bookingEvents: [] };
+  let storedQuote = null;
   const tx = {
     parcelBooking: {
       findUnique: async () => bookingRecord,
@@ -49,21 +50,23 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
       findFirst: async () => availability ? { id: "availability-1" } : null,
     },
     platformRouteRate: { findMany: async () => rates },
+    deliveryLeg: { create: async ({ data }) => { calls.legCreate.push(data); return { id: `leg-${calls.legCreate.length}`, ...data }; } },
+    bookingEvent: { create: async ({ data }) => { calls.bookingEvents.push(data); return { id: `event-${calls.bookingEvents.length}`, ...data }; } },
     shipmentQuote: {
-      findFirst: async () => null,
-      updateMany: async args => { calls.quoteUpdate.push(args); return { count: 1 }; },
+      findFirst: async () => storedQuote,
+      updateMany: async args => {
+        calls.quoteUpdate.push(args);
+        if (storedQuote && args.data?.status) Object.assign(storedQuote, args.data);
+        return { count: 1 };
+      },
       create: async ({ data }) => {
         calls.quoteCreate.push(data);
-        return {
-          id: "quote-1",
-          parcelBookingId: data.parcelBookingId,
-          version: data.version,
-          status: data.status,
-          currency: data.currency,
-          ...data,
-          offeredAt: now,
-          acceptedAt: null,
+        storedQuote = {
+          id: "quote-1", parcelBookingId: data.parcelBookingId, version: data.version,
+          status: data.status, currency: data.currency, ...data,
+          offeredAt: now, acceptedAt: null, parcelBooking: bookingRecord,
         };
+        return storedQuote;
       },
     },
   };
@@ -102,6 +105,37 @@ test("creates a customer-visible platform route quote while keeping driver payou
   assert.equal(calls.quoteCreate[0].inputSnapshot.driverPayoutMinor, "700");
   assert.equal(calls.quoteCreate[0].inputSnapshot.packageRateSnapshot[0].rateVersion, 3);
   assert.equal(calls.bookingUpdate.length, 1);
+});
+
+test("accepts a LOCAL_DIRECT platform quote and pins customer charges and internal driver payout", async () => {
+  const { service, calls } = createHarness({ rates: [platformRate] });
+  const offered = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+
+  assert.equal(offered.assessment.status, "QUOTED");
+  assert.equal(offered.quote.totalCustomerChargeMinor, "1200");
+  assert.equal("driverPayoutMinor" in offered.quote, false);
+
+  const accepted = await service.acceptQuote({
+    bookingId: "booking-1",
+    quoteId: offered.quote.id,
+    userId: "sender-1",
+  });
+
+  assert.equal(accepted.quote.status, "ACCEPTED");
+  assert.equal("driverPayoutMinor" in accepted.quote, false);
+  assert.equal(accepted.booking.status, "AWAITING_PARTNER_ASSIGNMENT");
+  assert.equal(accepted.booking.customerPayableMinor, "1200");
+  assert.equal(accepted.booking.pricingSnapshot.source, "PLATFORM_ROUTE_RATE");
+  assert.equal(accepted.booking.pricingSnapshot.transportChargeMinor, "1000");
+  assert.equal(accepted.booking.pricingSnapshot.platformChargeMinor, "200");
+  assert.equal(accepted.booking.pricingSnapshot.totalCustomerChargeMinor, "1200");
+  assert.equal(accepted.booking.pricingSnapshot.driverPayoutMinor, "700");
+  assert.equal(accepted.deliveryPlan.routeMode, "LOCAL_DIRECT");
+  assert.equal(accepted.deliveryPlan.legs.length, 1);
+  assert.equal(accepted.deliveryPlan.legs[0].type, "LOCAL_PICKUP");
+  assert.equal(accepted.deliveryPlan.legs[0].metadata.driverPayoutMinor, "700");
+  assert.equal(calls.legCreate.length, 1);
+  assert.equal(calls.bookingEvents.at(-1).eventType, "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED");
 });
 
 test("uses the requested validated quote expiry window", async () => {

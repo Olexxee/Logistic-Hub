@@ -8,7 +8,7 @@
 
 - [Pricing contract and workflow boundaries (SFW-04D)](docs/sfw-04d-pricing-contract-and-workflow.md) — source-verified route-mode pricing, shared END_TO_END partner assessment, caller-specific quote lifecycles and fail-closed boundaries.
 - [SFW-05 customer quote acceptance and stale-state integrity](docs/sfw-05-quote-acceptance-stale-state.md) — acceptance-time route topology, currency, tariff/rate-card version, platform fee, package snapshot and amount revalidation.
-- [Platform-operated route pricing](docs/platform-operated-route-pricing.md) — LOCAL_DIRECT corridor approval, versioned customer tariffs and independent driver payouts.
+- [Platform-operated route pricing](docs/platform-operated-route-pricing.md) — LOCAL_DIRECT corridor approval, versioned customer tariffs and independent driver payouts. The Admin lifecycle includes audited DRAFT updates through `PATCH /api/v1/admin/platform-route-pricing/rates/:rateId`; ACTIVE/RETIRED tariffs remain immutable. Sender-owned and integration-authorized LOCAL_DIRECT fixed-payout driver acceptance and completion-linked pending payout creation are implemented; customer-funded assignments wait for payment, while integration dispatch requires paid/released shipment authorization. HAT executor automation, partner-driver acceptance, and bank transfer/settlement execution remain separate release gates.
 - [Platform route pricing weight-band policy](docs/platform-route-weight-bands.md) — seven enforced parcel bands from 0.001 kg to 30 kg; heavier freight requires manual assessment. The ADMIN API also lists configured directed route availability.
 
 - [GEO-01 Service-Zone Operations Audit](docs/geo-01-service-zone-operations-audit.md) — verified geography/service-zone foundation and GEO roadmap.
@@ -618,3 +618,10 @@ The Admin API now manages independent local-driver payout rules under `/api/v1/a
 ### ER-03 — shared execution-readiness resolver
 
 The HAT per-leg resolver is implemented in `src/modules/execution-readiness`. It validates the accepted route snapshot and payment/release state, checks hub status and receiving capacity, resolves local driver eligibility plus an independent driver payout rule, and resolves complete directed partner rate-card coverage for partner legs. It is read-only and always returns `dispatchAuthorized: false`; ER-04 owns immutable execution snapshots and transactional dispatch gates. See `docs/hub-assisted-execution-readiness-design.md`.
+
+
+## Current deployment verification — 20 November 2026
+
+- The production Render service `Logistic-Hub` is live on backend commit `78b52307182d2b8f56d6323d83bb5858e58d63f9` (merge of PR #279), which includes the Admin-only DRAFT tariff PATCH endpoint.
+- The Render staging service checked out the same commit, but its deployment failed during `prisma migrate deploy` with Prisma `P1001`: it could not reach `db.prisma.io:5432`. The staging failure is a database-connectivity blocker; it is not evidence that the pricing code failed, and staging must not be treated as release-verified.
+- Do not run end-to-end acceptance against production using real tariff, payment or shipment mutations. Restore staging database reachability and deploy successfully before using staging for destructive or state-changing acceptance.
