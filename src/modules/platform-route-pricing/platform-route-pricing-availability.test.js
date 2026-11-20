@@ -51,3 +51,43 @@ test("lists configured route availability with endpoint zone summaries", async (
   assert.deepEqual(items[0].destination, record.destinationServiceZone);
   assert.equal(items[0].isEnabled, true);
 });
+
+
+test("enabling a directed route rejects inactive or boundary-less endpoint zones", async () => {
+  let availabilityWriteCalled = false;
+  const inactiveZone = {
+    id: "origin-zone",
+    isActive: false,
+    boundaryGeoJson: null,
+    state: { isActive: true, country: { isActive: true } },
+    availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
+  };
+  const activeZone = {
+    ...inactiveZone,
+    id: "destination-zone",
+    isActive: true,
+    boundaryGeoJson: {
+      type: "Polygon",
+      coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]],
+    },
+  };
+  const service = createPlatformRoutePricingService({
+    prismaClient: {
+      $transaction: async callback => callback({
+        serviceZone: { findMany: async () => [inactiveZone, activeZone] },
+        platformRouteAvailability: {
+          findUnique: async () => null,
+          upsert: async () => { availabilityWriteCalled = true; },
+        },
+      }),
+    },
+  });
+  await assert.rejects(service.setAvailability({
+    originServiceZoneId: "origin-zone",
+    destinationServiceZoneId: "destination-zone",
+    serviceType: "PARCEL_DELIVERY",
+    isEnabled: true,
+    reason: "Enable this directed corridor",
+  }, "admin-1"), { code: "ENDPOINT_ZONE_UNAVAILABLE" });
+  assert.equal(availabilityWriteCalled, false);
+});
