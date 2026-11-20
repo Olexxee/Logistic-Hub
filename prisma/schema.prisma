@@ -1176,6 +1176,7 @@ model ParcelBooking {
   pickupLongitude               Decimal       @db.Decimal(10, 7)
   pickupInstructions            String?
   destinationAddress            String
+  destinationInstructions       String?       @db.VarChar(1000)
   destinationLatitude           Decimal       @db.Decimal(10, 7)
   destinationLongitude          Decimal       @db.Decimal(10, 7)
   recipientName                 String
