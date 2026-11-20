@@ -9,7 +9,7 @@ function fixture(initial = []) {
     savedCustomerAddress: {
       count: async ({ where }) => rows.filter(row => row.userId === where.userId).length,
       findMany: async ({ where }) => rows.filter(row => row.userId === where.userId),
-      findFirst: async ({ where, orderBy }) => {
+      findFirst: async ({ where }) => {
         const matches = rows.filter(row => row.userId === where.userId && (!where.id || row.id === where.id));
         if (where.id) return matches[0] ?? null;
         return matches.sort((a,b) => a.createdAt - b.createdAt)[0] ?? null;
