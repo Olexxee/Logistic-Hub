@@ -129,3 +129,10 @@ test("ignores legacy noncanonical active tariff ranges", async () => {
   const result = await assess(tx);
   assert.equal(result.status, "NO_COVERAGE");
 });
+
+test("other requires an explicit other tariff and never falls back to another category", async () => {
+  const { tx } = transaction({ rates: [rate({ parcelCategory: "electronics" })] });
+  const result = await assess(tx, [pkg({ packageCategory: "other" })]);
+  assert.equal(result.status, "NO_COVERAGE");
+  assert.equal(result.options.length, 0);
+});
