@@ -23,7 +23,7 @@ test("partner rate selection is restricted to the booking route and parcel categ
   assert.equal(where.originServiceZoneId, "zone-lagos-mainland");
   assert.equal(where.destinationServiceZoneId, "zone-lagos-island");
   assert.equal(where.serviceType, "PARCEL_DELIVERY");
-  assert.equal(where.parcelCategory, "DOCUMENTS");
+  assert.equal(where.parcelCategory, "documents");
   assert.equal(where.rateCard.status, "ACTIVE");
   assert.deepEqual(where.rateCard.effectiveFrom, { lte: now });
   assert.equal(where.rateCard.agreement.status, "ACTIVE");
