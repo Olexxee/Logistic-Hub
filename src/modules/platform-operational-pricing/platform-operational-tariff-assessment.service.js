@@ -1,4 +1,5 @@
 import { isCanonicalPlatformRouteWeightBand } from "../platform-route-pricing/platform-route-weight-bands.js";
+import { isSupportedPackageCategory } from "../../shared/domain/package-categories.js";
 
 const positiveInteger = value => Number.isInteger(value) && value > 0;
 const activeAt = (record, at) => Boolean(record?.isEnabled
@@ -20,7 +21,7 @@ function validateInput({ tx, route, packages, currency, now }) {
     throw inputError("A resolved HUB_ASSISTED route with operational legs is required.");
   }
   if (!Array.isArray(packages) || packages.length === 0) throw inputError("At least one package is required.");
-  if (packages.some(pkg => !pkg || typeof pkg.packageCategory !== "string" || !pkg.packageCategory.trim())) {
+  if (packages.some(pkg => !pkg || !isSupportedPackageCategory(pkg.packageCategory))) {
     throw inputError("Every package must have a resolved package category.");
   }
   if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) throw inputError("Currency must be a three-letter uppercase code.");
