@@ -53,36 +53,50 @@ test("public listing excludes active zones without a valid boundary", async () =
   assert.deepEqual(result.map((item) => item.id), ["zone-1"]);
 });
 
-test("public listing excludes zones without effective local or global pricing", async () => {
-  const { service } = makeService({ pricingRules: [] });
-  assert.deepEqual(await service.listActive({}), []);
-});
-
-test("public listing accepts an effective zone-specific pricing rule", async () => {
-  const { service } = makeService({
-    pricingRules: [{ serviceZoneId: "zone-1", serviceType: "PARCEL_DELIVERY" }],
-  });
-
-  const result = await service.listActive({});
-
+test("public parcel listing does not require legacy zone or global PricingRule records", async () => {
+  const { service, calls } = makeService({ pricingRules: [] });
+  const result = await service.listActive({ serviceType: "PARCEL_DELIVERY" });
   assert.equal(result.length, 1);
   assert.deepEqual(result[0].services.map((item) => item.serviceType), ["PARCEL_DELIVERY"]);
+  assert.equal(calls.pricingQuery, null);
 });
 
-test("public listing accepts an effective global pricing rule", async () => {
+test("public listing still requires legacy pricing for non-parcel services", async () => {
   const { service } = makeService({
-    pricingRules: [{ serviceZoneId: null, serviceType: "PARCEL_DELIVERY" }],
+    zones: [zone({ availability: [{ serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }] })],
+    pricingRules: [],
   });
-
-  assert.equal((await service.listActive({})).length, 1);
+  assert.deepEqual(await service.listActive({ serviceType: "PASSENGER_RIDE" }), []);
 });
 
-test("public listing does not expose a service whose only pricing is for another service type", async () => {
+test("public listing still accepts effective zone-specific pricing for legacy-priced services", async () => {
   const { service } = makeService({
+    zones: [zone({ availability: [{ serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }] })],
     pricingRules: [{ serviceZoneId: "zone-1", serviceType: "PASSENGER_RIDE" }],
   });
 
-  assert.deepEqual(await service.listActive({}), []);
+  const result = await service.listActive({ serviceType: "PASSENGER_RIDE" });
+
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].services.map((item) => item.serviceType), ["PASSENGER_RIDE"]);
+});
+
+test("public listing still accepts effective global pricing for legacy-priced services", async () => {
+  const { service } = makeService({
+    zones: [zone({ availability: [{ serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }] })],
+    pricingRules: [{ serviceZoneId: null, serviceType: "PASSENGER_RIDE" }],
+  });
+
+  assert.equal((await service.listActive({ serviceType: "PASSENGER_RIDE" })).length, 1);
+});
+
+test("public listing does not expose a legacy-priced service whose only pricing is for another service type", async () => {
+  const { service } = makeService({
+    zones: [zone({ availability: [{ serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }] })],
+    pricingRules: [{ serviceZoneId: "zone-1", serviceType: "BUSINESS_LOGISTICS" }],
+  });
+
+  assert.deepEqual(await service.listActive({ serviceType: "PASSENGER_RIDE" }), []);
 });
 
 test("public listing returns early without querying pricing when no active zones exist", async () => {

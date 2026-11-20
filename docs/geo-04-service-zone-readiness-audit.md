@@ -56,3 +56,11 @@ Before production readiness is claimed:
 - The audit does not yet check whether enabled coverage records belong to currently eligible drivers or whether vehicles are available.
 - The audit does not infer or normalize a booking address from Google components. GEO-03 resolves canonical zone relations through boundary containment.
 - It does not test every point in the boundary or prove that all of the polygon is geographically correct. Admin must still review boundary quality.
+
+## GEO-06 contract alignment
+
+- Public parcel service-zone discovery is based on active zone geography, valid boundaries and effective parcel availability. It does not require a legacy `PricingRule`; customer pricing remains a directed-corridor concern backed by `PlatformRouteAvailability` and `PlatformRouteRate`.
+- Other service types continue to require their existing effective zone-specific or global `PricingRule` before appearing in public discovery.
+- Readiness overlap findings compare active zones with valid boundaries and active parent geography. Two zones both effectively available for the selected service produce a `BLOCKING` finding and block booking readiness. If either zone is not effectively available, the pair produces a `WARNING`; the currently serviceable zone remains booking-ready.
+- Warning and blocking findings share `ACTIVE_ZONE_BOUNDARY_OVERLAP`, and each response carries the authoritative `severity`, `affectsCurrentService`, and `message` fields. The admin client must render the server-provided message rather than reconstructing severity semantics.
+- The overlap summary count includes both blocking and warning findings; it is a count of overlap findings, not only current booking blockers.
