@@ -16,7 +16,7 @@ test("partner rate selection is restricted to the booking route and parcel categ
   const where = buildPartnerRateEligibilityWhere({
     pickupServiceZoneId: "zone-lagos-mainland",
     destinationServiceZoneId: "zone-lagos-island",
-    parcelCategory: "DOCUMENTS",
+    parcelCategory: "documents",
   }, now);
 
   assert.equal(where.isActive, true);
