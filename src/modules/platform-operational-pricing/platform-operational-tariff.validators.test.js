@@ -62,3 +62,9 @@ test("availability accepts only a valid scope locator and bounded effective wind
 test("availability locator scope is mandatory", () => {
   assert.equal(availabilitySchema.safeParse({ isEnabled: false, reason: "Disable coverage" }).success, false);
 });
+
+test("operational tariffs reject unsupported package categories", () => {
+ for (const parcelCategory of ["food", "fragile", "GENERAL"]) {
+  assert.equal(tariffSchema.safeParse({...base, parcelCategory}).success, false, parcelCategory);
+ }
+});
