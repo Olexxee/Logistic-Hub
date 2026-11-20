@@ -6,8 +6,19 @@ function conflict(code, message) { const error = new Error(message); error.statu
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
 async function serializableTransaction(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
-    try { return await prismaClient.$transaction(callback, { isolationLevel: "Serializable" }); }
-    catch (error) { if (error?.code !== "P2034" || attempt >= 2) throw error; }
+    try {
+      return await prismaClient.$transaction(callback, {
+        isolationLevel: "Serializable",
+        // Boundary validation and overlap checks can be materially slower against
+        // remote/pooler-backed PostgreSQL than ordinary metadata updates.
+        // Keep the transaction bounded, but do not let Prisma's 5s default expire
+        // a valid admin boundary save under normal network latency.
+        maxWait: 5_000,
+        timeout: 15_000,
+      });
+    } catch (error) {
+      if (error?.code !== "P2034" || attempt >= 2) throw error;
+    }
   }
 }
 function availabilityIsEffective(value, now) {
