@@ -6,7 +6,7 @@ Customer-owned saved addresses are reusable booking conveniences. They are not p
 
 ## Data and invariants
 
-- Multiple addresses per customer, each with a customer-defined label.
+- Up to 20 addresses per customer, each with a customer-defined label.
 - Store a Maps-verified formatted Nigerian address and selected coordinates.
 - Optional state/LGA references, apartment or unit, floor, and delivery instructions.
 - At most one preferred pickup address per customer, enforced by a partial unique database index.
