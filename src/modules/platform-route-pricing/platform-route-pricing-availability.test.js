@@ -98,6 +98,40 @@ test("enabling a directed route rejects inactive or boundary-less endpoint zones
 });
 
 
+
+test("enabling a directed route rejects active endpoints with invalid boundaries", async () => {
+  let availabilityWriteCalled = false;
+  const zone = {
+    isActive: true,
+    state: { isActive: true, country: { isActive: true } },
+    availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
+  };
+  const service = createPlatformRoutePricingService({
+    prismaClient: {
+      $transaction: async callback => callback({
+        serviceZone: {
+          findMany: async () => [
+            { ...zone, id: "origin-zone", boundaryGeoJson: null },
+            { ...zone, id: "destination-zone", boundaryGeoJson: validBoundary },
+          ],
+        },
+        platformRouteAvailability: {
+          findUnique: async () => null,
+          upsert: async () => { availabilityWriteCalled = true; },
+        },
+      }),
+    },
+  });
+  await assert.rejects(service.setAvailability({
+    originServiceZoneId: "origin-zone",
+    destinationServiceZoneId: "destination-zone",
+    serviceType: "PARCEL_DELIVERY",
+    isEnabled: true,
+    reason: "Enable this directed corridor",
+  }, "admin-1"), { code: "ENDPOINT_ZONE_UNAVAILABLE" });
+  assert.equal(availabilityWriteCalled, false);
+});
+
 test("draft tariff creation accepts valid inactive endpoint zones", async () => {
   const zoneRows = [
     { id: "origin-zone", isActive: false, boundaryGeoJson: validBoundary },
@@ -159,5 +193,5 @@ test("draft tariff creation rejects endpoint zones without valid saved boundarie
     driverPayoutMinor: "100000",
     effectiveFrom: new Date("2026-11-20T00:00:00.000Z"),
     reason: "Prepare the corridor tariff",
-  }, "admin-1"), { code: "PLATFORM_ROUTE_RATE_NOT_FOUND" });
+  }, "admin-1"), { code: "SERVICE_ZONE_BOUNDARY_INVALID" });
 });
