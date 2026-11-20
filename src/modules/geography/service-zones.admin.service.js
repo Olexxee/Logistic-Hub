@@ -24,8 +24,12 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
   if (!availabilityIsEffective(availability, now)) {
     throw conflict("SERVICE_AVAILABILITY_INACTIVE", "Enable " + serviceType + " with an effective availability window before activation.");
   }
-  const pricingRules = await repository.findEffectivePricingRules({ serviceZoneId: zone.id, serviceType, now });
-  if (pricingRules.length === 0) {
+  // Parcel corridor tariffs are configured independently from geographic zone activation.
+  // Other service types retain their existing zone/global PricingRule prerequisite.
+  const pricingRules = serviceType === "PARCEL_DELIVERY"
+    ? []
+    : await repository.findEffectivePricingRules({ serviceZoneId: zone.id, serviceType, now });
+  if (serviceType !== "PARCEL_DELIVERY" && pricingRules.length === 0) {
     throw conflict("PRICING_UNAVAILABLE", "No effective pricing is configured for " + serviceType + " in this service zone.");
   }
   const activeZones = await repository.listActiveZonesForService({ excludeZoneId: zone.id, serviceType });
@@ -39,7 +43,15 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
   if (overlappingZone) {
     throw conflict("ACTIVE_ZONE_BOUNDARY_OVERLAP", "This boundary overlaps active service zone " + overlappingZone.code + " for " + serviceType + ". Resolve the overlap before activation.");
   }
-  return { serviceType, boundaryStatus: "VALID", availabilityEffective: true, pricingConfigured: true, overlappingZoneIds: [] };
+  return {
+    serviceType,
+    boundaryStatus: "VALID",
+    availabilityEffective: true,
+    pricingConfigured: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.length > 0,
+    pricingConfiguredAtZoneLevel: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.some(rule => rule.serviceZoneId === zone.id),
+    corridorTariffRequiredForActivation: false,
+    overlappingZoneIds: [],
+  };
 }
 
 export function createServiceZonesAdminService({ prismaClient, clock = () => new Date() }) {
@@ -49,6 +61,33 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
   }
   return {
     list: () => read.list(),
+    async listRoutePricingOptions(serviceType = "PARCEL_DELIVERY") {
+      const now = clock();
+      const zones = await read.listRoutePricingOptions({ serviceType });
+      return zones.map(zone => {
+        const boundary = zone.boundaryGeoJson == null
+          ? { status: "MISSING", issues: ["A service-zone boundary has not been configured."] }
+          : (() => {
+              const result = validateServiceZoneBoundary(zone.boundaryGeoJson);
+              return { status: result.valid ? "VALID" : "INVALID", issues: result.issues };
+            })();
+        const availability = zone.availability[0] ?? null;
+        const availabilityEffective = availabilityIsEffective(availability, now);
+        const geographyActive = Boolean(zone.state?.isActive && zone.state?.country?.isActive);
+        return {
+          id: zone.id,
+          code: zone.code,
+          name: zone.name,
+          isActive: zone.isActive,
+          state: { id: zone.state.id, code: zone.state.code, name: zone.state.name },
+          geographyActive,
+          boundary,
+          parcelAvailabilityEffective: availabilityEffective,
+          draftEligible: boundary.status === "VALID",
+          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && boundary.status === "VALID" && availabilityEffective),
+        };
+      });
+    },
     async listReadiness(serviceType = "PARCEL_DELIVERY") {
       const now = clock();
       const [zones, globalPricingRules] = await Promise.all([
@@ -73,7 +112,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         if (boundary.status === "MISSING") blockers.push("BOUNDARY_MISSING");
         if (boundary.status === "INVALID") blockers.push("BOUNDARY_INVALID");
         if (!availabilityEffective) blockers.push("SERVICE_AVAILABILITY_INACTIVE");
-        if (!pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
+        if (serviceType !== "PARCEL_DELIVERY" && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
         return {
           id: zone.id, code: zone.code, name: zone.name,
           state: { id: zone.state.id, code: zone.state.code, name: zone.state.name },
@@ -82,6 +121,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           availability: availability ? { isEnabled: availability.isEnabled, startsAt: availability.startsAt, endsAt: availability.endsAt, effective: availabilityEffective } : null,
           pricingConfigured, enabledDriverCoverageCount,
           bookingReady: blockers.length === 0,
+          zoneActivationReady: blockers.every(code => code !== "ZONE_INACTIVE"),
+          corridorPricingRequired: serviceType === "PARCEL_DELIVERY",
+          corridorPricingConfigured: null,
           dispatchCoverageConfigured: enabledDriverCoverageCount > 0,
           blockers,
         };
