@@ -63,6 +63,8 @@ export const rateSchema = z.object({
     path: ["effectiveUntil"],
   });
 
+export const updateRateSchema = rateSchema;
+
 export const reasonSchema = z.object({ reason }).strict();
 export const listSchema = z.object({
   originServiceZoneId: id.optional(),
