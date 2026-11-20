@@ -195,3 +195,42 @@ test("draft tariff creation rejects endpoint zones without valid saved boundarie
     reason: "Prepare the corridor tariff",
   }, "admin-1"), { code: "SERVICE_ZONE_BOUNDARY_INVALID" });
 });
+
+
+test("enabling a directed route rejects endpoints that overlap another active zone for the same service", async () => {
+  let availabilityWriteCalled = false;
+  const endpointZones = [
+    { id: "origin-zone", code: "ORIGIN", isActive: true, boundaryGeoJson: validBoundary,
+      state: { isActive: true, country: { isActive: true } },
+      availability: [{ isEnabled: true, startsAt: null, endsAt: null }] },
+    { id: "destination-zone", code: "DEST", isActive: true,
+      boundaryGeoJson: { type: "Polygon", coordinates: [[[8, 6], [9, 6], [9, 7], [8, 7], [8, 6]]] },
+      state: { isActive: true, country: { isActive: true } },
+      availability: [{ isEnabled: true, startsAt: null, endsAt: null }] },
+  ];
+  const conflictingZone = {
+    id: "overlapping-zone", code: "OVERLAP", isActive: true,
+    boundaryGeoJson: { type: "Polygon", coordinates: [[[3.5, 6.5], [4.5, 6.5], [4.5, 7.5], [3.5, 7.5], [3.5, 6.5]]] },
+  };
+  const service = createPlatformRoutePricingService({
+    prismaClient: {
+      $transaction: async callback => callback({
+        serviceZone: {
+          findMany: async ({ where }) => where.id?.in ? endpointZones : [conflictingZone],
+        },
+        platformRouteAvailability: {
+          findUnique: async () => null,
+          upsert: async () => { availabilityWriteCalled = true; },
+        },
+      }),
+    },
+  });
+  await assert.rejects(service.setAvailability({
+    originServiceZoneId: "origin-zone",
+    destinationServiceZoneId: "destination-zone",
+    serviceType: "PARCEL_DELIVERY",
+    isEnabled: true,
+    reason: "Enable this directed corridor",
+  }, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP" });
+  assert.equal(availabilityWriteCalled, false);
+});
