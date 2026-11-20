@@ -107,3 +107,19 @@ Before enforcing a taxonomy:
 - `src/features/parcel-bookings/schemas/parcel-booking.schema.ts` in `Olexxee/logistic-frontend`
 - `src/features/admin/pages/AdminPlatformRoutePricingPage.tsx` in `Olexxee/logistic-frontend`
 - `src/features/admin/components/AdminHubAssistedOperationalPricingPanel.tsx` in `Olexxee/logistic-frontend`
+
+
+## Implemented first-release contract
+
+The initial-release policy was approved and implemented on the feature branch:
+
+- Accepted contents identifiers: `documents`, `clothing`, `electronics`, and `other`.
+- `food` is unsupported for new parcel bookings, integration quote requests, and new parcel tariff/rate configuration.
+- `fragile` is not a contents category. Customers can currently describe handling needs in the existing booking-level `handlingInstructions` field; a structured, package-level handling-requirement field is **not** part of this change and remains a separate follow-up because it requires a persisted data contract across booking, integration, operations, and assessment.
+- `other` is an ordinary explicit category. It does not wildcard-match other categories; route and partner assessors continue to require an exact category match.
+- A shared backend registry now drives customer booking, integration quote, platform route tariff, hub-assisted tariff, driver payout, and parcel partner-rate validation. Direct assessment services also reject categories outside that registry.
+- Customer booking, platform route tariff, hub-assisted tariff, and partner commercial admin screens use the same four category choices. Free-text parcel category entry has been removed from those creation forms.
+- Existing database values and historical snapshots are not rewritten. Read-only category filters retain their ability to query legacy strings where applicable. New quote assessment does not silently alias or reinterpret legacy values.
+- No Prisma enum, database migration, or production data mutation was introduced.
+
+**Compatibility consequence:** historical bookings/rates with values such as `BOX`, `STANDARD`, or other unregistered strings remain readable, but they are not silently normalized into the new taxonomy for new pricing assessments. A production/staging distinct-value inventory and reviewed mapping report are still required before any legacy normalization is considered.
