@@ -8,6 +8,10 @@
 - Driver payout is stored independently and is never calculated by subtracting a margin from the customer charge or copied from it.
 - Driver eligibility, dispatch capacity and operational readiness remain separate controls. A published tariff is not dispatch authorization.
 
+## Parcel category policy
+
+New platform route tariffs accept only the canonical package categories: `documents`, `clothing`, `electronics`, and `other`. Category matching is exact and case-sensitive after trimming surrounding whitespace. `food`, `fragile`, legacy labels such as `STANDARD`, and arbitrary strings are not accepted for new tariffs. `fragile` is a handling attribute, not a contents category. Existing historical tariff snapshots remain readable; this validation does not rewrite stored data or introduce a Prisma enum migration.
+
 ## Rate lifecycle
 
 Create a DRAFT rate with route, package category, weight band, optional dimension ceilings, currency, customer transport charge, platform charge, driver payout and effective dates. Enable route availability independently. Publishing requires an enabled route and both endpoint zones to remain active and parcel-serviceable. Active rates are immutable; changes require a new version. Overlapping active weight/effective ranges for the same directed route, package category and currency are rejected. Create, publish, retire and route-availability mutations require a reason and write actor-attributed operational audit events.
