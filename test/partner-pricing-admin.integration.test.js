@@ -184,7 +184,7 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
         originServiceZoneId: zone.id,
         destinationServiceZoneId: destinationZone.id,
         serviceType: "PARCEL_DELIVERY",
-        parcelCategory: "BOX",
+        parcelCategory: "electronics",
         minWeightGrams: 0,
         maxWeightGrams: 5000,
         transportChargeMinor: "250000",
