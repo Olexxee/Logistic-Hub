@@ -114,6 +114,34 @@ export function customerQuoteView(quote) {
   };
 }
 
+function customerQuoteAssessmentView(assessment) {
+  if (!assessment || typeof assessment !== "object") return null;
+  return {
+    status: assessment.status,
+    ...(assessment.source ? { source: assessment.source } : {}),
+    ...(assessment.routeMode ? { routeMode: assessment.routeMode } : {}),
+    ...(Number.isInteger(assessment.packageCount) ? { packageCount: assessment.packageCount } : {}),
+    ...(assessment.estimatedTransitMinutes !== undefined ? { estimatedTransitMinutes: assessment.estimatedTransitMinutes } : {}),
+    ...(assessment.reason ? { reason: assessment.reason } : {}),
+    ...(assessment.assessedAt ? { assessedAt: assessment.assessedAt instanceof Date ? assessment.assessedAt.toISOString() : String(assessment.assessedAt) } : {}),
+  };
+}
+
+async function persistLatestCustomerAssessment(tx, booking, userId, assessment, now) {
+  const latestQuoteAssessment = customerQuoteAssessmentView(assessment);
+  const currentSnapshot = booking.pricingSnapshot && typeof booking.pricingSnapshot === "object" && !Array.isArray(booking.pricingSnapshot)
+    ? booking.pricingSnapshot
+    : {};
+  const changed = await tx.parcelBooking.updateMany({
+    where: { id: booking.id, senderId: userId, status: "DRAFT" },
+    data: {
+      pricingSnapshot: { ...currentSnapshot, latestQuoteAssessment },
+      updatedAt: now,
+    },
+  });
+  return changed.count === 1;
+}
+
 export function createCustomerShipmentQuotesService({ prismaClient, clock = () => new Date() }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
@@ -156,17 +184,17 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             tx, route, packages, currency: booking.currency, now, handlingOperations: [],
           });
           if (operational.status !== "QUOTED") {
-            return {
-              assessment: {
-                status: operational.status,
-                routeMode: route.routeMode,
-                packageCount: packages.length,
-                reason: operational.reason,
-                assessedAt: operational.assessedAt,
-                handling: operational.handling,
-              },
-              quote: null,
+            const unavailableAssessment = {
+              status: operational.status,
+              routeMode: route.routeMode,
+              packageCount: packages.length,
+              reason: operational.reason,
+              assessedAt: operational.assessedAt,
+              handling: operational.handling,
             };
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, unavailableAssessment, now);
+            if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+            return { assessment: unavailableAssessment, quote: null };
           }
           candidate = {
             source: "PLATFORM_OPERATIONAL_TARIFF",
@@ -209,7 +237,10 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           });
           assessment = result.assessment;
           if (result.status !== "QUOTED") {
-            return { assessment: { ...assessment, status: result.status }, quote: null };
+            assessment = { ...assessment, status: result.status };
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+            if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+            return { assessment, quote: null };
           }
           const option = result.options[0];
           candidate = {
@@ -242,17 +273,17 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             now,
           });
           if (result.status !== "QUOTED") {
-            return {
-              assessment: {
-                status: result.status,
-                routeMode: route.routeMode,
-                packageCount: packages.length,
-                reason: result.reason,
-                routeSnapshot,
-                assessedAt: now.toISOString(),
-              },
-              quote: null,
+            assessment = {
+              status: result.status,
+              routeMode: route.routeMode,
+              packageCount: packages.length,
+              reason: result.reason,
+              routeSnapshot,
+              assessedAt: now.toISOString(),
             };
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+            if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+            return { assessment, quote: null };
           }
           const selected = result.options[0];
           candidate = {
@@ -289,6 +320,9 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             assessedAt: now.toISOString(),
           };
         }
+
+        const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+        if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
 
         const previous = await tx.shipmentQuote.findFirst({
           where: { parcelBookingId: booking.id },
@@ -352,11 +386,19 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
       });
     },
     async listQuotes({ bookingId, userId }) {
-      const booking = await prismaClient.parcelBooking.findUnique({ where: { id: bookingId }, select: { id: true, senderId: true } });
+      const booking = await prismaClient.parcelBooking.findUnique({
+        where: { id: bookingId },
+        select: { id: true, senderId: true, pricingSnapshot: true },
+      });
       if (!booking) return { notFound: true };
       if (booking.senderId !== userId) return { forbidden: true };
       const quotes = await prismaClient.shipmentQuote.findMany({ where: { parcelBookingId: bookingId }, orderBy: { version: "desc" } });
-      return quotes.map(customerQuoteView);
+      const persistedAssessment = booking.pricingSnapshot?.latestQuoteAssessment;
+      const quoteAssessment = quotes[0]?.inputSnapshot?.assessmentSnapshot;
+      return {
+        items: quotes.map(customerQuoteView),
+        latestAssessment: customerQuoteAssessmentView(persistedAssessment ?? quoteAssessment),
+      };
     },
     async rejectQuote({ bookingId, quoteId, userId }) {
       const now = clock();
