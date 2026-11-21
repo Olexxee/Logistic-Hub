@@ -645,6 +645,90 @@ test("executor selection persists a versioned immutable driver payout snapshot a
 });
 
 
+test("automatic executor selection ranks eligible local drivers deterministically and records system provenance", async () => {
+  const leg = baseLeg();
+  const nearDriver = driver({
+    id: "driver-near",
+    locations: [{ latitude: 6.5244, longitude: 3.3792, recordedAt: now }],
+    vehicles: [{ id: "vehicle-near", type: "MOTORCYCLE", make: "Honda", model: "Wave", registrationPlate: "NEAR-1" }],
+  });
+  const farDriver = driver({
+    id: "driver-far",
+    locations: [{ latitude: 6.54, longitude: 3.3792, recordedAt: now }],
+    vehicles: [{ id: "vehicle-far", type: "MOTORCYCLE", make: "Honda", model: "Wave", registrationPlate: "FAR-1" }],
+  });
+  const snapshots = new Map();
+  const audits = [];
+  const payoutRule = {
+    id: "payout-rule-1", version: 2, serviceZoneId: "zone-1",
+    legType: "LOCAL_PICKUP", parcelCategory: "GENERAL",
+    minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
+    driverPayoutMinor: 25000n, effectiveFrom: new Date("2026-11-01T00:00:00.000Z"),
+    effectiveUntil: null, status: "ACTIVE",
+  };
+  const tx = {
+    platformDriverPayoutRule: { findMany: async () => [payoutRule] },
+    deliveryLegOffer: { count: async () => 0 },
+    driverAssignment: { count: async () => 0 },
+    partnerDeliveryAssignment: { count: async () => 0 },
+    deliveryLegExecutionSnapshot: {
+      findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
+      aggregate: async () => ({ _max: { version: Math.max(0, ...[...snapshots.values()].map(item => item.version)) } }),
+      create: async ({ data }) => {
+        const snapshot = { id: "automatic-snapshot-1", ...data };
+        snapshots.set(data.idempotencyKey, snapshot);
+        return snapshot;
+      },
+    },
+    deliveryLeg: { updateMany: async () => ({ count: 1 }) },
+    operationalAuditEvent: { create: async ({ data }) => { audits.push(data); return { id: "audit-1" }; } },
+  };
+  const repository = {
+    findLeg: async () => leg,
+    findPreviousLeg: async () => null,
+    findRecoveryDisposition: async () => null,
+    findActiveServiceZones: async (_tx, ids) => ids.map(id => ({ id })),
+    findActiveHub: async (_tx, id) => hub(id, "zone-1"),
+    getHubLoad: async () => ({
+      load: { _count: { _all: 0 }, _sum: { weightGrams: 0, volumeCm3: 0 } },
+      missingVolumeCount: 0,
+    }),
+    findEligibleLocalDrivers: async () => [farDriver, nearDriver],
+    findEligibleLocalDriver: async (_tx, _leg, driverProfileId) =>
+      [farDriver, nearDriver].find(item => item.id === driverProfileId) ?? null,
+    findPartnerRates: async () => [],
+  };
+  const prismaClient = {
+    $transaction: callback => callback(tx),
+    deliveryLegExecutionSnapshot: {
+      findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
+    },
+  };
+  const service = createExecutionReadinessService({ prismaClient, repository, clock: () => now });
+  const result = await service.selectAutomaticExecutor({
+    deliveryLegId: "leg-1",
+    idempotencyKey: "hat-auto-select-001",
+  });
+
+  assert.equal(result.replay, false);
+  assert.equal(result.snapshot.executorType, "PLATFORM_DRIVER");
+  assert.equal(result.snapshot.selectedDriverProfileId, "driver-near");
+  assert.equal(result.snapshot.selectedVehicleId, "vehicle-near");
+  assert.equal(result.snapshot.selectedByUserId, null);
+  assert.equal(result.snapshot.selectionSource, "SYSTEM_AUTOMATION");
+  assert.equal(result.snapshot.selectionPolicyVersion, "HAT_DSP_02_V1");
+  assert.equal(audits[0].actorUserId, null);
+  assert.equal(audits[0].after.selectionSource, "SYSTEM_AUTOMATION");
+
+  const replay = await service.selectAutomaticExecutor({
+    deliveryLegId: "leg-1",
+    idempotencyKey: "hat-auto-select-001",
+  });
+  assert.equal(replay.replay, true);
+  assert.equal(replay.snapshot.id, result.snapshot.id);
+  assert.equal(snapshots.size, 1);
+});
+
 test("executor selection serializes concurrent service requests and enforces idempotency payload identity", async () => {
   function concurrentHarness() {
     const leg = baseLeg();
