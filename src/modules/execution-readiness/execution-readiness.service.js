@@ -21,6 +21,17 @@ function selectionPayloadHash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+function distanceMeters(aLat, aLon, bLat, bLon) {
+  const radians = value => value * Math.PI / 180;
+  const dLat = radians(bLat - aLat);
+  const dLon = radians(bLon - aLon);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(radians(aLat)) * Math.cos(radians(bLat)) * Math.sin(dLon / 2) ** 2;
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+const AUTOMATIC_SELECTION_POLICY_VERSION = "HAT_DSP_02_V1";
+
 function blocker(code, message, scope = null) {
   return { code, message, ...(scope ? { scope } : {}) };
 }
@@ -439,6 +450,13 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
               displayName: driver.user?.fullName ?? null,
               serviceRadiusMeters: driver.serviceRadiusMeters,
               lastLocationAt: driver.lastLocationAt?.toISOString?.() ?? null,
+              locationRecordedAt: driver.locations?.[0]?.recordedAt?.toISOString?.() ?? null,
+              pickupDistanceMeters: driver.locations?.[0]
+                ? Math.round(distanceMeters(
+                  Number(leg.originLatitude), Number(leg.originLongitude),
+                  Number(driver.locations[0].latitude), Number(driver.locations[0].longitude),
+                ))
+                : null,
               vehicles: (driver.vehicles ?? []).map(vehicle => ({
                 id: vehicle.id,
                 type: vehicle.type,
@@ -492,14 +510,112 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
       return transactionClient ? assess(transactionClient) : serializableTransaction(prismaClient, assess);
     },
 
+    async selectAutomaticExecutor({ deliveryLegId, idempotencyKey, policyVersion = AUTOMATIC_SELECTION_POLICY_VERSION }) {
+      if (typeof idempotencyKey !== "string" || idempotencyKey.trim().length < 8 || idempotencyKey.trim().length > 128) {
+        throw new TypeError("A valid idempotency key is required for automatic executor selection.");
+      }
+      if (typeof policyVersion !== "string" || !policyVersion.trim() || policyVersion.length > 64) {
+        throw new TypeError("A valid automatic executor selection policy version is required.");
+      }
+      const requestHash = selectionPayloadHash({
+        deliveryLegId,
+        selectionMode: "SYSTEM_AUTOMATION",
+        policyVersion,
+      });
+      const prior = await prismaClient.deliveryLegExecutionSnapshot.findUnique({ where: { idempotencyKey } });
+      if (prior) {
+        if (prior.deliveryLegId !== deliveryLegId || prior.payloadHash !== requestHash
+          || prior.selectionSource !== "SYSTEM_AUTOMATION"
+          || prior.selectionPolicyVersion !== policyVersion) {
+          const error = new Error("The idempotency key was already used for a different executor selection request.");
+          error.statusCode = 409;
+          error.code = "IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        return { snapshot: prior, replay: true, policyVersion };
+      }
+
+      const assessment = await this.assessLeg({ deliveryLegId });
+      if (!assessment.found) return { found: false, deliveryLegId };
+      if (assessment.readiness !== "READY" || !assessment.execution) {
+        return {
+          blocked: true,
+          blockers: assessment.blockers?.length
+            ? assessment.blockers
+            : [blocker("AUTOMATIC_EXECUTOR_SELECTION_NOT_READY", "The leg is not ready for automatic executor selection.")],
+        };
+      }
+
+      let candidates = [];
+      if (assessment.execution.mode === "PLATFORM_DRIVER") {
+        candidates = (assessment.execution.driverCandidates ?? []).flatMap(driver => (driver.vehicles ?? []).map(vehicle => ({
+          executorType: "PLATFORM_DRIVER",
+          driverProfileId: driver.driverProfileId,
+          vehicleId: vehicle.id,
+          pickupDistanceMeters: driver.pickupDistanceMeters ?? Number.MAX_SAFE_INTEGER,
+          locationRecordedAt: driver.locationRecordedAt ?? driver.lastLocationAt ?? "",
+        }))).sort((a, b) => a.pickupDistanceMeters - b.pickupDistanceMeters
+          || String(b.locationRecordedAt).localeCompare(String(a.locationRecordedAt))
+          || a.driverProfileId.localeCompare(b.driverProfileId)
+          || a.vehicleId.localeCompare(b.vehicleId));
+      } else if (assessment.execution.mode === "TRANSPORT_PARTNER") {
+        candidates = [...(assessment.execution.partnerCandidates ?? [])]
+          .sort((a, b) => {
+            const costDifference = BigInt(a.totalExecutionCostMinor) - BigInt(b.totalExecutionCostMinor);
+            if (costDifference < 0n) return -1;
+            if (costDifference > 0n) return 1;
+            return a.partnerId.localeCompare(b.partnerId) || a.rateCardId.localeCompare(b.rateCardId);
+          })
+          .map(candidate => ({ executorType: "TRANSPORT_PARTNER", partnerId: candidate.partnerId }));
+      }
+
+      if (!candidates.length) {
+        return {
+          blocked: true,
+          blockers: [blocker("NO_AUTOMATIC_EXECUTOR_CANDIDATE", "No eligible executor candidate is available under the current dispatch policy.")],
+        };
+      }
+
+      let lastCandidateBlockers = [];
+      for (const candidate of candidates) {
+        const result = await this.selectExecutor({
+          deliveryLegId,
+          ...candidate,
+          selectedByUserId: null,
+          selectionSource: "SYSTEM_AUTOMATION",
+          selectionPolicyVersion: policyVersion,
+          payloadHashOverride: requestHash,
+          idempotencyKey,
+        });
+        if (!result.blocked) return { ...result, policyVersion };
+        lastCandidateBlockers = result.blockers ?? [];
+        const retryableCandidateBlocker = lastCandidateBlockers.some(item =>
+          ["SELECTED_DRIVER_NO_LONGER_ELIGIBLE", "SELECTED_PARTNER_NO_LONGER_ELIGIBLE"].includes(item.code));
+        if (!retryableCandidateBlocker) return result;
+      }
+
+      return {
+        blocked: true,
+        blockers: lastCandidateBlockers.length
+          ? lastCandidateBlockers
+          : [blocker("NO_AUTOMATIC_EXECUTOR_CANDIDATE", "All candidates became ineligible before an immutable executor snapshot could be committed.")],
+      };
+    },
+
     async selectExecutor({
       deliveryLegId, executorType, driverProfileId, vehicleId, partnerId,
-      selectedByUserId, idempotencyKey,
+      selectedByUserId, idempotencyKey, selectionSource = "ADMIN",
+      selectionPolicyVersion = null, payloadHashOverride = null,
     }) {
       const now = clock();
+      if (!["ADMIN", "SYSTEM_AUTOMATION"].includes(selectionSource)
+        || (selectionSource === "ADMIN" && !selectedByUserId)
+        || (selectionSource === "SYSTEM_AUTOMATION" && selectedByUserId != null)) {
+        throw new TypeError("Executor selection requires a valid source and matching actor attribution.");
+      }
       const payload = { deliveryLegId, executorType, driverProfileId: driverProfileId ?? null,
         vehicleId: vehicleId ?? null, partnerId: partnerId ?? null };
-      const payloadHash = selectionPayloadHash(payload);
+      const payloadHash = payloadHashOverride ?? selectionPayloadHash(payload);
       try {
         return await serializableTransaction(prismaClient, async tx => {
         const prior = await tx.deliveryLegExecutionSnapshot.findUnique({ where: { idempotencyKey } });
@@ -612,7 +728,9 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
               id: pkg.id, packageSequence: pkg.packageSequence, packageCategory: pkg.packageCategory,
               weightGrams: pkg.weightGrams, lengthMm: pkg.lengthMm, widthMm: pkg.widthMm, heightMm: pkg.heightMm,
             })),
-            selectedByUserId,
+            selectedByUserId: selectedByUserId ?? null,
+            selectionSource,
+            selectionPolicyVersion,
             selectedAt: now,
           },
         });
@@ -637,7 +755,7 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
         }
         await tx.operationalAuditEvent.create({
           data: {
-            actorUserId: selectedByUserId,
+            actorUserId: selectedByUserId ?? null,
             entityType: "DELIVERY_LEG_EXECUTION_SNAPSHOT",
             entityId: snapshot.id,
             action: "DELIVERY_LEG_EXECUTOR_SELECTED",
@@ -645,6 +763,7 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
               deliveryLegId, snapshotVersion: snapshot.version, executorType,
               ...selected, executionCostMinor: executionCostMinor.toString(),
               currency: assessment.currency, costSource, costSourceVersion,
+              selectionSource, selectionPolicyVersion,
             },
           },
         });
