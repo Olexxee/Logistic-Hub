@@ -781,6 +781,12 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
       } catch (error) {
         if (error?.code !== "P2002") throw error;
         const existing = await prismaClient.deliveryLegExecutionSnapshot.findUnique({ where: { idempotencyKey } });
+        if (!existing && selectionSource === "SYSTEM_AUTOMATION") {
+          return {
+            blocked: true,
+            blockers: [blocker("EXECUTOR_SNAPSHOT_ALREADY_EXISTS", "Another automatic selection committed an executor snapshot for this leg.")],
+          };
+        }
         if (!existing || existing.deliveryLegId !== deliveryLegId || existing.payloadHash !== payloadHash) {
           const conflictError = new Error("The idempotency key was already used for a different executor selection.");
           conflictError.statusCode = 409;
