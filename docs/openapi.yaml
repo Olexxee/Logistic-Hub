@@ -4462,7 +4462,7 @@ paths:
       tags: [Parcel bookings]
       operationId: acceptShipmentQuote
       summary: Accept one unexpired shipment quote for a draft booking
-      description: Acceptance revalidates platform tariff versions and route availability. Platform-priced local quotes move the booking to AWAITING_PARTNER_ASSIGNMENT and do not trigger payment; contracted partner quotes retain the partner workflow. Acceptance is transactional. Repeating acceptance for the same accepted quote by its owner replays the persisted result without creating duplicate delivery legs.
+      description: Acceptance revalidates route and commercial terms. The response contains the accepted quote, customer-safe booking summary and delivery plan; internal pricing snapshots and driver payout are not returned. Platform-priced local quotes do not trigger payment. Repeating acceptance replays the result without duplicate delivery legs.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
