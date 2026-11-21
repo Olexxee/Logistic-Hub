@@ -26,9 +26,12 @@
     "db:verify:nigeria-boundary-integrity": "node scripts/verify-nigeria-boundary-integrity.js",
     "db:verify:nigeria-boundary-topology": "node scripts/verify-nigeria-boundary-topology.js",
     "db:verify:nigeria-boundary-hierarchy": "node scripts/verify-nigeria-boundary-hierarchy.js",
+    "db:verify:nigeria-boundary-identity-mapping": "node scripts/verify-nigeria-boundary-identity-mapping.js",
     "test:nigeria-boundary-hierarchy:source": "node scripts/verify-nigeria-boundary-hierarchy-source.js",
     "db:verify:nigeria-boundary-coverage": "node scripts/verify-nigeria-boundary-coverage.js",
-    "test:nigeria-boundary-coverage:source": "node scripts/verify-nigeria-boundary-coverage-source.js"
+    "test:nigeria-boundary-coverage:source": "node scripts/verify-nigeria-boundary-coverage-source.js",
+    "db:reconcile:nigeria-boundary-crosswalk": "node scripts/reconcile-nigeria-boundary-crosswalk.js",
+    "test:nigeria-boundary-crosswalk": "node --test test/nigeria-boundary-crosswalk.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
