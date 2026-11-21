@@ -441,7 +441,6 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
               paymentStatus: booking.paymentStatus,
               currency: booking.currency,
               customerPayableMinor: booking.customerPayableMinor?.toString() ?? quote.totalCustomerChargeMinor.toString(),
-              pricingSnapshot: booking.pricingSnapshot,
             },
             deliveryPlan: {
               routeMode: booking.pricingSnapshot.routeSnapshot?.routeMode ?? "LOCAL_DIRECT",
@@ -565,7 +564,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         const plan = await createMultiLegPlan({ tx, booking: { ...booking, packages, pricingSnapshot }, quote: { ...quote, inputSnapshot: { ...quote.inputSnapshot, routeSnapshot, packageRateSnapshot, ...(payoutMinor != null ? { driverPayoutMinor: payoutMinor } : {}) } }, actorUserId: userId, now });
         if (source === "PLATFORM_ROUTE_RATE" && (plan.legs.length !== 1 || plan.legs[0].type !== "LOCAL_PICKUP")) throw new ConflictError("This platform-priced route has no supported customer dispatch plan.", "CUSTOMER_ROUTE_DISPATCH_UNAVAILABLE");
         await tx.bookingEvent.create({ data: { parcelBookingId: booking.id, actorUserId: userId, eventType: "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED", fromStatus: "DRAFT", toStatus: "AWAITING_PARTNER_ASSIGNMENT", metadata: { quoteId: quote.id, quoteVersion: quote.version, pricingSource: source, totalCustomerChargeMinor: quote.totalCustomerChargeMinor.toString(), deliveryLegIds: plan.legs.map(leg => leg.id) } } });
-        return { quote: customerQuoteView({ ...quote, status: "ACCEPTED", acceptedAt: now }), booking: { id: booking.id, publicReference: booking.publicReference, status: "AWAITING_PARTNER_ASSIGNMENT", paymentStatus: booking.paymentStatus, currency: quote.currency, customerPayableMinor: quote.totalCustomerChargeMinor.toString(), pricingSnapshot }, deliveryPlan: plan };
+        return { quote: customerQuoteView({ ...quote, status: "ACCEPTED", acceptedAt: now }), booking: { id: booking.id, publicReference: booking.publicReference, status: "AWAITING_PARTNER_ASSIGNMENT", paymentStatus: booking.paymentStatus, currency: quote.currency, customerPayableMinor: quote.totalCustomerChargeMinor.toString() }, deliveryPlan: plan };
       });
     },
   };
