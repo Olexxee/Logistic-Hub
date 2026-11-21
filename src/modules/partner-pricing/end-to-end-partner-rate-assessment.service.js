@@ -1,4 +1,5 @@
 import { rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
+import { isSupportedPackageCategory } from "../../shared/domain/package-categories.js";
 
 function assessment(status, reason, options = []) {
   return { status, reason, options };
@@ -36,8 +37,8 @@ export async function assessEndToEndPartnerRates({
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
     throw new TypeError("A valid assessment timestamp is required.");
   }
-  if (packages.some(pkg => !pkg || typeof pkg.packageCategory !== "string" || !pkg.packageCategory.trim())) {
-    throw new TypeError("Every package must have a resolved package category.");
+  if (packages.some(pkg => !pkg || !isSupportedPackageCategory(pkg.packageCategory))) {
+    throw new TypeError("Every package must use a supported parcel category.");
   }
   if (packages.some(pkg => !Number.isInteger(pkg.weightGrams) || pkg.weightGrams <= 0)) {
     return assessment(

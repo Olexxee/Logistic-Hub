@@ -258,7 +258,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             routeSnapshot,
             expiresAt,
           });
-          assessment = result.assessment;
+          assessment = { ...result.assessment, routeMode: route.routeMode };
           if (result.status !== "QUOTED") {
             assessment = { ...assessment, status: result.status };
             const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);

@@ -230,7 +230,7 @@ Every decision records:
 ## 13. Phased implementation
 
 - **HAT-DSP-01 — this contract:** source audit, executor-class mapping, durable run lifecycle, policy and safety boundaries.
-- **HAT-DSP-02 — automated executor selection:** candidate repositories, deterministic ranking, system actor, immutable snapshot creation and concurrency tests.
+- **HAT-DSP-02 — automated executor selection:** implementation is under review in [PR #286](https://github.com/Olexxee/Logistic-Hub/pull/286). It adds deterministic candidate ranking, system-attributed immutable snapshots and driver/partner selection regressions; automated tests and Prisma validation are not verified because repository billing blocks CI.
 - **HAT-DSP-03 — dispatch orchestration:** durable run creation, worker claim/lease, driver offer waves and partner assignment requests.
 - **HAT-DSP-04 — expiry/retry/reassignment:** bounded backoff, stale candidate revalidation, recovery and exhaustion behavior.
 - **HAT-DSP-05 — exception operations/observability:** Admin queue, reason codes, audit timeline, safe retry controls and metrics.

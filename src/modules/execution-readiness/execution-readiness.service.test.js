@@ -412,7 +412,7 @@ test("blocks when the receiving hub has insufficient parcel capacity", async () 
   const twoPackages = baseLeg({
     parcelBooking: {
       ...baseLeg().parcelBooking,
-      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "FRAGILE" }],
+      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }],
     },
   });
   const blocked = await setup({
@@ -502,12 +502,12 @@ test("blocks partner execution when no single rate card covers all packages", as
     metadata: { quoteId: "quote-1", pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
     parcelBooking: {
       ...baseLeg().parcelBooking,
-      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "FRAGILE" }],
+      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }],
       quotes: [{
         ...baseLeg().parcelBooking.quotes[0],
         inputSnapshot: { source: "PLATFORM_OPERATIONAL_TARIFF", packageRateSnapshot: [{
           sequence: 1, type: "INTERSTATE_TRANSPORT",
-          packages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "FRAGILE" }].map((pkg, index) => ({
+          packages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }].map((pkg, index) => ({
             packageId: pkg.id, packageSequence: index + 1, packageCategory: pkg.packageCategory,
             weightGrams: pkg.weightGrams,
             dimensionsMm: { length: pkg.lengthMm, width: pkg.widthMm, height: pkg.heightMm },
@@ -599,6 +599,7 @@ test("executor selection persists a versioned immutable driver payout snapshot a
     driverAssignment: { count: async () => 0 },
     partnerDeliveryAssignment: { count: async () => 0 },
     deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
       findUnique: async () => null,
       aggregate: async () => ({ _max: { version: null } }),
       create: async ({ data }) => {
@@ -644,6 +645,191 @@ test("executor selection persists a versioned immutable driver payout snapshot a
   assert.equal(created[0].assessmentSnapshot.dispatchAuthorized, false);
 });
 
+
+test("automatic executor selection ranks eligible local drivers deterministically and records system provenance", async () => {
+  const leg = baseLeg();
+  const nearDriver = driver({
+    id: "driver-near",
+    locations: [{ latitude: 6.5244, longitude: 3.3792, recordedAt: now }],
+    vehicles: [{ id: "vehicle-near", type: "MOTORCYCLE", make: "Honda", model: "Wave", registrationPlate: "NEAR-1" }],
+  });
+  const farDriver = driver({
+    id: "driver-far",
+    locations: [{ latitude: 6.54, longitude: 3.3792, recordedAt: now }],
+    vehicles: [{ id: "vehicle-far", type: "MOTORCYCLE", make: "Honda", model: "Wave", registrationPlate: "FAR-1" }],
+  });
+  const snapshots = new Map();
+  const audits = [];
+  const payoutRule = {
+    id: "payout-rule-1", version: 2, serviceZoneId: "zone-1",
+    legType: "LOCAL_PICKUP", parcelCategory: "GENERAL",
+    minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
+    driverPayoutMinor: 25000n, effectiveFrom: new Date("2026-11-01T00:00:00.000Z"),
+    effectiveUntil: null, status: "ACTIVE",
+  };
+  const tx = {
+    platformDriverPayoutRule: { findMany: async () => [payoutRule] },
+    deliveryLegOffer: { count: async () => 0 },
+    driverAssignment: { count: async () => 0 },
+    partnerDeliveryAssignment: { count: async () => 0 },
+    deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
+      findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
+      aggregate: async () => ({ _max: { version: Math.max(0, ...[...snapshots.values()].map(item => item.version)) } }),
+      create: async ({ data }) => {
+        const snapshot = { id: "automatic-snapshot-1", ...data };
+        snapshots.set(data.idempotencyKey, snapshot);
+        return snapshot;
+      },
+    },
+    deliveryLeg: { updateMany: async () => ({ count: 1 }) },
+    operationalAuditEvent: { create: async ({ data }) => { audits.push(data); return { id: "audit-1" }; } },
+  };
+  const repository = {
+    findLeg: async () => leg,
+    findPreviousLeg: async () => null,
+    findRecoveryDisposition: async () => null,
+    findActiveServiceZones: async (_tx, ids) => ids.map(id => ({ id })),
+    findActiveHub: async (_tx, id) => hub(id, "zone-1"),
+    getHubLoad: async () => ({
+      load: { _count: { _all: 0 }, _sum: { weightGrams: 0, volumeCm3: 0 } },
+      missingVolumeCount: 0,
+    }),
+    findEligibleLocalDrivers: async () => [farDriver, nearDriver],
+    findEligibleLocalDriver: async (_tx, _leg, driverProfileId) =>
+      [farDriver, nearDriver].find(item => item.id === driverProfileId) ?? null,
+    findPartnerRates: async () => [],
+  };
+  const prismaClient = {
+    $transaction: callback => callback(tx),
+    deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
+      findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
+    },
+  };
+  const service = createExecutionReadinessService({ prismaClient, repository, clock: () => now });
+  const result = await service.selectAutomaticExecutor({
+    deliveryLegId: "leg-1",
+    idempotencyKey: "hat-auto-select-001",
+  });
+
+  assert.equal(result.replay, false);
+  assert.equal(result.snapshot.executorType, "PLATFORM_DRIVER");
+  assert.equal(result.snapshot.selectedDriverProfileId, "driver-near");
+  assert.equal(result.snapshot.selectedVehicleId, "vehicle-near");
+  assert.equal(result.snapshot.selectedByUserId, null);
+  assert.equal(result.snapshot.selectionSource, "SYSTEM_AUTOMATION");
+  assert.equal(result.snapshot.selectionPolicyVersion, "HAT_DSP_02_V1");
+  assert.equal(audits[0].actorUserId, null);
+  assert.equal(audits[0].after.selectionSource, "SYSTEM_AUTOMATION");
+
+  const replay = await service.selectAutomaticExecutor({
+    deliveryLegId: "leg-1",
+    idempotencyKey: "hat-auto-select-001",
+  });
+  assert.equal(replay.replay, true);
+  assert.equal(replay.snapshot.id, result.snapshot.id);
+  assert.equal(snapshots.size, 1);
+
+  const secondRun = await service.selectAutomaticExecutor({
+    deliveryLegId: "leg-1",
+    idempotencyKey: "hat-auto-select-002",
+  });
+  assert.equal(secondRun.blocked, true);
+  assert.equal(secondRun.blockers[0].code, "EXECUTOR_SNAPSHOT_ALREADY_EXISTS");
+  assert.equal(snapshots.size, 1);
+});
+
+test("automatic executor selection uses the lowest-cost fully covered partner for a hub-transfer leg", async () => {
+  const fixture = recoveryContinuationFixture();
+  fixture.leg.type = "HUB_TRANSFER";
+  fixture.leg.destinationServiceZoneId = "zone-1";
+  fixture.leg.destinationHubPointId = "hub-3";
+  fixture.leg.destinationLatitude = 6.53;
+  fixture.leg.destinationLongitude = 3.39;
+  fixture.disposition.destinationServiceZoneId = "zone-1";
+  fixture.disposition.destinationHubPointId = "hub-3";
+  fixture.disposition.destinationHubPoint = {
+    id: "hub-3", serviceZoneId: "zone-1", latitude: 6.53, longitude: 3.39,
+  };
+  const makeRate = (partnerId, rateCardId, amount) => ({
+    id: `${rateCardId}-rate`,
+    rateCardId,
+    parcelCategory: "GENERAL",
+    minWeightGrams: 0,
+    maxWeightGrams: 1000,
+    maxLengthMm: null,
+    maxWidthMm: null,
+    maxHeightMm: null,
+    transportChargeMinor: BigInt(amount),
+    estimatedTransitMinutes: 60,
+    rateCard: {
+      id: rateCardId,
+      version: 1,
+      agreementId: `${partnerId}-agreement`,
+      agreement: {
+        id: `${partnerId}-agreement`,
+        reference: `${partnerId}-agreement-ref`,
+        partner: { id: partnerId, displayName: partnerId },
+      },
+    },
+  });
+  const rates = [
+    makeRate("partner-z", "card-z", 22000),
+    makeRate("partner-a", "card-a", 18000),
+  ];
+  const snapshots = new Map();
+  const tx = {
+    platformDriverPayoutRule: { findMany: async () => [] },
+    deliveryLegOffer: { count: async () => 0 },
+    driverAssignment: { count: async () => 0 },
+    partnerDeliveryAssignment: { count: async () => 0 },
+    deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
+      findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
+      aggregate: async () => ({ _max: { version: Math.max(0, ...[...snapshots.values()].map(item => item.version)) } }),
+      create: async ({ data }) => {
+        const snapshot = { id: "partner-auto-snapshot", ...data };
+        snapshots.set(data.idempotencyKey, snapshot);
+        return snapshot;
+      },
+    },
+    deliveryLeg: { updateMany: async () => ({ count: 1 }) },
+    operationalAuditEvent: { create: async () => ({ id: "partner-audit" }) },
+  };
+  const repository = {
+    findLeg: async () => fixture.leg,
+    findPreviousLeg: async () => fixture.previousLeg,
+    findRecoveryDisposition: async () => fixture.disposition,
+    findActiveServiceZones: async (_tx, ids) => ids.map(id => ({ id })),
+    findActiveHub: async (_tx, id) => hub(id, id === "hub-3" ? "zone-1" : "zone-1"),
+    getHubLoad: async () => ({
+      load: { _count: { _all: 0 }, _sum: { weightGrams: 0, volumeCm3: 0 } },
+      missingVolumeCount: 0,
+    }),
+    findEligibleLocalDrivers: async () => [],
+    findPartnerRates: async () => rates,
+  };
+  const prismaClient = {
+    $transaction: callback => callback(tx),
+    deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
+      findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
+    },
+  };
+  const service = createExecutionReadinessService({ prismaClient, repository, clock: () => now });
+  const result = await service.selectAutomaticExecutor({
+    deliveryLegId: "leg-2",
+    idempotencyKey: "hat-auto-partner-001",
+  });
+
+  assert.equal(result.replay, false);
+  assert.equal(result.snapshot.executorType, "TRANSPORT_PARTNER");
+  assert.equal(result.snapshot.selectedPartnerId, "partner-a");
+  assert.equal(result.snapshot.executionCostMinor, 18000n);
+  assert.equal(result.snapshot.selectionSource, "SYSTEM_AUTOMATION");
+  assert.equal(result.snapshot.selectedByUserId, null);
+});
 
 test("executor selection serializes concurrent service requests and enforces idempotency payload identity", async () => {
   function concurrentHarness() {
@@ -985,6 +1171,7 @@ function executorRevalidationHarness({ selectedDriver = driver(), hubCapacity = 
     driverAssignment: { count: async () => 0 },
     partnerDeliveryAssignment: { count: async () => 0 },
     deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
       findUnique: async () => null,
       aggregate: async () => ({ _max: { version: null } }),
       create: async ({ data }) => {
@@ -1104,6 +1291,7 @@ function partnerRevalidationHarness() {
     driverAssignment: { count: async () => 0 },
     partnerDeliveryAssignment: { count: async () => 0 },
     deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
       findUnique: async () => null,
       aggregate: async () => ({ _max: { version: null } }),
       create: async ({ data }) => {

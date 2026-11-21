@@ -55,7 +55,7 @@ The backend still enforces a safe but partially manual hub-assisted dispatch wor
 
 The target is system-orchestrated routine dispatch with Admin policy configuration and exception handling. Do not remove the immutable executor-snapshot gate until automated selection provides equivalent auditability, deterministic eligibility, idempotency and concurrency safety.
 
-The HAT-DSP-01 source-audited policy and state-machine contract is now documented in [HAT-DSP-01](hat-dispatch-automation-policy.md). It does not enable automated dispatch. The remaining implementation slices are HAT-DSP-02 executor selection, DSP-03 dispatch orchestration, DSP-04 expiry/retry/reassignment, DSP-05 exception operations/observability, and DSP-06 end-to-end verification.
+The HAT-DSP-01 source-audited policy and state-machine contract is documented in [HAT-DSP-01](hat-dispatch-automation-policy.md). HAT-DSP-02 automated executor selection is under review in backend PR #286; GitHub Actions checks remain unavailable due to the repository billing issue, so implementation tests and Prisma validation are not verified. DSP-02 does not initiate dispatch. Remaining slices are DSP-03 dispatch orchestration, DSP-04 expiry/retry/reassignment, DSP-05 exception operations/observability, and DSP-06 end-to-end verification.
 
 ## Other remaining backend acceptance and implementation work
 

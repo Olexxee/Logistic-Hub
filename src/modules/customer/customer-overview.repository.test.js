@@ -36,6 +36,6 @@ test("customer overview repository scopes aggregates and recent deliveries to th
   assert.deepEqual(captured.recent.orderBy, [{ createdAt: "desc" }, { id: "desc" }]);
   assert.equal(captured.recent.take, 5);
   assert.deepEqual(Object.keys(captured.recent.select), [
-    "id", "publicReference", "status", "pickupAddress", "destinationAddress", "createdAt", "updatedAt",
+    "id", "publicReference", "status", "pickupAddress", "destinationAddress", "currency", "customerPayableMinor", "createdAt", "updatedAt",
   ]);
 });
