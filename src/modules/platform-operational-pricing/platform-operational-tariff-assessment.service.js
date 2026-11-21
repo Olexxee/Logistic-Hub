@@ -1,5 +1,5 @@
 import { isCanonicalPlatformRouteWeightBand } from "../platform-route-pricing/platform-route-weight-bands.js";
-import { isSupportedPackageCategory } from "../../shared/domain/package-categories.js";
+import { packageCategoryLookupValues, resolveStoredPackageCategory } from "../../shared/domain/package-categories.js";
 
 const positiveInteger = value => Number.isInteger(value) && value > 0;
 const activeAt = (record, at) => Boolean(record?.isEnabled
@@ -21,7 +21,7 @@ function validateInput({ tx, route, packages, currency, now }) {
     throw inputError("A resolved HUB_ASSISTED route with operational legs is required.");
   }
   if (!Array.isArray(packages) || packages.length === 0) throw inputError("At least one package is required.");
-  if (packages.some(pkg => !pkg || !isSupportedPackageCategory(pkg.packageCategory))) {
+  if (packages.some(pkg => !pkg || !resolveStoredPackageCategory(pkg.packageCategory))) {
     throw inputError("Every package must have a resolved package category.");
   }
   if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) throw inputError("Currency must be a three-letter uppercase code.");
@@ -223,7 +223,7 @@ export async function assessPlatformOperationalTariffs({
     const tariffs = await tx.platformOperationalTariff.findMany({
       where: {
         ...exactLocator,
-        parcelCategory: { in: [...new Set(packages.map(pkg => pkg.packageCategory.trim()))] },
+        parcelCategory: { in: packageCategoryLookupValues(packages.map(pkg => pkg.packageCategory)) },
         currency,
         status: "ACTIVE",
         effectiveFrom: { lte: now },
@@ -235,8 +235,9 @@ export async function assessPlatformOperationalTariffs({
     const packageAssessments = [];
     for (let index = 0; index < packages.length; index += 1) {
       const pkg = packages[index];
+      const category = resolveStoredPackageCategory(pkg.packageCategory);
       const matches = tariffs.filter(tariff =>
-        tariff.parcelCategory === pkg.packageCategory.trim()
+        resolveStoredPackageCategory(tariff.parcelCategory) === category
         && isCanonicalPlatformRouteWeightBand(tariff.minWeightGrams, tariff.maxWeightGrams)
         && pkg.weightGrams >= tariff.minWeightGrams
         && (tariff.maxWeightGrams == null || pkg.weightGrams <= tariff.maxWeightGrams)
@@ -257,7 +258,7 @@ export async function assessPlatformOperationalTariffs({
       packageAssessments.push({
         packageId: pkg.id ?? null,
         packageSequence: index + 1,
-        packageCategory: pkg.packageCategory.trim(),
+        packageCategory: category,
         weightGrams: pkg.weightGrams,
         dimensionsMm: {
           length: pkg.lengthMm ?? null, width: pkg.widthMm ?? null, height: pkg.heightMm ?? null,
