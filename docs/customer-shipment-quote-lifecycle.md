@@ -9,7 +9,9 @@ The customer quote flow reuses the existing `ShipmentQuote` model and quote list
 ## Customer API
 
 - `POST /api/v1/parcel-bookings/:bookingId/quotes` — assess the server-owned route and package facts, then issue a versioned quote when a complete approved tariff exists.
-- `GET /api/v1/parcel-bookings/:bookingId/quotes` — list quote versions for the authenticated booking owner.
+- `GET /api/v1/parcel-bookings/:bookingId/quotes` — list quote versions for the authenticated booking owner, together with the latest customer-safe assessment summary. The response is `{ items, latestAssessment }`; the summary survives page reloads and does not expose route snapshots, partner internals, driver payout or execution-readiness evidence.
+
+Unpriced assessments are persisted in the booking's internal pricing snapshot. Successful assessments are also recoverable from the issued quote snapshot. The list endpoint projects only the customer-safe fields: status, source, route mode, package count, estimated transit, reason and assessment time.
 - `POST /api/v1/parcel-bookings/:bookingId/quotes/:quoteId/accept` — accept an unexpired quote.
 - `POST /api/v1/parcel-bookings/:bookingId/quotes/:quoteId/reject` — reject an offered quote.
 
