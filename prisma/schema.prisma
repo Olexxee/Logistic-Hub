@@ -980,7 +980,6 @@ model AdministrativeBoundaryLgaMapping {
   createdAt            DateTime                                    @default(now())
   updatedAt            DateTime                                    @updatedAt
 
-  dataset   AdministrativeBoundaryDataset @relation(fields: [datasetId], references: [id], onDelete: Restrict)
   feature   AdministrativeBoundaryFeature  @relation(fields: [featureId, datasetId, featureLevel], references: [id, datasetId, level], onDelete: Restrict)
   lga       LGA                            @relation("AdministrativeBoundaryLgaMappingLga", fields: [lgaId, stateId], references: [id, stateId], onDelete: Restrict)
   reviewer  User?                          @relation("AdministrativeBoundaryLgaMappingReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
