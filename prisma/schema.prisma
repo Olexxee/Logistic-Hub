@@ -532,6 +532,12 @@ enum AdministrativeBoundaryLevel {
   LGA
 }
 
+enum AdministrativeBoundaryMappingReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // IDENTITY & AUTH
 // ═════════════════════════════════════════════════════════════════════════════
@@ -599,6 +605,8 @@ model User {
   reconciledPartnerSettlementBatches PartnerSettlementBatch[] @relation("PartnerSettlementBatchReconciler")
   partnerSettlementReconciliations PartnerSettlementReconciliation[] @relation("PartnerSettlementReconciliationActor")
   receivedHubIntakes HubIntakeRecord[] @relation("HubIntakeReceiver")
+  reviewedAdministrativeBoundaryStateMappings AdministrativeBoundaryStateMapping[] @relation("AdministrativeBoundaryStateMappingReviewer")
+  reviewedAdministrativeBoundaryLgaMappings AdministrativeBoundaryLgaMapping[] @relation("AdministrativeBoundaryLgaMappingReviewer")
   recordedHubIntakePackageAttributions HubIntakePackageAttribution[] @relation("HubIntakePackageAttributionRecorder")
   recordedHubCustodyPackageEvents HubCustodyPackageEvent[] @relation("HubCustodyPackageEventActor")
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
@@ -858,6 +866,7 @@ model State {
   country Country       @relation(fields: [countryId], references: [id], onDelete: Restrict)
   lgas    LGA[]
   zones   ServiceZone[]
+  administrativeBoundaryStateMappings AdministrativeBoundaryStateMapping[]
 
   @@unique([countryId, code])
   @@unique([countryId, name])
@@ -875,6 +884,7 @@ model LGA {
 
   state State         @relation(fields: [stateId], references: [id], onDelete: Restrict)
   zones ServiceZone[]
+  administrativeBoundaryMappings AdministrativeBoundaryLgaMapping[] @relation("AdministrativeBoundaryLgaMappingLga")
 
   @@unique([id, stateId])
   @@unique([stateId, name])
@@ -919,11 +929,66 @@ model AdministrativeBoundaryFeature {
   updatedAt        DateTime                    @updatedAt
 
   dataset AdministrativeBoundaryDataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  stateMappings AdministrativeBoundaryStateMapping[]
+  lgaMappings AdministrativeBoundaryLgaMapping[]
 
+  @@unique([id, datasetId, level])
   @@unique([datasetId, level, sourceFeatureId])
   @@index([level, parentSourceCode])
   @@index([level, sourceCode])
   @@map("administrative_boundary_features")
+}
+
+model AdministrativeBoundaryStateMapping {
+  id                   String                                      @id @default(cuid())
+  datasetId            String
+  featureId            String
+  featureLevel         AdministrativeBoundaryLevel                  @default(STATE)
+  stateId              String
+  canonicalSnapshotKey String
+  reviewStatus         AdministrativeBoundaryMappingReviewStatus    @default(PENDING)
+  mappingMethod        String
+  evidence             Json
+  reviewedByUserId     String?
+  reviewedAt           DateTime?
+  createdAt            DateTime                                    @default(now())
+  updatedAt            DateTime                                    @updatedAt
+
+  feature   AdministrativeBoundaryFeature  @relation(fields: [featureId, datasetId, featureLevel], references: [id, datasetId, level], onDelete: Restrict)
+  state     State                          @relation(fields: [stateId], references: [id], onDelete: Restrict)
+  reviewer  User?                          @relation("AdministrativeBoundaryStateMappingReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([datasetId, featureId])
+  @@unique([datasetId, stateId])
+  @@index([datasetId, reviewStatus])
+  @@map("administrative_boundary_state_mappings")
+}
+
+model AdministrativeBoundaryLgaMapping {
+  id                   String                                      @id @default(cuid())
+  datasetId            String
+  featureId            String
+  featureLevel         AdministrativeBoundaryLevel                  @default(LGA)
+  stateId              String
+  lgaId                String
+  canonicalSnapshotKey String
+  reviewStatus         AdministrativeBoundaryMappingReviewStatus    @default(PENDING)
+  mappingMethod        String
+  evidence             Json
+  reviewedByUserId     String?
+  reviewedAt           DateTime?
+  createdAt            DateTime                                    @default(now())
+  updatedAt            DateTime                                    @updatedAt
+
+  feature   AdministrativeBoundaryFeature  @relation(fields: [featureId, datasetId, featureLevel], references: [id, datasetId, level], onDelete: Restrict)
+  lga       LGA                            @relation("AdministrativeBoundaryLgaMappingLga", fields: [lgaId, stateId], references: [id, stateId], onDelete: Restrict)
+  reviewer  User?                          @relation("AdministrativeBoundaryLgaMappingReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([datasetId, featureId])
+  @@unique([datasetId, lgaId])
+  @@index([datasetId, reviewStatus])
+  @@index([stateId])
+  @@map("administrative_boundary_lga_mappings")
 }
 
 model ServiceZone {
