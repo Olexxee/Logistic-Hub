@@ -429,10 +429,11 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         const quote = await tx.shipmentQuote.findFirst({ where: { id: quoteId, parcelBookingId: bookingId }, include: { parcelBooking: { select: { senderId: true } } } });
         if (!quote) return { notFound: true };
         if (quote.parcelBooking.senderId !== userId) return { forbidden: true };
+        if (quote.status === "REJECTED") return { rejected: true, replay: true };
         if (quote.status !== "OFFERED") return conflict("QUOTE_NOT_REJECTABLE", "Only an offered quote can be rejected.");
         const result = await tx.shipmentQuote.updateMany({ where: { id: quoteId, status: "OFFERED", expiresAt: { gt: now } }, data: { status: "REJECTED" } });
         if (result.count !== 1) return conflict("QUOTE_NOT_ACTIVE", "The quote has expired or changed.");
-        return { id: quoteId, status: "REJECTED" };
+        return { rejected: true, replay: false };
       });
     },
     async acceptQuote({ bookingId, quoteId, userId }) {
