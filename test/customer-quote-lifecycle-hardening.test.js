@@ -112,4 +112,5 @@ test("repeated acceptance by the owner replays the accepted quote and persisted 
   assert.equal("pricingSnapshot" in result.booking, false);
   assert.equal(result.deliveryPlan.routeMode, "LOCAL_DIRECT");
   assert.deepEqual(result.deliveryPlan.legs, [persistedLeg]);
+  assert.equal("metadata" in result.deliveryPlan.legs[0], false);
 });
