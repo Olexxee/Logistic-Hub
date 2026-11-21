@@ -4,13 +4,13 @@ import { assessEndToEndPartnerRates } from "../src/modules/partner-pricing/end-t
 
 const now = new Date("2026-11-15T12:00:00.000Z");
 const packages = [
-  { id: "pkg-1", externalPackageRef: "box-1", packageCategory: "BOX", weightGrams: 500 },
-  { id: "pkg-2", externalPackageRef: "box-2", packageCategory: "BOX", weightGrams: 1500 },
+  { id: "pkg-1", externalPackageRef: "box-1", packageCategory: "other, weightGrams: 500 },
+  { id: "pkg-2", externalPackageRef: "box-2", packageCategory: "other, weightGrams: 1500 },
 ];
 
 function rate({ id, cardId, weightMin = 1, weightMax = 2000, amount, transit = 120, partnerId = "partner-1", partnerName = "Carrier" }) {
   return {
-    id, rateCardId: cardId, parcelCategory: "BOX", minWeightGrams: weightMin, maxWeightGrams: weightMax,
+    id, rateCardId: cardId, parcelCategory: "other, minWeightGrams: weightMin, maxWeightGrams: weightMax,
     maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
     transportChargeMinor: BigInt(amount), estimatedTransitMinutes: transit,
     rateCard: {
