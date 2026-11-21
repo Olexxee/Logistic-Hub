@@ -10628,14 +10628,12 @@ components:
       examples: ['430000']
     ShipmentQuoteResource:
       type: object
-      required: [id, parcelBookingId, version, status, partnerAgreementId, partnerRateId, currency, transportChargeMinor, collectionChargeMinor, hubHandlingChargeMinor, destinationDeliveryChargeMinor, platformChargeMinor, otherChargesMinor, totalCustomerChargeMinor, chargeBreakdown, expiresAt, offeredAt, acceptedAt]
+      required: [id, parcelBookingId, version, status, currency, transportChargeMinor, collectionChargeMinor, hubHandlingChargeMinor, destinationDeliveryChargeMinor, platformChargeMinor, otherChargesMinor, totalCustomerChargeMinor, chargeBreakdown, expiresAt, offeredAt, acceptedAt]
       properties:
         id: { type: string }
         parcelBookingId: { type: string }
         version: { type: integer, minimum: 1 }
         status: { type: string, enum: [OFFERED, ACCEPTED, REJECTED, EXPIRED, SUPERSEDED] }
-        partnerAgreementId: { type: [string, 'null'] }
-        partnerRateId: { type: [string, 'null'] }
         currency: { type: string, minLength: 3, maxLength: 3 }
         transportChargeMinor: { $ref: '#/components/schemas/MinorAmount' }
         collectionChargeMinor: { $ref: '#/components/schemas/MinorAmount' }
