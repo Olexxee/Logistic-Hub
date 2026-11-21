@@ -599,6 +599,7 @@ test("executor selection persists a versioned immutable driver payout snapshot a
     driverAssignment: { count: async () => 0 },
     partnerDeliveryAssignment: { count: async () => 0 },
     deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
       findUnique: async () => null,
       aggregate: async () => ({ _max: { version: null } }),
       create: async ({ data }) => {
@@ -672,6 +673,7 @@ test("automatic executor selection ranks eligible local drivers deterministicall
     driverAssignment: { count: async () => 0 },
     partnerDeliveryAssignment: { count: async () => 0 },
     deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
       findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
       aggregate: async () => ({ _max: { version: Math.max(0, ...[...snapshots.values()].map(item => item.version)) } }),
       create: async ({ data }) => {
@@ -701,6 +703,7 @@ test("automatic executor selection ranks eligible local drivers deterministicall
   const prismaClient = {
     $transaction: callback => callback(tx),
     deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
       findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
     },
   };
@@ -774,6 +777,7 @@ test("automatic executor selection uses the lowest-cost fully covered partner fo
     driverAssignment: { count: async () => 0 },
     partnerDeliveryAssignment: { count: async () => 0 },
     deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
       findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
       aggregate: async () => ({ _max: { version: Math.max(0, ...[...snapshots.values()].map(item => item.version)) } }),
       create: async ({ data }) => {
@@ -801,6 +805,7 @@ test("automatic executor selection uses the lowest-cost fully covered partner fo
   const prismaClient = {
     $transaction: callback => callback(tx),
     deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
       findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
     },
   };
@@ -1158,6 +1163,7 @@ function executorRevalidationHarness({ selectedDriver = driver(), hubCapacity = 
     driverAssignment: { count: async () => 0 },
     partnerDeliveryAssignment: { count: async () => 0 },
     deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
       findUnique: async () => null,
       aggregate: async () => ({ _max: { version: null } }),
       create: async ({ data }) => {
@@ -1277,6 +1283,7 @@ function partnerRevalidationHarness() {
     driverAssignment: { count: async () => 0 },
     partnerDeliveryAssignment: { count: async () => 0 },
     deliveryLegExecutionSnapshot: {
+      findFirst: async () => null,
       findUnique: async () => null,
       aggregate: async () => ({ _max: { version: null } }),
       create: async ({ data }) => {
