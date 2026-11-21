@@ -74,7 +74,7 @@ test("service-zone endpoint returns only booking-ready active zones from the ser
     assert.equal(body.data[0].services[0].serviceType, "PARCEL_DELIVERY");
     assert.equal(queryReceived.where.state.country.code, "NG");
     assert.equal(queryReceived.where.availability.some.serviceType, "PARCEL_DELIVERY");
-    assert.deepEqual(pricingQueryReceived.where.serviceType.in, ["PARCEL_DELIVERY"]);
+    assert.equal(pricingQueryReceived, undefined);
   });
 });
 

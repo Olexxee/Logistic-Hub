@@ -35,7 +35,7 @@ test("customer overview is customer-only and returns customer-scoped aggregates"
         assert.equal(where.senderId, "customer-1");
         assert.equal(take, 5);
         assert.equal(select.recipientPhone, undefined);
-        return [{ id: "booking-1", publicReference: "LH-PCL-1", status: "IN_TRANSIT", pickupAddress: "Ikeja", destinationAddress: "Yaba", createdAt: "2026-11-17T10:00:00.000Z", updatedAt: "2026-11-17T10:05:00.000Z" }];
+        return [{ id: "booking-1", publicReference: "LH-PCL-1", status: "IN_TRANSIT", pickupAddress: "Ikeja", destinationAddress: "Yaba", currency: "NGN", customerPayableMinor: 12500n, createdAt: "2026-11-17T10:00:00.000Z", updatedAt: "2026-11-17T10:05:00.000Z" }];
       },
     },
     notification: { count: async ({ where }) => { assert.equal(where.userId, "customer-1"); return 2; } },
@@ -52,7 +52,7 @@ test("customer overview is customer-only and returns customer-scoped aggregates"
       openDeliveryCount: 4,
       unreadNotificationCount: 2,
       unresolvedSupportTicketCount: 1,
-      recentDeliveries: [{ id: "booking-1", publicReference: "LH-PCL-1", status: "IN_TRANSIT", pickupAddress: "Ikeja", destinationAddress: "Yaba", createdAt: "2026-11-17T10:00:00.000Z", updatedAt: "2026-11-17T10:05:00.000Z" }],
+      recentDeliveries: [{ id: "booking-1", publicReference: "LH-PCL-1", status: "IN_TRANSIT", pickupAddress: "Ikeja", destinationAddress: "Yaba", currency: "NGN", customerPayableMinor: "12500", createdAt: "2026-11-17T10:00:00.000Z", updatedAt: "2026-11-17T10:05:00.000Z" }],
     });
   });
 });

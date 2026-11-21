@@ -1,4 +1,4 @@
-import { isSupportedPackageCategory } from "../../shared/domain/package-categories.js";
+import { packageCategoryLookupValues, resolveStoredPackageCategory } from "../../shared/domain/package-categories.js";
 
 function inputError(message) {
   const error = new TypeError(message);
@@ -51,7 +51,8 @@ export async function assessPlatformDriverPayout({ tx, leg, packages, currency, 
     };
   }
 
-  if (packages.some(pkg => !pkg || !isSupportedPackageCategory(pkg.packageCategory))) {
+  const packageCategories = packages.map(pkg => resolveStoredPackageCategory(pkg?.packageCategory));
+  if (packageCategories.some(category => !category)) {
     throw inputError("Every package must use a supported package category.");
   }
 
@@ -72,7 +73,7 @@ export async function assessPlatformDriverPayout({ tx, leg, packages, currency, 
     where: {
       serviceZoneId,
       legType: leg.type,
-      parcelCategory: { in: [...new Set(packages.map(pkg => pkg.packageCategory.trim()))] },
+      parcelCategory: { in: packageCategoryLookupValues(packageCategories) },
       currency,
       status: "ACTIVE",
       effectiveFrom: { lte: now },
@@ -85,9 +86,9 @@ export async function assessPlatformDriverPayout({ tx, leg, packages, currency, 
   const assessments = [];
   for (let index = 0; index < packages.length; index += 1) {
     const pkg = packages[index];
-    const category = pkg.packageCategory.trim();
+    const category = packageCategories[index];
     const matches = rules.filter(rule =>
-      rule.parcelCategory === category
+      resolveStoredPackageCategory(rule.parcelCategory) === category
       && Number.isSafeInteger(rule.minWeightGrams)
       && rule.minWeightGrams >= 0
       && (rule.maxWeightGrams == null

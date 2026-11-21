@@ -18,7 +18,7 @@ const booking = {
   destinationLongitude: 4.3,
   parcelPackages: [{
     id: "package-1", packageSequence: 1, externalPackageRef: null,
-    packageCategory: "DOCUMENT", weightGrams: 1500,
+    packageCategory: "documents", weightGrams: 1500,
     lengthMm: 100, widthMm: 100, heightMm: 100,
   }],
   pricingSnapshot: null,
@@ -45,7 +45,7 @@ function tariff(scope, legType, locator, id, charge) {
     serviceZoneId: locator.serviceZoneId ?? null,
     originHubPointId: locator.originHubPointId ?? null,
     destinationHubPointId: locator.destinationHubPointId ?? null,
-    hubPointId: null, parcelCategory: "DOCUMENT",
+    hubPointId: null, parcelCategory: "documents",
     minWeightGrams: 1001, maxWeightGrams: 3000,
     maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
     currency: "NGN", customerChargeMinor: BigInt(charge),

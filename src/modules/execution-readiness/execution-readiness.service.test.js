@@ -412,7 +412,7 @@ test("blocks when the receiving hub has insufficient parcel capacity", async () 
   const twoPackages = baseLeg({
     parcelBooking: {
       ...baseLeg().parcelBooking,
-      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "FRAGILE" }],
+      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }],
     },
   });
   const blocked = await setup({
@@ -502,12 +502,12 @@ test("blocks partner execution when no single rate card covers all packages", as
     metadata: { quoteId: "quote-1", pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
     parcelBooking: {
       ...baseLeg().parcelBooking,
-      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "FRAGILE" }],
+      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }],
       quotes: [{
         ...baseLeg().parcelBooking.quotes[0],
         inputSnapshot: { source: "PLATFORM_OPERATIONAL_TARIFF", packageRateSnapshot: [{
           sequence: 1, type: "INTERSTATE_TRANSPORT",
-          packages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "FRAGILE" }].map((pkg, index) => ({
+          packages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }].map((pkg, index) => ({
             packageId: pkg.id, packageSequence: index + 1, packageCategory: pkg.packageCategory,
             weightGrams: pkg.weightGrams,
             dimensionsMm: { length: pkg.lengthMm, width: pkg.widthMm, height: pkg.heightMm },
