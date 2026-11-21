@@ -44,7 +44,7 @@ A hub-assisted route is not quoted until approved pricing exists for pickup, int
 
 ## Acceptance and fulfilment boundary
 
-Acceptance is transactional and rechecks the offered quote status, expiry, route availability and platform tariff identity/version/amounts. Repeating acceptance for the same accepted quote by the booking owner replays the persisted accepted quote, booking snapshot and delivery plan; it does not create duplicate delivery legs.
+Acceptance is transactional and rechecks the offered quote status, expiry, route availability and platform tariff identity/version/amounts. Repeating acceptance for the same accepted quote by the booking owner replays the persisted accepted quote, customer-safe booking summary and delivery plan; it does not create duplicate delivery legs. The customer response deliberately excludes the internal booking pricing snapshot, including driver payout, while the backend retains that snapshot for dispatch and settlement.
 
 - Platform-priced LOCAL_DIRECT quote: the quote is accepted, the route plan is persisted, the customer total is snapshotted, and the booking moves to `AWAITING_PARTNER_ASSIGNMENT`.
 - Partner END_TO_END quote: the existing partner quote acceptance behavior is retained. Partner assignment and settlement remain a separate operational capability.
