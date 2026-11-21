@@ -17,6 +17,7 @@ export function buildNigeriaBoundaryIdentityMappingReport({
   expectedCanonicalSnapshotKey,
 }) {
   const findings = [];
+  if (!expectedCanonicalSnapshotKey) addFinding(findings, "ERROR", "CANONICAL_SNAPSHOT_KEY_REQUIRED");
   if (!dataset) {
     return {
       reportType: "NIGERIA_ADMINISTRATIVE_BOUNDARY_IDENTITY_MAPPING",
@@ -70,7 +71,7 @@ export function buildNigeriaBoundaryIdentityMappingReport({
     if (mapping.reviewStatus === "APPROVED") {
       approvedStateMappings += 1;
       if (!mapping.reviewedByUserId || !mapping.reviewedAt) addFinding(findings, "ERROR", "APPROVED_STATE_MAPPING_MISSING_REVIEWER", { mappingId: mapping.id });
-      if (!mapping.mappingMethod?.trim() || mapping.evidence == null) addFinding(findings, "ERROR", "APPROVED_STATE_MAPPING_MISSING_EVIDENCE", { mappingId: mapping.id });
+      if (!mapping.mappingMethod?.trim() || !mapping.evidence || typeof mapping.evidence !== "object" || Array.isArray(mapping.evidence) || Object.keys(mapping.evidence).length === 0) addFinding(findings, "ERROR", "APPROVED_STATE_MAPPING_MISSING_EVIDENCE", { mappingId: mapping.id });
       if (mapping.canonicalSnapshotKey !== expectedCanonicalSnapshotKey) addFinding(findings, "ERROR", "STATE_MAPPING_CANONICAL_SNAPSHOT_MISMATCH", { mappingId: mapping.id, actual: mapping.canonicalSnapshotKey, expected: expectedCanonicalSnapshotKey });
       if (feature) stateMappingByFeature.set(feature.id, mapping);
     } else if (mapping.reviewStatus === "PENDING") pendingStateMappings += 1;
@@ -94,7 +95,7 @@ export function buildNigeriaBoundaryIdentityMappingReport({
     if (mapping.reviewStatus === "APPROVED") {
       approvedLgaMappings += 1;
       if (!mapping.reviewedByUserId || !mapping.reviewedAt) addFinding(findings, "ERROR", "APPROVED_LGA_MAPPING_MISSING_REVIEWER", { mappingId: mapping.id });
-      if (!mapping.mappingMethod?.trim() || mapping.evidence == null) addFinding(findings, "ERROR", "APPROVED_LGA_MAPPING_MISSING_EVIDENCE", { mappingId: mapping.id });
+      if (!mapping.mappingMethod?.trim() || !mapping.evidence || typeof mapping.evidence !== "object" || Array.isArray(mapping.evidence) || Object.keys(mapping.evidence).length === 0) addFinding(findings, "ERROR", "APPROVED_LGA_MAPPING_MISSING_EVIDENCE", { mappingId: mapping.id });
       if (mapping.canonicalSnapshotKey !== expectedCanonicalSnapshotKey) addFinding(findings, "ERROR", "LGA_MAPPING_CANONICAL_SNAPSHOT_MISMATCH", { mappingId: mapping.id, actual: mapping.canonicalSnapshotKey, expected: expectedCanonicalSnapshotKey });
       if (feature) {
         const parents = stateFeaturesBySourceCode.get(feature.parentSourceCode) ?? [];
