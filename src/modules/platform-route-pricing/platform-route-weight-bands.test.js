@@ -29,7 +29,7 @@ test("rate API accepts every canonical band and rejects custom or unbounded rang
   const base = {
     originServiceZoneId: "zone-origin",
     destinationServiceZoneId: "zone-destination",
-    parcelCategory: "GENERAL",
+    parcelCategory: "other",
     currency: "NGN",
     customerTransportChargeMinor: "10000",
     platformChargeMinor: "500",
