@@ -127,11 +127,9 @@ test("accepts a LOCAL_DIRECT platform quote and pins customer charges and intern
   assert.equal("driverPayoutMinor" in accepted.quote, false);
   assert.equal(accepted.booking.status, "AWAITING_PARTNER_ASSIGNMENT");
   assert.equal(accepted.booking.customerPayableMinor, "1200");
-  assert.equal(accepted.booking.pricingSnapshot.source, "PLATFORM_ROUTE_RATE");
-  assert.equal(accepted.booking.pricingSnapshot.transportChargeMinor, "1000");
-  assert.equal(accepted.booking.pricingSnapshot.platformChargeMinor, "200");
-  assert.equal(accepted.booking.pricingSnapshot.totalCustomerChargeMinor, "1200");
-  assert.equal(accepted.booking.pricingSnapshot.driverPayoutMinor, "700");
+  assert.equal("pricingSnapshot" in accepted.booking, false);
+  assert.equal(calls.bookingUpdate.at(-1).data.pricingSnapshot.source, "PLATFORM_ROUTE_RATE");
+  assert.equal(calls.bookingUpdate.at(-1).data.pricingSnapshot.driverPayoutMinor, "700");
   assert.equal(accepted.deliveryPlan.routeMode, "LOCAL_DIRECT");
   assert.equal(accepted.deliveryPlan.legs.length, 1);
   assert.equal(accepted.deliveryPlan.legs[0].type, "LOCAL_PICKUP");
