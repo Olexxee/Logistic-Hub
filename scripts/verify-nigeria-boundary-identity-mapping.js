@@ -13,7 +13,7 @@ const dataset = await prisma.administrativeBoundaryDataset.findUnique({
 const [features, stateMappings, lgaMappings, states] = dataset ? await Promise.all([
   prisma.administrativeBoundaryFeature.findMany({ where: { datasetId: dataset.id }, orderBy: [{ level: "asc" }, { sourceFeatureId: "asc" }] }),
   prisma.administrativeBoundaryStateMapping.findMany({ where: { datasetId: dataset.id }, include: { feature: true, state: true } }),
-  prisma.administrativeBoundaryLgaMapping.findMany({ where: { datasetId: dataset.id }, include: { feature: true, state: true, lga: true } }),
+  prisma.administrativeBoundaryLgaMapping.findMany({ where: { datasetId: dataset.id }, include: { feature: true, lga: true } }),
   prisma.state.findMany({ where: { country: { code: "NG" } }, include: { lgas: true } }),
 ]) : [[], [], [], []];
 const canonicalLgas = states.flatMap((state) => state.lgas);

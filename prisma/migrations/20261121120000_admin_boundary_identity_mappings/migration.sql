@@ -22,7 +22,6 @@ CREATE TABLE "administrative_boundary_state_mappings" (
   CONSTRAINT "administrative_boundary_state_mappings_snapshot_check" CHECK (length(trim("canonicalSnapshotKey")) > 0),
   CONSTRAINT "administrative_boundary_state_mappings_method_check" CHECK (length(trim("mappingMethod")) > 0),
   CONSTRAINT "administrative_boundary_state_mappings_approval_check" CHECK ("reviewStatus" <> 'APPROVED' OR ("reviewedByUserId" IS NOT NULL AND "reviewedAt" IS NOT NULL)),
-  CONSTRAINT "administrative_boundary_state_mappings_dataset_fkey" FOREIGN KEY ("datasetId") REFERENCES "administrative_boundary_datasets"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT "administrative_boundary_state_mappings_feature_fkey" FOREIGN KEY ("featureId", "datasetId", "featureLevel") REFERENCES "administrative_boundary_features"("id", "datasetId", "level") ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT "administrative_boundary_state_mappings_state_fkey" FOREIGN KEY ("stateId") REFERENCES "states"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT "administrative_boundary_state_mappings_reviewer_fkey" FOREIGN KEY ("reviewedByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE
@@ -51,9 +50,7 @@ CREATE TABLE "administrative_boundary_lga_mappings" (
   CONSTRAINT "administrative_boundary_lga_mappings_snapshot_check" CHECK (length(trim("canonicalSnapshotKey")) > 0),
   CONSTRAINT "administrative_boundary_lga_mappings_method_check" CHECK (length(trim("mappingMethod")) > 0),
   CONSTRAINT "administrative_boundary_lga_mappings_approval_check" CHECK ("reviewStatus" <> 'APPROVED' OR ("reviewedByUserId" IS NOT NULL AND "reviewedAt" IS NOT NULL)),
-  CONSTRAINT "administrative_boundary_lga_mappings_dataset_fkey" FOREIGN KEY ("datasetId") REFERENCES "administrative_boundary_datasets"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT "administrative_boundary_lga_mappings_feature_fkey" FOREIGN KEY ("featureId", "datasetId", "featureLevel") REFERENCES "administrative_boundary_features"("id", "datasetId", "level") ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT "administrative_boundary_lga_mappings_state_fkey" FOREIGN KEY ("stateId") REFERENCES "states"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT "administrative_boundary_lga_mappings_lga_state_fkey" FOREIGN KEY ("lgaId", "stateId") REFERENCES "lgas"("id", "stateId") ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT "administrative_boundary_lga_mappings_reviewer_fkey" FOREIGN KEY ("reviewedByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
