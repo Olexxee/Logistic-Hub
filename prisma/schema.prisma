@@ -219,6 +219,11 @@ enum DeliveryLegType {
   FINAL_MILE
 }
 
+enum ExecutionSelectionSource {
+  ADMIN
+  SYSTEM_AUTOMATION
+}
+
 enum DeliveryLegStatus {
   PLANNED
   READY_FOR_ASSIGNMENT
@@ -1528,7 +1533,9 @@ model DeliveryLegExecutionSnapshot {
   assessmentSnapshot       Json
   routeSnapshot            Json
   packageSnapshot          Json
-  selectedByUserId         String
+  selectedByUserId         String?
+  selectionSource          ExecutionSelectionSource @default(ADMIN)
+  selectionPolicyVersion   String?
   selectedAt               DateTime
   createdAt                DateTime    @default(now())
 
