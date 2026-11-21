@@ -228,3 +228,14 @@ test("returns quote items and only customer-safe latest assessment metadata", as
   assert.equal(listed.latestAssessment.packageCount, 1);
   assert.equal("executionReadiness" in listed.latestAssessment, false);
 });
+
+test("customer quote rejection matches the API contract and safely replays", async () => {
+  const { service } = createHarness({ rates: [platformRate] });
+  const created = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+
+  const first = await service.rejectQuote({ bookingId: "booking-1", quoteId: created.quote.id, userId: "sender-1" });
+  const replay = await service.rejectQuote({ bookingId: "booking-1", quoteId: created.quote.id, userId: "sender-1" });
+
+  assert.deepEqual(first, { rejected: true, replay: false });
+  assert.deepEqual(replay, { rejected: true, replay: true });
+});
