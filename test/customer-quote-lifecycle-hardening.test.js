@@ -109,6 +109,7 @@ test("repeated acceptance by the owner replays the accepted quote and persisted 
   assert.equal(result.quote.status, "ACCEPTED");
   assert.equal(result.booking.status, "AWAITING_PAYMENT");
   assert.equal(result.booking.customerPayableMinor, "1200");
+  assert.equal("pricingSnapshot" in result.booking, false);
   assert.equal(result.deliveryPlan.routeMode, "LOCAL_DIRECT");
   assert.deepEqual(result.deliveryPlan.legs, [persistedLeg]);
 });
