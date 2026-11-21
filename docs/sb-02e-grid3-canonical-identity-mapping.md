@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 1 design gate. No canonical geography, reference geometry, or operational coverage records are changed by this document.
+Phase 1 implementation: mapping persistence and read-only validation are implemented on the feature branch. No mapping records are pre-approved or seeded because the source-to-canonical crosswalk still requires documented evidence and human review.
 
 ## Problem
 
@@ -26,7 +26,7 @@ The GRID3 import and hierarchy checks validate source structure, source-code par
 - No mapping operation may rename, re-key, activate, create, or delete canonical geography records.
 - No mapping operation may create, modify, activate, or deactivate ServiceZones.
 
-## Proposed persistence model
+## Implemented persistence model
 
 Use two mapping tables rather than one polymorphic table. This allows the database to enforce different State and LGA identity constraints cleanly.
 
@@ -100,3 +100,12 @@ Therefore, this phase must not auto-approve mappings from names. The next implem
 - ServiceZone geometry changes or operational coverage redesign.
 - Canonical State/LGA reseeding, renaming, or re-keying.
 - Production database writes.
+
+
+## Implemented code surface
+
+- Prisma models: `AdministrativeBoundaryStateMapping` and `AdministrativeBoundaryLgaMapping`.
+- Database constraints enforce exact dataset/feature association, STATE versus LGA feature level, uniqueness per dataset, one-to-one canonical mapping within a dataset, and LGA-to-State composite identity.
+- Approval requires reviewer identity and review timestamp. Mapping rows retain the canonical geography snapshot key, mapping method and evidence.
+- Read-only command: `npm run db:verify:nigeria-boundary-identity-mapping`. It reports missing, pending, rejected, duplicate, wrong-parent and snapshot-drift mappings; it never writes data.
+- No mapping seed or production mutation is included. A verified report is impossible until the explicit crosswalk is supplied and reviewed.
