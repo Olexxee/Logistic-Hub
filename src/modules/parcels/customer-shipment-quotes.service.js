@@ -127,6 +127,29 @@ function customerQuoteAssessmentView(assessment) {
   };
 }
 
+function customerHubView(hub) {
+  return hub ? { id: hub.id, name: hub.name } : null;
+}
+
+function customerDeliveryPlanView(plan) {
+  if (!plan) return null;
+  return {
+    routeMode: plan.routeMode,
+    originHub: customerHubView(plan.originHub),
+    destinationHub: customerHubView(plan.destinationHub),
+    legs: (plan.legs ?? []).map(leg => ({
+      id: leg.id,
+      sequence: leg.sequence,
+      type: leg.type,
+      status: leg.status,
+      originServiceZoneId: leg.originServiceZoneId,
+      destinationServiceZoneId: leg.destinationServiceZoneId,
+      originHubPointId: leg.originHubPointId ?? null,
+      destinationHubPointId: leg.destinationHubPointId ?? null,
+    })),
+  };
+}
+
 async function persistLatestCustomerAssessment(tx, booking, userId, assessment, now) {
   const latestQuoteAssessment = customerQuoteAssessmentView(assessment);
   const currentSnapshot = booking.pricingSnapshot && typeof booking.pricingSnapshot === "object" && !Array.isArray(booking.pricingSnapshot)
@@ -442,12 +465,12 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
               currency: booking.currency,
               customerPayableMinor: booking.customerPayableMinor?.toString() ?? quote.totalCustomerChargeMinor.toString(),
             },
-            deliveryPlan: {
+            deliveryPlan: customerDeliveryPlanView({
               routeMode: booking.pricingSnapshot.routeSnapshot?.routeMode ?? "LOCAL_DIRECT",
               originHub: booking.pricingSnapshot.routeSnapshot?.originHub ?? null,
               destinationHub: booking.pricingSnapshot.routeSnapshot?.destinationHub ?? null,
               legs,
-            },
+            }),
           };
         }
         if (booking.status !== "DRAFT") return conflict("BOOKING_NOT_QUOTABLE", "A quote can only be accepted for a draft booking.");
@@ -564,7 +587,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         const plan = await createMultiLegPlan({ tx, booking: { ...booking, packages, pricingSnapshot }, quote: { ...quote, inputSnapshot: { ...quote.inputSnapshot, routeSnapshot, packageRateSnapshot, ...(payoutMinor != null ? { driverPayoutMinor: payoutMinor } : {}) } }, actorUserId: userId, now });
         if (source === "PLATFORM_ROUTE_RATE" && (plan.legs.length !== 1 || plan.legs[0].type !== "LOCAL_PICKUP")) throw new ConflictError("This platform-priced route has no supported customer dispatch plan.", "CUSTOMER_ROUTE_DISPATCH_UNAVAILABLE");
         await tx.bookingEvent.create({ data: { parcelBookingId: booking.id, actorUserId: userId, eventType: "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED", fromStatus: "DRAFT", toStatus: "AWAITING_PARTNER_ASSIGNMENT", metadata: { quoteId: quote.id, quoteVersion: quote.version, pricingSource: source, totalCustomerChargeMinor: quote.totalCustomerChargeMinor.toString(), deliveryLegIds: plan.legs.map(leg => leg.id) } } });
-        return { quote: customerQuoteView({ ...quote, status: "ACCEPTED", acceptedAt: now }), booking: { id: booking.id, publicReference: booking.publicReference, status: "AWAITING_PARTNER_ASSIGNMENT", paymentStatus: booking.paymentStatus, currency: quote.currency, customerPayableMinor: quote.totalCustomerChargeMinor.toString() }, deliveryPlan: plan };
+        return { quote: customerQuoteView({ ...quote, status: "ACCEPTED", acceptedAt: now }), booking: { id: booking.id, publicReference: booking.publicReference, status: "AWAITING_PARTNER_ASSIGNMENT", paymentStatus: booking.paymentStatus, currency: quote.currency, customerPayableMinor: quote.totalCustomerChargeMinor.toString() }, deliveryPlan: customerDeliveryPlanView(plan) };
       });
     },
   };
