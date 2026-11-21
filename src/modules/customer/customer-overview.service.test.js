@@ -17,7 +17,7 @@ test("customer overview returns full aggregate counts and the latest five delive
     openDeliveryCount: 7,
     unreadNotificationCount: 3,
     unresolvedSupportTicketCount: 2,
-    recentDeliveries: [{ id: "booking-1" }],
+    recentDeliveries: [{ id: "booking-1", customerPayableMinor: null }],
   });
   assert.deepEqual(calls.map(([name]) => name).sort(), ["open", "recent", "support", "unread"]);
   assert.ok(calls.every(([, userId]) => userId === "customer-1"));
