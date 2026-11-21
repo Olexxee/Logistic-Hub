@@ -4,10 +4,10 @@ import { assessPlatformDriverPayout } from "../src/modules/platform-operational-
 
 const now = new Date("2026-11-13T12:00:00.000Z");
 const leg = { id: "leg-1", type: "LOCAL_PICKUP", originServiceZoneId: "zone-origin", destinationServiceZoneId: "zone-hub" };
-const pkg = { id: "pkg-1", packageSequence: 1, packageCategory: "BOX", weightGrams: 1500 };
+const pkg = { id: "pkg-1", packageSequence: 1, packageCategory: "other, weightGrams: 1500 };
 const rule = (overrides = {}) => ({
   id: "rule-1", version: 2, serviceZoneId: "zone-origin", legType: "LOCAL_PICKUP",
-  parcelCategory: "BOX", minWeightGrams: 1000, maxWeightGrams: 2000,
+  parcelCategory: "other, minWeightGrams: 1000, maxWeightGrams: 2000,
   currency: "NGN", driverPayoutMinor: 125000n, status: "ACTIVE",
   effectiveFrom: new Date("2026-11-01T00:00:00.000Z"), effectiveUntil: null,
   ...overrides,
