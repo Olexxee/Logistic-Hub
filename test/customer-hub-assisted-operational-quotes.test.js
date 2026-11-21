@@ -28,13 +28,13 @@ const hubs = [
   {
     id: "hub-a", name: "Origin Hub", serviceZoneId: "zone-a",
     latitude: 7.41, longitude: 4.21, status: "ACTIVE",
-    operatorVerificationStatus: "VERIFIED", acceptedParcelTypes: ["DOCUMENT"],
+    operatorVerificationStatus: "VERIFIED", acceptedParcelTypes: ["documents],
     capacityConfig: { maxParcels: 10 },
   },
   {
     id: "hub-b", name: "Destination Hub", serviceZoneId: "zone-b",
     latitude: 7.49, longitude: 4.29, status: "ACTIVE",
-    operatorVerificationStatus: "VERIFIED", acceptedParcelTypes: ["DOCUMENT"],
+    operatorVerificationStatus: "VERIFIED", acceptedParcelTypes: ["documents],
     capacityConfig: { maxParcels: 10 },
   },
 ];
