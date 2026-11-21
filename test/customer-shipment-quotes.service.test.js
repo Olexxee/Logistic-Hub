@@ -33,7 +33,7 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
   const tx = {
     parcelBooking: {
       findUnique: async () => bookingRecord,
-      updateMany: async args => { calls.bookingUpdate.push(args); return { count: 1 }; },
+      updateMany: async args => { calls.bookingUpdate.push(args); if (args.data?.pricingSnapshot) bookingRecord.pricingSnapshot = args.data.pricingSnapshot; return { count: 1 }; },
     },
     serviceZone: {
       findMany: async ({ where } = {}) => {
@@ -71,6 +71,8 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
     },
   };
   const prismaClient = {
+    parcelBooking: { findUnique: async () => bookingRecord },
+    shipmentQuote: { findMany: async () => storedQuote ? [storedQuote] : [] },
     $transaction: async work => work(tx),
   };
   return { service: createCustomerShipmentQuotesService({ prismaClient, clock: () => now }), calls };
@@ -104,7 +106,7 @@ test("creates a customer-visible platform route quote while keeping driver payou
   assert.equal(calls.quoteCreate.length, 1);
   assert.equal(calls.quoteCreate[0].inputSnapshot.driverPayoutMinor, "700");
   assert.equal(calls.quoteCreate[0].inputSnapshot.packageRateSnapshot[0].rateVersion, 3);
-  assert.equal(calls.bookingUpdate.length, 1);
+  assert.equal(calls.bookingUpdate.length, 2);
 });
 
 test("accepts a LOCAL_DIRECT platform quote and pins customer charges and internal driver payout", async () => {
@@ -199,4 +201,31 @@ test("customer quote refuses coordinates that no longer resolve to the booking's
     error => error.code === "SERVICE_ZONE_RESOLUTION_MISMATCH",
   );
   assert.equal(calls.quoteCreate.length, 0);
+});
+
+test("persists an unsuccessful quote assessment for customer recovery after reload", async () => {
+  const record = booking({ parcelPackages: [{ ...booking().parcelPackages[0], weightGrams: null }] });
+  const { service, calls } = createHarness({ bookingRecord: record, rates: [platformRate] });
+  const result = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+  const listed = await service.listQuotes({ bookingId: "booking-1", userId: "sender-1" });
+
+  assert.equal(result.assessment.status, "REQUIRES_MEASUREMENT");
+  assert.equal(listed.items.length, 0);
+  assert.equal(listed.latestAssessment.status, "REQUIRES_MEASUREMENT");
+  assert.equal(listed.latestAssessment.assessedAt, result.assessment.assessedAt);
+  assert.equal(calls.bookingUpdate.length, 2);
+});
+
+test("returns quote items and only customer-safe latest assessment metadata", async () => {
+  const { service } = createHarness({ rates: [platformRate] });
+  await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+  const listed = await service.listQuotes({ bookingId: "booking-1", userId: "sender-1" });
+
+  assert.equal(listed.items.length, 1);
+  assert.equal(listed.items[0].id, "quote-1");
+  assert.equal(listed.latestAssessment.status, "QUOTED");
+  assert.equal(listed.latestAssessment.source, "PLATFORM_ROUTE_RATE");
+  assert.equal(listed.latestAssessment.routeMode, "LOCAL_DIRECT");
+  assert.equal(listed.latestAssessment.packageCount, 1);
+  assert.equal("executionReadiness" in listed.latestAssessment, false);
 });
