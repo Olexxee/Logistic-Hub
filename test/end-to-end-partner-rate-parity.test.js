@@ -18,15 +18,15 @@ const zones = [
 ];
 
 const packageFacts = [
-  { externalPackageRef: "parcel-1", packageCategory: "other, weightGrams: 500 },
-  { externalPackageRef: "parcel-2", packageCategory: "other, weightGrams: 1500 },
+  { externalPackageRef: "parcel-1", packageCategory: "other", weightGrams: 500 },
+  { externalPackageRef: "parcel-2", packageCategory: "other", weightGrams: 1500 },
 ];
 
 function partnerRate({ id, cardId, agreementId, partnerId, partnerName, minWeightGrams, maxWeightGrams, amount }) {
   return {
     id,
     rateCardId: cardId,
-    parcelCategory: "other,
+    parcelCategory: "other",
     minWeightGrams,
     maxWeightGrams,
     maxLengthMm: null,
