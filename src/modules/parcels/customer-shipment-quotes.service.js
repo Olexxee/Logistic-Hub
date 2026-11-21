@@ -114,6 +114,57 @@ export function customerQuoteView(quote) {
   };
 }
 
+function customerQuoteAssessmentView(assessment) {
+  if (!assessment || typeof assessment !== "object") return null;
+  return {
+    status: assessment.status === "DECLARED" ? "QUOTED" : assessment.status,
+    ...(assessment.source ? { source: assessment.source } : {}),
+    ...(assessment.routeMode ? { routeMode: assessment.routeMode } : {}),
+    ...(Number.isInteger(assessment.packageCount) ? { packageCount: assessment.packageCount } : {}),
+    ...(assessment.estimatedTransitMinutes !== undefined ? { estimatedTransitMinutes: assessment.estimatedTransitMinutes } : {}),
+    ...(assessment.reason ? { reason: assessment.reason } : {}),
+    ...(assessment.assessedAt ? { assessedAt: assessment.assessedAt instanceof Date ? assessment.assessedAt.toISOString() : String(assessment.assessedAt) } : {}),
+  };
+}
+
+function customerHubView(hub) {
+  return hub ? { id: hub.id, name: hub.name } : null;
+}
+
+function customerDeliveryPlanView(plan) {
+  if (!plan) return null;
+  return {
+    routeMode: plan.routeMode,
+    originHub: customerHubView(plan.originHub),
+    destinationHub: customerHubView(plan.destinationHub),
+    legs: (plan.legs ?? []).map(leg => ({
+      id: leg.id,
+      sequence: leg.sequence,
+      type: leg.type,
+      status: leg.status,
+      originServiceZoneId: leg.originServiceZoneId,
+      destinationServiceZoneId: leg.destinationServiceZoneId,
+      originHubPointId: leg.originHubPointId ?? null,
+      destinationHubPointId: leg.destinationHubPointId ?? null,
+    })),
+  };
+}
+
+async function persistLatestCustomerAssessment(tx, booking, userId, assessment, now) {
+  const latestQuoteAssessment = customerQuoteAssessmentView(assessment);
+  const currentSnapshot = booking.pricingSnapshot && typeof booking.pricingSnapshot === "object" && !Array.isArray(booking.pricingSnapshot)
+    ? booking.pricingSnapshot
+    : {};
+  const changed = await tx.parcelBooking.updateMany({
+    where: { id: booking.id, senderId: userId, status: "DRAFT" },
+    data: {
+      pricingSnapshot: { ...currentSnapshot, latestQuoteAssessment },
+      updatedAt: now,
+    },
+  });
+  return changed.count === 1;
+}
+
 export function createCustomerShipmentQuotesService({ prismaClient, clock = () => new Date() }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
@@ -156,17 +207,17 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             tx, route, packages, currency: booking.currency, now, handlingOperations: [],
           });
           if (operational.status !== "QUOTED") {
-            return {
-              assessment: {
-                status: operational.status,
-                routeMode: route.routeMode,
-                packageCount: packages.length,
-                reason: operational.reason,
-                assessedAt: operational.assessedAt,
-                handling: operational.handling,
-              },
-              quote: null,
+            const unavailableAssessment = {
+              status: operational.status,
+              routeMode: route.routeMode,
+              packageCount: packages.length,
+              reason: operational.reason,
+              assessedAt: operational.assessedAt,
+              handling: operational.handling,
             };
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, unavailableAssessment, now);
+            if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+            return { assessment: unavailableAssessment, quote: null };
           }
           candidate = {
             source: "PLATFORM_OPERATIONAL_TARIFF",
@@ -209,7 +260,10 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           });
           assessment = result.assessment;
           if (result.status !== "QUOTED") {
-            return { assessment: { ...assessment, status: result.status }, quote: null };
+            assessment = { ...assessment, status: result.status };
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+            if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+            return { assessment, quote: null };
           }
           const option = result.options[0];
           candidate = {
@@ -242,17 +296,17 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             now,
           });
           if (result.status !== "QUOTED") {
-            return {
-              assessment: {
-                status: result.status,
-                routeMode: route.routeMode,
-                packageCount: packages.length,
-                reason: result.reason,
-                routeSnapshot,
-                assessedAt: now.toISOString(),
-              },
-              quote: null,
+            assessment = {
+              status: result.status,
+              routeMode: route.routeMode,
+              packageCount: packages.length,
+              reason: result.reason,
+              routeSnapshot,
+              assessedAt: now.toISOString(),
             };
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+            if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+            return { assessment, quote: null };
           }
           const selected = result.options[0];
           candidate = {
@@ -289,6 +343,9 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             assessedAt: now.toISOString(),
           };
         }
+
+        const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+        if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
 
         const previous = await tx.shipmentQuote.findFirst({
           where: { parcelBookingId: booking.id },
@@ -352,11 +409,19 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
       });
     },
     async listQuotes({ bookingId, userId }) {
-      const booking = await prismaClient.parcelBooking.findUnique({ where: { id: bookingId }, select: { id: true, senderId: true } });
+      const booking = await prismaClient.parcelBooking.findUnique({
+        where: { id: bookingId },
+        select: { id: true, senderId: true, pricingSnapshot: true },
+      });
       if (!booking) return { notFound: true };
       if (booking.senderId !== userId) return { forbidden: true };
       const quotes = await prismaClient.shipmentQuote.findMany({ where: { parcelBookingId: bookingId }, orderBy: { version: "desc" } });
-      return quotes.map(customerQuoteView);
+      const persistedAssessment = booking.pricingSnapshot?.latestQuoteAssessment;
+      const quoteAssessment = quotes[0]?.inputSnapshot?.assessmentSnapshot;
+      return {
+        items: quotes.map(customerQuoteView),
+        latestAssessment: customerQuoteAssessmentView(persistedAssessment ?? quoteAssessment),
+      };
     },
     async rejectQuote({ bookingId, quoteId, userId }) {
       const now = clock();
@@ -364,10 +429,11 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         const quote = await tx.shipmentQuote.findFirst({ where: { id: quoteId, parcelBookingId: bookingId }, include: { parcelBooking: { select: { senderId: true } } } });
         if (!quote) return { notFound: true };
         if (quote.parcelBooking.senderId !== userId) return { forbidden: true };
+        if (quote.status === "REJECTED") return { rejected: true, replay: true };
         if (quote.status !== "OFFERED") return conflict("QUOTE_NOT_REJECTABLE", "Only an offered quote can be rejected.");
         const result = await tx.shipmentQuote.updateMany({ where: { id: quoteId, status: "OFFERED", expiresAt: { gt: now } }, data: { status: "REJECTED" } });
         if (result.count !== 1) return conflict("QUOTE_NOT_ACTIVE", "The quote has expired or changed.");
-        return { id: quoteId, status: "REJECTED" };
+        return { rejected: true, replay: false };
       });
     },
     async acceptQuote({ bookingId, quoteId, userId }) {
@@ -399,14 +465,13 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
               paymentStatus: booking.paymentStatus,
               currency: booking.currency,
               customerPayableMinor: booking.customerPayableMinor?.toString() ?? quote.totalCustomerChargeMinor.toString(),
-              pricingSnapshot: booking.pricingSnapshot,
             },
-            deliveryPlan: {
+            deliveryPlan: customerDeliveryPlanView({
               routeMode: booking.pricingSnapshot.routeSnapshot?.routeMode ?? "LOCAL_DIRECT",
               originHub: booking.pricingSnapshot.routeSnapshot?.originHub ?? null,
               destinationHub: booking.pricingSnapshot.routeSnapshot?.destinationHub ?? null,
               legs,
-            },
+            }),
           };
         }
         if (booking.status !== "DRAFT") return conflict("BOOKING_NOT_QUOTABLE", "A quote can only be accepted for a draft booking.");
@@ -523,7 +588,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         const plan = await createMultiLegPlan({ tx, booking: { ...booking, packages, pricingSnapshot }, quote: { ...quote, inputSnapshot: { ...quote.inputSnapshot, routeSnapshot, packageRateSnapshot, ...(payoutMinor != null ? { driverPayoutMinor: payoutMinor } : {}) } }, actorUserId: userId, now });
         if (source === "PLATFORM_ROUTE_RATE" && (plan.legs.length !== 1 || plan.legs[0].type !== "LOCAL_PICKUP")) throw new ConflictError("This platform-priced route has no supported customer dispatch plan.", "CUSTOMER_ROUTE_DISPATCH_UNAVAILABLE");
         await tx.bookingEvent.create({ data: { parcelBookingId: booking.id, actorUserId: userId, eventType: "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED", fromStatus: "DRAFT", toStatus: "AWAITING_PARTNER_ASSIGNMENT", metadata: { quoteId: quote.id, quoteVersion: quote.version, pricingSource: source, totalCustomerChargeMinor: quote.totalCustomerChargeMinor.toString(), deliveryLegIds: plan.legs.map(leg => leg.id) } } });
-        return { quote: customerQuoteView({ ...quote, status: "ACCEPTED", acceptedAt: now }), booking: { id: booking.id, publicReference: booking.publicReference, status: "AWAITING_PARTNER_ASSIGNMENT", paymentStatus: booking.paymentStatus, currency: quote.currency, customerPayableMinor: quote.totalCustomerChargeMinor.toString(), pricingSnapshot }, deliveryPlan: plan };
+        return { quote: customerQuoteView({ ...quote, status: "ACCEPTED", acceptedAt: now }), booking: { id: booking.id, publicReference: booking.publicReference, status: "AWAITING_PARTNER_ASSIGNMENT", paymentStatus: booking.paymentStatus, currency: quote.currency, customerPayableMinor: quote.totalCustomerChargeMinor.toString() }, deliveryPlan: customerDeliveryPlanView(plan) };
       });
     },
   };

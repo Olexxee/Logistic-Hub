@@ -4397,8 +4397,8 @@ paths:
                         required: [status, source, routeMode, packageCount, assessedAt]
                         properties:
                           status: { const: QUOTED }
-                          source: { type: string, enum: [PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD] }
-                          routeMode: { type: string, enum: [LOCAL_DIRECT, END_TO_END] }
+                          source: { type: string, enum: [PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD, PLATFORM_OPERATIONAL_TARIFF] }
+                          routeMode: { type: string, enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED] }
                           packageCount: { type: integer, minimum: 1 }
                           estimatedTransitMinutes: { type: [integer, 'null'] }
                           assessedAt: { type: string, format: date-time }
@@ -4462,7 +4462,7 @@ paths:
       tags: [Parcel bookings]
       operationId: acceptShipmentQuote
       summary: Accept one unexpired shipment quote for a draft booking
-      description: Acceptance revalidates platform tariff versions and route availability. Platform-priced local quotes move the booking to AWAITING_PARTNER_ASSIGNMENT and do not trigger payment; contracted partner quotes retain the partner workflow. Acceptance is transactional. Repeating acceptance for the same accepted quote by its owner replays the persisted result without creating duplicate delivery legs.
+      description: Acceptance revalidates route and commercial terms. The response contains the accepted quote, customer-safe booking summary and delivery plan; internal pricing snapshots and driver payout are not returned. Platform-priced local quotes do not trigger payment. Repeating acceptance replays the result without duplicate delivery legs.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -10628,14 +10628,12 @@ components:
       examples: ['430000']
     ShipmentQuoteResource:
       type: object
-      required: [id, parcelBookingId, version, status, partnerAgreementId, partnerRateId, currency, transportChargeMinor, collectionChargeMinor, hubHandlingChargeMinor, destinationDeliveryChargeMinor, platformChargeMinor, otherChargesMinor, totalCustomerChargeMinor, chargeBreakdown, expiresAt, offeredAt, acceptedAt]
+      required: [id, parcelBookingId, version, status, currency, transportChargeMinor, collectionChargeMinor, hubHandlingChargeMinor, destinationDeliveryChargeMinor, platformChargeMinor, otherChargesMinor, totalCustomerChargeMinor, chargeBreakdown, expiresAt, offeredAt, acceptedAt]
       properties:
         id: { type: string }
         parcelBookingId: { type: string }
         version: { type: integer, minimum: 1 }
         status: { type: string, enum: [OFFERED, ACCEPTED, REJECTED, EXPIRED, SUPERSEDED] }
-        partnerAgreementId: { type: [string, 'null'] }
-        partnerRateId: { type: [string, 'null'] }
         currency: { type: string, minLength: 3, maxLength: 3 }
         transportChargeMinor: { $ref: '#/components/schemas/MinorAmount' }
         collectionChargeMinor: { $ref: '#/components/schemas/MinorAmount' }
@@ -10653,11 +10651,32 @@ components:
         acceptedAt: { type: [string, 'null'], format: date-time }
     ShipmentQuoteList:
       type: object
-      required: [items]
+      required: [items, latestAssessment]
       properties:
         items:
           type: array
           items: { $ref: '#/components/schemas/ShipmentQuoteResource' }
+        latestAssessment:
+          oneOf:
+            - $ref: '#/components/schemas/CustomerQuoteAssessmentResource'
+            - type: 'null'
+  CustomerQuoteAssessmentResource:
+      type: object
+      required: [status, assessedAt]
+      properties:
+        status:
+          type: string
+          enum: [QUOTED, SERVICE_UNAVAILABLE, REQUIRES_MEASUREMENT, REQUIRES_OPERATIONAL_PRICING, NO_COVERAGE, PRICING_AMBIGUOUS]
+        source:
+          type: string
+          enum: [PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD, PLATFORM_OPERATIONAL_TARIFF]
+        routeMode:
+          type: [string, 'null']
+          enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED, null]
+        packageCount: { type: integer, minimum: 1 }
+        estimatedTransitMinutes: { type: [integer, 'null'] }
+        reason: { type: string }
+        assessedAt: { type: string, format: date-time }
     ShipmentRoutePlan:
       type: object
       required: [routeMode, legs]
@@ -10691,14 +10710,23 @@ components:
               destinationHubPointId: { type: [string, 'null'] }
     ShipmentQuoteAcceptance:
       type: object
-      required: [quote, routePlan, replay]
+      required: [quote, booking, deliveryPlan]
       properties:
         quote: { $ref: '#/components/schemas/ShipmentQuoteResource' }
-        routePlan:
+        booking:
+          type: object
+          required: [id, publicReference, status, paymentStatus, currency, customerPayableMinor]
+          properties:
+            id: { type: string }
+            publicReference: { type: string }
+            status: { type: string, enum: [DRAFT, MATCHING, AWAITING_CUSTOMER_ACCEPTANCE, AWAITING_PAYMENT, PAYMENT_PENDING, AWAITING_PARTNER_ASSIGNMENT, DRIVER_ASSIGNED, PICKUP_VERIFICATION_PENDING, PICKED_UP, IN_TRANSIT, DELIVERY_VERIFICATION_PENDING, COMPLETED, CANCELLATION_PENDING, CANCELLED, FAILED] }
+            paymentStatus: { type: string, enum: [INITIALIZED, PENDING, SUCCEEDED, FAILED, ABANDONED, REVERSED] }
+            currency: { type: string, minLength: 3, maxLength: 3 }
+            customerPayableMinor: { $ref: '#/components/schemas/MinorAmount' }
+        deliveryPlan:
           oneOf:
             - $ref: '#/components/schemas/ShipmentRoutePlan'
             - type: 'null'
-        replay: { type: boolean }
     PositiveMinorAmount:
       type: string
       pattern: '^[1-9][0-9]*$'
