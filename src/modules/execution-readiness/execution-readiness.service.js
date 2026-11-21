@@ -609,8 +609,8 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
     }) {
       const now = clock();
       if (!["ADMIN", "SYSTEM_AUTOMATION"].includes(selectionSource)
-        || (selectionSource === "ADMIN" && !selectedByUserId)
-        || (selectionSource === "SYSTEM_AUTOMATION" && selectedByUserId != null)) {
+        || (selectionSource === "ADMIN" && (!selectedByUserId || selectionPolicyVersion != null))
+        || (selectionSource === "SYSTEM_AUTOMATION" && (selectedByUserId != null || !selectionPolicyVersion))) {
         throw new TypeError("Executor selection requires a valid source and matching actor attribution.");
       }
       const payload = { deliveryLegId, executorType, driverProfileId: driverProfileId ?? null,
