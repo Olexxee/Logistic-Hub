@@ -83,7 +83,7 @@ Routine HAT execution should be system-orchestrated: evaluate readiness, select 
 **Deferred backend implementation slices**
 
 - **HAT-DSP-01 — Dispatch policy and state-machine contract:** drafted in [HAT-DSP-01](docs/hat-dispatch-automation-policy.md). Source-audited executor classes, durable dispatch-run lifecycle, deterministic ranking, concurrency/idempotency, retry limits, reassignment and exception boundaries. No automated dispatch is enabled by this documentation slice.
-- **HAT-DSP-02 — Automated executor selection:** select eligible driver/vehicle or partner and create the immutable execution snapshot without routine Admin selection.
+- **HAT-DSP-02 — Automated executor selection:** implementation is under review in [backend PR #286](https://github.com/Olexxee/Logistic-Hub/pull/286). It adds deterministic local-driver/partner ranking and system-attributed immutable snapshots; automated dispatch remains disabled until DSP-03–DSP-06.
 - **HAT-DSP-03 — Dispatch orchestration:** automatically initiate authorized offers/partner requests after readiness and payment/release gates pass.
 - **HAT-DSP-04 — Expiry, retry and reassignment:** handle declined/expired offers, stale availability and reassignment without duplicate assignments or earning entitlements.
 - **HAT-DSP-05 — Exception operations and observability:** expose actionable exceptions, reason codes, audit history, retry controls and metrics for authorized operations staff.
