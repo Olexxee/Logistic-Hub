@@ -10719,8 +10719,8 @@ components:
           properties:
             id: { type: string }
             publicReference: { type: string }
-            status: { $ref: '#/components/schemas/BookingStatus' }
-            paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+            status: { type: string, enum: [DRAFT, MATCHING, AWAITING_CUSTOMER_ACCEPTANCE, AWAITING_PAYMENT, PAYMENT_PENDING, AWAITING_PARTNER_ASSIGNMENT, DRIVER_ASSIGNED, PICKUP_VERIFICATION_PENDING, PICKED_UP, IN_TRANSIT, DELIVERY_VERIFICATION_PENDING, COMPLETED, CANCELLATION_PENDING, CANCELLED, FAILED] }
+            paymentStatus: { type: string, enum: [INITIALIZED, PENDING, SUCCEEDED, FAILED, ABANDONED, REVERSED] }
             currency: { type: string, minLength: 3, maxLength: 3 }
             customerPayableMinor: { $ref: '#/components/schemas/MinorAmount' }
         deliveryPlan:
