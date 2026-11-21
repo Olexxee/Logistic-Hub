@@ -1,0 +1,95 @@
+version: 2.1
+
+jobs:
+  backend-verify:
+    docker:
+      - image: node:22-bookworm
+      - image: postgres:16-alpine
+        environment:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: logistic_hub
+    resource_class: small
+    working_directory: ~/project
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/logistic_hub?schema=public
+      PAYMENTS_ENABLED: "false"
+      RUN_POSTGRES_INTEGRITY_TESTS: "true"
+    steps:
+      - checkout
+      - run:
+          name: Wait for disposable PostgreSQL
+          command: |
+            node <<'NODE'
+            const net = require("node:net");
+
+            const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+            async function waitForPostgres() {
+              const deadline = Date.now() + 60_000;
+              let lastError;
+
+              while (Date.now() < deadline) {
+                try {
+                  await new Promise((resolve, reject) => {
+                    const socket = net.createConnection({ host: "postgres", port: 5432 });
+                    socket.setTimeout(2_000);
+                    socket.once("connect", () => {
+                      socket.end();
+                      resolve();
+                    });
+                    socket.once("timeout", () => {
+                      socket.destroy(new Error("PostgreSQL connection timed out"));
+                    });
+                    socket.once("error", reject);
+                  });
+                  console.log("PostgreSQL is accepting connections.");
+                  return;
+                } catch (error) {
+                  lastError = error;
+                  await pause(1_000);
+                }
+              }
+
+              throw new Error(`PostgreSQL did not become ready: ${lastError?.message ?? "timeout"}`);
+            }
+
+            waitForPostgres().catch((error) => {
+              console.error(error);
+              process.exitCode = 1;
+            });
+            NODE
+      - run:
+          name: Install locked dependencies
+          command: npm ci --no-audit --no-fund
+          no_output_timeout: 15m
+      - run:
+          name: Validate Prisma schema
+          command: npm run db:validate
+      - run:
+          name: Generate Prisma Client
+          command: npm run db:generate
+      - run:
+          name: Validate OpenAPI and route contracts
+          command: npm run api:validate
+      - run:
+          name: Validate foundation integrity constraints
+          command: npm run db:validate-foundation-constraints
+      - run:
+          name: Apply committed migrations to disposable PostgreSQL
+          command: npx prisma migrate deploy --schema prisma/schema.prisma
+      - run:
+          name: Verify migration history
+          command: npx prisma migrate status --schema prisma/schema.prisma
+      - run:
+          name: Detect schema drift
+          command: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+      - run:
+          name: Run backend and PostgreSQL integrity tests
+          command: npm test
+          no_output_timeout: 30m
+
+workflows:
+  backend-ci:
+    jobs:
+      - backend-verify
