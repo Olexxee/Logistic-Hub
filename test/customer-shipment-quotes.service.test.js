@@ -133,7 +133,8 @@ test("accepts a LOCAL_DIRECT platform quote and pins customer charges and intern
   assert.equal(accepted.deliveryPlan.routeMode, "LOCAL_DIRECT");
   assert.equal(accepted.deliveryPlan.legs.length, 1);
   assert.equal(accepted.deliveryPlan.legs[0].type, "LOCAL_PICKUP");
-  assert.equal(accepted.deliveryPlan.legs[0].metadata.driverPayoutMinor, "700");
+  assert.equal("metadata" in accepted.deliveryPlan.legs[0], false);
+  assert.equal(calls.legCreate[0].metadata.driverPayoutMinor, "700");
   assert.equal(calls.legCreate.length, 1);
   assert.equal(calls.bookingEvents.at(-1).eventType, "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED");
 });
