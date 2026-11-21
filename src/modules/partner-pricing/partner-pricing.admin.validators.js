@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSupportedPackageCategory } from "../../shared/domain/package-categories.js";
 const id = z.string().trim().min(1).max(128);
 export const partnerIdSchema = id;
 export const partnerListQuerySchema = z.object({
@@ -93,6 +94,19 @@ export const partnerRateInputSchema = z.object({
   maxHeightMm: z.number().int().min(1).max(1000000).optional(),
   transportChargeMinor: z.string().regex(/^[1-9][0-9]{0,14}$/),
   estimatedTransitMinutes: z.number().int().min(1).max(1000000).optional(),
-}).strict().refine(v => v.maxWeightGrams === undefined || v.maxWeightGrams >= v.minWeightGrams, {
-  message: "maxWeightGrams must be greater than or equal to minWeightGrams.", path: ["maxWeightGrams"],
+}).strict().superRefine((value, ctx) => {
+  if (value.serviceType === "PARCEL_DELIVERY" && !isSupportedPackageCategory(value.parcelCategory)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["parcelCategory"],
+      message: "Select a supported parcel category.",
+    });
+  }
+  if (value.maxWeightGrams !== undefined && value.maxWeightGrams < value.minWeightGrams) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["maxWeightGrams"],
+      message: "maxWeightGrams must be greater than or equal to minWeightGrams.",
+    });
+  }
 });

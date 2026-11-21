@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isCanonicalPlatformRouteWeightBand } from "../platform-route-pricing/platform-route-weight-bands.js";
+import { isSupportedPackageCategory } from "../../shared/domain/package-categories.js";
 
 const id = z.string().trim().min(1).max(128);
 const reason = z.string().trim().min(5).max(1000);
@@ -56,7 +57,9 @@ export const tariffListSchema = z.object({
 
 export const tariffSchema = z.object({
   ...locatorFields,
-  parcelCategory: z.string().trim().min(2).max(80),
+  parcelCategory: z.string().trim().min(2).max(80).refine(isSupportedPackageCategory, {
+    message: "Select a supported parcel category.",
+  }),
   minWeightGrams: z.number().int().positive(),
   maxWeightGrams: z.number().int().positive(),
   ...dimensions,
