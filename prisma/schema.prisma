@@ -598,6 +598,7 @@ model User {
   recordedHubCustodyPackageEvents HubCustodyPackageEvent[] @relation("HubCustodyPackageEventActor")
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
   uploadedMediaAssets MediaAsset[] @relation("MediaAssetUploader")
+  savedCustomerAddresses SavedCustomerAddress[]
 
   @@index([role, status])
   @@map("users")
@@ -1175,6 +1176,7 @@ model ParcelBooking {
   pickupLongitude               Decimal       @db.Decimal(10, 7)
   pickupInstructions            String?
   destinationAddress            String
+  destinationInstructions       String?       @db.VarChar(1000)
   destinationLatitude           Decimal       @db.Decimal(10, 7)
   destinationLongitude          Decimal       @db.Decimal(10, 7)
   recipientName                 String
@@ -3375,4 +3377,27 @@ model IntegrationPackingEvidence {
   @@unique([parcelBookingId, slot, version])
   @@index([clientId, parcelBookingId, slot, version], map: "integration_packing_evidence_client_booking_slot_version_idx")
   @@map("integration_packing_evidence")
+}
+
+
+model SavedCustomerAddress {
+  id                   String   @id @default(cuid())
+  userId               String
+  label                String   @db.VarChar(50)
+  formattedAddress     String   @db.VarChar(500)
+  latitude             Decimal  @db.Decimal(10, 7)
+  longitude            Decimal  @db.Decimal(10, 7)
+  stateId              String?
+  lgaId                String?
+  apartmentOrUnit      String?  @db.VarChar(160)
+  floor                String?  @db.VarChar(80)
+  deliveryInstructions String?  @db.VarChar(1000)
+  isPreferredPickup    Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("customer_saved_addresses")
 }

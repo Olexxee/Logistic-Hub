@@ -2272,6 +2272,9 @@ paths:
                   type: string
                   minLength: 3
                   maxLength: 500
+                destinationInstructions:
+                  type: string
+                  maxLength: 1000
                 destination:
                   $ref: '#/components/schemas/Coordinates'
                 recipientName:
@@ -9805,7 +9808,7 @@ paths:
                         items:
                           type: object
                           additionalProperties: false
-                          required: [id, publicReference, status, pickupAddress, destinationAddress, createdAt, updatedAt]
+                          required: [id, publicReference, status, pickupAddress, destinationAddress, currency, customerPayableMinor, createdAt, updatedAt]
                           properties:
                             id: { type: string }
                             publicReference: { type: string }
@@ -9814,12 +9817,128 @@ paths:
                               enum: [DRAFT, MATCHING, AWAITING_CUSTOMER_ACCEPTANCE, AWAITING_PAYMENT, PAYMENT_PENDING, AWAITING_PARTNER_ASSIGNMENT, DRIVER_ASSIGNED, PICKUP_VERIFICATION_PENDING, PICKED_UP, IN_TRANSIT, DELIVERY_VERIFICATION_PENDING, COMPLETED, CANCELLATION_PENDING, CANCELLED, FAILED]
                             pickupAddress: { type: string }
                             destinationAddress: { type: string }
+                            currency: { type: string, const: NGN }
+                            customerPayableMinor:
+                              anyOf:
+                                - $ref: "#/components/schemas/MinorAmount"
+                                - type: "null"
                             createdAt: { type: string, format: date-time }
                             updatedAt: { type: string, format: date-time }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /customer/addresses:
+    get:
+      tags: [Customer]
+      operationId: listCustomerSavedAddresses
+      summary: List the authenticated customer's saved addresses
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Saved addresses ordered with the preferred pickup address first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    maxItems: 20
+                    items: { $ref: '#/components/schemas/CustomerSavedAddress' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Customer]
+      operationId: createCustomerSavedAddress
+      summary: Save a customer-owned address
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerSavedAddressInput' }
+      responses:
+        '201':
+          description: Saved address created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/CustomerSavedAddress' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /customer/addresses/{addressId}:
+    parameters:
+      - name: addressId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 128 }
+    patch:
+      tags: [Customer]
+      operationId: updateCustomerSavedAddress
+      summary: Update an owned saved address
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerSavedAddressPatch' }
+      responses:
+        '200':
+          description: Saved address updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/CustomerSavedAddress' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Customer]
+      operationId: deleteCustomerSavedAddress
+      summary: Delete an owned saved address
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Saved address deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [id, deleted]
+                    properties:
+                      id: { type: string }
+                      deleted: { const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /customer/transport-partners:
     get:
@@ -10039,6 +10158,54 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    CustomerSavedAddress:
+      type: object
+      additionalProperties: false
+      required: [id, label, formattedAddress, latitude, longitude, stateId, lgaId, apartmentOrUnit, floor, deliveryInstructions, isPreferredPickup, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        label: { type: string, minLength: 1, maxLength: 50 }
+        formattedAddress: { type: string, minLength: 3, maxLength: 500 }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        stateId: { type: [string, "null"], maxLength: 128 }
+        lgaId: { type: [string, "null"], maxLength: 128 }
+        apartmentOrUnit: { type: [string, "null"], maxLength: 160 }
+        floor: { type: [string, "null"], maxLength: 80 }
+        deliveryInstructions: { type: [string, "null"], maxLength: 1000 }
+        isPreferredPickup: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CustomerSavedAddressInput:
+      type: object
+      additionalProperties: false
+      required: [label, formattedAddress, latitude, longitude]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 50 }
+        formattedAddress: { type: string, minLength: 3, maxLength: 500 }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        stateId: { type: [string, "null"], maxLength: 128 }
+        lgaId: { type: [string, "null"], maxLength: 128 }
+        apartmentOrUnit: { type: [string, "null"], maxLength: 160 }
+        floor: { type: [string, "null"], maxLength: 80 }
+        deliveryInstructions: { type: [string, "null"], maxLength: 1000 }
+        isPreferredPickup: { type: boolean, default: false }
+    CustomerSavedAddressPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        label: { type: string, minLength: 1, maxLength: 50 }
+        formattedAddress: { type: string, minLength: 3, maxLength: 500 }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        stateId: { type: [string, "null"], maxLength: 128 }
+        lgaId: { type: [string, "null"], maxLength: 128 }
+        apartmentOrUnit: { type: [string, "null"], maxLength: 160 }
+        floor: { type: [string, "null"], maxLength: 80 }
+        deliveryInstructions: { type: [string, "null"], maxLength: 1000 }
+        isPreferredPickup: { type: boolean }
     HubOperationEvidence:
       type: object
       additionalProperties: false
@@ -10702,11 +10869,13 @@ components:
         pickupAddress:
           type: string
         pickupInstructions:
-          type: string
+          type: [string, "null"]
         pickup:
           $ref: '#/components/schemas/Coordinates'
         destinationAddress:
           type: string
+        destinationInstructions:
+          type: [string, "null"]
         destination:
           $ref: '#/components/schemas/Coordinates'
         recipientName:
