@@ -642,6 +642,15 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
         if (activeOffers || activeDriverAssignments || activePartnerAssignments) {
           return { blocked: true, blockers: [blocker("EXECUTOR_ALREADY_COMMITTED", "An active offer or assignment exists; this executor snapshot cannot be replaced.")] };
         }
+        if (selectionSource === "SYSTEM_AUTOMATION") {
+          const existingSnapshot = await tx.deliveryLegExecutionSnapshot.findFirst({
+            where: { deliveryLegId },
+            orderBy: { version: "desc" },
+          });
+          if (existingSnapshot) {
+            return { blocked: true, blockers: [blocker("EXECUTOR_SNAPSHOT_ALREADY_EXISTS", "Automatic selection cannot replace an existing manual or automatic executor snapshot.")] };
+          }
+        }
 
         const assessment = await this.assessLeg({ deliveryLegId, tx });
         if (!assessment.found || assessment.readiness !== "READY") {
