@@ -730,6 +730,14 @@ test("automatic executor selection ranks eligible local drivers deterministicall
   assert.equal(replay.replay, true);
   assert.equal(replay.snapshot.id, result.snapshot.id);
   assert.equal(snapshots.size, 1);
+
+  const secondRun = await service.selectAutomaticExecutor({
+    deliveryLegId: "leg-1",
+    idempotencyKey: "hat-auto-select-002",
+  });
+  assert.equal(secondRun.blocked, true);
+  assert.equal(secondRun.blockers[0].code, "EXECUTOR_SNAPSHOT_ALREADY_EXISTS");
+  assert.equal(snapshots.size, 1);
 });
 
 test("automatic executor selection uses the lowest-cost fully covered partner for a hub-transfer leg", async () => {
