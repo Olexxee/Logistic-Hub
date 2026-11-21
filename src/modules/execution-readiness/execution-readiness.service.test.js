@@ -6,7 +6,7 @@ const now = new Date("2026-11-13T18:00:00.000Z");
 const packageFacts = [{
   id: "package-1",
   packageSequence: 1,
-  packageCategory: "GENERAL",
+  packageCategory: "other",
   weightGrams: 500,
   lengthMm: 100,
   widthMm: 100,
@@ -19,7 +19,7 @@ function hub(id, serviceZoneId, overrides = {}) {
     status: "ACTIVE",
     operatorVerificationStatus: "VERIFIED",
     serviceZoneId,
-    acceptedParcelTypes: ["GENERAL"],
+    acceptedParcelTypes: ["other"],
     capacityConfig: { maxParcels: 10 },
     serviceZone: {
       id: serviceZoneId,
@@ -121,7 +121,7 @@ function setup({
       version: 2,
       serviceZoneId: "zone-1",
       legType: "LOCAL_PICKUP",
-      parcelCategory: "GENERAL",
+      parcelCategory: "other",
       minWeightGrams: 0,
       maxWeightGrams: 1000,
       currency: "NGN",
@@ -222,7 +222,7 @@ test("approved hub-recovery continuation bypasses only its exact failed source p
   const partnerRate = {
     id: "recovery-partner-rate",
     rateCardId: "recovery-rate-card",
-    parcelCategory: "GENERAL",
+    parcelCategory: "other",
     minWeightGrams: 0,
     maxWeightGrams: 1000,
     maxLengthMm: null,
@@ -280,7 +280,7 @@ test("same-state hub recovery continuation resolves HUB_TRANSFER partner executi
   const rate = {
     id: "hub-transfer-rate",
     rateCardId: "hub-transfer-card",
-    parcelCategory: "GENERAL",
+    parcelCategory: "other",
     minWeightGrams: 0,
     maxWeightGrams: 1000,
     maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
@@ -350,7 +350,7 @@ test("recovery continuation blocks when accepted quote package snapshots disagre
     packages: [{
       packageId: "package-1",
       packageSequence: 1,
-      packageCategory: "GENERAL",
+      packageCategory: "other",
       weightGrams: 501,
       dimensionsMm: { length: 100, width: 100, height: 100 },
     }],
@@ -412,7 +412,7 @@ test("blocks when the receiving hub has insufficient parcel capacity", async () 
   const twoPackages = baseLeg({
     parcelBooking: {
       ...baseLeg().parcelBooking,
-      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }],
+      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "other", weightGrams: 1500 }],
     },
   });
   const blocked = await setup({
@@ -464,7 +464,7 @@ test("partner leg resolves a single rate-card candidate covering every package",
     originServiceZoneId: "zone-1",
     destinationServiceZoneId: "zone-2",
     serviceType: "PARCEL_DELIVERY",
-    parcelCategory: "GENERAL",
+    parcelCategory: "other",
     minWeightGrams: 0,
     maxWeightGrams: 1000,
     maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
@@ -502,12 +502,12 @@ test("blocks partner execution when no single rate card covers all packages", as
     metadata: { quoteId: "quote-1", pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
     parcelBooking: {
       ...baseLeg().parcelBooking,
-      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }],
+      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "other" }],
       quotes: [{
         ...baseLeg().parcelBooking.quotes[0],
         inputSnapshot: { source: "PLATFORM_OPERATIONAL_TARIFF", packageRateSnapshot: [{
           sequence: 1, type: "INTERSTATE_TRANSPORT",
-          packages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }].map((pkg, index) => ({
+          packages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "other" }].map((pkg, index) => ({
             packageId: pkg.id, packageSequence: index + 1, packageCategory: pkg.packageCategory,
             weightGrams: pkg.weightGrams,
             dimensionsMm: { length: pkg.lengthMm, width: pkg.widthMm, height: pkg.heightMm },
@@ -522,7 +522,7 @@ test("blocks partner execution when no single rate card covers all packages", as
     },
   });
   const onlyOnePackageRate = {
-    id: "partner-rate-1", rateCardId: "card-1", parcelCategory: "GENERAL",
+    id: "partner-rate-1", rateCardId: "card-1", parcelCategory: "other",
     minWeightGrams: 0, maxWeightGrams: 1000,
     maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
     transportChargeMinor: 18000n,
@@ -589,7 +589,7 @@ test("executor selection persists a versioned immutable driver payout snapshot a
     platformDriverPayoutRule: {
       findMany: async () => [{
         id: "payout-rule-1", version: 2, serviceZoneId: "zone-1",
-        legType: "LOCAL_PICKUP", parcelCategory: "GENERAL",
+        legType: "LOCAL_PICKUP", parcelCategory: "other",
         minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
         driverPayoutMinor: 25000n, effectiveFrom: new Date("2026-11-01T00:00:00.000Z"),
         effectiveUntil: null, status: "ACTIVE",
@@ -655,7 +655,7 @@ test("executor selection serializes concurrent service requests and enforces ide
       platformDriverPayoutRule: {
         findMany: async () => [{
           id: "payout-rule-race", version: 2, serviceZoneId: "zone-1",
-          legType: "LOCAL_PICKUP", parcelCategory: "GENERAL",
+          legType: "LOCAL_PICKUP", parcelCategory: "other",
           minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
           driverPayoutMinor: 25000n, effectiveFrom: new Date("2026-11-01T00:00:00.000Z"),
           effectiveUntil: null, status: "ACTIVE",
@@ -861,7 +861,7 @@ test("mixed three-leg HAT shipment releases each local and partner leg only afte
   const payoutRules = [
     {
       id: "pickup-payout-v1", version: 1, serviceZoneId: "zone-1",
-      legType: "LOCAL_PICKUP", parcelCategory: "GENERAL",
+      legType: "LOCAL_PICKUP", parcelCategory: "other",
       minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
       driverPayoutMinor: 25000n,
       effectiveFrom: new Date("2026-11-01T00:00:00.000Z"),
@@ -869,7 +869,7 @@ test("mixed three-leg HAT shipment releases each local and partner leg only afte
     },
     {
       id: "final-mile-payout-v1", version: 1, serviceZoneId: "zone-2",
-      legType: "FINAL_MILE", parcelCategory: "GENERAL",
+      legType: "FINAL_MILE", parcelCategory: "other",
       minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
       driverPayoutMinor: 30000n,
       effectiveFrom: new Date("2026-11-01T00:00:00.000Z"),
@@ -882,7 +882,7 @@ test("mixed three-leg HAT shipment releases each local and partner leg only afte
     originServiceZoneId: "zone-1",
     destinationServiceZoneId: "zone-2",
     serviceType: "PARCEL_DELIVERY",
-    parcelCategory: "GENERAL",
+    parcelCategory: "other",
     minWeightGrams: 0,
     maxWeightGrams: 1000,
     maxLengthMm: null,
@@ -908,7 +908,7 @@ test("mixed three-leg HAT shipment releases each local and partner leg only afte
         && rule.legType === where.legType
         && rule.currency === where.currency
         && rule.status === where.status
-        && rule.parcelCategory === "GENERAL"
+        && rule.parcelCategory === "other"
         && rule.effectiveFrom <= where.effectiveFrom.lte
         && (rule.effectiveUntil == null || rule.effectiveUntil > now)),
     },
@@ -975,7 +975,7 @@ function executorRevalidationHarness({ selectedDriver = driver(), hubCapacity = 
     platformDriverPayoutRule: {
       findMany: async () => [{
         id: "payout-rule-revalidation", version: 2, serviceZoneId: "zone-1",
-        legType: "LOCAL_PICKUP", parcelCategory: "GENERAL",
+        legType: "LOCAL_PICKUP", parcelCategory: "other",
         minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
         driverPayoutMinor: 25000n, effectiveFrom: new Date("2026-11-01T00:00:00.000Z"),
         effectiveUntil: null, status: "ACTIVE",
@@ -1078,7 +1078,7 @@ function partnerRevalidationHarness() {
     originServiceZoneId: "zone-1",
     destinationServiceZoneId: "zone-2",
     serviceType: "PARCEL_DELIVERY",
-    parcelCategory: "GENERAL",
+    parcelCategory: "other",
     minWeightGrams: 0,
     maxWeightGrams: 1000,
     maxLengthMm: null,
