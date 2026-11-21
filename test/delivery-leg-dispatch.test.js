@@ -672,7 +672,7 @@ test("customer offer repository includes fixed-payout offers without selecting p
 
 test("a delegated hub operator can request a fixed-payout driver offer for an approved recovery final-mile leg", async () => {
   const packageFacts = [{
-    id: "recovery-package-1", packageSequence: 1, packageCategory: "GENERAL",
+    id: "recovery-package-1", packageSequence: 1, packageCategory: "other,
     weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100,
   }];
   const quote = {
@@ -765,14 +765,14 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
           packages: [{
             packageId: "recovery-package-1",
             packageSequence: 1,
-            packageCategory: "GENERAL",
+            packageCategory: "other,
             weightGrams: 500,
             rule: {
               id: "final-mile-payout-rule",
               version: 2,
               serviceZoneId: "zone-final",
               legType: "FINAL_MILE",
-              parcelCategory: "GENERAL",
+              parcelCategory: "other,
               minWeightGrams: 0,
               maxWeightGrams: 1000,
               currency: "NGN",
@@ -787,7 +787,7 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
   };
   const hub = {
     id: "hub-recovery", status: "ACTIVE", operatorVerificationStatus: "VERIFIED",
-    serviceZoneId: "zone-hub", acceptedParcelTypes: ["GENERAL"],
+    serviceZoneId: "zone-hub", acceptedParcelTypes: ["other],
     capacityConfig: { maxParcels: 10 },
     serviceZone: {
       id: "zone-hub", isActive: true,
@@ -798,7 +798,7 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
   const activePayoutRule = {
     id: "final-mile-payout-rule", version: 2,
     serviceZoneId: "zone-final", legType: "FINAL_MILE",
-    parcelCategory: "GENERAL", minWeightGrams: 0, maxWeightGrams: 1000,
+    parcelCategory: "other, minWeightGrams: 0, maxWeightGrams: 1000,
     currency: "NGN", driverPayoutMinor: 30000n,
     effectiveFrom: new Date("2026-10-01T00:00:00.000Z"),
     effectiveUntil: null, status: "ACTIVE",
@@ -965,11 +965,11 @@ function resolvedHubDriverPayout() {
     packages: [{
       packageId: "package_1",
       packageSequence: 1,
-      packageCategory: "GENERAL",
+      packageCategory: "other,
       weightGrams: 500,
       rule: {
         id: "payout_rule_1", version: 1, serviceZoneId: "zone_ikeja",
-        legType: "LOCAL_PICKUP", parcelCategory: "GENERAL",
+        legType: "LOCAL_PICKUP", parcelCategory: "other,
         minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
         driverPayoutMinor: "3000",
         effectiveFrom: now.toISOString(), effectiveUntil: null,
