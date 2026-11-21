@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availabilitySchema, rateSchema } from "../src/modules/platform-route-pricing/platform-route-pricing.validators.js";
+import { availabilitySchema, rateSchema, updateRateSchema } from "../src/modules/platform-route-pricing/platform-route-pricing.validators.js";
 
 test("platform route rate requires independent customer and driver amounts in minor units",()=>{
  const base={originServiceZoneId:"zone-a",destinationServiceZoneId:"zone-b",parcelCategory:"other",minWeightGrams:1,maxWeightGrams:1000,customerTransportChargeMinor:"250000",driverPayoutMinor:"160000",platformChargeMinor:"30000",reason:"Approved commercial tariff"};
@@ -23,4 +23,10 @@ test("platform route tariffs reject unsupported package categories", () => {
   assert.equal(rateSchema.safeParse({...base, parcelCategory}).success, false, parcelCategory);
  }
  assert.equal(rateSchema.safeParse({...base, parcelCategory: " documents "}).data.parcelCategory, "documents");
+});
+
+test("draft tariff updates can explicitly clear optional limits and effective end date", () => {
+ const base={originServiceZoneId:"zone-a",destinationServiceZoneId:"zone-b",parcelCategory:"other",minWeightGrams:1,maxWeightGrams:1000,customerTransportChargeMinor:"250000",driverPayoutMinor:"160000",platformChargeMinor:"30000",reason:"Updated commercial tariff"};
+ assert.equal(updateRateSchema.safeParse({...base,maxLengthMm:null,maxWidthMm:null,maxHeightMm:null,estimatedTransitMinutes:null,effectiveUntil:null}).success,true);
+ assert.equal(rateSchema.safeParse({...base,maxLengthMm:null}).success,true);
 });

@@ -1,6 +1,6 @@
-# Current implementation status — 16 November 2026
+# Current implementation status — 21 November 2026
 
-**Audited source:** backend `main`, HEAD `484a0d2e0e4c769e1588e8a40e4fa802f61c35a4` (merge of PR #222).
+**Audited source:** backend `main`, HEAD `c80a51be51143980698330d90f0f85d3e0a154e3` (merge of quote-recovery PR #284).
 
 ## Status rules
 
@@ -23,7 +23,7 @@
 | Staging Admin bootstrap | Guarded additional staging Admin seed command is merged; CI passed. | PR #218 |
 | Email diagnostics | Sanitized Resend rejection diagnostics are merged; provider tokens are redacted. CI passed. | PR #219 |\n| Quote acceptance revalidation | SFW-05 backend acceptance-time route, currency, commercial-version, package and amount revalidation is merged. Backend CI passed. Staging acceptance remains pending. | PR #222 |
 
-Before this documentation PR was opened, the repository's open-PR search returned no backend implementation PRs. PR #220 is the current documentation-only reconciliation PR. This is a point-in-time result, not a guarantee that no new PR can be opened afterward.
+PR #284 is merged. Its GitHub Actions result was not verified because repository billing blocked the workflow; the merge is not evidence of a passing automated check.
 
 ## Sender-to-delivery workflow: current stopping point
 
@@ -31,7 +31,7 @@ Before this documentation PR was opened, the repository's open-PR search returne
 - **SFW-02 — sender State → LGA capture:** merged in frontend PR #69.
 - **SFW-03 — sender geography assertions and consistency checks:** backend PR #188 and frontend PR #70 are merged. State/LGA IDs are administrative assertions only; coordinate-based service-zone resolution remains authoritative.
 - **SFW-04D — pricing contract reconciliation:** documented and merged in backend PR #191. LOCAL_DIRECT, HUB_ASSISTED and END_TO_END pricing engines remain distinct; no fallback may invent a price.
-- **SFW-05 — quote acceptance/stale-state verification:** implementation is under review in backend PR #222; backend CI run #43992127042 passed; staging acceptance remains pending. See [SFW-05 acceptance revalidation](sfw-05-quote-acceptance-stale-state.md).
+- **SFW-05 — quote acceptance/stale-state verification:** backend PR #222 and frontend PR #92 are merged; backend CI passed. Staging acceptance remains pending. Quote assessment reload/recovery and customer-safe quote response alignment are additionally merged in backend PR #284 and frontend PR #146; CI for PR #284 was blocked by repository billing, not verified. See [SFW-05 acceptance revalidation](sfw-05-quote-acceptance-stale-state.md).
 - **Remaining:** SFW-06 operational acceptance and SFW-07 staging/release acceptance.
 
 Nigeria reference geography being present or seeded does not establish serviceability. Service-zone boundaries, active parcel availability, directed corridor approval, provider eligibility/capacity and complete pricing are separate gates.
@@ -55,7 +55,7 @@ The backend still enforces a safe but partially manual hub-assisted dispatch wor
 
 The target is system-orchestrated routine dispatch with Admin policy configuration and exception handling. Do not remove the immutable executor-snapshot gate until automated selection provides equivalent auditability, deterministic eligibility, idempotency and concurrency safety.
 
-The next backend automation slices remain HAT-DSP-01 through HAT-DSP-06: policy/state machine, executor selection, dispatch orchestration, expiry/retry/reassignment, exception operations/observability, and end-to-end verification.
+The HAT-DSP-01 source-audited policy and state-machine contract is now documented in [HAT-DSP-01](hat-dispatch-automation-policy.md). It does not enable automated dispatch. The remaining implementation slices are HAT-DSP-02 executor selection, DSP-03 dispatch orchestration, DSP-04 expiry/retry/reassignment, DSP-05 exception operations/observability, and DSP-06 end-to-end verification.
 
 ## Other remaining backend acceptance and implementation work
 

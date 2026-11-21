@@ -28,11 +28,12 @@ const booking = overrides => ({
 });
 
 function createHarness({ bookingRecord = booking(), availability = true, parcelServiceability = true, rates = [] } = {}) {
-  const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [] };
+  const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [], legCreate: [], bookingEvents: [] };
+  let storedQuote = null;
   const tx = {
     parcelBooking: {
       findUnique: async () => bookingRecord,
-      updateMany: async args => { calls.bookingUpdate.push(args); return { count: 1 }; },
+      updateMany: async args => { calls.bookingUpdate.push(args); if (args.data?.pricingSnapshot) bookingRecord.pricingSnapshot = args.data.pricingSnapshot; return { count: 1 }; },
     },
     serviceZone: {
       findMany: async ({ where } = {}) => {
@@ -49,25 +50,29 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
       findFirst: async () => availability ? { id: "availability-1" } : null,
     },
     platformRouteRate: { findMany: async () => rates },
+    deliveryLeg: { create: async ({ data }) => { calls.legCreate.push(data); return { id: `leg-${calls.legCreate.length}`, ...data }; } },
+    bookingEvent: { create: async ({ data }) => { calls.bookingEvents.push(data); return { id: `event-${calls.bookingEvents.length}`, ...data }; } },
     shipmentQuote: {
-      findFirst: async () => null,
-      updateMany: async args => { calls.quoteUpdate.push(args); return { count: 1 }; },
+      findFirst: async () => storedQuote,
+      updateMany: async args => {
+        calls.quoteUpdate.push(args);
+        if (storedQuote && args.data?.status) Object.assign(storedQuote, args.data);
+        return { count: 1 };
+      },
       create: async ({ data }) => {
         calls.quoteCreate.push(data);
-        return {
-          id: "quote-1",
-          parcelBookingId: data.parcelBookingId,
-          version: data.version,
-          status: data.status,
-          currency: data.currency,
-          ...data,
-          offeredAt: now,
-          acceptedAt: null,
+        storedQuote = {
+          id: "quote-1", parcelBookingId: data.parcelBookingId, version: data.version,
+          status: data.status, currency: data.currency, ...data,
+          offeredAt: now, acceptedAt: null, parcelBooking: bookingRecord,
         };
+        return storedQuote;
       },
     },
   };
   const prismaClient = {
+    parcelBooking: { findUnique: async () => bookingRecord },
+    shipmentQuote: { findMany: async () => storedQuote ? [storedQuote] : [] },
     $transaction: async work => work(tx),
   };
   return { service: createCustomerShipmentQuotesService({ prismaClient, clock: () => now }), calls };
@@ -101,7 +106,37 @@ test("creates a customer-visible platform route quote while keeping driver payou
   assert.equal(calls.quoteCreate.length, 1);
   assert.equal(calls.quoteCreate[0].inputSnapshot.driverPayoutMinor, "700");
   assert.equal(calls.quoteCreate[0].inputSnapshot.packageRateSnapshot[0].rateVersion, 3);
-  assert.equal(calls.bookingUpdate.length, 1);
+  assert.equal(calls.bookingUpdate.length, 2);
+});
+
+test("accepts a LOCAL_DIRECT platform quote and pins customer charges and internal driver payout", async () => {
+  const { service, calls } = createHarness({ rates: [platformRate] });
+  const offered = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+
+  assert.equal(offered.assessment.status, "QUOTED");
+  assert.equal(offered.quote.totalCustomerChargeMinor, "1200");
+  assert.equal("driverPayoutMinor" in offered.quote, false);
+
+  const accepted = await service.acceptQuote({
+    bookingId: "booking-1",
+    quoteId: offered.quote.id,
+    userId: "sender-1",
+  });
+
+  assert.equal(accepted.quote.status, "ACCEPTED");
+  assert.equal("driverPayoutMinor" in accepted.quote, false);
+  assert.equal(accepted.booking.status, "AWAITING_PARTNER_ASSIGNMENT");
+  assert.equal(accepted.booking.customerPayableMinor, "1200");
+  assert.equal("pricingSnapshot" in accepted.booking, false);
+  assert.equal(calls.bookingUpdate.at(-1).data.pricingSnapshot.source, "PLATFORM_ROUTE_RATE");
+  assert.equal(calls.bookingUpdate.at(-1).data.pricingSnapshot.driverPayoutMinor, "700");
+  assert.equal(accepted.deliveryPlan.routeMode, "LOCAL_DIRECT");
+  assert.equal(accepted.deliveryPlan.legs.length, 1);
+  assert.equal(accepted.deliveryPlan.legs[0].type, "LOCAL_PICKUP");
+  assert.equal("metadata" in accepted.deliveryPlan.legs[0], false);
+  assert.equal(calls.legCreate[0].metadata.driverPayoutMinor, "700");
+  assert.equal(calls.legCreate.length, 1);
+  assert.equal(calls.bookingEvents.at(-1).eventType, "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED");
 });
 
 test("uses the requested validated quote expiry window", async () => {
@@ -165,4 +200,42 @@ test("customer quote refuses coordinates that no longer resolve to the booking's
     error => error.code === "SERVICE_ZONE_RESOLUTION_MISMATCH",
   );
   assert.equal(calls.quoteCreate.length, 0);
+});
+
+test("persists an unsuccessful quote assessment for customer recovery after reload", async () => {
+  const record = booking({ parcelPackages: [{ ...booking().parcelPackages[0], weightGrams: null }] });
+  const { service, calls } = createHarness({ bookingRecord: record, rates: [platformRate] });
+  const result = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+  const listed = await service.listQuotes({ bookingId: "booking-1", userId: "sender-1" });
+
+  assert.equal(result.assessment.status, "REQUIRES_MEASUREMENT");
+  assert.equal(listed.items.length, 0);
+  assert.equal(listed.latestAssessment.status, "REQUIRES_MEASUREMENT");
+  assert.equal(listed.latestAssessment.assessedAt, result.assessment.assessedAt);
+  assert.equal(calls.bookingUpdate.length, 2);
+});
+
+test("returns quote items and only customer-safe latest assessment metadata", async () => {
+  const { service } = createHarness({ rates: [platformRate] });
+  await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+  const listed = await service.listQuotes({ bookingId: "booking-1", userId: "sender-1" });
+
+  assert.equal(listed.items.length, 1);
+  assert.equal(listed.items[0].id, "quote-1");
+  assert.equal(listed.latestAssessment.status, "QUOTED");
+  assert.equal(listed.latestAssessment.source, "PLATFORM_ROUTE_RATE");
+  assert.equal(listed.latestAssessment.routeMode, "LOCAL_DIRECT");
+  assert.equal(listed.latestAssessment.packageCount, 1);
+  assert.equal("executionReadiness" in listed.latestAssessment, false);
+});
+
+test("customer quote rejection matches the API contract and safely replays", async () => {
+  const { service } = createHarness({ rates: [platformRate] });
+  const created = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+
+  const first = await service.rejectQuote({ bookingId: "booking-1", quoteId: created.quote.id, userId: "sender-1" });
+  const replay = await service.rejectQuote({ bookingId: "booking-1", quoteId: created.quote.id, userId: "sender-1" });
+
+  assert.deepEqual(first, { rejected: true, replay: false });
+  assert.deepEqual(replay, { rejected: true, replay: true });
 });

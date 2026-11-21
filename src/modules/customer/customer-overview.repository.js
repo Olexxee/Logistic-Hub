@@ -37,6 +37,8 @@ export function createCustomerOverviewRepository({ prismaClient }) {
           status: true,
           pickupAddress: true,
           destinationAddress: true,
+          currency: true,
+          customerPayableMinor: true,
           createdAt: true,
           updatedAt: true,
         },

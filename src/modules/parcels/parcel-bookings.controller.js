@@ -6,7 +6,7 @@ export function createParcelBookingsController({ service, notifications, quoteSe
       const result = await quoteService.createQuote({ bookingId: req.validated.params.bookingId, userId: req.user.id, expiresInMinutes: req.validated.body.expiresInMinutes });
       if (result.notFound || result.forbidden) throw new NotFoundError("The parcel booking was not found.");
       if (result.conflict) return res.status(409).json({ success: false, error: result.conflict });
-      return res.status(201).json({ success: true, data: result });
+      return res.status(result.quote ? 201 : 200).json({ success: true, data: result });
     },
     listQuotes: async (req, res) => {
       const result = await quoteService.listQuotes({ bookingId: req.validated.params.bookingId, userId: req.user.id });

@@ -8,6 +8,12 @@
 - Driver payout is stored independently and is never calculated by subtracting a margin from the customer charge or copied from it.
 - Driver eligibility, dispatch capacity and operational readiness remain separate controls. A published tariff is not dispatch authorization.
 
+## Completion and payout review
+
+A driver who becomes ineligible after taking custody must still be able to complete the delivery through the recipient-verification flow; the parcel must not be stranded. The completion transaction records the in-custody eligibility exception and sets `payoutReviewRequired` on that assignment. It must not create the automatic PENDING driver payout. Operations review is required before any manual payout decision. The current API does not expose a dedicated payout-review release action; do not treat this flag as an automatically clearable hold.
+
+This exception does not waive existing safety holds, and it does not authorize settlement or a bank transfer.
+
 ## Deferred regression tracking
 
 The 18 failures recorded from the earlier 20 November 2026 local run are retained in [the deferred local test defect register](./deferred-local-test-defects.md) as historical traceability. A subsequent user-reported test run had no failures. The earlier register should not be treated as the current test status; exact per-defect closure evidence can be reconciled at the next milestone.
@@ -27,6 +33,7 @@ The publish/retire service lifecycle has dedicated regression coverage in `platf
 All endpoints require authenticated ADMIN access.
 
 - GET /api/v1/admin/platform-route-pricing/rates (optional originServiceZoneId, destinationServiceZoneId, status filters)
+- PATCH /api/v1/admin/platform-route-pricing/rates/:rateId (update an existing DRAFT tariff; ACTIVE and RETIRED records are immutable)
 - POST /api/v1/admin/platform-route-pricing/availability
 - POST /api/v1/admin/platform-route-pricing/rates
 - POST /api/v1/admin/platform-route-pricing/rates/:rateId/publish
@@ -41,7 +48,7 @@ Money is represented as integer minor-unit strings (kobo for NGN), never floatin
 - Shipment creation revalidates the directed availability, active tariff versions, package constraints and all totals. The accepted payout is copied into the internal booking pricing snapshot and legacy driver-fare amount; it is not recalculated from the customer charge.
 - A LOCAL_DIRECT shipment receives one LOCAL_PICKUP delivery leg. END_TO_END contracted partner pricing is assessed by the shared service documented in [SFW-04D](sfw-04d-pricing-contract-and-workflow.md); it is a separate pricing engine.
 - HUB_ASSISTED remains unavailable until its actual pickup, transport, hub-handling and final-mile legs each have complete pricing.
-- **Dispatch limitation:** fixed-payout driver acceptance and settlement execution are not yet enabled by this integration. A platform-priced quote is not proof of driver capacity or permission to dispatch. Do not activate a corridor for customer booking until the fixed-payout dispatch/settlement workflow and operational driver capacity are verified.
+- **Dispatch boundary:** fixed-payout driver acceptance is implemented for sender-owned `LOCAL_DIRECT` bookings and integration-authorized `LOCAL_DIRECT` shipments. Sender-owned bookings can request matching and reserve a selected driver while customer payment remains pending; integration shipments require successful payment plus explicit integration dispatch authorization before Admin matching. The accepted amount remains the tariff's immutable driver payout. This does not enable HAT executor automation or partner-driver acceptance, and it does not execute bank transfers or settlement. A platform-priced quote is not proof of driver capacity or permission to dispatch. Do not activate a corridor for customer booking until the applicable operational driver capacity and payout-operations workflow are verified.
 
 ## Osun rollout
 
@@ -71,3 +78,8 @@ The fixed payout is not negotiable, is not derived from the customer charge, and
 Delivery verification uses the existing assignment completion path. On successful final delivery verification, the existing idempotent `DriverPayout` creation records the assignment's `agreedFareMinor` under `completion-<assignmentId>`. This creates a pending payout record; it does not itself initiate a bank transfer or mark the payout paid. Existing payout operations and reconciliation remain separate.
 
 A published route tariff and an authorized shipment still do not guarantee capacity. Matching fails closed when no eligible driver is available. Production route activation remains blocked until operational driver coverage, pickup capacity, and the payout operations workflow are validated.
+
+
+## Draft tariff editing contract
+
+The Admin API supports `PATCH /api/v1/admin/platform-route-pricing/rates/:rateId` for complete updates to an existing DRAFT tariff. The request uses the same commercial fields and mandatory audit reason as draft creation. The service revalidates both saved endpoint boundaries inside a bounded Serializable transaction, preserves the version for ordinary commercial edits, advances the version if route/service/category/currency identity changes, and writes an actor-attributed audit event. Optional dimensions, transit estimate and effective end date accept explicit `null` to clear them. ACTIVE and RETIRED tariffs are immutable; changes after publication require a new tariff record/version. Frontend availability of the PATCH route is not proof that the deployed backend has received the corresponding release.

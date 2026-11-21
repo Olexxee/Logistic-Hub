@@ -293,12 +293,14 @@ test("delivery verification completes existing parcel custody and records an eli
   });
   const events = [];
   let assignmentStatus;
+  let assignmentUpdate;
   let bookingStatus;
+  let payoutUpserts = 0;
   const tx = {
     serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
     driverAssignment: {
       findUnique: async () => assignment,
-      update: async (_args) => { assignmentStatus = "COMPLETED"; return {}; },
+      update: async args => { assignmentUpdate = args; assignmentStatus = "COMPLETED"; return {}; },
     },
     driverProfile: {
       findFirst: async () => null,
@@ -315,7 +317,7 @@ test("delivery verification completes existing parcel custody and records an eli
     bookingEvent: {
       create: async args => { events.push(args.data); return {}; },
     },
-    driverPayout: { upsert: async () => ({}) },
+    driverPayout: { upsert: async () => { payoutUpserts += 1; return {}; } },
   };
   const repository = createAssignmentsRepository({ $transaction: callback => callback(tx) });
 
@@ -334,6 +336,8 @@ test("delivery verification completes existing parcel custody and records an eli
   const exception = events.find(event => event.eventType === "IN_CUSTODY_ELIGIBILITY_EXCEPTION_COMPLETED");
   assert.equal(exception.metadata.policy, "ALLOW_EXISTING_CUSTODY_COMPLETION");
   assert.equal(exception.metadata.reasonCode, "DRIVER_EXECUTION_ELIGIBILITY_CHANGED");
+  assert.equal(assignmentUpdate.data.payoutReviewRequired, true);
+  assert.equal(payoutUpserts, 0, "an in-custody eligibility exception must hold automatic payout");
 });
 
 

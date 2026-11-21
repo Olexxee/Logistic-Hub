@@ -162,6 +162,120 @@ test("TEST_LIMITED parcel completion does not create a driver payout record",asy
   assert.equal(payoutCreated,false);
 });
 
+test("FULL KYC delivery completion creates an idempotent pending payout at the accepted fare", async () => {
+  let payoutUpsert;
+  const assignment = {
+    id: "fixed-payout-assignment",
+    parcelBookingId: "fixed-payout-booking",
+    rideBookingId: null,
+    deliveryLegId: null,
+    status: "ARRIVED_AT_DESTINATION",
+    driverProfileId: "verified-driver",
+    driverProfile: {
+      id: "verified-driver",
+      userId: "driver-user",
+      verificationStatus: "VERIFIED",
+      kycTier: "FULL",
+      suspendedAt: null,
+    },
+    parcelBooking: {
+      id: "fixed-payout-booking",
+      senderId: null,
+      publicReference: "LH-FIXED-PAYOUT-1",
+    },
+    agreedFareMinor: 3500n,
+    currency: "NGN",
+    payoutReviewRequired: false,
+  };
+  const repository = createAssignmentsRepository({
+    $transaction: callback => callback({
+      driverAssignment: {
+        findUnique: async () => assignment,
+        update: async () => ({}),
+      },
+      verificationToken: {
+        findFirst: async () => ({ id: "delivery-token", tokenHash: "valid-hash", failedAttempts: 0 }),
+        updateMany: async () => ({ count: 1 }),
+      },
+      parcelBooking: { update: async () => ({}) },
+      bookingEvent: { create: async () => ({}) },
+      driverProfile: { update: async () => ({}) },
+      driverPayout: {
+        upsert: async args => { payoutUpsert = args; return { id: "pending-payout" }; },
+      },
+    }),
+  });
+
+  const result = await repository.verifyCode({
+    assignmentId: assignment.id,
+    driverUserId: "driver-user",
+    action: "DELIVERY",
+    tokenHash: "valid-hash",
+    now: new Date("2026-11-20T20:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "COMPLETED");
+  assert.deepEqual(payoutUpsert.where, { idempotencyKey: "completion-fixed-payout-assignment" });
+  assert.equal(payoutUpsert.create.driverProfileId, "verified-driver");
+  assert.equal(payoutUpsert.create.parcelBookingId, "fixed-payout-booking");
+  assert.equal(payoutUpsert.create.amountMinor, 3500n);
+  assert.equal(payoutUpsert.create.currency, "NGN");
+  assert.equal(payoutUpsert.create.status, "PENDING");
+  assert.equal(payoutUpsert.create.provider, "PAYSTACK");
+  assert.deepEqual(payoutUpsert.update, {});
+});
+
+test("delivery completion requiring payout review does not auto-create a pending payout", async () => {
+  let payoutCreated = false;
+  const assignment = {
+    id: "review-required-assignment",
+    parcelBookingId: "review-required-booking",
+    rideBookingId: null,
+    deliveryLegId: null,
+    status: "ARRIVED_AT_DESTINATION",
+    driverProfileId: "verified-driver",
+    driverProfile: {
+      id: "verified-driver",
+      userId: "driver-user",
+      verificationStatus: "VERIFIED",
+      kycTier: "FULL",
+      suspendedAt: null,
+    },
+    parcelBooking: {
+      id: "review-required-booking",
+      senderId: null,
+      publicReference: "LH-REVIEW-REQUIRED-1",
+    },
+    agreedFareMinor: 3500n,
+    currency: "NGN",
+    payoutReviewRequired: true,
+  };
+  const repository = createAssignmentsRepository({
+    $transaction: callback => callback({
+      driverAssignment: { findUnique: async () => assignment, update: async () => ({}) },
+      verificationToken: {
+        findFirst: async () => ({ id: "delivery-token", tokenHash: "valid-hash", failedAttempts: 0 }),
+        updateMany: async () => ({ count: 1 }),
+      },
+      parcelBooking: { update: async () => ({}) },
+      bookingEvent: { create: async () => ({}) },
+      driverProfile: { update: async () => ({}) },
+      driverPayout: { upsert: async () => { payoutCreated = true; return {}; } },
+    }),
+  });
+
+  const result = await repository.verifyCode({
+    assignmentId: assignment.id,
+    driverUserId: "driver-user",
+    action: "DELIVERY",
+    tokenHash: "valid-hash",
+    now: new Date("2026-11-20T20:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "COMPLETED");
+  assert.equal(payoutCreated, false);
+});
+
 test("unverified driver cannot advance an assignment or consume a verification code",async()=>{
   const assignment={
     id:"unverified-assignment",status:"ACCEPTED",

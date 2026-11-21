@@ -23,7 +23,10 @@ export function createCustomerOverviewService({ prismaClient, repository }) {
         openDeliveryCount,
         unreadNotificationCount,
         unresolvedSupportTicketCount,
-        recentDeliveries,
+        recentDeliveries: recentDeliveries.map(delivery => ({
+          ...delivery,
+          customerPayableMinor: delivery.customerPayableMinor == null ? null : delivery.customerPayableMinor.toString(),
+        })),
       };
     },
   };

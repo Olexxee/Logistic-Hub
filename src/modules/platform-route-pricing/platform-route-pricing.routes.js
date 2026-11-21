@@ -11,6 +11,7 @@ export function createPlatformRoutePricingRouter({ prismaClient = prisma, authMi
   r.get("/availability", c.listAvailability);
   r.post("/availability", c.availability);
   r.post("/rates", c.create);
+  r.patch("/rates/:rateId", c.updateDraft);
   r.post("/rates/:rateId/publish", c.publish);
   r.post("/rates/:rateId/retire", c.retire);
   return r;

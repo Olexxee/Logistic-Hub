@@ -39,6 +39,7 @@ export const createParcelBookingSchema = z.object({
   pickup: coordinatesSchema,
   pickupInstructions: z.string().trim().max(1000).optional(),
   destinationAddress: z.string().trim().min(3).max(500),
+  destinationInstructions: z.string().trim().max(1000).optional(),
   destination: coordinatesSchema,
   recipientName: z.string().trim().min(1).max(160),
   recipientPhone: z.string().trim().min(7).max(32),
