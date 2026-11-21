@@ -117,7 +117,7 @@ export function customerQuoteView(quote) {
 function customerQuoteAssessmentView(assessment) {
   if (!assessment || typeof assessment !== "object") return null;
   return {
-    status: assessment.status,
+    status: assessment.status === "DECLARED" ? "QUOTED" : assessment.status,
     ...(assessment.source ? { source: assessment.source } : {}),
     ...(assessment.routeMode ? { routeMode: assessment.routeMode } : {}),
     ...(Number.isInteger(assessment.packageCount) ? { packageCount: assessment.packageCount } : {}),
