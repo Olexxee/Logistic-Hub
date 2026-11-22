@@ -36,3 +36,22 @@ It writes `data/reference/nigeria/grid3-lga-gap-review.json`. Override the desti
 Every proposed row is marked `PENDING_HUMAN_REVIEW`. A reviewer must verify the exact GRID3 feature, source code, canonical target, parent State, and authoritative evidence before adding it to the explicit crosswalk. The report is a review aid, not an input to booking or dataset attestation.
 
 The current curated alias list includes the previously researched candidates. Every proposal contains the GRID3 source feature ID/code, parent State feature ID/code, canonical seed source IDs/codes, and actual database State/LGA IDs. If any identifier is missing, duplicated, or points to the wrong parent, the script records a finding and leaves the LGA unresolved. It intentionally leaves the unresolved canonical counterparts (including Atakunmosa East/West, Atisbo, Birnin Magaji-Kiyaw, Tarmuwa, Wamakko, Obi Nwga, Munya, and the Obio/Akpor vs Obia/Akpor label discrepancy) visible for manual investigation.
+
+
+## Build the explicit crosswalk candidate draft
+
+After the legacy recovery and LGA gap review reports have both been generated from the exact historical GRID3 snapshot, run:
+
+```sh
+npm run db:recover:nigeria-legacy-boundary-comparison -- --output=data/reference/nigeria/grid3-legacy-comparison-recovery.json
+npm run db:review:nigeria-grid3-lga-gaps -- --output=data/reference/nigeria/grid3-lga-gap-review.json
+npm run db:build:nigeria-crosswalk-candidates
+```
+
+The recovery command is provided by the legacy recovery PR. It requires the exact historical source hashes and performs read-only database queries. The gap-review command verifies its source files against the acquisition manifest and resolves curated candidate rows to actual database IDs.
+
+The final command writes `data/reference/nigeria/grid3-crosswalk-candidate-draft.json`. It combines the 2026-11-18 legacy comparison leads with the curated missing-LGA leads, checks that both reports use the same exact historical GRID3 hashes, and resolves each canonical seed reference by exact code and parent State.
+
+**This output is not the importable crosswalk.** It has an empty `mappings` array and stores all reconstructed rows under `candidates`, with `PENDING_HUMAN_REVIEW`, null evidence, and `approvalEligible: false`. It does not approve mappings or create database records. A reviewer must independently verify each candidate and manually promote only evidenced mappings into `mappings` in a separately reviewed crosswalk file.
+
+If either report uses a different source snapshot, the builder emits no candidates and exits non-zero. Existing unresolved and diagnostic findings remain visible; the builder does not force the historic 741 count or manufacture matches.
