@@ -88,8 +88,11 @@ function sourceIdentity(feature, datasetKey, level, fields, parent = null) {
 function sourceRows(features, datasetKey, level, fields, parentIndex) {
   return features.map(feature => {
     const parent = level === "LGA"
-      ? onlyOne(parentIndex.get(get(feature.properties, fields.parentCode)), `${datasetKey} parent ${get(feature.properties, fields.parentCode)}`)
+      ? parentIndex.get(get(feature.properties, fields.parentCode))
       : null;
+    if (level === "LGA" && !parent) {
+      throw new Error(`${datasetKey} parent ${get(feature.properties, fields.parentCode)}: missing State feature.`);
+    }
     return {
       feature,
       identity: sourceIdentity(feature, datasetKey, level, fields, parent
