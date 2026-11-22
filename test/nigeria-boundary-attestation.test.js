@@ -67,6 +67,8 @@ test("builds an attestation review candidate only from valid geometry and approv
   assert.equal(report.outcome, "READY_FOR_HUMAN_ATTESTATION");
   assert.equal(report.counts.geometryValidated, 2);
   assert.equal(report.findings.length, 0);
+  assert.equal(report.reviewRows.length, 2);
+  assert.equal(report.reviewRows.find(row => row.level === "LGA").canonicalLgaId, "lga-1");
   assert.equal(report.scope.datasetAttestationPerformed, false);
   assert.match(nigeriaBoundaryAttestationReportDigest(report), /^[0-9a-f]{64}$/);
 });
