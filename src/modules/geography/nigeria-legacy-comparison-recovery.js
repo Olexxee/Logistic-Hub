@@ -5,11 +5,11 @@ const EXPECTED_GRID3_HASHES = Object.freeze({
 
 const normalize = value => String(value ?? "")
   .normalize("NFKD")
-  .replace(/[\\u0300-\\u036f]/g, "")
+  .replace(/[\u0300-\u036f]/g, "")
   .trim()
   .replace(/&/g, "and")
   .replace(/[^a-z0-9]+/gi, " ")
-  .replace(/\\s+/g, " ")
+  .replace(/\s+/g, " ")
   .toLocaleLowerCase("en");
 
 const FCT_NAMES = new Set(["fct", "fct abuja", "federal capital territory"]);
