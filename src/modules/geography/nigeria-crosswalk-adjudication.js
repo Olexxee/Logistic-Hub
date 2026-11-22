@@ -1,3 +1,5 @@
+import { normalizeAdministrativeLabel } from "./grid3-ocha-inventory-comparison.js";
+
 const LEVELS = new Set(["STATE", "LGA"]);
 const CLASSIFICATIONS = new Set([
   "EXACT_NAME_AND_HIERARCHY",
@@ -86,6 +88,10 @@ export function validateNigeriaCrosswalkDecision(decision) {
   if (source.datasetKey && source.datasetKey === corroborating.datasetKey) {
     findings.push(finding("CROSS_SOURCE_DATASETS_MUST_BE_DISTINCT"));
   }
+  if (classification === "EXACT_NAME_AND_HIERARCHY" &&
+      normalizeAdministrativeLabel(source.name) !== normalizeAdministrativeLabel(corroborating.name)) {
+    findings.push(finding("EXACT_NAME_CLASSIFICATION_LABELS_DO_NOT_MATCH"));
+  }
 
   if (level === "STATE") {
     if (source.parentFeatureId || source.parentCode || source.parentName) {
@@ -96,6 +102,10 @@ export function validateNigeriaCrosswalkDecision(decision) {
       if (!nonBlank(item.parentFeatureId) || !nonBlank(item.parentCode) || !nonBlank(item.parentName)) {
         findings.push(finding("LGA_SOURCE_PARENT_IDENTITY_INCOMPLETE", { source: label }));
       }
+    }
+    if (classification === "EXACT_NAME_AND_HIERARCHY" &&
+        normalizeAdministrativeLabel(source.parentName) !== normalizeAdministrativeLabel(corroborating.parentName)) {
+      findings.push(finding("EXACT_PARENT_CLASSIFICATION_LABELS_DO_NOT_MATCH"));
     }
   }
 
