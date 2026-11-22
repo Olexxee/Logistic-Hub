@@ -113,29 +113,33 @@ async function getObjectIds(source) {
   return normalizeObjectIdInventory(payload.objectIds, source.key);
 }
 
-async function downloadLayer(source) {
-  const metadataBeforeRaw = await getJson(`${source.url}?f=pjson`);
-  const metadataBefore = buildArcGisLayerSnapshot(metadataBeforeRaw, source.url);
-  if (metadataBeforeRaw.geometryType !== "esriGeometryPolygon") {
+async function inspectLayer(source) {
+  const metadataRaw = await getJson(`${source.url}?f=pjson`);
+  const metadata = buildArcGisLayerSnapshot(metadataRaw, source.url);
+  if (metadataRaw.geometryType !== "esriGeometryPolygon") {
     throw new Error(`${source.key}: expected polygon geometry.`);
   }
 
-  const wkid = metadataBeforeRaw.spatialReference?.latestWkid ?? metadataBeforeRaw.spatialReference?.wkid;
+  const wkid = metadataRaw.spatialReference?.latestWkid ?? metadataRaw.spatialReference?.wkid;
   if (wkid !== 4326) throw new Error(`${source.key}: expected WGS84 (EPSG:4326), received WKID ${wkid}.`);
 
-  const fields = new Set((metadataBeforeRaw.fields ?? []).map(field => field.name.toLowerCase()));
+  const fields = new Set((metadataRaw.fields ?? []).map(field => field.name.toLowerCase()));
   for (const field of source.requiredFields) {
     if (!fields.has(field.toLowerCase())) throw new Error(`${source.key}: required source field "${field}" is missing.`);
   }
 
-  const objectIdsBefore = await getObjectIds(source);
-  if (objectIdsBefore.length !== source.expectedCount) {
-    throw new Error(`${source.key}: expected ${source.expectedCount} source records, received ${objectIdsBefore.length}.`);
+  const objectIds = await getObjectIds(source);
+  if (objectIds.length !== source.expectedCount) {
+    throw new Error(`${source.key}: expected ${source.expectedCount} source records, received ${objectIds.length}.`);
   }
 
+  return { metadata, objectIds };
+}
+
+async function downloadLayer(source, baseline) {
   const features = [];
-  for (let offset = 0; offset < objectIdsBefore.length; offset += CHUNK_SIZE) {
-    const ids = objectIdsBefore.slice(offset, offset + CHUNK_SIZE).join(",");
+  for (let offset = 0; offset < baseline.objectIds.length; offset += CHUNK_SIZE) {
+    const ids = baseline.objectIds.slice(offset, offset + CHUNK_SIZE).join(",");
     const query = new URLSearchParams({
       objectIds: ids,
       outFields: "*",
@@ -153,7 +157,7 @@ async function downloadLayer(source) {
   if (features.length !== source.expectedCount) {
     throw new Error(`${source.key}: expected ${source.expectedCount} downloaded features, received ${features.length}.`);
   }
-  verifyDownloadedObjectIds(features, metadataBefore.objectIdField, objectIdsBefore, source.key);
+  verifyDownloadedObjectIds(features, baseline.metadata.objectIdField, baseline.objectIds, source.key);
 
   const seenIds = new Set();
   for (const feature of features) {
@@ -171,20 +175,14 @@ async function downloadLayer(source) {
     }
   }
 
-  const objectIdsAfter = await getObjectIds(source);
-  assertSameObjectIdInventory(objectIdsBefore, objectIdsAfter, source.key);
-  const metadataAfterRaw = await getJson(`${source.url}?f=pjson`);
-  const metadataAfter = buildArcGisLayerSnapshot(metadataAfterRaw, source.url);
-  assertSameArcGisSnapshot(metadataBefore, metadataAfter, source.key);
-
   return {
     featureCollection: { type: "FeatureCollection", name: `GRID3 Nigeria ${source.key}`, features },
     metadata: {
-      ...metadataBefore.snapshot,
-      metadataSha256: metadataBefore.sha256,
-      objectIdInventorySha256: sha256(stableStringify(objectIdsBefore)),
-      objectIds: objectIdsBefore,
-      objectIdCount: objectIdsBefore.length,
+      ...baseline.metadata.snapshot,
+      metadataSha256: baseline.metadata.sha256,
+      objectIdInventorySha256: sha256(stableStringify(baseline.objectIds)),
+      objectIds: baseline.objectIds,
+      objectIdCount: baseline.objectIds.length,
       acquisitionQuery: {
         where: "1=1",
         outFields: "*",
@@ -193,20 +191,32 @@ async function downloadLayer(source) {
         format: "geojson",
         chunkSize: CHUNK_SIZE,
       },
-      verifiedUnchangedAfterDownload: true,
     },
   };
+}
+
+async function verifyLayerUnchanged(source, baseline) {
+  const objectIdsAfter = await getObjectIds(source);
+  assertSameObjectIdInventory(baseline.objectIds, objectIdsAfter, source.key);
+  const metadataAfterRaw = await getJson(`${source.url}?f=pjson`);
+  const metadataAfter = buildArcGisLayerSnapshot(metadataAfterRaw, source.url);
+  assertSameArcGisSnapshot(baseline.metadata, metadataAfter, source.key);
 }
 
 export async function downloadNigeriaBoundaryReferenceData({ outputDir = OUTPUT_DIR } = {}) {
   await mkdir(outputDir, { recursive: true });
   const files = {};
   const sourceMetadata = {};
-  const retrievedAt = new Date().toISOString();
+  const acquisitionStartedAt = new Date().toISOString();
+
+  const baselines = new Map();
+  for (const source of SOURCES) {
+    baselines.set(source.key, await inspectLayer(source));
+  }
 
   const stagedFiles = [];
   for (const source of SOURCES) {
-    const downloaded = await downloadLayer(source);
+    const downloaded = await downloadLayer(source, baselines.get(source.key));
     const filename = `grid3-nigeria-${source.key}.geojson`;
     const serialized = `${JSON.stringify(downloaded.featureCollection)}\n`;
     stagedFiles.push({ filename, serialized });
@@ -218,6 +228,12 @@ export async function downloadNigeriaBoundaryReferenceData({ outputDir = OUTPUT_
     sourceMetadata[source.key] = downloaded.metadata;
   }
 
+  for (const source of SOURCES) {
+    await verifyLayerUnchanged(source, baselines.get(source.key));
+    sourceMetadata[source.key].verifiedUnchangedAfterDownload = true;
+  }
+  const acquisitionCompletedAt = new Date().toISOString();
+
   const manifest = {
     dataset: "GRID3 Nigeria Operational Administrative Boundaries",
     sourceSnapshotType: "LIVE_ARCGIS_LAYER_CAPTURE",
@@ -227,11 +243,13 @@ export async function downloadNigeriaBoundaryReferenceData({ outputDir = OUTPUT_
     attribution: "eHealth Africa and Proxy Logics. 2020. Nigeria Operational State and Local Government Area Boundaries. Geo-Referenced Infrastructure and Demographic Data for Development (GRID3). https://grid3.gov.ng/",
     sources: SOURCES.map(({ key, url, expectedCount, requiredFields }) => ({ key, url, expectedCount, requiredFields })),
     sourceMetadata,
-    retrievedAt,
+    acquisitionStartedAt,
+    acquisitionCompletedAt,
+    retrievedAt: acquisitionCompletedAt,
     spatialReference: "EPSG:4326",
     acquisitionIntegrity: {
-      metadataCapturedBeforeAndAfterEachLayer: true,
-      objectIdInventoryCapturedBeforeAndAfterEachLayer: true,
+      metadataCapturedForAllLayersBeforeAndAfterAcquisition: true,
+      objectIdInventoryCapturedForAllLayersBeforeAndAfterAcquisition: true,
       everyRequestedObjectIdReturnedExactlyOnce: true,
       metadataAndInventoryChangesCauseAcquisitionFailure: true,
     },
