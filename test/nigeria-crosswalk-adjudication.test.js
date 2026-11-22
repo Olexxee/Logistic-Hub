@@ -349,3 +349,10 @@ test("does not allow an approved LGA under a pending parent-State mapping", () =
   const result = validateNigeriaCrosswalkDecisionRegister(register);
   assert.ok(result.findings.some(item => item.code === "APPROVED_LGA_REQUIRES_APPROVED_PARENT_STATE"));
 });
+
+test("does not allow a name-variant pair to be mislabeled as an exact-name match", () => {
+  const decision = makeDecision();
+  decision.corroboratingSource.name = "Ife North";
+  const result = validateNigeriaCrosswalkDecision(decision);
+  assert.ok(result.findings.some(item => item.code === "EXACT_NAME_CLASSIFICATION_LABELS_DO_NOT_MATCH"));
+});
