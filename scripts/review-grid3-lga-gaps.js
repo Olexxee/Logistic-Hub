@@ -23,7 +23,7 @@ const historicGapKeys = new Set([
   "osun|ayedire", "kano|nassarawa", "kano|garun malam", "ekiti|ilejemeje",
   "imo|mbatoli", "abia|obi nwga", "imo|onuimo", "cross river|bekwarra",
   "abia|isuikwuato", "osun|atakunmosa east", "bauchi|dambam", "ogun|yewa south",
-  "zamfara|birnin magaji kiy aw", "edo|iguegben", "kaduna|makarfi",
+  "zamfara|birnin magaji kiyaw", "edo|iguegben", "kaduna|makarfi",
   "kogi|olamaboro", "sokoto|wamakko", "ekiti|gbonyin",
   "nasarawa|nasarawa egon", "osun|atakunmosa west", "jigawa|kiri kasama",
   "osun|ayedade", "federal capital territory|municipal area council",
@@ -65,7 +65,7 @@ const reviewedNameLeads = new Map([
 const unresolvedHistoricNames = [
   ["Osun", "Atakunmosa East"], ["Osun", "Atakunmosa West"],
   ["Oyo", "Atisbo"], ["Zamfara", "Birnin Magaji-Kiyaw"],
-  ["Yobe", "Tarmuwa"], ["Sokoto", "Wamakko"],
+  ["Yobe", "Tarmuwa"], ["Sokoto", "Wamakko"], ["Zamfara", "Birnin Magaji-Kiyaw"],
 ];
 
 const readJson = async path => JSON.parse(await readFile(path, "utf8"));
