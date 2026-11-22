@@ -123,3 +123,11 @@ test("rejects source snapshot drift and non-empty approved mappings", () => {
   assert.ok(audit.findings.some(item => item.code === "SOURCE_HASH_MISMATCH"));
   assert.ok(audit.findings.some(item => item.code === "APPROVED_MAPPINGS_MUST_REMAIN_EMPTY"));
 });
+
+test("rejects an LGA whose GRID3 parent State code differs from its parent candidate", () => {
+  const report = makeReport();
+  const lga = report.candidates.find(item => item.level === "LGA");
+  lga.sourceParentStateCode = "WRONG-SOURCE-STATE";
+  const audit = auditNigeriaCrosswalkCandidateDraft(report);
+  assert.ok(audit.findings.some(item => item.code === "LGA_CANONICAL_PARENT_STATE_MISMATCH"));
+});
