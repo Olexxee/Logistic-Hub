@@ -1,4 +1,7 @@
 ALTER TABLE "administrative_boundary_datasets"
+  ADD COLUMN "verificationRevision" INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE "administrative_boundary_datasets"
   ADD COLUMN "verifiedByUserId" TEXT;
 
 ALTER TABLE "administrative_boundary_datasets"
@@ -30,6 +33,7 @@ BEGIN
       "verificationReportSha256" = NULL,
       "verifiedAt" = NULL,
       "verifiedByUserId" = NULL,
+      "verificationRevision" = "verificationRevision" + 1,
       "updatedAt" = CURRENT_TIMESTAMP
   WHERE "id" = affected_dataset_id;
 
