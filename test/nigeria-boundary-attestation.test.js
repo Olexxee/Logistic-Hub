@@ -25,7 +25,12 @@ function fixture(overrides = {}) {
   const lgaGeometry = polygon(3.5, 4.5, 4.5, 5.5);
   const dataset = {
     id: "dataset-1", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
-    sourceVersion: "release-1", verificationStatus: "PENDING",
+    sourceVersion: `${"a".repeat(64)}-${"b".repeat(64)}`,
+    sourceName: "GRID3 Nigeria", sourceUrl: "https://grid3.gov.ng/",
+    license: "CC BY 4.0", attribution: "GRID3 / source attribution",
+    retrievedAt: new Date("2026-11-21T00:00:00.000Z"),
+    manifest: { files: { states: { sha256: "a".repeat(64) }, lgas: { sha256: "b".repeat(64) } } },
+    verificationStatus: "PENDING",
   };
   const features = [
     { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceFeatureId: "S1", sourceCode: "01", parentSourceCode: null, geometry: stateGeometry, geometrySha256: hash(stateGeometry) },
