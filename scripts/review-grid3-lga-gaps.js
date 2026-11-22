@@ -148,7 +148,11 @@ async function main() {
     }
   }
   const rows = [];
-  const seenSourceIds = new Set();
+  const sourceLgaIdCounts = new Map();
+  for (const feature of lgas.features) {
+    const id = first(feature.properties ?? {}, ["uniq_id", "FID", "OBJECTID"]);
+    if (id) sourceLgaIdCounts.set(id, (sourceLgaIdCounts.get(id) ?? 0) + 1);
+  }
   const seenHistoricGapKeys = new Set();
   const unresolvedByKey = new Map(unresolvedHistoricNames.map(([stateName, lgaName]) => [
     `${normalize(stateName)}|${normalize(lgaName)}`, {
@@ -178,14 +182,9 @@ async function main() {
     const sourceStateCode = first(p, ["statecode", "state_code"]);
     const sourceStateName = first(p, ["statename", "state_name", "shapeGroupName", "NAME_1"]);
     const sourceLgaName = first(p, ["lganame", "lga_name", "shapeName", "NAME_2", "name"]);
-    let uniqueSourceFeatureId = Boolean(sourceFeatureId);
-    if (!sourceFeatureId) {
-      uniqueSourceFeatureId = false;
-      findings.push({ code: "SOURCE_FEATURE_ID_MISSING", sourceStateName, sourceLgaName });
-    } else if (seenSourceIds.has(sourceFeatureId)) {
-      uniqueSourceFeatureId = false;
-      findings.push({ code: "SOURCE_FEATURE_ID_DUPLICATE", sourceFeatureId });
-    } else seenSourceIds.add(sourceFeatureId);
+    const uniqueSourceFeatureId = Boolean(sourceFeatureId) && sourceLgaIdCounts.get(sourceFeatureId) === 1;
+    if (!sourceFeatureId) findings.push({ code: "SOURCE_FEATURE_ID_MISSING", sourceStateName, sourceLgaName });
+    else if (!uniqueSourceFeatureId) findings.push({ code: "SOURCE_FEATURE_ID_DUPLICATE", sourceFeatureId, matches: sourceLgaIdCounts.get(sourceFeatureId) ?? 0 });
 
     const stateKey = normalize(sourceStateName);
     const canonicalStateName = stateAliases.get(stateKey) ?? stateKey;
