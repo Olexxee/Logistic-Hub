@@ -185,6 +185,41 @@ export function buildNigeriaBoundaryAttestationReport({
     }
   }
 
+  const canonicalStateById = new Map(canonicalStates.map(row => [row.id, row]));
+  const canonicalLgaById = new Map(canonicalLgas.map(row => [row.id, row]));
+  const stateMappingByFeature = new Map(stateMappings
+    .filter(row => row.datasetId === dataset?.id)
+    .map(row => [row.featureId, row]));
+  const lgaMappingByFeature = new Map(lgaMappings
+    .filter(row => row.datasetId === dataset?.id)
+    .map(row => [row.featureId, row]));
+  const reviewRows = rows.map(feature => {
+    const stateMapping = feature.level === "STATE" ? stateMappingByFeature.get(feature.id) : null;
+    const lgaMapping = feature.level === "LGA" ? lgaMappingByFeature.get(feature.id) : null;
+    const mapping = stateMapping ?? lgaMapping;
+    const canonicalState = canonicalStateById.get(stateMapping?.stateId ?? lgaMapping?.stateId);
+    const canonicalLga = lgaMapping ? canonicalLgaById.get(lgaMapping.lgaId) : null;
+    return {
+      level: feature.level,
+      sourceFeatureId: feature.sourceFeatureId,
+      sourceName: feature.sourceName,
+      sourceCode: feature.sourceCode,
+      parentSourceCode: feature.parentSourceCode,
+      geometrySha256: feature.geometrySha256,
+      reviewStatus: mapping?.reviewStatus ?? "MISSING",
+      canonicalSnapshotKey: mapping?.canonicalSnapshotKey ?? null,
+      mappingMethod: mapping?.mappingMethod ?? null,
+      evidence: mapping?.evidence ?? null,
+      reviewedByUserId: mapping?.reviewedByUserId ?? null,
+      reviewedAt: mapping?.reviewedAt?.toISOString?.() ?? mapping?.reviewedAt ?? null,
+      canonicalStateId: canonicalState?.id ?? null,
+      canonicalStateCode: canonicalState?.code ?? null,
+      canonicalStateName: canonicalState?.name ?? null,
+      canonicalLgaId: canonicalLga?.id ?? null,
+      canonicalLgaCode: canonicalLga?.code ?? null,
+      canonicalLgaName: canonicalLga?.name ?? null,
+    };
+  }).sort((a, b) => a.level.localeCompare(b.level) || a.sourceFeatureId.localeCompare(b.sourceFeatureId));
   const datasetDigest = dataset
     ? geometrySnapshotDigest({ dataset, features: rows, stateMappings, lgaMappings })
     : null;
@@ -210,6 +245,7 @@ export function buildNigeriaBoundaryAttestationReport({
       findings: findings.length,
     },
     datasetDigest,
+    reviewRows,
     findings,
     scope: {
       readOnly: true,
