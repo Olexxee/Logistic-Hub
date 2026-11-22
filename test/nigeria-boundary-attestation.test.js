@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
   buildNigeriaBoundaryAttestationReport,
   nigeriaBoundaryAttestationReportDigest,
+  nigeriaCanonicalGeographySnapshotDigest,
 } from "../src/modules/geography/nigeria-boundary-attestation.js";
 
 const polygon = (west, south, east, north) => ({
@@ -131,4 +132,25 @@ test("rejects stored feature geometry that differs from the downloaded source re
   const report = buildNigeriaBoundaryAttestationReport(input);
   assert.ok(report.findings.some(row => row.code === "STORED_FEATURE_DIFFERS_FROM_SOURCE_RELEASE"));
   assert.equal(report.outcome, "REVIEW_REQUIRED");
+});
+
+test("canonical geography snapshot digest changes when canonical identity data changes", () => {
+  const canonicalStates = [{
+    id: "state-1", countryId: "country-ng", country: { code: "NG" },
+    code: "NG-OS", name: "Osun", isActive: true,
+    lgas: [{ id: "lga-1", stateId: "state-1", code: "NG001001", name: "Ife Central" }],
+  }];
+  const original = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  const changed = structuredClone(canonicalStates);
+  changed[0].lgas[0].name = "Different LGA";
+  assert.notEqual(
+    nigeriaCanonicalGeographySnapshotDigest({ canonicalStates: changed }),
+    original,
+  );
+  const reordered = structuredClone(canonicalStates);
+  reordered[0].lgas.reverse();
+  assert.equal(
+    nigeriaCanonicalGeographySnapshotDigest({ canonicalStates: reordered }),
+    original,
+  );
 });
