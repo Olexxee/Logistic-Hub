@@ -1,0 +1,195 @@
+import { createHash } from "node:crypto";
+import {
+  classifyPointInValidatedServiceZoneBoundary,
+  validateServiceZoneBoundary,
+} from "./geojson-boundary.js";
+import { buildNigeriaBoundaryIdentityMappingReport } from "./nigeria-boundary-identity-mapping.js";
+
+const sha256 = value => createHash("sha256").update(value).digest("hex");
+const stable = value => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+
+function ringPositions(geometry) {
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  return polygons.flatMap(polygon => polygon.flatMap(ring => ring));
+}
+
+function ringSegmentMidpoints(geometry) {
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  return polygons.flatMap(polygon => polygon.flatMap(ring =>
+    ring.slice(0, -1).map((point, index) => [
+      (point[0] + ring[index + 1][0]) / 2,
+      (point[1] + ring[index + 1][1]) / 2,
+    ]),
+  ));
+}
+
+function geometrySnapshotDigest({ dataset, features, stateMappings, lgaMappings }) {
+  const featureRows = features
+    .filter(row => row.datasetId === dataset.id)
+    .map(row => ({
+      id: row.id, level: row.level, sourceFeatureId: row.sourceFeatureId,
+      sourceCode: row.sourceCode, parentSourceCode: row.parentSourceCode,
+      geometrySha256: row.geometrySha256,
+    }))
+    .sort((a, b) => a.level.localeCompare(b.level) || a.sourceFeatureId.localeCompare(b.sourceFeatureId));
+  const mappingRows = [...stateMappings, ...lgaMappings]
+    .filter(row => row.datasetId === dataset.id)
+    .map(row => ({
+      id: row.id, featureId: row.featureId, reviewStatus: row.reviewStatus,
+      canonicalSnapshotKey: row.canonicalSnapshotKey, mappingMethod: row.mappingMethod,
+      evidence: row.evidence, stateId: row.stateId, lgaId: row.lgaId,
+      reviewedByUserId: row.reviewedByUserId,
+      reviewedAt: row.reviewedAt?.toISOString?.() ?? row.reviewedAt ?? null,
+    }))
+    .sort((a, b) => a.featureId.localeCompare(b.featureId));
+  return sha256(stable({
+    dataset: {
+      id: dataset.id, sourceKey: dataset.sourceKey, sourceVersion: dataset.sourceVersion,
+      sourceName: dataset.sourceName, sourceUrl: dataset.sourceUrl,
+      license: dataset.license, attribution: dataset.attribution,
+      retrievedAt: dataset.retrievedAt?.toISOString?.() ?? dataset.retrievedAt ?? null,
+      manifest: dataset.manifest,
+    },
+    features: featureRows,
+    mappings: mappingRows,
+  }));
+}
+
+/**
+ * Builds a review report for a single immutable GRID3 dataset release.
+ * It does not approve mappings or mutate the database.
+ */
+export function buildNigeriaBoundaryAttestationReport({
+  dataset, features = [], stateMappings = [], lgaMappings = [],
+  canonicalStates = [], canonicalLgas = [], expectedCanonicalSnapshotKey,
+  expected = { states: 37, lgas: 774 },
+}) {
+  const findings = [];
+  if (!dataset) findings.push({ code: "DATASET_NOT_FOUND" });
+  if (dataset && dataset.sourceKey !== "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES") {
+    findings.push({ code: "DATASET_SOURCE_KEY_UNSUPPORTED", sourceKey: dataset.sourceKey });
+  }
+  if (dataset && (dataset.license !== "CC BY 4.0" || !dataset.attribution?.trim() ||
+      !dataset.sourceName?.trim() || !dataset.retrievedAt || !dataset.sourceUrl)) {
+    findings.push({ code: "DATASET_PROVENANCE_INCOMPLETE" });
+  }
+  const manifestFiles = dataset?.manifest?.files;
+  const manifestVersion = manifestFiles?.states?.sha256 && manifestFiles?.lgas?.sha256
+    ? `${manifestFiles.states.sha256}-${manifestFiles.lgas.sha256}`
+    : null;
+  if (dataset && (!manifestVersion || manifestVersion !== dataset.sourceVersion)) {
+    findings.push({ code: "DATASET_MANIFEST_VERSION_MISMATCH" });
+  }
+  const rows = features.filter(row => row.datasetId === dataset?.id);
+  const states = rows.filter(row => row.level === "STATE");
+  const lgas = rows.filter(row => row.level === "LGA");
+  if (states.length !== expected.states) findings.push({ code: "STATE_FEATURE_COUNT_MISMATCH", expected: expected.states, actual: states.length });
+  if (lgas.length !== expected.lgas) findings.push({ code: "LGA_FEATURE_COUNT_MISMATCH", expected: expected.lgas, actual: lgas.length });
+
+  const stateMappingReport = buildNigeriaBoundaryIdentityMappingReport({
+    dataset, features: rows, stateMappings, lgaMappings, canonicalStates, canonicalLgas,
+    expected, expectedCanonicalSnapshotKey,
+  });
+  for (const finding of stateMappingReport.findings) findings.push({ code: `IDENTITY_${finding.code}`, details: finding });
+
+  const stateBySourceCode = new Map();
+  for (const feature of states) {
+    const entries = stateBySourceCode.get(feature.sourceCode) ?? [];
+    entries.push(feature);
+    stateBySourceCode.set(feature.sourceCode, entries);
+  }
+  const approvedStateByFeature = new Map(stateMappings
+    .filter(row => row.datasetId === dataset?.id && row.reviewStatus === "APPROVED")
+    .map(row => [row.featureId, row]));
+  const approvedLgaMappings = new Map(lgaMappings
+    .filter(row => row.datasetId === dataset?.id && row.reviewStatus === "APPROVED")
+    .map(row => [row.featureId, row]));
+
+  let geometryCount = 0;
+  for (const feature of rows) {
+    const validation = validateServiceZoneBoundary(feature.geometry);
+    if (!validation.valid) {
+      findings.push({ code: "FEATURE_GEOMETRY_INVALID", featureId: feature.id, level: feature.level, issues: validation.issues.slice(0, 10) });
+      continue;
+    }
+    geometryCount += 1;
+    const actualGeometryHash = sha256(stable(feature.geometry));
+    if (feature.geometrySha256 !== actualGeometryHash) {
+      findings.push({ code: "FEATURE_GEOMETRY_HASH_MISMATCH", featureId: feature.id });
+    }
+  }
+
+  let lgaContainmentSamples = 0;
+  for (const feature of lgas) {
+    const parents = stateBySourceCode.get(feature.parentSourceCode) ?? [];
+    if (parents.length !== 1) {
+      findings.push({ code: "LGA_PARENT_SOURCE_AMBIGUOUS", featureId: feature.id, parentSourceCode: feature.parentSourceCode ?? null, matches: parents.length });
+      continue;
+    }
+    const parentFeature = parents[0];
+    const lgaMapping = approvedLgaMappings.get(feature.id);
+    const stateMapping = approvedStateByFeature.get(parentFeature.id);
+    if (!lgaMapping || !stateMapping || lgaMapping.stateId !== stateMapping.stateId) {
+      findings.push({ code: "LGA_CANONICAL_PARENT_MAPPING_MISMATCH", featureId: feature.id, parentFeatureId: parentFeature.id });
+      continue;
+    }
+    const points = [
+      ...ringPositions(feature.geometry),
+      ...ringSegmentMidpoints(feature.geometry),
+    ];
+    for (const point of points) {
+      lgaContainmentSamples += 1;
+      const classification = classifyPointInValidatedServiceZoneBoundary(parentFeature.geometry, point);
+      if (classification !== "inside" && classification !== "boundary") {
+        findings.push({ code: "LGA_GEOMETRY_OUTSIDE_PARENT_STATE", featureId: feature.id, parentFeatureId: parentFeature.id });
+        break;
+      }
+    }
+  }
+
+  const datasetDigest = dataset
+    ? geometrySnapshotDigest({ dataset, features: rows, stateMappings, lgaMappings })
+    : null;
+  const outcome = findings.length === 0 && geometryCount === rows.length
+    ? "READY_FOR_HUMAN_ATTESTATION"
+    : "REVIEW_REQUIRED";
+  return {
+    reportType: "NIGERIA_ADMINISTRATIVE_BOUNDARY_ATTESTATION_REVIEW",
+    generatedAt: new Date().toISOString(),
+    outcome,
+    dataset: dataset ? {
+      id: dataset.id, sourceKey: dataset.sourceKey, sourceVersion: dataset.sourceVersion,
+      currentVerificationStatus: dataset.verificationStatus ?? "LEGACY_UNATTESTED",
+      verifiedAt: dataset.verifiedAt?.toISOString?.() ?? dataset.verifiedAt ?? null,
+      verifiedByUserId: dataset.verifiedByUserId ?? null,
+      verificationReportSha256: dataset.verificationReportSha256 ?? null,
+    } : null,
+    canonicalSnapshotKey: expectedCanonicalSnapshotKey ?? null,
+    counts: {
+      stateFeatures: states.length, lgaFeatures: lgas.length,
+      geometryValidated: geometryCount, lgaContainmentSamples,
+      findings: findings.length,
+    },
+    datasetDigest,
+    findings,
+    scope: {
+      readOnly: true,
+      databaseMutationPerformed: false,
+      identityMappingApprovalPerformed: false,
+      datasetAttestationPerformed: false,
+      individualGeometryTopologyValidated: true,
+      lgaContainmentMethod: "All LGA ring vertices and segment midpoints are checked against the mapped parent State polygon. This is a containment screening check, not a formal proof that every edge is contained.",
+      legalBoundaryStatus: "NOT_CERTIFIED",
+      operationalServiceZonesModified: false,
+    },
+  };
+}
+
+export function nigeriaBoundaryAttestationReportDigest(report) {
+  const { generatedAt, ...stableReport } = report;
+  return sha256(stable(stableReport));
+}
