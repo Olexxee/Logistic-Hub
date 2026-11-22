@@ -63,9 +63,21 @@ const reviewedNameLeads = new Map([
   ["rivers|emuoha", "Emohua"],
 ]);
 
+// Statutory corrections are stronger than spelling leads: the cited Act changes
+// the legal name of the same LGA. Keep the canonical seed untouched in this
+// review-only workflow and expose the instrument as proposal evidence.
+const statutoryNameCorrections = new Map([
+  ["oyo|atisbo", {
+    canonicalName: "Atigbo",
+    instrument: "Constitution of the Federal Republic of Nigeria 1999 (Fifth Alteration) (No. 4) Act 2023 (Act No. 15)",
+    effectiveDate: "2023-03-03",
+    sourceUrl: "https://placng.org/i/wp-content/uploads/2023/05/Constitution-of-the-Federal-Republic-of-Nigeria-1999-Fifth-Alteration-No.-4-Act-2023.pdf",
+  }],
+]);
+
 const unresolvedHistoricNames = [
   ["Osun", "Atakunmosa East"], ["Osun", "Atakunmosa West"],
-  ["Oyo", "Atisbo"], ["Zamfara", "Birnin Magaji-Kiyaw"],
+  ["Zamfara", "Birnin Magaji-Kiyaw"],
   ["Yobe", "Tarmuwa"], ["Sokoto", "Wamakko"], ["Rivers", "Obio/Akpor"],
   ["Abia", "Obi Nwga"], ["Niger", "Munya"],
 ];
@@ -216,7 +228,8 @@ async function main() {
       markUnresolved(sourceStateName, sourceLgaName, "The parent GRID3 State feature ID is missing or duplicated.");
       continue;
     }
-    const aliasTarget = reviewedNameLeads.get(gapKey);
+    const statutoryCorrection = statutoryNameCorrections.get(gapKey) ?? null;
+    const aliasTarget = reviewedNameLeads.get(gapKey) ?? statutoryCorrection?.canonicalName;
     const targetName = aliasTarget ?? sourceLgaName;
     const target = canonicalByStateAndName.get(`${canonicalStateName}|${normalize(targetName)}`);
     if (!canonicalState || !target || target.state.sourceId !== canonicalState.sourceId) {
@@ -250,7 +263,17 @@ async function main() {
       sourceLgaName,
       canonicalState: { sourceId: target.state.sourceId, code: target.state.code, name: target.state.name, databaseId: canonicalDatabaseState.id },
       canonicalLga: { sourceId: target.lga.sourceId, code: target.lga.code, name: target.lga.name, databaseId: canonicalDatabaseLga.id },
-      candidateBasis: aliasTarget ? "CURATED_RESEARCH_NAME_LEAD" : "EXACT_NORMALIZED_NAME",
+      candidateBasis: statutoryCorrection
+        ? "STATUTORY_NAME_CORRECTION"
+        : aliasTarget ? "CURATED_RESEARCH_NAME_LEAD" : "EXACT_NORMALIZED_NAME",
+      ...(statutoryCorrection ? {
+        identityEvidence: {
+          instrument: statutoryCorrection.instrument,
+          effectiveDate: statutoryCorrection.effectiveDate,
+          sourceUrl: statutoryCorrection.sourceUrl,
+          rationale: "The Act substitutes Atisbo for Atigbo in the First Schedule; this is a statutory correction to the LGA name, not a separate administrative unit.",
+        },
+      } : {}),
       reviewStatus: "PENDING_HUMAN_REVIEW",
       evidenceRequired: [
         "Confirm exact GRID3 feature identity and source code",
