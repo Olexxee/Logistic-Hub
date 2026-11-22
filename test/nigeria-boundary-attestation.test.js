@@ -121,3 +121,12 @@ test("rejects unsupported feature levels in the attested dataset", () => {
   assert.ok(report.findings.some(row => row.code === "UNSUPPORTED_FEATURE_LEVELS"));
   assert.equal(report.outcome, "REVIEW_REQUIRED");
 });
+
+test("rejects stored feature geometry that differs from the downloaded source release", () => {
+  const input = fixture();
+  input.features[1].geometry = polygon(3.6, 4.6, 4.4, 5.4);
+  input.features[1].geometrySha256 = hash(input.features[1].geometry);
+  const report = buildNigeriaBoundaryAttestationReport(input);
+  assert.ok(report.findings.some(row => row.code === "STORED_FEATURE_DIFFERS_FROM_SOURCE_RELEASE"));
+  assert.equal(report.outcome, "REVIEW_REQUIRED");
+});
