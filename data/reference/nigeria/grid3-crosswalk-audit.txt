@@ -1,0 +1,25 @@
+GRID3 CROSSWALK CANDIDATE DRAFT AUDIT
+
+OUTCOME:
+CANDIDATES_READY_FOR_HUMAN_REVIEW
+
+COUNTS:
+{
+  "stateCandidates": 37,
+  "lgaCandidates": 774,
+  "unresolvedLegacyStates": 0,
+  "unresolvedLegacyLgas": 33,
+  "unresolvedHistoricGapNames": 0,
+  "legacyRecoveryFindings": 33,
+  "gapReviewFindings": 0,
+  "findings": 0
+}
+
+FINDINGS:
+[]
+
+STATE CANDIDATES:
+[]
+
+LGA CANDIDATES:
+[]

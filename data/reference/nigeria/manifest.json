@@ -1,0 +1,98 @@
+{
+  "dataset": "GRID3 Nigeria Operational Administrative Boundaries",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "eHealth Africa and Proxy Logics. 2020. Nigeria Operational State and Local Government Area Boundaries. Geo-Referenced Infrastructure and Demographic Data for Development (GRID3). https://grid3.gov.ng/",
+  "sources": [
+    {
+      "key": "states",
+      "url": "https://services3.arcgis.com/BU6Aadhn6tbBEdyk/ArcGIS/rest/services/NGA_State_Boundaries_V2/FeatureServer/0",
+      "expectedCount": 37,
+      "requiredFields": [
+        "statename",
+        "statecode"
+      ]
+    },
+    {
+      "key": "lgas",
+      "url": "https://services3.arcgis.com/BU6Aadhn6tbBEdyk/arcgis/rest/services/NGA_LGA_Boundaries_2/FeatureServer/0",
+      "expectedCount": 774,
+      "requiredFields": [
+        "lganame",
+        "lgacode",
+        "statename",
+        "statecode"
+      ]
+    }
+  ],
+  "sourceMetadata": {
+    "states": {
+      "layerName": "grid3_nga_boundary_vaccstates",
+      "description": "",
+      "geometryType": "esriGeometryPolygon",
+      "spatialReference": {
+        "wkid": 4326,
+        "latestWkid": 4326
+      },
+      "lastEditDate": 1714501727804,
+      "dataLastEditDate": 1671110385759,
+      "schemaLastEditDate": 1671110385759,
+      "fields": [
+        "FID",
+        "globalid",
+        "uniq_id",
+        "timestamp",
+        "editor",
+        "statename",
+        "statecode",
+        "capcity",
+        "source",
+        "geozone",
+        "Shape__Area",
+        "Shape__Length"
+      ]
+    },
+    "lgas": {
+      "layerName": "grid3_nga_boundary_vacclgas",
+      "description": "",
+      "geometryType": "esriGeometryPolygon",
+      "spatialReference": {
+        "wkid": 4326,
+        "latestWkid": 4326
+      },
+      "lastEditDate": 1756989718782,
+      "dataLastEditDate": 1714501454609,
+      "schemaLastEditDate": 1756989718782,
+      "fields": [
+        "FID",
+        "globalid",
+        "uniq_id",
+        "timestamp",
+        "editor",
+        "lganame",
+        "lgacode",
+        "statename",
+        "statecode",
+        "source",
+        "amapcode",
+        "Shape__Area",
+        "Shape__Length"
+      ]
+    }
+  },
+  "retrievedAt": "2026-11-18T05:47:04.378Z",
+  "spatialReference": "EPSG:4326",
+  "intendedUse": "Administrative reference display and boundary reconciliation only; not a gazetted legal boundary or service-zone definition.",
+  "files": {
+    "states": {
+      "filename": "grid3-nigeria-states.geojson",
+      "featureCount": 37,
+      "sha256": "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4"
+    },
+    "lgas": {
+      "filename": "grid3-nigeria-lgas.geojson",
+      "featureCount": 774,
+      "sha256": "e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9"
+    }
+  }
+}

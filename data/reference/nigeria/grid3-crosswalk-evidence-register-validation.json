@@ -1,0 +1,18 @@
+{
+  "reportType": "NIGERIA_GRID3_CROSSWALK_EVIDENCE_REGISTER_VALIDATION",
+  "schemaVersion": 1,
+  "outcome": "EVIDENCE_REGISTER_STRUCTURE_VALID",
+  "identityVerified": false,
+  "approvalGranted": false,
+  "counts": {
+    "entries": 811,
+    "evidenceReadyPendingHumanDecision": 0,
+    "findings": 0
+  },
+  "findings": [],
+  "limitations": [
+    "Evidence completeness checks do not establish source authority, factual correctness, legal effect, or geographic identity.",
+    "Publisher names and evidence URLs require independent human assessment.",
+    "A ready entry remains pending a separate human identity decision and controlled mapping approval."
+  ]
+}\n
