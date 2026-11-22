@@ -1,0 +1,1002 @@
+{
+  "reportType": "GRID3_LGA_GAP_REVIEW_PROPOSALS",
+  "generatedAt": "2026-11-22T04:32:45.524Z",
+  "source": {
+    "dataset": "GRID3 Nigeria Operational Administrative Boundaries",
+    "retrievedAt": "2026-11-18T05:47:04.378Z",
+    "stateSha256": "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4",
+    "lgaSha256": "e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9"
+  },
+  "canonical": {
+    "name": "Nigeria Administrative Divisions Dataset",
+    "version": "2026.06"
+  },
+  "canonicalDatabaseSnapshot": {
+    "countryId": "cmwg861ar0000wb5sovp8bogl",
+    "states": 37,
+    "lgas": 774,
+    "sha256": "8c183979f1500dba3ebad612973b16300c5c21e05aa25e814e6acd573c91b309"
+  },
+  "counts": {
+    "sourceLgas": 774,
+    "proposedReviewRows": 33,
+    "unresolvedHistoricNames": 0,
+    "findings": 0
+  },
+  "proposals": [
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28148",
+      "sourceCode": "30002",
+      "sourceParentStateCode": "OS",
+      "sourceParentFeatureId": "1156",
+      "sourceStateName": "Osun",
+      "sourceLgaName": "Ayedire",
+      "canonicalState": {
+        "sourceId": "NG030",
+        "code": "NG-OS",
+        "name": "Osun",
+        "databaseId": "cmwg86inq00idwb5s4dwg9w6b"
+      },
+      "canonicalLga": {
+        "sourceId": "NG030002",
+        "code": "NG030002",
+        "name": "Aiyedire",
+        "databaseId": "cmwg86ivu00ifwb5se8rre64c"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28277",
+      "sourceCode": "20037",
+      "sourceParentStateCode": "KN",
+      "sourceParentFeatureId": "1166",
+      "sourceStateName": "Kano",
+      "sourceLgaName": "Nassarawa",
+      "canonicalState": {
+        "sourceId": "NG020",
+        "code": "NG-KN",
+        "name": "Kano",
+        "databaseId": "cmwg86dmm00bdwb5scenvsf38"
+      },
+      "canonicalLga": {
+        "sourceId": "NG020031",
+        "code": "NG020031",
+        "name": "Nasarawa",
+        "databaseId": "cmwg86duk00c8wb5s2kgwqt6p"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28444",
+      "sourceCode": "20003",
+      "sourceParentStateCode": "KN",
+      "sourceParentFeatureId": "1166",
+      "sourceStateName": "Kano",
+      "sourceLgaName": "Garun Malam",
+      "canonicalState": {
+        "sourceId": "NG020",
+        "code": "NG-KN",
+        "name": "Kano",
+        "databaseId": "cmwg86dmm00bdwb5scenvsf38"
+      },
+      "canonicalLga": {
+        "sourceId": "NG020015",
+        "code": "NG020015",
+        "name": "Garum Mallam",
+        "databaseId": "cmwg86duk00bswb5s8mx7azpc"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28531",
+      "sourceCode": "13012",
+      "sourceParentStateCode": "EK",
+      "sourceParentFeatureId": "1153",
+      "sourceStateName": "Ekiti",
+      "sourceLgaName": "Ilejemeje",
+      "canonicalState": {
+        "sourceId": "NG013",
+        "code": "NG-EK",
+        "name": "Ekiti",
+        "databaseId": "cmwg869r6007gwb5sgl6af03w"
+      },
+      "canonicalLga": {
+        "sourceId": "NG013012",
+        "code": "NG013012",
+        "name": "Ilejemeji",
+        "databaseId": "cmwg869z2007swb5sdbzoip85"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28532",
+      "sourceCode": "17011",
+      "sourceParentStateCode": "IM",
+      "sourceParentFeatureId": "1169",
+      "sourceStateName": "Imo",
+      "sourceLgaName": "Mbatoli",
+      "canonicalState": {
+        "sourceId": "NG017",
+        "code": "NG-IM",
+        "name": "Imo",
+        "databaseId": "cmwg86c9d0092wb5sv6k7aru7"
+      },
+      "canonicalLga": {
+        "sourceId": "NG017011",
+        "code": "NG017011",
+        "name": "Mbaitoli",
+        "databaseId": "cmwg86cha009dwb5s002uxyeu"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28533",
+      "sourceCode": "1009",
+      "sourceParentStateCode": "AB",
+      "sourceParentFeatureId": "1174",
+      "sourceStateName": "Abia",
+      "sourceLgaName": "Obi Nwga",
+      "canonicalState": {
+        "sourceId": "NG001",
+        "code": "NG-AB",
+        "name": "Abia",
+        "databaseId": "cmwg861rn0002wb5s3gqktyz8"
+      },
+      "canonicalLga": {
+        "sourceId": "NG001009",
+        "code": "NG001009",
+        "name": "Obi Ngwa",
+        "databaseId": "cmwg8627k000bwb5s0tp0odim"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28561",
+      "sourceCode": "17027",
+      "sourceParentStateCode": "IM",
+      "sourceParentFeatureId": "1169",
+      "sourceStateName": "Imo",
+      "sourceLgaName": "Onuimo",
+      "canonicalState": {
+        "sourceId": "NG017",
+        "code": "NG-IM",
+        "name": "Imo",
+        "databaseId": "cmwg86c9d0092wb5sv6k7aru7"
+      },
+      "canonicalLga": {
+        "sourceId": "NG017027",
+        "code": "NG017027",
+        "name": "Unuimo",
+        "databaseId": "cmwg86chb009twb5stzwsn8p7"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28567",
+      "sourceCode": "9005",
+      "sourceParentStateCode": "CR",
+      "sourceParentFeatureId": "1187",
+      "sourceStateName": "Cross River",
+      "sourceLgaName": "Bekwarra",
+      "canonicalState": {
+        "sourceId": "NG009",
+        "code": "NG-CR",
+        "name": "Cross River",
+        "databaseId": "cmwg8679n0056wb5s1sccozxk"
+      },
+      "canonicalLga": {
+        "sourceId": "NG009006",
+        "code": "NG009006",
+        "name": "Bekwara",
+        "databaseId": "cmwg867hp005bwb5s2cvox796"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28580",
+      "sourceCode": "1008",
+      "sourceParentStateCode": "AB",
+      "sourceParentFeatureId": "1174",
+      "sourceStateName": "Abia",
+      "sourceLgaName": "Isuikwuato",
+      "canonicalState": {
+        "sourceId": "NG001",
+        "code": "NG-AB",
+        "name": "Abia",
+        "databaseId": "cmwg861rn0002wb5s3gqktyz8"
+      },
+      "canonicalLga": {
+        "sourceId": "NG001008",
+        "code": "NG001008",
+        "name": "Isiukwuato",
+        "databaseId": "cmwg8627k000awb5sdxsno9am"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28660",
+      "sourceCode": "30003",
+      "sourceParentStateCode": "OS",
+      "sourceParentFeatureId": "1156",
+      "sourceStateName": "Osun",
+      "sourceLgaName": "Atakunmosa East",
+      "canonicalState": {
+        "sourceId": "NG030",
+        "code": "NG-OS",
+        "name": "Osun",
+        "databaseId": "cmwg86inq00idwb5s4dwg9w6b"
+      },
+      "canonicalLga": {
+        "sourceId": "NG030003",
+        "code": "NG030003",
+        "name": "Atakumosa East",
+        "databaseId": "cmwg86ivu00igwb5su1e9rieg"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28834",
+      "sourceCode": "33015",
+      "sourceParentStateCode": "RI",
+      "sourceParentFeatureId": "1197",
+      "sourceStateName": "Rivers",
+      "sourceLgaName": "Obio/Akpor",
+      "canonicalState": {
+        "sourceId": "NG033",
+        "code": "NG-RI",
+        "name": "Rivers",
+        "databaseId": "cmwg86ki200krwb5s8jqasdnk"
+      },
+      "canonicalLga": {
+        "sourceId": "NG033015",
+        "code": "NG033015",
+        "name": "Obia/Akpor",
+        "databaseId": "cmwg86kpx00l6wb5sqkfnx1uo"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28260",
+      "sourceCode": "5004",
+      "sourceParentStateCode": "BA",
+      "sourceParentFeatureId": "1157",
+      "sourceStateName": "Bauchi",
+      "sourceLgaName": "Dambam",
+      "canonicalState": {
+        "sourceId": "NG005",
+        "code": "NG-BA",
+        "name": "Bauchi",
+        "databaseId": "cmwg864id002swb5sb9z6fx7c"
+      },
+      "canonicalLga": {
+        "sourceId": "NG005004",
+        "code": "NG005004",
+        "name": "Damban",
+        "databaseId": "cmwg864q7002wwb5sxc0jvki2"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28903",
+      "sourceCode": "28005",
+      "sourceParentStateCode": "OG",
+      "sourceParentFeatureId": "1190",
+      "sourceStateName": "Ogun",
+      "sourceLgaName": "Yewa South",
+      "canonicalState": {
+        "sourceId": "NG028",
+        "code": "NG-OG",
+        "name": "Ogun",
+        "databaseId": "cmwg86hq400h7wb5stpkbvpc0"
+      },
+      "canonicalLga": {
+        "sourceId": "NG028005",
+        "code": "NG028005",
+        "name": "Egbado South",
+        "databaseId": "cmwg86hy700hcwb5s1yd9fkrd"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28311",
+      "sourceCode": "803",
+      "sourceParentStateCode": "ZA",
+      "sourceParentFeatureId": "1178",
+      "sourceStateName": "Zamfara",
+      "sourceLgaName": "Birnin Magaji-Kiyaw",
+      "canonicalState": {
+        "sourceId": "NG037",
+        "code": "NG-ZA",
+        "name": "Zamfara",
+        "databaseId": "cmwg86mbd00n6wb5sx19ik0kp"
+      },
+      "canonicalLga": {
+        "sourceId": "NG037003",
+        "code": "NG037003",
+        "name": "Birnin Magaji",
+        "databaseId": "cmwg86mjb00n9wb5sq2giwo8t"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28427",
+      "sourceCode": "12010",
+      "sourceParentStateCode": "ED",
+      "sourceParentFeatureId": "1162",
+      "sourceStateName": "Edo",
+      "sourceLgaName": "Iguegben",
+      "canonicalState": {
+        "sourceId": "NG012",
+        "code": "NG-ED",
+        "name": "Edo",
+        "databaseId": "cmwg869at006wwb5sc6vs2yc5"
+      },
+      "canonicalLga": {
+        "sourceId": "NG012010",
+        "code": "NG012010",
+        "name": "Igueben",
+        "databaseId": "cmwg869im0076wb5sj5r1yap9"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28435",
+      "sourceCode": "19018",
+      "sourceParentStateCode": "KD",
+      "sourceParentFeatureId": "1159",
+      "sourceStateName": "Kaduna",
+      "sourceLgaName": "Makarfi",
+      "canonicalState": {
+        "sourceId": "NG019",
+        "code": "NG-KD",
+        "name": "Kaduna",
+        "databaseId": "cmwg86d6200aowb5sum6379vq"
+      },
+      "canonicalLga": {
+        "sourceId": "NG019018",
+        "code": "NG019018",
+        "name": "Markafi",
+        "databaseId": "cmwg86de900b6wb5s0x1vlbj3"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28466",
+      "sourceCode": "23018",
+      "sourceParentStateCode": "KO",
+      "sourceParentFeatureId": "1183",
+      "sourceStateName": "Kogi",
+      "sourceLgaName": "Olamaboro",
+      "canonicalState": {
+        "sourceId": "NG023",
+        "code": "NG-KO",
+        "name": "Kogi",
+        "databaseId": "cmwg86fg200eawb5sjbomao9z"
+      },
+      "canonicalLga": {
+        "sourceId": "NG023018",
+        "code": "NG023018",
+        "name": "Olamabolo",
+        "databaseId": "cmwg86fnv00eswb5sjl5l7940"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28477",
+      "sourceCode": "621",
+      "sourceParentStateCode": "SO",
+      "sourceParentFeatureId": "1177",
+      "sourceStateName": "Sokoto",
+      "sourceLgaName": "Wamakko",
+      "canonicalState": {
+        "sourceId": "NG034",
+        "code": "NG-SO",
+        "name": "Sokoto",
+        "databaseId": "cmwg86kyc00lgwb5snmatdb65"
+      },
+      "canonicalLga": {
+        "sourceId": "NG034021",
+        "code": "NG034021",
+        "name": "Wamako",
+        "databaseId": "cmwg86l6f00m1wb5s6hatza8g"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28577",
+      "sourceCode": "13007",
+      "sourceParentStateCode": "EK",
+      "sourceParentFeatureId": "1153",
+      "sourceStateName": "Ekiti",
+      "sourceLgaName": "Gbonyin",
+      "canonicalState": {
+        "sourceId": "NG013",
+        "code": "NG-EK",
+        "name": "Ekiti",
+        "databaseId": "cmwg869r6007gwb5sgl6af03w"
+      },
+      "canonicalLga": {
+        "sourceId": "NG013002",
+        "code": "NG013002",
+        "name": "Aiyekire (Gbonyin)",
+        "databaseId": "cmwg869z2007iwb5suyleej7h"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28636",
+      "sourceCode": "26010",
+      "sourceParentStateCode": "NA",
+      "sourceParentFeatureId": "1167",
+      "sourceStateName": "Nasarawa",
+      "sourceLgaName": "Nasarawa Egon",
+      "canonicalState": {
+        "sourceId": "NG026",
+        "code": "NG-NA",
+        "name": "Nasarawa",
+        "databaseId": "cmwg86gta00g1wb5sdg74tpn2"
+      },
+      "canonicalLga": {
+        "sourceId": "NG026010",
+        "code": "NG026010",
+        "name": "Nasarawa-Eggon",
+        "databaseId": "cmwg86h1j00gbwb5sitc9nmxw"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28641",
+      "sourceCode": "30004",
+      "sourceParentStateCode": "OS",
+      "sourceParentFeatureId": "1156",
+      "sourceStateName": "Osun",
+      "sourceLgaName": "Atakunmosa West",
+      "canonicalState": {
+        "sourceId": "NG030",
+        "code": "NG-OS",
+        "name": "Osun",
+        "databaseId": "cmwg86inq00idwb5s4dwg9w6b"
+      },
+      "canonicalLga": {
+        "sourceId": "NG030004",
+        "code": "NG030004",
+        "name": "Atakumosa West",
+        "databaseId": "cmwg86ivu00ihwb5sm3fcah6i"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28874",
+      "sourceCode": "18007",
+      "sourceParentStateCode": "JI",
+      "sourceParentFeatureId": "1163",
+      "sourceStateName": "Jigawa",
+      "sourceLgaName": "Kiri Kasama",
+      "canonicalState": {
+        "sourceId": "NG018",
+        "code": "NG-JI",
+        "name": "Jigawa",
+        "databaseId": "cmwg86cpg009vwb5sip23ihhp"
+      },
+      "canonicalLga": {
+        "sourceId": "NG018018",
+        "code": "NG018018",
+        "name": "Kiri Kasamma",
+        "databaseId": "cmwg86cxm00adwb5sijlu2drm"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28147",
+      "sourceCode": "30001",
+      "sourceParentStateCode": "OS",
+      "sourceParentFeatureId": "1156",
+      "sourceStateName": "Osun",
+      "sourceLgaName": "Ayedade",
+      "canonicalState": {
+        "sourceId": "NG030",
+        "code": "NG-OS",
+        "name": "Osun",
+        "databaseId": "cmwg86inq00idwb5s4dwg9w6b"
+      },
+      "canonicalLga": {
+        "sourceId": "NG030001",
+        "code": "NG030001",
+        "name": "Aiyedade",
+        "databaseId": "cmwg86ivu00iewb5sa4rcwwmy"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28163",
+      "sourceCode": "15006",
+      "sourceParentStateCode": "FC",
+      "sourceParentFeatureId": "1175",
+      "sourceStateName": "Fct",
+      "sourceLgaName": "Municipal Area Council",
+      "canonicalState": {
+        "sourceId": "NG015",
+        "code": "NG-FC",
+        "name": "Federal Capital Territory",
+        "databaseId": "cmwg86ax6008hwb5slu6wog8y"
+      },
+      "canonicalLga": {
+        "sourceId": "NG015002",
+        "code": "NG015002",
+        "name": "Abuja Municipal",
+        "databaseId": "cmwg86b59008jwb5s0kgge4m4"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28822",
+      "sourceCode": "33010",
+      "sourceParentStateCode": "RI",
+      "sourceParentFeatureId": "1197",
+      "sourceStateName": "Rivers",
+      "sourceLgaName": "Emuoha",
+      "canonicalState": {
+        "sourceId": "NG033",
+        "code": "NG-RI",
+        "name": "Rivers",
+        "databaseId": "cmwg86ki200krwb5s8jqasdnk"
+      },
+      "canonicalLga": {
+        "sourceId": "NG033010",
+        "code": "NG033010",
+        "name": "Emohua",
+        "databaseId": "cmwg86kpx00l1wb5sov8z5wts"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28183",
+      "sourceCode": "18022",
+      "sourceParentStateCode": "JI",
+      "sourceParentFeatureId": "1163",
+      "sourceStateName": "Jigawa",
+      "sourceLgaName": "Birnin Kudu",
+      "canonicalState": {
+        "sourceId": "NG018",
+        "code": "NG-JI",
+        "name": "Jigawa",
+        "databaseId": "cmwg86cpg009vwb5sip23ihhp"
+      },
+      "canonicalLga": {
+        "sourceId": "NG018004",
+        "code": "NG018004",
+        "name": "Birni Kudu",
+        "databaseId": "cmwg86cxl009zwb5sz3oip1en"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28271",
+      "sourceCode": "715",
+      "sourceParentStateCode": "YO",
+      "sourceParentFeatureId": "1150",
+      "sourceStateName": "Yobe",
+      "sourceLgaName": "Tarmuwa",
+      "canonicalState": {
+        "sourceId": "NG036",
+        "code": "NG-YO",
+        "name": "Yobe",
+        "databaseId": "cmwg86luy00mnwb5sqxgwp6k7"
+      },
+      "canonicalLga": {
+        "sourceId": "NG036015",
+        "code": "NG036015",
+        "name": "Tarmua",
+        "databaseId": "cmwg86m3200n2wb5sdgc5g7me"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28341",
+      "sourceCode": "19022",
+      "sourceParentStateCode": "KD",
+      "sourceParentFeatureId": "1159",
+      "sourceStateName": "Kaduna",
+      "sourceLgaName": "Zangon Kataf",
+      "canonicalState": {
+        "sourceId": "NG019",
+        "code": "NG-KD",
+        "name": "Kaduna",
+        "databaseId": "cmwg86d6200aowb5sum6379vq"
+      },
+      "canonicalLga": {
+        "sourceId": "NG019022",
+        "code": "NG019022",
+        "name": "Zango-Kataf",
+        "databaseId": "cmwg86de900bawb5s1ru85qkq"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28905",
+      "sourceCode": "28004",
+      "sourceParentStateCode": "OG",
+      "sourceParentFeatureId": "1190",
+      "sourceStateName": "Ogun",
+      "sourceLgaName": "Yewa North",
+      "canonicalState": {
+        "sourceId": "NG028",
+        "code": "NG-OG",
+        "name": "Ogun",
+        "databaseId": "cmwg86hq400h7wb5stpkbvpc0"
+      },
+      "canonicalLga": {
+        "sourceId": "NG028004",
+        "code": "NG028004",
+        "name": "Egbado North",
+        "databaseId": "cmwg86hy700hbwb5se6163e0w"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28780",
+      "sourceCode": "31004",
+      "sourceParentStateCode": "OY",
+      "sourceParentFeatureId": "1191",
+      "sourceStateName": "Oyo",
+      "sourceLgaName": "Atisbo",
+      "canonicalState": {
+        "sourceId": "NG031",
+        "code": "NG-OY",
+        "name": "Oyo",
+        "databaseId": "cmwg86jcf00j9wb5sq9wnkfvi"
+      },
+      "canonicalLga": {
+        "sourceId": "NG031004",
+        "code": "NG031004",
+        "name": "Atigbo",
+        "databaseId": "cmwg86jki00jdwb5s0tau0hqo"
+      },
+      "candidateBasis": "STATUTORY_NAME_CORRECTION",
+      "identityEvidence": {
+        "instrument": "Constitution of the Federal Republic of Nigeria 1999 (Fifth Alteration) (No. 4) Act 2023 (Act No. 15)",
+        "effectiveDate": "2023-03-03",
+        "sourceUrl": "https://placng.org/i/wp-content/uploads/2023/05/Constitution-of-the-Federal-Republic-of-Nigeria-1999-Fifth-Alteration-No.-4-Act-2023.pdf",
+        "rationale": "The Act substitutes Atisbo for Atigbo in the First Schedule; this is a statutory correction to the LGA name, not a separate administrative unit."
+      },
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28677",
+      "sourceCode": "27018",
+      "sourceParentStateCode": "NI",
+      "sourceParentFeatureId": "1158",
+      "sourceStateName": "Niger",
+      "sourceLgaName": "Munya",
+      "canonicalState": {
+        "sourceId": "NG027",
+        "code": "NG-NI",
+        "name": "Niger",
+        "databaseId": "cmwg86h9o00ggwb5sv3pbonz3"
+      },
+      "canonicalLga": {
+        "sourceId": "NG027018",
+        "code": "NG027018",
+        "name": "Muya",
+        "databaseId": "cmwg86hhq00gywb5seybj1vb7"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28688",
+      "sourceCode": "32001",
+      "sourceParentStateCode": "PL",
+      "sourceParentFeatureId": "1161",
+      "sourceStateName": "Plateau",
+      "sourceLgaName": "Barkin Ladi",
+      "canonicalState": {
+        "sourceId": "NG032",
+        "code": "NG-PL",
+        "name": "Plateau",
+        "databaseId": "cmwg86k1500k8wb5st8dbsds1"
+      },
+      "canonicalLga": {
+        "sourceId": "NG032001",
+        "code": "NG032001",
+        "name": "Barikin Ladi",
+        "databaseId": "cmwg86k9a00k9wb5se6qkvwod"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    },
+    {
+      "level": "LGA",
+      "sourceFeatureId": "28867",
+      "sourceCode": "505",
+      "sourceParentStateCode": "KB",
+      "sourceParentFeatureId": "1168",
+      "sourceStateName": "Kebbi",
+      "sourceLgaName": "Bagudu",
+      "canonicalState": {
+        "sourceId": "NG022",
+        "code": "NG-KE",
+        "name": "Kebbi",
+        "databaseId": "cmwg86f0600dnwb5sl6cbl225"
+      },
+      "canonicalLga": {
+        "sourceId": "NG022005",
+        "code": "NG022005",
+        "name": "Bagudo",
+        "databaseId": "cmwg86f8200dswb5suuq07sr3"
+      },
+      "candidateBasis": "CURATED_RESEARCH_NAME_LEAD",
+      "reviewStatus": "PENDING_HUMAN_REVIEW",
+      "evidenceRequired": [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale"
+      ]
+    }
+  ],
+  "unresolvedHistoricNames": [],
+  "findings": [],
+  "safety": {
+    "databaseReadOnly": true,
+    "databaseMutationPerformed": false,
+    "crosswalkFileModified": false,
+    "mappingsApproved": false,
+    "canonicalRecordsCreatedOrChanged": false,
+    "serviceZonesModified": false,
+    "note": "This is a human-review proposal report, not an importable or approved crosswalk. Name similarity is not proof of administrative identity."
+  }
+}

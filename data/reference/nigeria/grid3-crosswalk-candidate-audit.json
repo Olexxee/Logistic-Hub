@@ -1,0 +1,21 @@
+{
+  "reportType": "NIGERIA_GRID3_CROSSWALK_CANDIDATE_AUDIT",
+  "schemaVersion": 1,
+  "outcome": "STRUCTURE_VALIDATED_NOT_IDENTITY_VERIFIED",
+  "identityVerified": false,
+  "approvalGranted": false,
+  "counts": {
+    "stateCandidates": 37,
+    "lgaCandidates": 774,
+    "totalCandidates": 811,
+    "unresolvedLegacyLgas": 33,
+    "legacyRecoveryFindings": 33,
+    "findings": 0
+  },
+  "findings": [],
+  "limitations": [
+    "This audit validates candidate-draft structure, uniqueness, parent-State consistency, and review-state safety only.",
+    "It does not inspect polygon geometry, topology, legal boundary status, or independently establish geographic identity.",
+    "A clean result is not human approval and does not authorize database import or dataset attestation."
+  ]
+}

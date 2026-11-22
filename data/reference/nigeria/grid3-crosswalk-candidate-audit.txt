@@ -1,0 +1,23 @@
+GRID3 CROSSWALK CANDIDATE STRUCTURAL AUDIT
+
+Outcome: STRUCTURE_VALIDATED_NOT_IDENTITY_VERIFIED
+Identity verified: false
+Approval granted: false
+
+COUNTS
+{
+  "stateCandidates": 37,
+  "lgaCandidates": 774,
+  "totalCandidates": 811,
+  "unresolvedLegacyLgas": 33,
+  "legacyRecoveryFindings": 33,
+  "findings": 0
+}
+
+FINDINGS
+[]
+
+LIMITATIONS
+1. This audit validates candidate-draft structure, uniqueness, parent-State consistency, and review-state safety only.
+2. It does not inspect polygon geometry, topology, legal boundary status, or independently establish geographic identity.
+3. A clean result is not human approval and does not authorize database import or dataset attestation.

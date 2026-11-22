@@ -1,0 +1,317 @@
+GRID3 LEGACY RECOVERY FINDINGS
+
+COUNTS:
+{
+  "sourceStates": 37,
+  "sourceLgas": 774,
+  "canonicalStates": 37,
+  "canonicalLgas": 774,
+  "reconstructedStateCandidates": 37,
+  "reconstructedLgaCandidates": 741,
+  "unresolvedSourceStates": 0,
+  "unresolvedSourceLgas": 33,
+  "unmatchedCanonicalStates": 0,
+  "unmatchedCanonicalLgas": 33,
+  "findings": 33
+}
+
+FINDINGS:
+[
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Ayedire",
+    "sourceParentName": "Osun",
+    "sourceFeatureId": "28148",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Nassarawa",
+    "sourceParentName": "Kano",
+    "sourceFeatureId": "28277",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Garun Malam",
+    "sourceParentName": "Kano",
+    "sourceFeatureId": "28444",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Ilejemeje",
+    "sourceParentName": "Ekiti",
+    "sourceFeatureId": "28531",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Mbatoli",
+    "sourceParentName": "Imo",
+    "sourceFeatureId": "28532",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Obi Nwga",
+    "sourceParentName": "Abia",
+    "sourceFeatureId": "28533",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Onuimo",
+    "sourceParentName": "Imo",
+    "sourceFeatureId": "28561",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Bekwarra",
+    "sourceParentName": "Cross River",
+    "sourceFeatureId": "28567",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Isuikwuato",
+    "sourceParentName": "Abia",
+    "sourceFeatureId": "28580",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Atakunmosa East",
+    "sourceParentName": "Osun",
+    "sourceFeatureId": "28660",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Obio/Akpor",
+    "sourceParentName": "Rivers",
+    "sourceFeatureId": "28834",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Dambam",
+    "sourceParentName": "Bauchi",
+    "sourceFeatureId": "28260",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Yewa South",
+    "sourceParentName": "Ogun",
+    "sourceFeatureId": "28903",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Birnin Magaji-Kiyaw",
+    "sourceParentName": "Zamfara",
+    "sourceFeatureId": "28311",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Iguegben",
+    "sourceParentName": "Edo",
+    "sourceFeatureId": "28427",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Makarfi",
+    "sourceParentName": "Kaduna",
+    "sourceFeatureId": "28435",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Olamaboro",
+    "sourceParentName": "Kogi",
+    "sourceFeatureId": "28466",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Wamakko",
+    "sourceParentName": "Sokoto",
+    "sourceFeatureId": "28477",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Gbonyin",
+    "sourceParentName": "Ekiti",
+    "sourceFeatureId": "28577",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Nasarawa Egon",
+    "sourceParentName": "Nasarawa",
+    "sourceFeatureId": "28636",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Atakunmosa West",
+    "sourceParentName": "Osun",
+    "sourceFeatureId": "28641",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Kiri Kasama",
+    "sourceParentName": "Jigawa",
+    "sourceFeatureId": "28874",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Ayedade",
+    "sourceParentName": "Osun",
+    "sourceFeatureId": "28147",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Municipal Area Council",
+    "sourceParentName": "Fct",
+    "sourceFeatureId": "28163",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Emuoha",
+    "sourceParentName": "Rivers",
+    "sourceFeatureId": "28822",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Birnin Kudu",
+    "sourceParentName": "Jigawa",
+    "sourceFeatureId": "28183",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Tarmuwa",
+    "sourceParentName": "Yobe",
+    "sourceFeatureId": "28271",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Zangon Kataf",
+    "sourceParentName": "Kaduna",
+    "sourceFeatureId": "28341",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Yewa North",
+    "sourceParentName": "Ogun",
+    "sourceFeatureId": "28905",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Atisbo",
+    "sourceParentName": "Oyo",
+    "sourceFeatureId": "28780",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Munya",
+    "sourceParentName": "Niger",
+    "sourceFeatureId": "28677",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Barkin Ladi",
+    "sourceParentName": "Plateau",
+    "sourceFeatureId": "28688",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  },
+  {
+    "code": "UNMATCHED_LGA_NAME",
+    "sourceName": "Bagudu",
+    "sourceParentName": "Kebbi",
+    "sourceFeatureId": "28867",
+    "sourceMatches": 1,
+    "canonicalMatches": 0,
+    "matchedParentStates": 1
+  }
+]
