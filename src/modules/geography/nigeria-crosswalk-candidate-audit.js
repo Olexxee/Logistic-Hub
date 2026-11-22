@@ -63,6 +63,13 @@ export function auditNigeriaCrosswalkCandidateDraft(report) {
   const sourceKeys = new Set();
   const targetKeys = new Set();
   for (const candidate of candidates) {
+    if (!["STATE", "LGA"].includes(candidate.level)) {
+      findings.push(finding("CANDIDATE_LEVEL_INVALID", {
+        sourceFeatureId: candidate.sourceFeatureId ?? null,
+        level: candidate.level ?? null,
+      }));
+      continue;
+    }
     const sourceKey = `${candidate.level}:${candidate.sourceFeatureId}`;
     const targetKey = `${candidate.level}:${candidate.candidateCanonicalSourceId}`;
 
@@ -135,7 +142,8 @@ export function auditNigeriaCrosswalkCandidateDraft(report) {
       }));
       continue;
     }
-    if (lga.candidateCanonicalStateSourceId !== parent.candidateCanonicalSourceId ||
+    if (lga.sourceParentStateCode !== parent.sourceCode ||
+        lga.candidateCanonicalStateSourceId !== parent.candidateCanonicalSourceId ||
         lga.candidateCanonicalStateCode !== parent.candidateCanonicalCode ||
         lga.candidateCanonicalStateDatabaseId !== parent.candidateCanonicalDatabaseId) {
       findings.push(finding("LGA_CANONICAL_PARENT_STATE_MISMATCH", {
