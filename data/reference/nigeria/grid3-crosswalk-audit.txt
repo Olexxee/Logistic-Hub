@@ -1,4 +1,4 @@
-GRID3 CROSSWALK CANDIDATE DRAFT AUDIT
+GRID3 CROSSWALK CANDIDATE DRAFT BUILD REPORT
 
 OUTCOME:
 CANDIDATES_READY_FOR_HUMAN_REVIEW
@@ -15,11 +15,21 @@ COUNTS:
   "findings": 0
 }
 
-FINDINGS:
-[]
+INTERPRETATION:
+- 37 State and 774 LGA candidate rows were generated.
+- 33 legacy LGA records remain unresolved by the historical name comparison and require evidence-led human review.
+- The historic-name gap review produced 33 proposed review rows; zero historic gap names remain unresolved by that review's configured research leads.
+- The 33 legacy recovery findings are not candidate-builder findings. They represent unresolved legacy name comparisons.
+- The candidate builder itself reported zero findings.
 
-STATE CANDIDATES:
-[]
+MAPPING AND DATABASE SAFETY:
+- Approved mappings generated: 0
+- Candidate rows: 811, all pending human review
+- Geographic identity verified: false
+- Approval granted: false
+- Database mutation performed: false
+- Canonical records modified: false
+- Operational ServiceZones modified: false
 
-LGA CANDIDATES:
-[]
+LIMITATIONS:
+This report describes candidate generation and review status only. It does not establish geographic identity, polygon equivalence, topology, legal boundary status, or approval. No candidate may be imported or treated as an approved crosswalk without independent evidence and controlled human approval.
