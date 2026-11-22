@@ -134,8 +134,16 @@ function pendingDecision() {
   return { status: "PENDING", reviewerUserId: null, reviewedAt: null, rationale: null };
 }
 
+function requireIou(value, reference) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) {
+    throw new Error(`Spatial audit IoU is missing or invalid for ${reference}.`);
+  }
+  return value;
+}
+
 function makePairedEntry({ level, grid3, ocha, canonicalCandidate, overlap, reference }) {
-  const spatiallyConsistent = typeof overlap === "number" && overlap >= SPATIAL_CONSISTENCY_IOU;
+  overlap = requireIou(overlap, reference);
+  const spatiallyConsistent = overlap >= SPATIAL_CONSISTENCY_IOU;
   const spatialAssessment = spatiallyConsistent
     ? {
         status: "CONSISTENT",
@@ -146,7 +154,7 @@ function makePairedEntry({ level, grid3, ocha, canonicalCandidate, overlap, refe
       }
     : {
         status: "MATERIAL_DIVERGENCE",
-        overlapRatio: typeof overlap === "number" ? overlap : undefined,
+        overlapRatio: overlap,
         metric: "INTERSECTION_OVER_UNION",
         findingReference: reference,
         rationale: typeof overlap === "number"
@@ -213,7 +221,9 @@ function assertSourceProvenance(spatialAudit, candidateDraft) {
       candidateDraft.source?.hashes?.lgas !== EXPECTED.grid3.lgas ||
       candidateDraft.counts?.stateCandidates !== 37 ||
       candidateDraft.counts?.lgaCandidates !== 774 ||
-      candidateDraft.candidates?.length !== 811) {
+      candidateDraft.candidates?.length !== 811 ||
+      candidateDraft.candidates.filter(item => item.level === "STATE").length !== 37 ||
+      candidateDraft.candidates.filter(item => item.level === "LGA").length !== 774) {
     throw new Error("GRID3 candidate draft is missing, incomplete, or pinned to different source snapshots.");
   }
   if (spatialAudit?.internalIntegrity?.allFourLayersHaveValidNonEmptyGeometry !== true) {
@@ -258,8 +268,17 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
     parentFields: { id: "fid", code: "adm1_pcode", name: "adm1_en" },
   }, ochaStateByCode);
 
-  const candidateByGrid3Feature = new Map(candidateDraft.candidates.map(candidate =>
-    [`${candidate.level}:${candidate.sourceFeatureId}`, candidate]));
+  const candidateByGrid3Feature = new Map();
+  for (const candidate of candidateDraft.candidates) {
+    const candidateKey = `${candidate.level}:${candidate.sourceFeatureId}`;
+    if (!candidate.sourceFeatureId || candidateByGrid3Feature.has(candidateKey)) {
+      throw new Error(`GRID3 candidate draft contains a missing or duplicate source key: ${candidateKey}.`);
+    }
+    candidateByGrid3Feature.set(candidateKey, candidate);
+  }
+  if (candidateByGrid3Feature.size !== 811) {
+    throw new Error("GRID3 candidate draft does not contain 811 unique source decisions.");
+  }
   for (const row of [...grid3StateRows, ...grid3LgaRows]) {
     const candidate = candidateByGrid3Feature.get(`${row.identity.datasetKey === NIGERIA_CROSSWALK_SOURCE_KEYS.GRID3 ? (row.identity.parentFeatureId ? "LGA" : "STATE") : ""}:${row.identity.featureId}`);
     if (!candidate) throw new Error(`GRID3 feature ${row.identity.featureId} has no canonical candidate draft row.`);
