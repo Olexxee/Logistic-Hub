@@ -87,3 +87,22 @@ test("reports LGAs whose source parent code does not resolve", () => {
   assert.equal(report.counts.missingOchaLgaParents, 1);
   assert.equal(report.outcome, "REVIEW_REQUIRED");
 });
+
+
+test("does not pair an LGA whose own parent label disagrees with its parent code", () => {
+  const report = compareGrid3OchaInventories({
+    grid3States: [state("s1", "NG-OS", "Osun")],
+    grid3Lgas: [ { ...lga("l1", "NG-OS-01", "Ife Central", "NG-OS"), properties: {
+      ...lga("l1", "NG-OS-01", "Ife Central", "NG-OS").properties, statename: "Oyo",
+    } } ],
+    ochaStates: [ochaState(1, "NG030", "Osun")],
+    ochaLgas: [ochaLga(11, "NG030001", "Ife Central", "NG030", "Osun")],
+    grid3StateObjectIdField: "uniq_id",
+    grid3LgaObjectIdField: "uniq_id",
+    ochaStateObjectIdField: "OBJECTID",
+    ochaLgaObjectIdField: "OBJECTID",
+  });
+  assert.equal(report.counts.lgaNameParentPairs, 0);
+  assert.equal(report.counts.grid3LgaParentLabelMismatches, 1);
+  assert.equal(report.outcome, "REVIEW_REQUIRED");
+});
