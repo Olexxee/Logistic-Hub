@@ -24,7 +24,7 @@ const nonBlank = value => typeof value === "string" && value.trim().length > 0;
 const isHttps = value => typeof value === "string" && /^https:\/\//i.test(value);
 const normalizePublisher = value => String(value ?? "").trim().toLocaleLowerCase("en");
 
-function validateEvidence(evidence, level, findings) {
+function validateEvidence(evidence, level, requireSufficiency, findings) {
   if (!Array.isArray(evidence)) {
     findings.push(finding("EVIDENCE_LIST_REQUIRED"));
     return;
@@ -38,6 +38,8 @@ function validateEvidence(evidence, level, findings) {
       findings.push(finding("EVIDENCE_ITEM_INCOMPLETE", { index }));
     }
   }
+
+  if (!requireSufficiency) return;
 
   const valid = evidence.filter(item =>
     item && nonBlank(item.publisher) && Array.isArray(item.supports));
@@ -153,11 +155,11 @@ export function validateNigeriaCrosswalkDecision(decision) {
     findings.push(finding("NAME_VARIANT_CLASSIFICATION_REQUIRES_DISTINCT_ALIAS"));
   }
 
-  const evidence = decision?.evidence;
-  validateEvidence(evidence, level, findings);
+  const evidence = decision?.evidence ?? [];
+  validateEvidence(evidence, level, review.status === "APPROVED", findings);
   const evidenceItems = Array.isArray(evidence) ? evidence : [];
 
-  if (classification === "STATUTORY_CHANGE") {
+  if (classification === "STATUTORY_CHANGE" && review.status === "APPROVED") {
     const change = decision?.statutoryChange ?? {};
     if (!nonBlank(change.instrumentTitle) || !isHttps(change.sourceUrl) ||
         !nonBlank(change.effectiveDate) || !nonBlank(change.rationale)) {
@@ -195,7 +197,12 @@ export function validateNigeriaCrosswalkDecision(decision) {
         Number.isNaN(Date.parse(review.reviewedAt)) || !nonBlank(review.rationale)) {
       findings.push(finding("REJECTION_REVIEWER_TIMESTAMP_AND_RATIONALE_REQUIRED"));
     }
-  } else if (review.status === "PENDING" || review.status === "UNRESOLVED") {
+  } else if (review.status === "UNRESOLVED") {
+    if (!nonBlank(review.reviewerUserId) || !nonBlank(review.reviewedAt) ||
+        Number.isNaN(Date.parse(review.reviewedAt)) || !nonBlank(review.rationale)) {
+      findings.push(finding("UNRESOLVED_REVIEWER_TIMESTAMP_AND_RATIONALE_REQUIRED"));
+    }
+  } else if (review.status === "PENDING") {
     if (review.reviewerUserId || review.reviewedAt) {
       findings.push(finding("NON_FINAL_REVIEW_MUST_NOT_CLAIM_REVIEW_COMPLETION"));
     }
