@@ -1,0 +1,175 @@
+import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { nigeriaGeography, NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
+
+const root = process.cwd();
+const sourceDir = resolve(root, "data/reference/nigeria");
+const args = process.argv.slice(2);
+const arg = name => args.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3);
+const outputPath = resolve(root, arg("output") ?? "data/reference/nigeria/grid3-lga-gap-review.json");
+const normalize = value => String(value ?? "").normalize("NFKD")
+  .replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  .replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+
+const stateAliases = new Map([
+  ["fct", "federal capital territory"],
+  ["abuja", "federal capital territory"],
+  ["federal capital territory", "federal capital territory"],
+]);
+
+// These are research leads only. They are deliberately not accepted as identity
+// evidence and must be reviewed against source feature IDs, codes and official records.
+const reviewedNameLeads = new Map([
+  ["abia|isuikwuato", "Isiukwuato"],
+  ["abia|obi nwga", "Obi Ngwa"],
+  ["imo|mbatoli", "Mbaitoli"],
+  ["imo|onuimo", "Unuimo"],
+  ["cross river|bekwarra", "Bekwara"],
+  ["bauchi|dambam", "Damban"],
+  ["kano|garun malam", "Garum Mallam"],
+  ["kano|nassarawa", "Nasarawa"],
+  ["edo|iguegben", "Igueben"],
+  ["jigawa|birnin kudu", "Birni Kudu"],
+  ["jigawa|kiri kasama", "Kiri Kasamma"],
+  ["kaduna|makarfi", "Markafi"],
+  ["kaduna|zangon kataf", "Zango-Kataf"],
+  ["nasarawa|nasarawa egon", "Nasarawa-Eggon"],
+  ["ogun|yewa north", "Egbado North"],
+  ["ogun|yewa south", "Egbado South"],
+  ["osun|ayedade", "Aiyedade"],
+  ["osun|ayedire", "Aiyedire"],
+  ["federal capital territory|municipal area council", "Abuja Municipal"],
+  ["niger|munya", "Muya"],
+  ["kogi|olamaboro", "Olamabolo"],
+  ["kebbi|bagudu", "Bagudo"],
+  ["plateau|barkin ladi", "Barikin Ladi"],
+  ["rivers|emuoha", "Emohua"],
+  ["rivers|obio akpor", "Obio-Akpor"],
+]);
+
+const unresolvedHistoricNames = [
+  ["Osun", "Atakunmosa East"], ["Osun", "Atakunmosa West"],
+  ["Oyo", "Atisbo"], ["Zamfara", "Birnin Magaji-Kiyaw"],
+  ["Yobe", "Tarmuwa"],
+];
+
+const readJson = async path => JSON.parse(await readFile(path, "utf8"));
+const first = (properties, keys) => {
+  for (const key of keys) {
+    const value = properties?.[key];
+    if (value !== undefined && value !== null && String(value).trim()) return String(value).trim();
+  }
+  return null;
+};
+
+async function main() {
+  const [states, lgas, manifest] = await Promise.all([
+    readJson(resolve(sourceDir, "grid3-nigeria-states.geojson")),
+    readJson(resolve(sourceDir, "grid3-nigeria-lgas.geojson")),
+    readJson(resolve(sourceDir, "manifest.json")),
+  ]);
+  if (states.type !== "FeatureCollection" || lgas.type !== "FeatureCollection") {
+    throw new Error("Expected GRID3 State and LGA FeatureCollections.");
+  }
+
+  const canonicalStates = new Map(nigeriaGeography.map(state => [normalize(state.name), state]));
+  const canonicalByStateAndName = new Map();
+  for (const state of nigeriaGeography) {
+    for (const lga of state.lgas ?? []) {
+      canonicalByStateAndName.set(`${normalize(state.name)}|${normalize(lga.name)}`, { state, lga });
+    }
+  }
+  const rows = [];
+  const findings = [];
+  const seenSourceIds = new Set();
+
+  for (const feature of lgas.features) {
+    const p = feature.properties ?? {};
+    const sourceFeatureId = first(p, ["uniq_id", "FID", "OBJECTID"]);
+    const sourceCode = first(p, ["lgacode", "lga_code"]);
+    const sourceStateCode = first(p, ["statecode", "state_code"]);
+    const sourceStateName = first(p, ["statename", "state_name", "shapeGroupName", "NAME_1"]);
+    const sourceLgaName = first(p, ["lganame", "lga_name", "shapeName", "NAME_2", "name"]);
+    if (!sourceFeatureId) findings.push({ code: "SOURCE_FEATURE_ID_MISSING", sourceStateName, sourceLgaName });
+    else if (seenSourceIds.has(sourceFeatureId)) findings.push({ code: "SOURCE_FEATURE_ID_DUPLICATE", sourceFeatureId });
+    else seenSourceIds.add(sourceFeatureId);
+
+    const stateKey = normalize(sourceStateName);
+    const canonicalStateName = stateAliases.get(stateKey) ?? stateKey;
+    const canonicalState = canonicalStates.get(canonicalStateName);
+    const aliasTarget = reviewedNameLeads.get(`${canonicalStateName}|${normalize(sourceLgaName)}`);
+    const targetName = aliasTarget ?? sourceLgaName;
+    const target = canonicalByStateAndName.get(`${canonicalStateName}|${normalize(targetName)}`);
+    if (!canonicalState || !target || target.state.sourceId !== canonicalState.sourceId) continue;
+
+    rows.push({
+      level: "LGA",
+      sourceFeatureId,
+      sourceCode,
+      sourceParentStateCode: sourceStateCode,
+      sourceStateName,
+      sourceLgaName,
+      canonicalState: { sourceId: target.state.sourceId, code: target.state.code, name: target.state.name },
+      canonicalLga: { sourceId: target.lga.sourceId, code: target.lga.code, name: target.lga.name },
+      candidateBasis: aliasTarget ? "CURATED_RESEARCH_NAME_LEAD" : "EXACT_NORMALIZED_NAME",
+      reviewStatus: "PENDING_HUMAN_REVIEW",
+      evidenceRequired: [
+        "Confirm exact GRID3 feature identity and source code",
+        "Confirm canonical LGA identity against an authoritative administrative source",
+        "Confirm parent State identity",
+        "Record reviewer, date, source URL and rationale",
+      ],
+    });
+  }
+
+  const unmatchedExpected = unresolvedHistoricNames.map(([stateName, lgaName]) => ({
+    stateName, lgaName,
+    reason: "No approved alias is configured; canonical counterpart must be established before proposing a mapping.",
+  }));
+  const duplicateTargets = new Map();
+  for (const row of rows) {
+    const key = row.canonicalLga.sourceId;
+    duplicateTargets.set(key, (duplicateTargets.get(key) ?? 0) + 1);
+  }
+  for (const row of rows) {
+    if (duplicateTargets.get(row.canonicalLga.sourceId) > 1) {
+      findings.push({ code: "MULTIPLE_SOURCE_FEATURES_TARGET_SAME_CANONICAL_LGA", sourceFeatureId: row.sourceFeatureId, canonicalLgaSourceId: row.canonicalLga.sourceId });
+    }
+  }
+
+  const report = {
+    reportType: "GRID3_LGA_GAP_REVIEW_PROPOSALS",
+    generatedAt: new Date().toISOString(),
+    source: {
+      dataset: manifest.dataset ?? null,
+      retrievedAt: manifest.retrievedAt ?? null,
+      stateSha256: manifest.files?.states?.sha256 ?? null,
+      lgaSha256: manifest.files?.lgas?.sha256 ?? null,
+    },
+    canonical: { name: NIGERIA_GEOGRAPHY_SOURCE.name, version: NIGERIA_GEOGRAPHY_SOURCE.version },
+    counts: {
+      sourceLgas: lgas.features.length,
+      proposedReviewRows: rows.length,
+      unresolvedHistoricNames: unmatchedExpected.length,
+      findings: findings.length,
+    },
+    proposals: rows,
+    unresolvedHistoricNames: unmatchedExpected,
+    findings,
+    safety: {
+      databaseReadOnly: true,
+      databaseMutationPerformed: false,
+      crosswalkFileModified: false,
+      mappingsApproved: false,
+      canonicalRecordsCreatedOrChanged: false,
+      serviceZonesModified: false,
+      note: "This is a human-review proposal report, not an importable or approved crosswalk. Name similarity is not proof of administrative identity.",
+    },
+  };
+  await writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+  console.log(JSON.stringify({ outputPath, counts: report.counts, findings: findings.length }, null, 2));
+  if (findings.length) process.exitCode = 2;
+}
+
+main().catch(error => { console.error(error.message); process.exitCode = 1; });
