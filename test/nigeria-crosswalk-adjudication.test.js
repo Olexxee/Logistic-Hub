@@ -5,6 +5,51 @@ import {
   validateNigeriaCrosswalkDecisionRegister,
 } from "../src/modules/geography/nigeria-crosswalk-adjudication.js";
 
+
+function makeStateDecision(status = "PENDING") {
+  return {
+    schemaVersion: 1,
+    level: "STATE",
+    classification: "EXACT_NAME_AND_HIERARCHY",
+    source: {
+      datasetKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+      featureId: "grid-state-1",
+      code: "GRID3-OS",
+      name: "Osun",
+    },
+    corroboratingSource: {
+      datasetKey: "OCHA_NGA_COD_AB",
+      featureId: "ocha-state-1",
+      code: "NG030",
+      name: "Osun",
+    },
+    canonical: { stateId: "canonical-state-osun", stateName: "Osun" },
+    nameVariants: [],
+    spatialAssessment: { status: "CONSISTENT", overlapRatio: 0.98 },
+    evidence: [{
+      title: "State identity reference",
+      publisher: "Publisher A",
+      url: "https://example.gov.ng/states",
+      evidenceType: "OFFICIAL_LIST",
+      supports: ["IDENTITY"],
+      relevanceRationale: "Identifies the State.",
+    }],
+    decision: status === "APPROVED" ? {
+      status,
+      reviewerUserId: "reviewer-state",
+      reviewedAt: "2026-11-22T12:00:00.000Z",
+      rationale: "State identity reviewed.",
+      spatialConflictDisposition: null,
+    } : {
+      status,
+      reviewerUserId: null,
+      reviewedAt: null,
+      rationale: null,
+      spatialConflictDisposition: null,
+    },
+  };
+}
+
 function makeDecision(overrides = {}) {
   return {
     schemaVersion: 1,
@@ -270,4 +315,37 @@ test("requires reviewer attribution and rationale for an explicitly unresolved i
   });
   const result = validateNigeriaCrosswalkDecision(decision);
   assert.ok(result.findings.some(item => item.code === "UNRESOLVED_REVIEWER_TIMESTAMP_AND_RATIONALE_REQUIRED"));
+});
+
+test("requires a paired parent-State decision for every LGA and preserves the same canonical parent", () => {
+  const register = {
+    reportType: "NIGERIA_CROSSWALK_ADJUDICATION_REGISTER",
+    schemaVersion: 1,
+    entries: [makeStateDecision(), makeDecision()],
+  };
+  const result = validateNigeriaCrosswalkDecisionRegister(register, {
+    GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES: 2,
+    OCHA_NGA_COD_AB: 2,
+  });
+  assert.equal(result.outcome, "REGISTER_STRUCTURE_VALID");
+  assert.equal(result.findings.length, 0);
+});
+
+test("does not allow an approved LGA under a pending parent-State mapping", () => {
+  const lga = makeDecision({
+    decision: {
+      status: "APPROVED",
+      reviewerUserId: "reviewer-lga",
+      reviewedAt: "2026-11-22T12:00:00.000Z",
+      rationale: "LGA evidence reviewed.",
+      spatialConflictDisposition: null,
+    },
+  });
+  const register = {
+    reportType: "NIGERIA_CROSSWALK_ADJUDICATION_REGISTER",
+    schemaVersion: 1,
+    entries: [makeStateDecision("PENDING"), lga],
+  };
+  const result = validateNigeriaCrosswalkDecisionRegister(register);
+  assert.ok(result.findings.some(item => item.code === "APPROVED_LGA_REQUIRES_APPROVED_PARENT_STATE"));
 });
