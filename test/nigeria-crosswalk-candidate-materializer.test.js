@@ -15,7 +15,7 @@ const HASHES = {
 
 function fixture() {
   const grid3States = [], ochaStates = [], grid3Lgas = [], ochaLgas = [];
-  const candidates = [], stateSpatialRows = [], exactNamePairRows = [], highestOverlapCandidateRows = [];
+  const candidates = [], stateSpatialRows = [], exactNamePairRows = [], highestOverlapCandidateRows = [], reciprocalDifferentNamePairs = [];
   const stateNames = Array.from({ length: 37 }, (_, i) => `State ${String(i + 1).padStart(2, "0")}`);
   for (let i = 0; i < 37; i += 1) {
     const state = stateNames[i];
@@ -66,6 +66,18 @@ function fixture() {
         ocha_lga: ochaName, ocha_pcode: ochaCode, iou: 0.65,
         same_normalized_name: global >= 33,
       });
+      if (global === 33) {
+        reciprocalDifferentNamePairs.push({
+          state, grid3_lga: name, grid3_lgacode: grid3Code,
+          ocha_lga: "LGA 34", ocha_pcode: "NG-LGA-34", iou: 0.72,
+        });
+      }
+      if (global === 34) {
+        reciprocalDifferentNamePairs.push({
+          state, grid3_lga: name, grid3_lgacode: grid3Code,
+          ocha_lga: "LGA 33", ocha_pcode: "NG-LGA-33", iou: 0.73,
+        });
+      }
     }
   }
   assert.equal(lgaIndex, 774);
@@ -85,7 +97,7 @@ function fixture() {
     },
     internalIntegrity: { allFourLayersHaveValidNonEmptyGeometry: true },
     stateComparison: { rows: stateSpatialRows },
-    lgaComparison: { exactNamePairRows, highestOverlapCandidateRows },
+    lgaComparison: { exactNamePairRows, highestOverlapCandidateRows, reciprocalDifferentNamePairs },
   };
   return { grid3States, grid3Lgas, ochaStates, ochaLgas, candidateDraft, spatialAudit };
 }
@@ -124,4 +136,16 @@ test("rejects incomplete source inventories", () => {
   const input = fixture();
   input.ochaLgas.pop();
   assert.throws(() => buildNigeriaCrosswalkAdjudicationRegister(input), /OCHA LGAs: expected 774 features/);
+});
+
+
+test("flags crosswise reciprocal spatial leads as possible label inversions, not approvals", () => {
+  const register = buildNigeriaCrosswalkAdjudicationRegister(fixture());
+  const inversionEntries = register.entries.filter(entry =>
+    entry.level === "LGA" && entry.spatialAssessment.status === "POSSIBLE_LABEL_INVERSION");
+  assert.equal(inversionEntries.length, 2);
+  assert.ok(inversionEntries.every(entry => entry.classification === "SPATIAL_CONFLICT"));
+  assert.ok(inversionEntries.every(entry => entry.researchNotes.reciprocalSpatialCandidate.possibleLabelInversion));
+  assert.equal(register.validation.outcome, "REGISTER_STRUCTURE_VALID");
+  assert.equal(register.validation.counts.approved, 0);
 });
