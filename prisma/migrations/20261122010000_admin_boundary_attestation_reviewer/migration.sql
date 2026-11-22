@@ -43,6 +43,7 @@ BEGIN
         "verificationReportSha256" = NULL,
         "verifiedAt" = NULL,
         "verifiedByUserId" = NULL,
+        "verificationRevision" = "verificationRevision" + 1,
         "updatedAt" = CURRENT_TIMESTAMP
     WHERE "id" = OLD."datasetId";
   END IF;
