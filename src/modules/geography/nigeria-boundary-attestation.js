@@ -164,7 +164,7 @@ export function buildNigeriaBoundaryAttestationReport({
     dataset: dataset ? {
       id: dataset.id, sourceKey: dataset.sourceKey, sourceVersion: dataset.sourceVersion,
       currentVerificationStatus: dataset.verificationStatus ?? "LEGACY_UNATTESTED",
-      verifiedAt: dataset.verifiedAt ?? null,
+      verifiedAt: dataset.verifiedAt?.toISOString?.() ?? dataset.verifiedAt ?? null,
       verifiedByUserId: dataset.verifiedByUserId ?? null,
       verificationReportSha256: dataset.verificationReportSha256 ?? null,
     } : null,
