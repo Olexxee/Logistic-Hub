@@ -120,6 +120,7 @@ export function buildLegacyNigeriaComparisonRecovery({
     const parent = canonicalStateById.get(lga.stateId);
     return parent ? `${normalizeState(parent.name)}|${normalize(lga.name)}` : "";
   });
+  const canonicalLgaNameGroups = group(canonicalLgas, lga => normalize(lga.name));
   const sourceLgaGroups = group(sourceLgas, feature => `${normalizeState(parentName(feature))}|${normalize(lgaName(feature))}`);
   const lgaRows = [];
   const matchedCanonicalLgaIds = new Set();
@@ -130,6 +131,7 @@ export function buildLegacyNigeriaComparisonRecovery({
     const key = `${normalizeState(parent)}|${normalize(name)}`;
     const sourceMatches = sourceLgaGroups.get(key) ?? [];
     const canonicalMatches = canonicalLgaGroups.get(key) ?? [];
+    const sameNameCanonicalLgas = canonicalLgaNameGroups.get(normalize(name)) ?? [];
     const parentStateRows = stateRows.filter(row =>
       normalizeState(row.sourceName) === normalizeState(parent) &&
       row.status === "LEGACY_NAME_MATCH_UNVERIFIED");
