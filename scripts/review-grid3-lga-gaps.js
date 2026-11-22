@@ -110,6 +110,17 @@ async function main() {
   const rows = [];
   const findings = [];
   const seenSourceIds = new Set();
+  const seenHistoricGapKeys = new Set();
+  const unresolvedByKey = new Map(unresolvedHistoricNames.map(([stateName, lgaName]) => [
+    `${normalize(stateName)}|${normalize(lgaName)}`, {
+      stateName, lgaName,
+      reason: "No approved alias is configured; canonical counterpart must be established before proposing a mapping.",
+    },
+  ]));
+  const markUnresolved = (stateName, lgaName, reason) => {
+    const key = `${normalize(stateName)}|${normalize(lgaName)}`;
+    unresolvedByKey.set(key, { stateName, lgaName, reason });
+  };
   const sourceStatesByCode = new Map();
   const sourceStateIds = new Map();
   for (const feature of states.features) {
@@ -142,30 +153,39 @@ async function main() {
     const canonicalState = canonicalStates.get(canonicalStateName);
     const gapKey = `${canonicalStateName}|${normalize(sourceLgaName)}`;
     if (!historicGapKeys.has(gapKey)) continue;
+    seenHistoricGapKeys.add(gapKey);
     if (!uniqueSourceFeatureId || !sourceCode || !sourceStateCode) {
       findings.push({ code: "SOURCE_LGA_IDENTITY_FIELDS_INCOMPLETE", sourceFeatureId, sourceStateName, sourceLgaName });
+      markUnresolved(sourceStateName, sourceLgaName, "The source feature ID, LGA code, or parent State code is missing or duplicated.");
       continue;
     }
     const sourceParentMatches = sourceStatesByCode.get(sourceStateCode) ?? [];
     if (sourceParentMatches.length !== 1) {
       findings.push({ code: "SOURCE_PARENT_STATE_CODE_NOT_UNIQUE", sourceFeatureId, sourceParentStateCode: sourceStateCode, matches: sourceParentMatches.length });
+      markUnresolved(sourceStateName, sourceLgaName, "The source parent State code does not resolve to exactly one GRID3 State feature.");
       continue;
     }
     const sourceParentProperties = sourceParentMatches[0].properties ?? {};
     const sourceParentName = first(sourceParentProperties, ["statename", "state_name", "shapeName", "NAME_1", "name"]);
     if (normalize(sourceParentName) !== stateKey) {
       findings.push({ code: "SOURCE_PARENT_STATE_NAME_MISMATCH", sourceFeatureId, sourceStateName, sourceParentName });
+      markUnresolved(sourceStateName, sourceLgaName, "The LGA parent State label disagrees with its GRID3 parent State feature.");
       continue;
     }
     const sourceParentFeatureId = first(sourceParentProperties, ["uniq_id", "FID", "OBJECTID"]);
     if (!sourceParentFeatureId || sourceStateIds.get(sourceParentFeatureId) !== 1) {
       findings.push({ code: "SOURCE_PARENT_STATE_FEATURE_ID_NOT_UNIQUE", sourceFeatureId, sourceParentFeatureId });
+      markUnresolved(sourceStateName, sourceLgaName, "The parent GRID3 State feature ID is missing or duplicated.");
       continue;
     }
     const aliasTarget = reviewedNameLeads.get(gapKey);
     const targetName = aliasTarget ?? sourceLgaName;
     const target = canonicalByStateAndName.get(`${canonicalStateName}|${normalize(targetName)}`);
-    if (!canonicalState || !target || target.state.sourceId !== canonicalState.sourceId) continue;
+    if (!canonicalState || !target || target.state.sourceId !== canonicalState.sourceId) {
+      findings.push({ code: "CANONICAL_LGA_CANDIDATE_NOT_FOUND", sourceFeatureId, sourceStateName, sourceLgaName, proposedCanonicalName: targetName });
+      markUnresolved(sourceStateName, sourceLgaName, "No unique canonical LGA exists under the expected canonical State for this proposed name.");
+      continue;
+    }
 
     rows.push({
       level: "LGA",
@@ -188,10 +208,13 @@ async function main() {
     });
   }
 
-  const unmatchedExpected = unresolvedHistoricNames.map(([stateName, lgaName]) => ({
-    stateName, lgaName,
-    reason: "No approved alias is configured; canonical counterpart must be established before proposing a mapping.",
-  }));
+  for (const key of historicGapKeys) {
+    if (seenHistoricGapKeys.has(key)) continue;
+    const [stateName, lgaName] = key.split("|");
+    markUnresolved(stateName, lgaName, "The expected historical source LGA was not found in the downloaded GRID3 feature collection.");
+  }
+  const unmatchedExpected = [...unresolvedByKey.values()].sort((a, b) =>
+    a.stateName.localeCompare(b.stateName) || a.lgaName.localeCompare(b.lgaName));
   const duplicateTargets = new Map();
   for (const row of rows) {
     const key = row.canonicalLga.sourceId;
