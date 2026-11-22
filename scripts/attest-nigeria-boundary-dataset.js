@@ -73,21 +73,24 @@ async function main() {
       select: { id: true },
     });
     if (!reviewer) throw new Error("The attestation reviewer must be an active ADMIN user.");
-    const current = await loadContext(tx);
-    if (current.dataset.id !== context.dataset.id || current.digest !== suppliedDigest ||
-        current.report.outcome !== "READY_FOR_HUMAN_ATTESTATION") {
-      throw new Error("Dataset, geometry, mappings or verification findings changed during approval. No attestation was written.");
-    }
-    await tx.administrativeBoundaryDataset.update({
-      where: { id: current.dataset.id },
+    const result = await tx.administrativeBoundaryDataset.updateMany({
+      where: {
+        id: context.dataset.id,
+        sourceVersion: context.dataset.sourceVersion,
+        updatedAt: context.dataset.updatedAt,
+        verificationStatus: context.dataset.verificationStatus,
+      },
       data: {
         verificationStatus: "VERIFIED",
-        verificationReportSha256: current.digest,
+        verificationReportSha256: suppliedDigest,
         verifiedAt: new Date(),
         verifiedByUserId: reviewer.id,
       },
     });
-  }, { isolationLevel: "Serializable", timeout: 30000 });
+    if (result.count !== 1) {
+      throw new Error("The dataset or its mappings changed after report generation. Regenerate and review the report before attesting.");
+    }
+  }, { isolationLevel: "Serializable", timeout: 15000 });
   console.log(`Dataset ${context.dataset.sourceVersion} attested as VERIFIED by active administrator ${reviewerUserId}.`);
 }
 
