@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNigeriaCrosswalkAdjudicationRegister } from "../src/modules/geography/nigeria-crosswalk-candidate-materializer.js";
 
+const SPATIAL_AUDIT_SHA256 = "cfd0c7ff4795cc9e4662862d18a277ae6e27a1560ccde3fc2f59faa205f9045b";
 const HASHES = {
   grid3: {
     states: "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4",
@@ -96,10 +97,19 @@ function fixture() {
       ocha: { stateRawSha256: HASHES.ocha.states, lgaRawSha256: HASHES.ocha.lgas },
     },
     internalIntegrity: { allFourLayersHaveValidNonEmptyGeometry: true },
-    stateComparison: { rows: stateSpatialRows },
-    lgaComparison: { exactNamePairRows, highestOverlapCandidateRows, reciprocalDifferentNamePairs },
+    stateComparison: { matchedPairs: 37, rows: stateSpatialRows },
+    lgaComparison: {
+      exactNormalizedNamePairs: 741,
+      unmatchedNamesEachSource: 33,
+      exactNamePairRows,
+      highestOverlapCandidateRows,
+      reciprocalDifferentNamePairs,
+    },
   };
-  return { grid3States, grid3Lgas, ochaStates, ochaLgas, candidateDraft, spatialAudit };
+  return {
+    grid3States, grid3Lgas, ochaStates, ochaLgas, candidateDraft, spatialAudit,
+    spatialAuditSha256: SPATIAL_AUDIT_SHA256,
+  };
 }
 
 test("materializes paired name leads and one-sided unresolved features without approving", () => {
