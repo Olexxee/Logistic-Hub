@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildOchaLayerSnapshot,
+  buildOchaStateIndex,
   stableStringify,
   validateOchaFeatures,
 } from "../scripts/download-ocha-nigeria-cod-ab.js";
@@ -55,4 +56,32 @@ test("feature inventory must match the requested ObjectIDs exactly", () => {
   const valid = feature({ fid: 9, adm1_en: "Osun", adm1_pcode: "NG030", adm0_pcode: "NG" });
   assert.throws(() => validateOchaFeatures([valid], stateSource, "fid", ["10"]), /ObjectIDs do not match/);
   assert.throws(() => validateOchaFeatures([valid, valid], { ...stateSource, expectedCount: 2 }, "fid", ["9", "9"]), /duplicate identifiers/);
+});
+
+
+test("State index requires unique normalized names and one country P-code", () => {
+  const state = feature({ fid: 1, adm1_en: "Osun", adm1_pcode: "NG030", adm0_pcode: "NG" });
+  const index = buildOchaStateIndex([state], stateSource, "fid");
+  assert.deepEqual(index.get("NG030"), { name: "Osun", countryCode: "NG", objectId: 1 });
+  assert.throws(() => buildOchaStateIndex([
+    state,
+    feature({ fid: 2, adm1_en: "OSUN", adm1_pcode: "NG031", adm0_pcode: "NG" }),
+  ], { ...stateSource, expectedCount: 2 }, "fid"), /duplicate normalized State name/);
+  assert.throws(() => buildOchaStateIndex([
+    state,
+    feature({ fid: 2, adm1_en: "Oyo", adm1_pcode: "NG032", adm0_pcode: "OTHER" }),
+  ], { ...stateSource, expectedCount: 2 }, "fid"), /do not share exactly one ADM0/);
+});
+
+test("LGA parent P-code, State name, and country P-code must agree", () => {
+  const state = feature({ fid: 1, adm1_en: "Osun", adm1_pcode: "NG030", adm0_pcode: "NG" });
+  const stateIndex = buildOchaStateIndex([state], stateSource, "fid");
+  const valid = feature({ fid: 9, adm2_en: "Ife Central", adm2_pcode: "NG030001", adm1_en: "Osun", adm1_pcode: "NG030", adm0_pcode: "NG" });
+  assert.equal(validateOchaFeatures([valid], lgaSource, "fid", ["9"], stateIndex).size, 1);
+  assert.throws(() => validateOchaFeatures([
+    feature({ ...valid.properties, adm1_en: "Oyo" }),
+  ], lgaSource, "fid", ["9"], stateIndex), /ADM1 name does not match parent P-code/);
+  assert.throws(() => validateOchaFeatures([
+    feature({ ...valid.properties, adm0_pcode: "OTHER" }),
+  ], lgaSource, "fid", ["9"], stateIndex), /ADM0 P-code does not match parent State/);
 });

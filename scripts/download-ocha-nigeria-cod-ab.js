@@ -45,7 +45,7 @@ export function buildOchaLayerSnapshot(metadata, source) {
   return { snapshot, objectIdField, digest: sha256(stableStringify(snapshot)) };
 }
 
-export function validateOchaFeatures(features, source, objectIdField, expectedIds, knownStateCodes = null) {
+export function validateOchaFeatures(features, source, objectIdField, expectedIds, knownStates = null) {
   if (!Array.isArray(features) || features.length !== source.expectedCount) {
     throw new Error(`${source.key}: expected ${source.expectedCount} features; received ${features?.length ?? "invalid"}.`);
   }
@@ -61,14 +61,58 @@ export function validateOchaFeatures(features, source, objectIdField, expectedId
     if (typeof code !== "string" || !code.trim() || codes.has(code)) throw new Error(`${source.key}: missing or duplicate P-code ${code ?? ""}.`);
     codes.add(code);
     if (typeof parentCode !== "string" || !parentCode.trim()) throw new Error(`${source.key}: feature ${code} has no parent P-code.`);
-    if (source.key === "lgas" && knownStateCodes && !knownStateCodes.has(parentCode)) {
+    if (source.key === "lgas" && knownStates && !knownStates.has(parentCode)) {
       throw new Error(`lgas: feature ${code} references unknown ADM1 P-code ${parentCode}.`);
+    }
+    if (source.key === "lgas" && knownStates instanceof Map) {
+      const parent = knownStates.get(parentCode);
+      const parentName = String(parent?.name ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      const featureParentName = String(properties.adm1_en ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      if (!parentName || parentName !== featureParentName) {
+        throw new Error(`lgas: feature ${code} ADM1 name does not match parent P-code ${parentCode}.`);
+      }
+      if (!parent.countryCode || properties.adm0_pcode !== parent.countryCode) {
+        throw new Error(`lgas: feature ${code} ADM0 P-code does not match parent State ${parentCode}.`);
+      }
     }
     if (!feature.geometry || !["Polygon", "MultiPolygon"].includes(feature.geometry.type)) {
       throw new Error(`${source.key}: feature ${code} has invalid polygon geometry.`);
     }
   }
   return codes;
+}
+
+export function buildOchaStateIndex(features, source, objectIdField) {
+  if (!Array.isArray(features) || features.length !== source.expectedCount) {
+    throw new Error(`states: expected ${source.expectedCount} features when building parent index.`);
+  }
+  const index = new Map();
+  const normalizedNames = new Set();
+  const countryCodes = new Set();
+  for (const feature of features) {
+    const properties = feature.properties ?? {};
+    const code = properties[source.codeField];
+    const name = properties[source.nameField];
+    const countryCode = properties[source.parentCodeField];
+    if (typeof code !== "string" || !code.trim() || index.has(code)) {
+      throw new Error(`states: missing or duplicate State P-code ${code ?? ""}.`);
+    }
+    const normalizedName = String(name ?? "").normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    if (!normalizedName || normalizedNames.has(normalizedName)) {
+      throw new Error(`states: missing or duplicate normalized State name ${name ?? ""}.`);
+    }
+    if (typeof countryCode !== "string" || !countryCode.trim()) {
+      throw new Error(`states: State ${code} has no country P-code.`);
+    }
+    normalizedNames.add(normalizedName);
+    countryCodes.add(countryCode);
+    index.set(code, { name, countryCode, objectId: properties[objectIdField] });
+  }
+  if (countryCodes.size !== 1) {
+    throw new Error("states: State features do not share exactly one ADM0 country P-code.");
+  }
+  return index;
 }
 
 async function getJson(url) {
@@ -100,8 +144,7 @@ async function downloadPass(baseline) {
   }
   const sorted = [...features].sort((a, b) => String(a.properties?.[baseline.snapshot.objectIdField]).localeCompare(String(b.properties?.[baseline.snapshot.objectIdField]), undefined, { numeric: true }));
   const geojson = { type: "FeatureCollection", name: `OCHA Nigeria COD-AB ${baseline.source.key}`, features: sorted };
-  const knownStateCodes = baseline.source.key === "lgas" ? null : undefined;
-  validateOchaFeatures(sorted, baseline.source, baseline.snapshot.objectIdField, baseline.ids, knownStateCodes);
+  validateOchaFeatures(sorted, baseline.source, baseline.snapshot.objectIdField, baseline.ids);
   return geojson;
 }
 async function verifyBaselineUnchanged(baseline) {
@@ -127,8 +170,12 @@ export async function downloadOchaNigeriaCodAb({ outputDir = OUTPUT_DIR } = {}) 
   for (const baseline of baselines) await verifyBaselineUnchanged(baseline);
 
   const stateSource = SOURCES.find(source => source.key === "states");
-  const stateCodes = validateOchaFeatures(firstPass[0].features, stateSource, baselines[0].snapshot.objectIdField, baselines[0].ids);
-  validateOchaFeatures(firstPass[1].features, SOURCES.find(source => source.key === "lgas"), baselines[1].snapshot.objectIdField, baselines[1].ids, stateCodes);
+  const lgaSource = SOURCES.find(source => source.key === "lgas");
+  for (const pass of [firstPass, secondPass]) {
+    validateOchaFeatures(pass[0].features, stateSource, baselines[0].snapshot.objectIdField, baselines[0].ids);
+    const stateIndex = buildOchaStateIndex(pass[0].features, stateSource, baselines[0].snapshot.objectIdField);
+    validateOchaFeatures(pass[1].features, lgaSource, baselines[1].snapshot.objectIdField, baselines[1].ids, stateIndex);
+  }
 
   const files = {};
   const staged = [];
@@ -164,7 +211,16 @@ export async function downloadOchaNigeriaCodAb({ outputDir = OUTPUT_DIR } = {}) 
     intendedUse: "Independent source evidence for administrative identity reconciliation; not a legal boundary certification or operational service-zone definition.",
     sources: SOURCES.map(source => ({ key: source.key, layerId: source.layerId, url: `${SERVICE_URL}/${source.layerId}`, expectedCount: source.expectedCount, requiredFields: source.requiredFields })),
     layerMetadata: Object.fromEntries(baselines.map(item => [item.source.key, { ...item.snapshot.snapshot, metadataSha256: item.snapshot.digest, objectIdInventorySha256: sha256(stableStringify(item.ids)), objectIds: item.ids }])),
-    acquisitionIntegrity: { twoCompleteContentCapturesMatch: true, metadataAndObjectIdInventoriesRecheckedTwice: true, pCodesUniquePerLevel: true, lgaParentPCodesResolveToStateInventory: true },
+    acquisitionIntegrity: {
+      twoCompleteContentCapturesMatch: true,
+      metadataAndObjectIdInventoriesRecheckedTwice: true,
+      pCodesUniquePerLevel: true,
+      stateNamesUniqueAfterNormalization: true,
+      stateCountryPCodeConsistent: true,
+      lgaParentPCodesResolveToStateInventory: true,
+      lgaParentNamesMatchStatePCode: true,
+      lgaCountryPCodesMatchParentState: true,
+    },
     files,
   };
   const serializedManifest = `${JSON.stringify(manifest, null, 2)}\n`;
