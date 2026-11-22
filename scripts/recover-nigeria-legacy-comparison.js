@@ -71,7 +71,7 @@ async function main() {
     counts: { countries: countries.length, states: states.length, lgas: lgas.length },
   };
   const serialized = JSON.stringify(report, null, 2);
-  if (outputPath) await writeFile(outputPath, `${serialized}\\n`, "utf8");
+  if (outputPath) await writeFile(outputPath, `${serialized}\n`, "utf8");
   console.log(serialized);
   if (report.findings.length) process.exitCode = 2;
 }
