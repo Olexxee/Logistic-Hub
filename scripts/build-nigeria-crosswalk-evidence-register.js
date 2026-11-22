@@ -4,7 +4,7 @@ import { buildNigeriaCrosswalkEvidenceRegister, validateNigeriaCrosswalkEvidence
 
 const root = process.cwd();
 const args = process.argv.slice(2);
-const option = name => args.find(value => value.startsWith(\`--\${name}=\`))?.slice(name.length + 3);
+const option = name => args.find(value => value.startsWith("--" + name + "="))?.slice(name.length + 3);
 const inputPath = resolve(root, option("input") ?? "data/reference/nigeria/grid3-crosswalk-candidate-draft.json");
 const outputPath = resolve(root, option("output") ?? "data/reference/nigeria/grid3-crosswalk-evidence-register.json");
 const validationPath = resolve(root, option("validation") ?? "data/reference/nigeria/grid3-crosswalk-evidence-register-validation.json");
