@@ -124,6 +124,13 @@ export function validateNigeriaCrosswalkDecision(decision) {
     findings.push(finding("SPATIAL_CONFLICT_REQUIRES_FINDING_AND_RATIONALE"));
   }
 
+  if (classification === "SPATIAL_CONFLICT" && !SPATIAL_CONFLICT_STATUSES.has(spatial.status)) {
+    findings.push(finding("SPATIAL_CONFLICT_CLASSIFICATION_REQUIRES_CONFLICT_STATUS"));
+  }
+  if (SPATIAL_CONFLICT_STATUSES.has(spatial.status) && classification !== "SPATIAL_CONFLICT") {
+    findings.push(finding("SPATIAL_CONFLICT_STATUS_REQUIRES_CONFLICT_CLASSIFICATION"));
+  }
+
   const aliases = decision?.nameVariants ?? [];
   if (!Array.isArray(aliases)) {
     findings.push(finding("NAME_VARIANTS_MUST_BE_ARRAY"));
@@ -138,12 +145,17 @@ export function validateNigeriaCrosswalkDecision(decision) {
       }
     });
   }
-  if (classification === "NAME_VARIANT" && aliases.length === 0) {
-    findings.push(finding("NAME_VARIANT_CLASSIFICATION_REQUIRES_ALIAS"));
+  if (classification === "NAME_VARIANT" &&
+      (!Array.isArray(aliases) || aliases.length === 0 ||
+       !aliases.some(alias => nonBlank(alias?.value) &&
+         alias.value.trim().toLocaleLowerCase("en") !== source.name?.trim().toLocaleLowerCase("en") &&
+         alias.value.trim().toLocaleLowerCase("en") !== corroborating.name?.trim().toLocaleLowerCase("en")))) {
+    findings.push(finding("NAME_VARIANT_CLASSIFICATION_REQUIRES_DISTINCT_ALIAS"));
   }
 
-  const evidence = decision?.evidence ?? [];
+  const evidence = decision?.evidence;
   validateEvidence(evidence, level, findings);
+  const evidenceItems = Array.isArray(evidence) ? evidence : [];
 
   if (classification === "STATUTORY_CHANGE") {
     const change = decision?.statutoryChange ?? {};
@@ -164,8 +176,8 @@ export function validateNigeriaCrosswalkDecision(decision) {
         Number.isNaN(Date.parse(review.reviewedAt)) || !nonBlank(review.rationale)) {
       findings.push(finding("APPROVAL_REVIEWER_TIMESTAMP_AND_RATIONALE_REQUIRED"));
     }
-    if (!nonBlank(review.spatialConflictDisposition) &&
-        SPATIAL_CONFLICT_STATUSES.has(spatial.status)) {
+    if (SPATIAL_CONFLICT_STATUSES.has(spatial.status) &&
+        !APPROVABLE_SPATIAL_DISPOSITIONS.has(review.spatialConflictDisposition)) {
       findings.push(finding("SPATIAL_CONFLICT_DISPOSITION_REQUIRED"));
     }
     if (spatial.status === "NOT_ASSESSED" || spatial.status === "NOT_COMPARABLE") {
@@ -175,7 +187,7 @@ export function validateNigeriaCrosswalkDecision(decision) {
       findings.push(finding("UNRESOLVED_OR_POSSIBLE_INVERSION_CANNOT_BE_APPROVED"));
     }
     if (classification === "SPATIAL_CONFLICT" &&
-        !nonBlank(review.spatialConflictDisposition)) {
+        !APPROVABLE_SPATIAL_DISPOSITIONS.has(review.spatialConflictDisposition)) {
       findings.push(finding("SPATIAL_CONFLICT_CANNOT_BE_APPROVED_WITHOUT_DISPOSITION"));
     }
   } else if (review.status === "REJECTED") {
