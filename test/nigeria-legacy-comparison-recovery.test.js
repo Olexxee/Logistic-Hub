@@ -75,5 +75,5 @@ test("does not match an LGA beneath a different canonical parent state", () => {
     lgas: [{ id: "LG1", stateId: "ST2", name: "Aba North", code: "OS-99" }],
   });
   assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").status, "UNRESOLVED");
-  assert.ok(report.findings.some(item => item.code === "UNRESOLVED_PARENT_STATE"));
+  assert.ok(report.findings.some(item => item.code === "CANONICAL_LGA_PARENT_STATE_MISMATCH"));
 });
