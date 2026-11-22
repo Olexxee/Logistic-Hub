@@ -187,7 +187,7 @@ function makeUnmatchedEntry({ level, row, canonicalCandidate, researchNote }) {
 }
 
 function assertSourceProvenance(spatialAudit, candidateDraft) {
-  if (spatialAudit?.reportType !== "NIGERIA_GRID3_OCHA_SPATIAL_AUDIT") {
+  if (spatialAudit?.reportType !== "GRID3_OCHA_NIGERIA_SPATIAL_RECONCILIATION_AUDIT") {
     throw new Error("Spatial audit report type is invalid.");
   }
   const sources = spatialAudit.sources ?? {};
