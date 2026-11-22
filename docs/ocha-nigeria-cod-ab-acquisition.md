@@ -28,7 +28,7 @@ The downloader:
 3. Rechecks both layers' metadata and ObjectID inventories.
 4. Downloads both complete layers a second time and compares canonicalized full-content SHA-256 digests.
 5. Rechecks metadata and ObjectID inventories again.
-6. Requires 37/774 records, unique non-empty P-codes, polygon geometry, and every LGA parent P-code to exist in the captured State P-code inventory.
+6. Requires 37/774 records, unique non-empty P-codes, polygon geometry, unique normalized State names, one consistent ADM0 country P-code, and every LGA's parent P-code, parent State name, and ADM0 P-code to agree with the captured State inventory in both complete captures.
 7. Writes both GeoJSON files and a manifest only after both complete captures agree.
 
 The service does not expose an edit-tracking timestamp. Two matching full captures are stronger than relying on metadata and ObjectID inventory alone, but are not a transactional snapshot guarantee: a change that occurs and reverts between observations cannot be ruled out.
