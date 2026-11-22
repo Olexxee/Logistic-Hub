@@ -18,7 +18,7 @@ const legacyRecovery = {
   reportType: "NIGERIA_GRID3_LEGACY_COMPARISON_RECOVERY",
   source: { hashes },
   canonicalSnapshot: { sha256: "canonical-snapshot" },
-  counts: { unresolvedSourceStates: 0, unresolvedSourceLgas: 1 },
+  counts: { canonicalStates: 37, canonicalLgas: 774, unresolvedSourceStates: 0, unresolvedSourceLgas: 1 },
   findings: [{ code: "UNMATCHED_LGA_NAME" }],
   rows: [
     { level: "STATE", sourceFeatureId: "S1", sourceCode: "01", sourceName: "Abia", canonicalRecordId: "DB-ST-1", canonicalCode: "NG-AB", status: "LEGACY_NAME_MATCH_UNVERIFIED" },
@@ -29,6 +29,7 @@ const legacyRecovery = {
 const gapReview = {
   reportType: "GRID3_LGA_GAP_REVIEW_PROPOSALS",
   source: { stateSha256: hashes.states, lgaSha256: hashes.lgas },
+  canonicalDatabaseSnapshot: { states: 37, lgas: 774, sha256: "database-snapshot" },
   counts: { unresolvedHistoricNames: 9 },
   findings: [],
   proposals: [{
