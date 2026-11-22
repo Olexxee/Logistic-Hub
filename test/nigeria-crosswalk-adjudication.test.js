@@ -356,3 +356,28 @@ test("does not allow a name-variant pair to be mislabeled as an exact-name match
   const result = validateNigeriaCrosswalkDecision(decision);
   assert.ok(result.findings.some(item => item.code === "EXACT_NAME_CLASSIFICATION_LABELS_DO_NOT_MATCH"));
 });
+
+test("accounts for unmatched source features as unresolved one-sided records", () => {
+  const state = makeStateDecision();
+  delete state.corroboratingSource;
+  state.classification = "UNRESOLVED_IDENTITY";
+  state.spatialAssessment = { status: "NOT_COMPARABLE" };
+
+  const lga = makeDecision();
+  delete lga.corroboratingSource;
+  lga.classification = "UNRESOLVED_IDENTITY";
+  lga.spatialAssessment = { status: "NOT_COMPARABLE" };
+  lga.evidence = [];
+
+  const register = {
+    reportType: "NIGERIA_CROSSWALK_ADJUDICATION_REGISTER",
+    schemaVersion: 1,
+    entries: [state, lga],
+  };
+  const result = validateNigeriaCrosswalkDecisionRegister(register, {
+    GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES: 2,
+    OCHA_NGA_COD_AB: 0,
+  });
+  assert.equal(result.outcome, "REGISTER_STRUCTURE_VALID");
+  assert.equal(result.findings.length, 0);
+});
