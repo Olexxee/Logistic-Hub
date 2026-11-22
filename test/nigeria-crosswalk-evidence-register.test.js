@@ -44,6 +44,10 @@ test("creates an 811-entry blank evidence register without approving candidates"
   assert.equal(register.counts.states, 37);
   assert.equal(register.counts.lgas, 774);
   assert.ok(register.entries.every(entry => entry.evidence.length === 0 && entry.identityVerified === false && entry.approvalEligible === false));
+  const validation = validateNigeriaCrosswalkEvidenceRegister(register);
+  assert.equal(validation.outcome, "EVIDENCE_REGISTER_STRUCTURE_VALID");
+  assert.equal(validation.counts.evidenceReadyPendingHumanDecision, 0);
+  assert.equal(validation.findings.length, 0);
 });
 
 test("rejects structurally invalid candidate drafts", () => {
