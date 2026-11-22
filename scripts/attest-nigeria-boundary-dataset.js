@@ -84,6 +84,7 @@ async function main() {
         verificationStatus: "VERIFIED",
         verificationReportSha256: current.digest,
         verifiedAt: new Date(),
+        verifiedByUserId: reviewer.id,
       },
     });
   }, { isolationLevel: "Serializable", timeout: 30000 });
