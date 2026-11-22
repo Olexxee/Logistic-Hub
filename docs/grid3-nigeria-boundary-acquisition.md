@@ -6,15 +6,14 @@ The GRID3 attribution references the December 2020 Nigeria operational State and
 
 The downloader fails closed unless each layer exposes `editingInfo.lastEditDate`. For each layer it:
 
-1. Captures layer metadata and a digest before retrieval.
-2. Captures and normalizes the complete ObjectID inventory.
-3. Retrieves features in explicit ObjectID batches.
-4. Verifies that every requested ObjectID appears exactly once in the GeoJSON response.
-5. Re-queries the complete ObjectID inventory and compares it with the original.
-6. Re-fetches layer metadata and rejects the acquisition if the metadata digest changed.
-7. Stores the metadata, source ObjectID inventory and its digest, acquisition query, retrieval timestamp, and output file SHA-256 in `manifest.json`.
+1. Captures metadata digests and complete ObjectID inventories for **both** State and LGA layers before downloading either layer.
+2. Retrieves both layers in explicit ObjectID batches.
+3. Verifies that every requested ObjectID appears exactly once in its GeoJSON response.
+4. After both downloads finish, re-queries both complete ObjectID inventories and compares them with their baselines.
+5. Re-fetches both layers' metadata and rejects the entire acquisition if either metadata digest changed.
+6. Stores the pre-acquisition metadata, source ObjectID inventories and digests, acquisition query, acquisition start/completion timestamps, and output file SHA-256 values in `manifest.json`.
 
-The snapshot checks detect ordinary edits exposed through ArcGIS metadata and inventory changes during acquisition. They do not provide a transactional snapshot guarantee from the remote service; an edit that is not reflected by the service metadata or ObjectID inventory cannot be ruled out. Preserve the manifest and downloaded files together as one immutable source capture.
+The shared acquisition window means a State-layer edit during the later LGA download is also checked before the files are written. The snapshot checks detect ordinary edits exposed through ArcGIS metadata and inventory changes during acquisition. They do not provide a transactional snapshot guarantee from the remote service; an edit that is not reflected by the service metadata or ObjectID inventory cannot be ruled out. Preserve the manifest and downloaded files together as one immutable source capture.
 
 ## Commands
 
