@@ -141,10 +141,19 @@ function requireIou(value, reference) {
   return value;
 }
 
-function makePairedEntry({ level, grid3, ocha, canonicalCandidate, overlap, reference }) {
+function makePairedEntry({ level, grid3, ocha, canonicalCandidate, overlap, reference, reciprocalSpatialCandidate = null }) {
   overlap = requireIou(overlap, reference);
-  const spatiallyConsistent = overlap >= SPATIAL_CONSISTENCY_IOU;
-  const spatialAssessment = spatiallyConsistent
+  const possibleLabelInversion = reciprocalSpatialCandidate?.possibleLabelInversion === true;
+  const spatiallyConsistent = overlap >= SPATIAL_CONSISTENCY_IOU && !possibleLabelInversion;
+  const spatialAssessment = possibleLabelInversion
+    ? {
+        status: "POSSIBLE_LABEL_INVERSION",
+        overlapRatio: overlap,
+        metric: "INTERSECTION_OVER_UNION",
+        findingReference: reference,
+        rationale: "A crosswise reciprocal different-name spatial candidate exists. This is a possible label inversion requiring human investigation, not an asserted counterpart.",
+      }
+    : spatiallyConsistent
     ? {
         status: "CONSISTENT",
         overlapRatio: overlap,
@@ -175,6 +184,7 @@ function makePairedEntry({ level, grid3, ocha, canonicalCandidate, overlap, refe
     researchNotes: {
       pairingBasis: level === "STATE" ? "NORMALIZED_STATE_NAME" : "NORMALIZED_PARENT_STATE_AND_LGA_NAME",
       spatialScreeningThresholdIou: SPATIAL_CONSISTENCY_IOU,
+      reciprocalSpatialCandidate,
       noIdentityClaim: true,
     },
   };
@@ -367,6 +377,7 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
       entries.push(makePairedEntry({
         level: "LGA", grid3, ocha, canonicalCandidate: candidate,
         overlap: spatial.iou, reference: `lga:${spatialKey}`,
+        reciprocalSpatialCandidate: reciprocalByGrid3Code.get(grid3.identity.code) ?? null,
       }));
       consumedGrid3Lgas.add(grid3.identity.featureId);
       consumedOchaLgas.add(ocha.identity.featureId);
