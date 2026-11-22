@@ -42,7 +42,7 @@ async function loadContext(client) {
     client.administrativeBoundaryFeature.findMany({ where: { datasetId: dataset.id } }),
     client.administrativeBoundaryStateMapping.findMany({ where: { datasetId: dataset.id } }),
     client.administrativeBoundaryLgaMapping.findMany({ where: { datasetId: dataset.id } }),
-    client.state.findMany({ where: { country: { code: "NG" } }, include: { lgas: true } }),
+    client.state.findMany({ where: { country: { code: "NG" } }, include: { lgas: true, country: { select: { code: true } } } }),
   ]);
   const canonicalLgas = canonicalStates.flatMap(state => state.lgas);
   const expectedCanonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
