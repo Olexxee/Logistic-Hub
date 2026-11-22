@@ -128,12 +128,12 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
       if (input.destinationServiceZoneId && input.destinationServiceZoneId !== destinationZone.id) {
         throw new ConflictError("The supplied destination zone no longer matches the server-resolved coordinate.", "SERVICE_ZONE_RESOLUTION_MISMATCH");
       }
-      async function assertSenderGeography(assertion, coordinates, label) {
-        if (!assertion.stateId || !assertion.lgaId) return;
-        const lga = await db.findActiveLgaInState(assertion);
-        if (!lga) {
-          throw new ValidationError("The selected " + label + " LGA does not belong to the selected active Nigerian State.", [{ path: label.toLowerCase() + ".lgaId", message: "Select an LGA belonging to the selected State." }]);
-        }
+      const hasAdministrativeAssertions = Boolean(
+        (input.pickupStateId && input.pickupLgaId) ||
+        (input.destinationStateId && input.destinationLgaId)
+      );
+      let preparedAdministrativeBoundaries = null;
+      if (hasAdministrativeAssertions) {
         const snapshot = await db.findVerifiedNigeriaAdministrativeBoundarySnapshot();
         if (!snapshot) {
           throw new ConflictError(
@@ -144,17 +144,24 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         const expectedCanonicalSnapshotKey = nigeriaCanonicalGeographySnapshotDigest({
           canonicalStates: snapshot.canonicalStates,
         });
-        const prepared = prepareNigeriaAdministrativeBoundaries({
+        preparedAdministrativeBoundaries = prepareNigeriaAdministrativeBoundaries({
           ...snapshot,
           expectedCanonicalSnapshotKey,
         });
-        if (prepared.status !== "ready") {
+        if (preparedAdministrativeBoundaries.status !== "ready") {
           throw new ConflictError(
             "The verified administrative boundary dataset is not usable for booking location validation.",
-            prepared.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
+            preparedAdministrativeBoundaries.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
           );
         }
-        const resolved = resolveNigeriaAdministrativePoint(prepared, coordinates);
+      }
+      async function assertSenderGeography(assertion, coordinates, label) {
+        if (!assertion.stateId || !assertion.lgaId) return;
+        const lga = await db.findActiveLgaInState(assertion);
+        if (!lga) {
+          throw new ValidationError("The selected " + label + " LGA does not belong to the selected active Nigerian State.", [{ path: label.toLowerCase() + ".lgaId", message: "Select an LGA belonging to the selected State." }]);
+        }
+        const resolved = resolveNigeriaAdministrativePoint(preparedAdministrativeBoundaries, coordinates);
         if (resolved.status !== "resolved") {
           throw new ConflictError(
             "The " + label.toLowerCase() + " coordinates could not be resolved to one verified Nigerian State and LGA.",
