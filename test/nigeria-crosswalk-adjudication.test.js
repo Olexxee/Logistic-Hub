@@ -100,7 +100,7 @@ test("requires multilingual or alternate-name metadata for name-variant classifi
   let result = validateNigeriaCrosswalkDecision(decision);
   assert.ok(result.findings.some(item => item.code === "NAME_VARIANT_CLASSIFICATION_REQUIRES_ALIAS"));
   decision.nameVariants = [{
-    value: "Ife Central",
+    value: "Ife Agbedemeji",
     languageTag: "yo",
     script: "Latn",
     publisher: "Local government source",
@@ -215,4 +215,26 @@ test("requires every expected source feature to be accounted for", () => {
     OCHA_NGA_COD_AB: 2,
   });
   assert.ok(result.findings.some(item => item.code === "SOURCE_INVENTORY_NOT_FULLY_ACCOUNTED_FOR"));
+});
+
+test("allows a documented material divergence only with an explicit accepted disposition", () => {
+  const decision = makeDecision({
+    classification: "SPATIAL_CONFLICT",
+    spatialAssessment: {
+      status: "MATERIAL_DIVERGENCE",
+      findingReference: "spatial-audit:source-vintage-01",
+      rationale: "The source boundary vintages differ materially.",
+    },
+    decision: {
+      status: "APPROVED",
+      reviewerUserId: "reviewer-1",
+      reviewedAt: "2026-11-22T12:00:00.000Z",
+      rationale: "Authoritative administrative evidence resolves the identity despite the documented source-vintage difference.",
+      spatialConflictDisposition: "DOCUMENTED_SOURCE_VINTAGE_DIFFERENCE",
+    },
+  });
+  const result = validateNigeriaCrosswalkDecision(decision);
+  assert.equal(result.findings.length, 0);
+  assert.equal(result.identityVerified, false);
+  assert.equal(result.approvalGranted, false);
 });
