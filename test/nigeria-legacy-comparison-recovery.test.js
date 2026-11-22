@@ -12,7 +12,7 @@ const fixture = {
     { properties: { uniq_id: "S2", statename: "Osun" } },
   ] },
   lgaFeatureCollection: { type: "FeatureCollection", features: [
-    { properties: { uniq_id: "L1", statename: "Abia", lganame: "Aba North", lgacode: "AB-01" } },
+    { properties: { uniq_id: "L1", statename: "Abia", statecode: "AB", lganame: "Aba North", lgacode: "AB-01" } },
     { properties: { uniq_id: "L2", statename: "Osun", lganame: "Ayedire" } },
   ] },
   manifest: { dataset: "GRID3 Nigeria", retrievedAt: "2026-11-18T05:12:33.713Z", files: {
@@ -37,6 +37,8 @@ test("reconstructs unique historical name matches as explicitly unverified candi
   assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").canonicalRecordId, "LG1");
   assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").sourceCode, "AB-01");
   assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").canonicalCode, "AB-01");
+  assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").sourceParentCode, "AB");
+  assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").sourceParentFeatureId, "S1");
   assert.equal(report.rows.find(row => row.sourceFeatureId === "S1").sourceCode, "AB");
   assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").status, "LEGACY_NAME_MATCH_UNVERIFIED");
   assert.equal(report.rows.find(row => row.sourceFeatureId === "L2").status, "UNRESOLVED");
