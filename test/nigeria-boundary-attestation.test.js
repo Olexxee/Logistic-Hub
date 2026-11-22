@@ -54,7 +54,7 @@ function fixture(overrides = {}) {
     dataset, features,
     sourceFeatures: features.map(row => ({ ...row, geometry: structuredClone(row.geometry) })),
     stateMappings, lgaMappings,
-    canonicalStates: [{ id: "state-1" }],
+    canonicalStates: [{ id: "state-1", isActive: true }],
     canonicalLgas: [{ id: "lga-1", stateId: "state-1" }],
     expectedCanonicalSnapshotKey: "canonical-v1",
     expected: { states: 1, lgas: 1 },
