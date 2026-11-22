@@ -235,9 +235,45 @@ export function validateNigeriaCrosswalkDecisionRegister(register, expectedInven
   }
   if (register?.schemaVersion !== 1) findings.push(finding("REGISTER_SCHEMA_VERSION_UNSUPPORTED"));
 
+  const stateDecisionsBySourceFeature = new Map();
+  for (const entry of entries.filter(item => item?.level === "STATE")) {
+    for (const item of [entry.source, entry.corroboratingSource]) {
+      if (item?.datasetKey && item?.featureId) {
+        stateDecisionsBySourceFeature.set(`${item.datasetKey}:STATE:${item.featureId}`, entry);
+      }
+    }
+  }
+
   for (const [index, entry] of entries.entries()) {
     const validation = validateNigeriaCrosswalkDecision(entry);
     for (const item of validation.findings) findings.push({ ...item, entryIndex: index });
+
+    if (entry?.level === "LGA") {
+      const sourceParentKey = `${entry.source?.datasetKey}:STATE:${entry.source?.parentFeatureId}`;
+      const corroboratingParentKey = `${entry.corroboratingSource?.datasetKey}:STATE:${entry.corroboratingSource?.parentFeatureId}`;
+      const sourceParent = stateDecisionsBySourceFeature.get(sourceParentKey);
+      const corroboratingParent = stateDecisionsBySourceFeature.get(corroboratingParentKey);
+      if (!sourceParent || !corroboratingParent) {
+        findings.push(finding("LGA_PARENT_STATE_DECISION_MISSING", {
+          entryIndex: index,
+          sourceParentKey,
+          corroboratingParentKey,
+        }));
+      } else {
+        if (sourceParent !== corroboratingParent ||
+            sourceParent.canonical?.stateId !== entry.canonical?.stateId) {
+          findings.push(finding("LGA_PARENT_STATE_CROSSWALK_MISMATCH", { entryIndex: index }));
+        }
+        if (sourceParent.source?.code !== entry.source?.parentCode ||
+            sourceParent.corroboratingSource?.code !== entry.corroboratingSource?.parentCode) {
+          findings.push(finding("LGA_PARENT_SOURCE_CODE_MISMATCH", { entryIndex: index }));
+        }
+        if (entry.decision?.status === "APPROVED" &&
+            sourceParent.decision?.status !== "APPROVED") {
+          findings.push(finding("APPROVED_LGA_REQUIRES_APPROVED_PARENT_STATE", { entryIndex: index }));
+        }
+      }
+    }
 
     for (const item of [entry?.source, entry?.corroboratingSource]) {
       if (!item?.datasetKey || !item?.featureId) continue;
