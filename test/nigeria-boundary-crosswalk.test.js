@@ -50,8 +50,10 @@ test("rejects duplicate canonical targets", () => {
 });
 
 test("rejects an LGA mapped under a canonical state different from its GRID3 parent", () => {
-  const wrongCanonical = [{ ...canonicalGeography[0], sourceId: "NG999", code: "NG-ZZ", name: "Other", lgas: [{ sourceId: "NG001001", code: "NG001001", name: "Aba North" }] }];
-  const wrongCrosswalk = { ...crosswalk, mappings: crosswalk.mappings.map(row => row.level === "STATE" ? { ...row, canonicalSourceId: "NG999", canonicalCode: "NG-ZZ" } : row) };
-  const report = buildNigeriaBoundaryCrosswalkReport({ ...options, canonicalGeography: wrongCanonical, crosswalk: wrongCrosswalk });
+  const wrongCanonical = [
+    { ...canonicalGeography[0], lgas: [] },
+    { sourceId: "NG999", code: "NG-ZZ", name: "Other", lgas: [{ sourceId: "NG001001", code: "NG001001", name: "Aba North" }] },
+  ];
+  const report = buildNigeriaBoundaryCrosswalkReport({ ...options, canonicalGeography: wrongCanonical });
   assert.ok(report.findings.some(item => item.code === "CANONICAL_PARENT_STATE_MISMATCH"));
 });
