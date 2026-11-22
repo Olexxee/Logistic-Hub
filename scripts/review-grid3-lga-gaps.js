@@ -65,7 +65,7 @@ const reviewedNameLeads = new Map([
 const unresolvedHistoricNames = [
   ["Osun", "Atakunmosa East"], ["Osun", "Atakunmosa West"],
   ["Oyo", "Atisbo"], ["Zamfara", "Birnin Magaji-Kiyaw"],
-  ["Yobe", "Tarmuwa"], ["Sokoto", "Wamakko"], ["Zamfara", "Birnin Magaji-Kiyaw"],
+  ["Yobe", "Tarmuwa"], ["Sokoto", "Wamakko"],
 ];
 
 const readJson = async path => JSON.parse(await readFile(path, "utf8"));
