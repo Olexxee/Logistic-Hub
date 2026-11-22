@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { nigeriaGeography, NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
@@ -23,6 +22,8 @@ const stateAliases = new Map([
 const reviewedNameLeads = new Map([
   ["abia|isuikwuato", "Isiukwuato"],
   ["abia|obi nwga", "Obi Ngwa"],
+  ["ekiti|ilejemeje", "Ilejemeji"],
+  ["ekiti|gbonyin", "Aiyekire (Gbonyin)"],
   ["imo|mbatoli", "Mbaitoli"],
   ["imo|onuimo", "Unuimo"],
   ["cross river|bekwarra", "Bekwara"],
@@ -51,7 +52,7 @@ const reviewedNameLeads = new Map([
 const unresolvedHistoricNames = [
   ["Osun", "Atakunmosa East"], ["Osun", "Atakunmosa West"],
   ["Oyo", "Atisbo"], ["Zamfara", "Birnin Magaji-Kiyaw"],
-  ["Yobe", "Tarmuwa"],
+  ["Yobe", "Tarmuwa"], ["Sokoto", "Wamakko"],
 ];
 
 const readJson = async path => JSON.parse(await readFile(path, "utf8"));
