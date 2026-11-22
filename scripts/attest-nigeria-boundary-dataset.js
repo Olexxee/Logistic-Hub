@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { prisma } from "../src/db/prisma.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
+import { prepareNigeriaBoundaryImport } from "../src/modules/geography/nigeria-boundary-import.js";
 import {
   buildNigeriaBoundaryAttestationReport,
   nigeriaBoundaryAttestationReportDigest,
@@ -31,6 +32,7 @@ async function loadContext(client) {
     throw new Error("Downloaded GRID3 files do not match their manifest SHA-256 hashes.");
   }
   const sourceVersion = `${stateHash}-${lgaHash}`;
+  const imported = prepareNigeriaBoundaryImport({ statesRaw, lgasRaw, manifest });
   const dataset = await client.administrativeBoundaryDataset.findUnique({
     where: { sourceKey_sourceVersion: { sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES", sourceVersion } },
   });
@@ -44,7 +46,7 @@ async function loadContext(client) {
   const canonicalLgas = canonicalStates.flatMap(state => state.lgas);
   const expectedCanonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
   const report = buildNigeriaBoundaryAttestationReport({
-    dataset, features, stateMappings, lgaMappings,
+    dataset, features, sourceFeatures: imported.features, stateMappings, lgaMappings,
     canonicalStates, canonicalLgas, expectedCanonicalSnapshotKey,
   });
   return { dataset, report, digest: nigeriaBoundaryAttestationReportDigest(report) };
