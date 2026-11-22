@@ -39,7 +39,7 @@ After reviewing the full report, an active ADMIN reviewer must explicitly attest
 node scripts/attest-nigeria-boundary-dataset.js --approve --reviewer-user-id=<ACTIVE_ADMIN_ID> --report-sha256=<REVIEWED_REPORT_SHA256>
 ```
 
-The approval command reloads the dataset and mappings inside a serializable transaction, recomputes the report digest, checks that it is still eligible and confirms the reviewer is an active ADMIN. It refuses stale digests or any findings. The database triggers clear the attestation if a feature or mapping is subsequently inserted, updated or deleted.
+The approval command confirms the reviewer is an active ADMIN and uses a conditional update inside a serializable transaction, matching the dataset's exact `updatedAt`, source version and pre-approval status captured when the report was generated. Database triggers update the dataset timestamp and clear the attestation whenever a feature or mapping is inserted, updated or deleted. If the snapshot changed after review, the conditional update affects no row and approval fails.
 
 ## Coordinate resolution
 
