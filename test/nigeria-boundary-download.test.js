@@ -60,7 +60,7 @@ test("requires every downloaded feature to match the requested ObjectID inventor
     { properties: { OBJECTID: 2 } },
   ];
   verifyDownloadedObjectIds(features, "OBJECTID", ["1", "2"], "states");
-  assert.throws(() => verifyDownloadedObjectIds(features.slice(0, 1), "OBJECTID", ["1", "2"], "states"), /does not match/);
+  assert.throws(() => verifyDownloadedObjectIds(features.slice(0, 1), "OBJECTID", ["1", "2"], "states"), /inventory changed during acquisition/);
   assert.throws(() => verifyDownloadedObjectIds([
     ...features,
     { properties: { OBJECTID: 2 } },
