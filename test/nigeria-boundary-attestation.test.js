@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import {
+  buildNigeriaBoundaryAttestationReport,
+  nigeriaBoundaryAttestationReportDigest,
+} from "../src/modules/geography/nigeria-boundary-attestation.js";
+
+const polygon = (west, south, east, north) => ({
+  type: "Polygon",
+  coordinates: [[
+    [west, south], [east, south], [east, north],
+    [west, north], [west, south],
+  ]],
+});
+const stable = value => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+const hash = value => createHash("sha256").update(stable(value)).digest("hex");
+
+function fixture(overrides = {}) {
+  const stateGeometry = polygon(3, 4, 5, 6);
+  const lgaGeometry = polygon(3.5, 4.5, 4.5, 5.5);
+  const dataset = {
+    id: "dataset-1", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+    sourceVersion: `${"a".repeat(64)}-${"b".repeat(64)}`,
+    sourceName: "GRID3 Nigeria", sourceUrl: "https://grid3.gov.ng/",
+    license: "CC BY 4.0", attribution: "GRID3 / source attribution",
+    retrievedAt: new Date("2026-11-21T00:00:00.000Z"),
+    manifest: { files: { states: { sha256: "a".repeat(64) }, lgas: { sha256: "b".repeat(64) } } },
+    verificationStatus: "PENDING",
+  };
+  const features = [
+    { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceFeatureId: "S1", sourceCode: "01", parentSourceCode: null, geometry: stateGeometry, geometrySha256: hash(stateGeometry) },
+    { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceFeatureId: "L1", sourceCode: "001", parentSourceCode: "01", geometry: lgaGeometry, geometrySha256: hash(lgaGeometry) },
+  ];
+  const stateMappings = [{
+    id: "state-map", datasetId: dataset.id, featureId: "state-feature",
+    stateId: "state-1", canonicalSnapshotKey: "canonical-v1",
+    reviewStatus: "APPROVED", mappingMethod: "documented-crosswalk",
+    evidence: { source: "authoritative-crosswalk" },
+    reviewedByUserId: "admin-1", reviewedAt: new Date("2026-11-21T00:00:00.000Z"),
+  }];
+  const lgaMappings = [{
+    id: "lga-map", datasetId: dataset.id, featureId: "lga-feature",
+    stateId: "state-1", lgaId: "lga-1", canonicalSnapshotKey: "canonical-v1",
+    reviewStatus: "APPROVED", mappingMethod: "documented-crosswalk",
+    evidence: { source: "authoritative-crosswalk" },
+    reviewedByUserId: "admin-1", reviewedAt: new Date("2026-11-21T00:00:00.000Z"),
+  }];
+  return {
+    dataset, features, stateMappings, lgaMappings,
+    canonicalStates: [{ id: "state-1" }],
+    canonicalLgas: [{ id: "lga-1", stateId: "state-1" }],
+    expectedCanonicalSnapshotKey: "canonical-v1",
+    expected: { states: 1, lgas: 1 },
+    ...overrides,
+  };
+}
+
+test("builds an attestation review candidate only from valid geometry and approved mappings", () => {
+  const report = buildNigeriaBoundaryAttestationReport(fixture());
+  assert.equal(report.outcome, "READY_FOR_HUMAN_ATTESTATION");
+  assert.equal(report.counts.geometryValidated, 2);
+  assert.equal(report.findings.length, 0);
+  assert.equal(report.scope.datasetAttestationPerformed, false);
+  assert.match(nigeriaBoundaryAttestationReportDigest(report), /^[0-9a-f]{64}$/);
+});
+
+test("rejects a feature when its stored geometry digest is stale", () => {
+  const input = fixture();
+  input.features[1].geometrySha256 = "0".repeat(64);
+  const report = buildNigeriaBoundaryAttestationReport(input);
+  assert.ok(report.findings.some(row => row.code === "FEATURE_GEOMETRY_HASH_MISMATCH"));
+  assert.equal(report.outcome, "REVIEW_REQUIRED");
+});
+
+test("rejects an LGA geometry extending outside its mapped parent State", () => {
+  const input = fixture();
+  input.features[1].geometry = polygon(4.5, 5.5, 5.5, 6.5);
+  input.features[1].geometrySha256 = hash(input.features[1].geometry);
+  const report = buildNigeriaBoundaryAttestationReport(input);
+  assert.ok(report.findings.some(row => row.code === "LGA_GEOMETRY_OUTSIDE_PARENT_STATE"));
+  assert.equal(report.outcome, "REVIEW_REQUIRED");
+});
+
+test("rejects pending canonical identity mappings", () => {
+  const input = fixture();
+  input.lgaMappings[0].reviewStatus = "PENDING";
+  const report = buildNigeriaBoundaryAttestationReport(input);
+  assert.ok(report.findings.some(row => row.code === "IDENTITY_LGA_MAPPING_NOT_APPROVED"));
+  assert.equal(report.outcome, "REVIEW_REQUIRED");
+});
+
+test("report digest is independent of report generation timestamp", () => {
+  const first = buildNigeriaBoundaryAttestationReport(fixture());
+  const second = { ...first, generatedAt: "2030-01-01T00:00:00.000Z" };
+  assert.equal(nigeriaBoundaryAttestationReportDigest(first), nigeriaBoundaryAttestationReportDigest(second));
+});
