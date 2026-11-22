@@ -7,6 +7,7 @@ import { prepareNigeriaBoundaryImport } from "../src/modules/geography/nigeria-b
 import {
   buildNigeriaBoundaryAttestationReport,
   nigeriaBoundaryAttestationReportDigest,
+  nigeriaCanonicalGeographySnapshotDigest,
 } from "../src/modules/geography/nigeria-boundary-attestation.js";
 
 const directory = resolve(process.cwd(), "data/reference/nigeria");
@@ -41,7 +42,7 @@ async function loadContext(client) {
     client.administrativeBoundaryFeature.findMany({ where: { datasetId: dataset.id } }),
     client.administrativeBoundaryStateMapping.findMany({ where: { datasetId: dataset.id } }),
     client.administrativeBoundaryLgaMapping.findMany({ where: { datasetId: dataset.id } }),
-    client.state.findMany({ where: { country: { code: "NG" } }, include: { lgas: true } }),
+    client.state.findMany({ where: { country: { code: "NG" } }, include: { lgas: true, country: { select: { code: true } } } }),
   ]);
   const canonicalLgas = canonicalStates.flatMap(state => state.lgas);
   const expectedCanonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
@@ -73,6 +74,16 @@ async function main() {
   }
 
   await prisma.$transaction(async tx => {
+    const currentCanonicalStates = await tx.state.findMany({
+      where: { country: { code: "NG" } },
+      include: { lgas: true, country: { select: { code: true } } },
+    });
+    const currentCanonicalSnapshotDigest = nigeriaCanonicalGeographySnapshotDigest({
+      canonicalStates: currentCanonicalStates,
+    });
+    if (currentCanonicalSnapshotDigest !== context.report.canonicalSnapshotDigest) {
+      throw new Error("Canonical Nigerian geography changed after report generation. Regenerate and review the report before attesting.");
+    }
     const reviewer = await tx.user.findFirst({
       where: { id: reviewerUserId, role: "ADMIN", status: "ACTIVE" },
       select: { id: true },
