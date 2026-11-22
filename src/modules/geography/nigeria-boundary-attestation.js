@@ -87,6 +87,8 @@ export function buildNigeriaBoundaryAttestationReport({
   const rows = features.filter(row => row.datasetId === dataset?.id);
   const states = rows.filter(row => row.level === "STATE");
   const lgas = rows.filter(row => row.level === "LGA");
+  const unsupportedFeatures = rows.filter(row => !["STATE", "LGA"].includes(row.level));
+  if (unsupportedFeatures.length) findings.push({ code: "UNSUPPORTED_FEATURE_LEVELS", featureIds: unsupportedFeatures.map(row => row.id) });
   if (states.length !== expected.states) findings.push({ code: "STATE_FEATURE_COUNT_MISMATCH", expected: expected.states, actual: states.length });
   if (lgas.length !== expected.lgas) findings.push({ code: "LGA_FEATURE_COUNT_MISMATCH", expected: expected.lgas, actual: lgas.length });
 
@@ -110,6 +112,7 @@ export function buildNigeriaBoundaryAttestationReport({
     .map(row => [row.featureId, row]));
 
   let geometryCount = 0;
+  const validGeometryIds = new Set();
   for (const feature of rows) {
     const validation = validateServiceZoneBoundary(feature.geometry);
     if (!validation.valid) {
@@ -117,6 +120,7 @@ export function buildNigeriaBoundaryAttestationReport({
       continue;
     }
     geometryCount += 1;
+    validGeometryIds.add(feature.id);
     const actualGeometryHash = sha256(stable(feature.geometry));
     if (feature.geometrySha256 !== actualGeometryHash) {
       findings.push({ code: "FEATURE_GEOMETRY_HASH_MISMATCH", featureId: feature.id });
@@ -131,6 +135,7 @@ export function buildNigeriaBoundaryAttestationReport({
       continue;
     }
     const parentFeature = parents[0];
+    if (!validGeometryIds.has(feature.id) || !validGeometryIds.has(parentFeature.id)) continue;
     const lgaMapping = approvedLgaMappings.get(feature.id);
     const stateMapping = approvedStateByFeature.get(parentFeature.id);
     if (!lgaMapping || !stateMapping || lgaMapping.stateId !== stateMapping.stateId) {
