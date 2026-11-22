@@ -894,22 +894,26 @@ model LGA {
 }
 
 model AdministrativeBoundaryDataset {
-  id            String   @id @default(cuid())
-  sourceKey     String
-  sourceVersion String
-  sourceName    String
-  sourceUrl     String?
-  license       String
-  attribution   String
-  retrievedAt   DateTime
-  manifest      Json
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id                       String   @id @default(cuid())
+  sourceKey                String
+  sourceVersion            String
+  sourceName               String
+  sourceUrl                String?
+  license                  String
+  attribution              String
+  retrievedAt              DateTime
+  manifest                 Json
+  verificationStatus       String   @default("PENDING")
+  verificationReportSha256 String?
+  verifiedAt               DateTime?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 
   features AdministrativeBoundaryFeature[]
 
   @@unique([sourceKey, sourceVersion])
   @@index([sourceKey, retrievedAt])
+  @@index([sourceKey, verificationStatus])
   @@map("administrative_boundary_datasets")
 }
 
