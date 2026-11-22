@@ -16,6 +16,13 @@ const parse = (bytes, label) => {
   try { return JSON.parse(bytes.toString("utf8")); }
   catch { throw new Error(`${label}: invalid JSON.`); }
 };
+const parseFeatureCollection = (bytes, label) => {
+  const collection = parse(bytes, label);
+  if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
+    throw new Error(`${label}: expected a GeoJSON FeatureCollection.`);
+  }
+  return collection.features;
+};
 
 async function main() {
   const [grid3ManifestBytes, ochaManifestBytes] = await Promise.all([
@@ -47,10 +54,10 @@ async function main() {
     }
   }
 
-  const grid3States = parse(grid3StateBytes, "GRID3 States").features;
-  const grid3Lgas = parse(grid3LgaBytes, "GRID3 LGAs").features;
-  const ochaStates = parse(ochaStateBytes, "OCHA States").features;
-  const ochaLgas = parse(ochaLgaBytes, "OCHA LGAs").features;
+  const grid3States = parseFeatureCollection(grid3StateBytes, "GRID3 States");
+  const grid3Lgas = parseFeatureCollection(grid3LgaBytes, "GRID3 LGAs");
+  const ochaStates = parseFeatureCollection(ochaStateBytes, "OCHA States");
+  const ochaLgas = parseFeatureCollection(ochaLgaBytes, "OCHA LGAs");
   const expectedCounts = [
     ["GRID3 States", grid3States, 37],
     ["GRID3 LGAs", grid3Lgas, 774],
