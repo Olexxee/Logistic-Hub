@@ -607,6 +607,7 @@ model User {
   receivedHubIntakes HubIntakeRecord[] @relation("HubIntakeReceiver")
   reviewedAdministrativeBoundaryStateMappings AdministrativeBoundaryStateMapping[] @relation("AdministrativeBoundaryStateMappingReviewer")
   reviewedAdministrativeBoundaryLgaMappings AdministrativeBoundaryLgaMapping[] @relation("AdministrativeBoundaryLgaMappingReviewer")
+  verifiedAdministrativeBoundaryDatasets AdministrativeBoundaryDataset[] @relation("AdministrativeBoundaryDatasetVerifier")
   recordedHubIntakePackageAttributions HubIntakePackageAttribution[] @relation("HubIntakePackageAttributionRecorder")
   recordedHubCustodyPackageEvents HubCustodyPackageEvent[] @relation("HubCustodyPackageEventActor")
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
@@ -894,22 +895,29 @@ model LGA {
 }
 
 model AdministrativeBoundaryDataset {
-  id            String   @id @default(cuid())
-  sourceKey     String
-  sourceVersion String
-  sourceName    String
-  sourceUrl     String?
-  license       String
-  attribution   String
-  retrievedAt   DateTime
-  manifest      Json
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id                       String   @id @default(cuid())
+  sourceKey                String
+  sourceVersion            String
+  sourceName               String
+  sourceUrl                String?
+  license                  String
+  attribution              String
+  retrievedAt              DateTime
+  manifest                 Json
+  verificationStatus       String   @default("PENDING")
+  verificationReportSha256 String?
+  verifiedAt               DateTime?
+  verifiedByUserId         String?
+  verificationRevision     Int      @default(0)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 
   features AdministrativeBoundaryFeature[]
+  verifiedBy User? @relation("AdministrativeBoundaryDatasetVerifier", fields: [verifiedByUserId], references: [id], onDelete: Restrict)
 
   @@unique([sourceKey, sourceVersion])
   @@index([sourceKey, retrievedAt])
+  @@index([sourceKey, verificationStatus])
   @@map("administrative_boundary_datasets")
 }
 
