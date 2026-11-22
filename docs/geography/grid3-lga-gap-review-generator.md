@@ -34,4 +34,4 @@ It writes `data/reference/nigeria/grid3-lga-gap-review.json`. Override the desti
 
 Every proposed row is marked `PENDING_HUMAN_REVIEW`. A reviewer must verify the exact GRID3 feature, source code, canonical target, parent State, and authoritative evidence before adding it to the explicit crosswalk. The report is a review aid, not an input to booking or dataset attestation.
 
-The current curated alias list includes the previously researched candidates. It intentionally leaves the unresolved canonical counterparts (including Atakunmosa East/West, Atisbo, Birnin Magaji-Kiyaw, Tarmuwa, and Wamakko) visible for manual investigation.
+The current curated alias list includes the previously researched candidates. It intentionally leaves the unresolved canonical counterparts (including Atakunmosa East/West, Atisbo, Birnin Magaji-Kiyaw, Tarmuwa, Wamakko, Obi Nwga, Munya, and the Obio/Akpor vs Obia/Akpor label discrepancy) visible for manual investigation.
