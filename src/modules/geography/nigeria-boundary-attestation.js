@@ -64,7 +64,7 @@ function geometrySnapshotDigest({ dataset, features, stateMappings, lgaMappings 
  * It does not approve mappings or mutate the database.
  */
 export function buildNigeriaBoundaryAttestationReport({
-  dataset, features = [], stateMappings = [], lgaMappings = [],
+  dataset, features = [], sourceFeatures = [], stateMappings = [], lgaMappings = [],
   canonicalStates = [], canonicalLgas = [], expectedCanonicalSnapshotKey,
   expected = { states: 37, lgas: 774 },
 }) {
@@ -85,6 +85,30 @@ export function buildNigeriaBoundaryAttestationReport({
     findings.push({ code: "DATASET_MANIFEST_VERSION_MISMATCH" });
   }
   const rows = features.filter(row => row.datasetId === dataset?.id);
+  if (!Array.isArray(sourceFeatures) || sourceFeatures.length !== expected.states + expected.lgas) {
+    findings.push({ code: "SOURCE_RELEASE_FEATURE_SNAPSHOT_REQUIRED", expected: expected.states + expected.lgas, actual: Array.isArray(sourceFeatures) ? sourceFeatures.length : null });
+  } else {
+    const sourceByKey = new Map(sourceFeatures.map(row => [`${row.level}:${row.sourceFeatureId}`, row]));
+    const storedKeys = new Set();
+    for (const row of rows) {
+      const key = `${row.level}:${row.sourceFeatureId}`;
+      if (storedKeys.has(key)) findings.push({ code: "DUPLICATE_STORED_SOURCE_FEATURE", featureId: row.id, sourceFeatureId: row.sourceFeatureId, level: row.level });
+      storedKeys.add(key);
+      const source = sourceByKey.get(key);
+      if (!source) {
+        findings.push({ code: "STORED_FEATURE_NOT_IN_SOURCE_RELEASE", featureId: row.id, sourceFeatureId: row.sourceFeatureId, level: row.level });
+        continue;
+      }
+      if (row.sourceName !== source.sourceName || row.sourceCode !== source.sourceCode ||
+          row.parentSourceCode !== source.parentSourceCode ||
+          row.geometrySha256 !== source.geometrySha256) {
+        findings.push({ code: "STORED_FEATURE_DIFFERS_FROM_SOURCE_RELEASE", featureId: row.id, sourceFeatureId: row.sourceFeatureId, level: row.level });
+      }
+    }
+    for (const [key, source] of sourceByKey) {
+      if (!storedKeys.has(key)) findings.push({ code: "SOURCE_FEATURE_NOT_IMPORTED", level: source.level, sourceFeatureId: source.sourceFeatureId });
+    }
+  }
   const states = rows.filter(row => row.level === "STATE");
   const lgas = rows.filter(row => row.level === "LGA");
   const unsupportedFeatures = rows.filter(row => !["STATE", "LGA"].includes(row.level));
