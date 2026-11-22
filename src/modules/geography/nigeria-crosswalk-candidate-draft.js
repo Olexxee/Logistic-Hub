@@ -22,6 +22,9 @@ export function buildNigeriaCrosswalkCandidateDraft({
     states: gapReview?.source?.stateSha256 ?? null,
     lgas: gapReview?.source?.lgaSha256 ?? null,
   };
+  const sourceSnapshotValid = Object.keys(EXPECTED_HASHES).every(level =>
+    legacyHashes[level] === EXPECTED_HASHES[level] && gapHashes[level] === EXPECTED_HASHES[level],
+  );
   for (const level of ["states", "lgas"]) {
     if (legacyHashes[level] !== EXPECTED_HASHES[level]) {
       findings.push(finding("LEGACY_SOURCE_HASH_MISMATCH", { level, expected: EXPECTED_HASHES[level], actual: legacyHashes[level] ?? null }));
@@ -39,8 +42,6 @@ export function buildNigeriaCrosswalkCandidateDraft({
   if (!Array.isArray(gapReview?.proposals)) findings.push(finding("LGA_GAP_PROPOSALS_MISSING"));
   if (!Array.isArray(canonicalGeography)) findings.push(finding("CANONICAL_GEOGRAPHY_INVALID"));
   if (!canonicalSource?.name || !canonicalSource?.version) findings.push(finding("CANONICAL_SOURCE_PROVENANCE_MISSING"));
-  if (legacyRecovery?.findings?.length) findings.push(finding("LEGACY_RECOVERY_HAS_FINDINGS", { count: legacyRecovery.findings.length }));
-  if (gapReview?.findings?.length) findings.push(finding("LGA_GAP_REVIEW_HAS_FINDINGS", { count: gapReview.findings.length }));
 
   const stateByCode = new Map();
   const lgaByParentAndCode = new Map();
@@ -91,7 +92,7 @@ export function buildNigeriaCrosswalkCandidateDraft({
     });
   };
 
-  for (const row of recoveryRows) {
+  for (const row of sourceSnapshotValid ? recoveryRows : []) {
     if (row.status !== "LEGACY_NAME_MATCH_UNVERIFIED") continue;
     if (row.level === "STATE") {
       const matches = stateByCode.get(row.canonicalCode) ?? [];
@@ -147,7 +148,7 @@ export function buildNigeriaCrosswalkCandidateDraft({
     });
   }
 
-  for (const row of gapReview?.proposals ?? []) {
+  for (const row of sourceSnapshotValid ? gapReview?.proposals ?? [] : []) {
     addCandidate({
       level: "LGA",
       sourceFeatureId: row.sourceFeatureId,
@@ -188,6 +189,8 @@ export function buildNigeriaCrosswalkCandidateDraft({
       unresolvedLegacyStates: legacyRecovery?.counts?.unresolvedSourceStates ?? null,
       unresolvedLegacyLgas: legacyRecovery?.counts?.unresolvedSourceLgas ?? null,
       unresolvedHistoricGapNames: gapReview?.counts?.unresolvedHistoricNames ?? null,
+      legacyRecoveryFindings: legacyRecovery?.findings?.length ?? null,
+      gapReviewFindings: gapReview?.findings?.length ?? null,
       findings: findings.length,
     },
     mappings: [],
@@ -202,6 +205,7 @@ export function buildNigeriaCrosswalkCandidateDraft({
       serviceZonesModified: false,
       namesUsedAsFinalIdentityKeys: false,
       evidenceInvented: false,
+      sourceSnapshotValidated: sourceSnapshotValid,
       note: "Candidates are reconstructed review leads only. They are intentionally stored outside mappings; copy a candidate into mappings only after independent evidence and human approval.",
     },
   };
