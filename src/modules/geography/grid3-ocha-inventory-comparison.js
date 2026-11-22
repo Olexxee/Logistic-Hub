@@ -199,7 +199,10 @@ export function compareGrid3OchaInventories({
   return {
     reportType: "GRID3_OCHA_ADMINISTRATIVE_INVENTORY_COMPARISON",
     schemaVersion: 1,
-    outcome: ambiguousStates.length || ambiguousLgas.length || missingGrid3LgaParents.length || missingOchaLgaParents.length || grid3LgaParentLabelMismatches.length || ochaLgaParentLabelMismatches.length
+    outcome: unmatchedGrid3States.length || unmatchedOchaStates.length || ambiguousStates.length ||
+      unmatchedGrid3Lgas.length || unmatchedOchaLgas.length || ambiguousLgas.length ||
+      missingGrid3LgaParents.length || missingOchaLgaParents.length ||
+      grid3LgaParentLabelMismatches.length || ochaLgaParentLabelMismatches.length
       ? "REVIEW_REQUIRED"
       : "NAME_HIERARCHY_COMPARISON_COMPLETE",
     identityVerified: false,
