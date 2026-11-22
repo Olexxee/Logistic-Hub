@@ -38,6 +38,7 @@
     "test:nigeria-boundary-download": "node --test test/nigeria-boundary-download.test.js",
     "db:download:nigeria-ocha-cod-ab": "node scripts/download-ocha-nigeria-cod-ab.js",
     "test:nigeria-ocha-cod-ab-download": "node --test test/ocha-nigeria-cod-ab-download.test.js",
+    "db:review:nigeria-grid3-lga-gaps": "node scripts/review-grid3-lga-gaps.js",
     "db:recover:nigeria-legacy-boundary-comparison": "node scripts/recover-nigeria-legacy-comparison.js",
     "test:nigeria-legacy-boundary-recovery": "node --test test/nigeria-legacy-comparison-recovery.test.js"
   },
