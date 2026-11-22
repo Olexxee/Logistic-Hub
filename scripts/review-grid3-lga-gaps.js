@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { nigeriaGeography, NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
+import { sha256NormalizedTextLineEndings } from "../src/modules/geography/grid3-source-integrity.js";
 
 const prisma = new PrismaClient();
 
@@ -120,8 +121,8 @@ async function main() {
     throw new Error(`Unexpected GRID3 feature counts: ${states.features.length} States and ${lgas.features.length} LGAs.`);
   }
   const actualHashes = {
-    states: createHash("sha256").update(stateBytes).digest("hex"),
-    lgas: createHash("sha256").update(lgaBytes).digest("hex"),
+    states: sha256NormalizedTextLineEndings(stateBytes),
+    lgas: sha256NormalizedTextLineEndings(lgaBytes),
   };
   if (actualHashes.states !== manifest.files?.states?.sha256 ||
       actualHashes.lgas !== manifest.files?.lgas?.sha256) {
