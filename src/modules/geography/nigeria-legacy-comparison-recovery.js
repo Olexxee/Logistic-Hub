@@ -94,7 +94,7 @@ export function buildLegacyNigeriaComparisonRecovery({
     const key = normalizeState(name);
     const sourceMatches = sourceStateGroups.get(key) ?? [];
     const canonicalMatches = canonicalStateGroups.get(key) ?? [];
-    const unique = Boolean(key) && sourceMatches.length === 1 && canonicalMatches.length === 1;
+    const id = sourceFeatureId(feature);\n    const unique = Boolean(key && id) && sourceStateIdGroups.get(id)?.length === 1 && sourceMatches.length === 1 && canonicalMatches.length === 1;
     if (unique) matchedCanonicalStateIds.add(canonicalMatches[0].id);
     else findings.push({
       code: sourceMatches.length > 1 ? "AMBIGUOUS_SOURCE_STATE_NAME" :
@@ -121,7 +121,7 @@ export function buildLegacyNigeriaComparisonRecovery({
     return parent ? `${normalizeState(parent.name)}|${normalize(lga.name)}` : "";
   });
   const canonicalLgaNameGroups = group(canonicalLgas, lga => normalize(lga.name));
-  const sourceLgaGroups = group(sourceLgas, feature => `${normalizeState(parentName(feature))}|${normalize(lgaName(feature))}`);
+  const sourceLgaGroups = group(sourceLgas, feature => `${normalizeState(parentName(feature))}|${normalize(lgaName(feature))}`);\n  const sourceLgaIdGroups = group(sourceLgas, feature => sourceFeatureId(feature) ?? "__MISSING_ID__");\n  for (const [id, matches] of sourceLgaIdGroups) {\n    if (id === "__MISSING_ID__" || matches.length > 1) findings.push({\n      code: id === "__MISSING_ID__" ? "SOURCE_LGA_FEATURE_ID_MISSING" : "SOURCE_LGA_FEATURE_ID_DUPLICATE",\n      sourceFeatureId: id === "__MISSING_ID__" ? null : id,\n      count: matches.length,\n    });\n  }
   const lgaRows = [];
   const matchedCanonicalLgaIds = new Set();
 
