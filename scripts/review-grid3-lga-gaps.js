@@ -59,13 +59,12 @@ const reviewedNameLeads = new Map([
   ["kebbi|bagudu", "Bagudo"],
   ["plateau|barkin ladi", "Barikin Ladi"],
   ["rivers|emuoha", "Emohua"],
-  ["rivers|obio akpor", "Obio-Akpor"],
 ]);
 
 const unresolvedHistoricNames = [
   ["Osun", "Atakunmosa East"], ["Osun", "Atakunmosa West"],
   ["Oyo", "Atisbo"], ["Zamfara", "Birnin Magaji-Kiyaw"],
-  ["Yobe", "Tarmuwa"], ["Sokoto", "Wamakko"],
+  ["Yobe", "Tarmuwa"], ["Sokoto", "Wamakko"], ["Rivers", "Obio/Akpor"],
 ];
 
 const readJson = async path => JSON.parse(await readFile(path, "utf8"));
