@@ -13,8 +13,8 @@ async function main() {
   const draft = JSON.parse(await readFile(inputPath, "utf8"));
   const register = buildNigeriaCrosswalkEvidenceRegister(draft);
   const validation = validateNigeriaCrosswalkEvidenceRegister(register);
-  await writeFile(outputPath, \`\${JSON.stringify(register, null, 2)}\n\`, "utf8");
-  await writeFile(validationPath, \`\${JSON.stringify(validation, null, 2)}\n\`, "utf8");
+  await writeFile(outputPath, JSON.stringify(register, null, 2) + "\n", "utf8");
+  await writeFile(validationPath, JSON.stringify(validation, null, 2) + "\n", "utf8");
   console.log(JSON.stringify({ outputPath, validationPath, outcome: register.outcome, counts: register.counts, validation: validation.outcome }, null, 2));
   if (register.outcome !== "EVIDENCE_REGISTER_READY_FOR_HUMAN_RESEARCH" || validation.findings.length) process.exitCode = 2;
 }
