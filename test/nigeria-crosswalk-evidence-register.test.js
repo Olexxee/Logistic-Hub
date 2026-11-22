@@ -1,3 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -105,4 +110,33 @@ test("rejects attempts to mark an entry verified or approved", () => {
   register.entries[0].approvalEligible = true;
   const validation = validateNigeriaCrosswalkEvidenceRegister(register);
   assert.ok(validation.findings.some(item => item.code === "EVIDENCE_REGISTER_CANNOT_ASSERT_VERIFICATION_OR_APPROVAL"));
+});
+
+
+test("CLI writes parseable JSON evidence and validation artifacts", async () => {
+  const directory = await mkdtemp(resolve(tmpdir(), "nigeria-crosswalk-evidence-"));
+  const inputPath = resolve(directory, "candidate-draft.json");
+  const outputPath = resolve(directory, "evidence-register.json");
+  const validationPath = resolve(directory, "validation.json");
+  const scriptPath = fileURLToPath(new URL("../scripts/build-nigeria-crosswalk-evidence-register.js", import.meta.url));
+
+  try {
+    await writeFile(inputPath, JSON.stringify(makeDraft()), "utf8");
+    const result = spawnSync(process.execPath, [
+      scriptPath,
+      "--input=" + inputPath,
+      "--output=" + outputPath,
+      "--validation=" + validationPath,
+    ], { cwd: process.cwd(), encoding: "utf8" });
+
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const register = JSON.parse(await readFile(outputPath, "utf8"));
+    const validation = JSON.parse(await readFile(validationPath, "utf8"));
+    assert.equal(register.outcome, "EVIDENCE_REGISTER_READY_FOR_HUMAN_RESEARCH");
+    assert.equal(register.entries.length, 811);
+    assert.equal(validation.outcome, "EVIDENCE_REGISTER_STRUCTURE_VALID");
+    assert.equal(validation.counts.findings, 0);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
