@@ -8,11 +8,11 @@ const hashes = {
 };
 const fixture = {
   stateFeatureCollection: { type: "FeatureCollection", features: [
-    { properties: { uniq_id: "S1", statename: "Abia" } },
+    { properties: { uniq_id: "S1", statename: "Abia", statecode: "AB" } },
     { properties: { uniq_id: "S2", statename: "Osun" } },
   ] },
   lgaFeatureCollection: { type: "FeatureCollection", features: [
-    { properties: { uniq_id: "L1", statename: "Abia", lganame: "Aba North" } },
+    { properties: { uniq_id: "L1", statename: "Abia", lganame: "Aba North", lgacode: "AB-01" } },
     { properties: { uniq_id: "L2", statename: "Osun", lganame: "Ayedire" } },
   ] },
   manifest: { dataset: "GRID3 Nigeria", retrievedAt: "2026-11-18T05:12:33.713Z", files: {
@@ -35,6 +35,9 @@ test("reconstructs unique historical name matches as explicitly unverified candi
   assert.equal(report.counts.reconstructedLgaCandidates, 1);
   assert.equal(report.counts.unresolvedSourceLgas, 1);
   assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").canonicalRecordId, "LG1");
+  assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").sourceCode, "AB-01");
+  assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").canonicalCode, "AB-01");
+  assert.equal(report.rows.find(row => row.sourceFeatureId === "S1").sourceCode, "AB");
   assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").status, "LEGACY_NAME_MATCH_UNVERIFIED");
   assert.equal(report.rows.find(row => row.sourceFeatureId === "L2").status, "UNRESOLVED");
   assert.equal(report.safety.crosswalkGenerated, false);
@@ -88,4 +91,28 @@ test("does not emit candidates without unique source feature identifiers", () =>
   });
   assert.equal(report.rows.find(row => row.sourceName === "Abia").status, "UNRESOLVED");
   assert.ok(report.findings.some(item => item.code === "SOURCE_STATE_FEATURE_ID_MISSING"));
+});
+
+test("rejects duplicate LGA source feature IDs instead of emitting candidates", () => {
+  const report = buildLegacyNigeriaComparisonRecovery({
+    ...fixture,
+    lgaFeatureCollection: { type: "FeatureCollection", features: [
+      ...fixture.lgaFeatureCollection.features,
+      { properties: { uniq_id: "L1", statename: "Abia", lganame: "Aba South" } },
+    ] },
+  });
+  assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").status, "UNRESOLVED");
+  assert.ok(report.findings.some(item => item.code === "SOURCE_LGA_FEATURE_ID_DUPLICATE"));
+});
+
+test("rejects duplicate State source feature IDs instead of emitting candidates", () => {
+  const report = buildLegacyNigeriaComparisonRecovery({
+    ...fixture,
+    stateFeatureCollection: { type: "FeatureCollection", features: [
+      ...fixture.stateFeatureCollection.features,
+      { properties: { uniq_id: "S1", statename: "Abia" } },
+    ] },
+  });
+  assert.equal(report.rows.find(row => row.sourceFeatureId === "S1").status, "UNRESOLVED");
+  assert.ok(report.findings.some(item => item.code === "SOURCE_STATE_FEATURE_ID_DUPLICATE"));
 });
