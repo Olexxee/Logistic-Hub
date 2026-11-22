@@ -21,6 +21,26 @@ Administrative identity and operational coverage are independent:
 
 The database check constraint requires the attestation fields to be present only for VERIFIED datasets. The feature/mapping data must be treated as immutable after attestation; any future mutation path must invalidate the attestation before changing the data. Do not manually set the status to VERIFIED.
 
+## Controlled dataset attestation
+
+Run the review report after importing the exact GRID3 release and approving all 37 State and 774 LGA identity mappings:
+
+```bash
+npm run db:attest:nigeria-boundaries
+```
+
+The command verifies the downloaded source-file hashes against the manifest, selects the exact dataset version, checks every stored geometry with the repository's Polygon/MultiPolygon topology validator, checks stored geometry digests, validates mapping provenance/reviewer metadata and canonical parent hierarchy, and screens every LGA ring vertex and segment midpoint against its mapped parent State polygon. It emits a report SHA-256 and never writes an attestation.
+
+The LGA containment check is a screening check, not a formal mathematical proof that every edge is contained. A report can only become a human-attestation candidate; it does not certify legal boundaries.
+
+After reviewing the full report, an active ADMIN reviewer must explicitly attest to that exact report digest:
+
+```bash
+node scripts/attest-nigeria-boundary-dataset.js --approve --reviewer-user-id=<ACTIVE_ADMIN_ID> --report-sha256=<REVIEWED_REPORT_SHA256>
+```
+
+The approval command reloads the dataset and mappings inside a serializable transaction, recomputes the report digest, checks that it is still eligible and confirms the reviewer is an active ADMIN. It refuses stale digests or any findings. The database triggers clear the attestation if a feature or mapping is subsequently inserted, updated or deleted.
+
 ## Coordinate resolution
 
 `prepareNigeriaAdministrativeBoundaries` validates the dataset gate, mapping completeness, source hierarchy and each Polygon/MultiPolygon geometry before preparing it for lookups.
