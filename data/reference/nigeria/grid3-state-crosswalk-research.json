@@ -1,0 +1,1178 @@
+{
+  "reportType": "NIGERIA_GRID3_STATE_CROSSWALK_RESEARCH",
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-22T06:10:28.979Z",
+  "outcome": "STATE_NAME_LEVEL_RESEARCH_COMPLETE_PENDING_HUMAN_REVIEW",
+  "source": {
+    "sourceKey": "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+    "sourceVersion": "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4-e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9",
+    "hashes": {
+      "states": "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4",
+      "lgas": "e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9"
+    }
+  },
+  "canonical": {
+    "name": "Nigeria Administrative Divisions Dataset",
+    "version": "2026.06",
+    "databaseSnapshotSha256": "25106e522e8cc6fe66f72724e88253f927692fecf02b46c060bc2a1bbc1006cc"
+  },
+  "counts": {
+    "sourceStateCandidates": 37,
+    "uniqueSourceFeatures": 37,
+    "uniqueCanonicalTargets": 37,
+    "nameLevelCorroborated": 37,
+    "pendingHumanReview": 37,
+    "boundaryIdentityVerified": 0,
+    "approvalEligible": 0
+  },
+  "supportingSources": [
+    {
+      "publisher": "Federal Ministry of Justice, Nigeria",
+      "title": "Constitution of the Federal Republic of Nigeria",
+      "url": "https://justice.gov.ng/wp-content/uploads/2020/09/Nigerian-Constitution.pdf",
+      "supports": [
+        "Section 3(1): 36 named States",
+        "Section 3(2)-(4): State areas and Federal Capital Territory, Abuja"
+      ],
+      "limitation": "The retrieved edition predates the Fifth Alteration; used only for the unchanged list of 36 States and the FCT framework, not current LGA naming."
+    },
+    {
+      "publisher": "Independent National Electoral Commission (INEC)",
+      "title": "State Offices & Resident Electoral Commissioners",
+      "url": "https://www.inecnigeria.org/about/state-offices/",
+      "supports": [
+        "Official directory identifies 36 States and FCT (37 offices)",
+        "Lists the State offices and FCT office by name"
+      ],
+      "limitation": "Administrative directory corroborates current institutional naming; it does not establish GRID3 polygon equivalence."
+    }
+  ],
+  "entries": [
+    {
+      "reviewKey": "STATE:1187",
+      "source": {
+        "featureId": "1187",
+        "code": "CR",
+        "name": "Cross River"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG009",
+        "code": "NG-CR",
+        "name": "Cross River",
+        "databaseId": "cmwg8679n0056wb5s1sccozxk"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "cross river",
+        "normalizedCanonicalName": "cross river",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1175",
+      "source": {
+        "featureId": "1175",
+        "code": "FC",
+        "name": "Fct"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG015",
+        "code": "NG-FC",
+        "name": "Federal Capital Territory",
+        "databaseId": "cmwg86ax6008hwb5slu6wog8y"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "fct",
+        "normalizedCanonicalName": "federal capital territory",
+        "result": "ABBREVIATION_WITH_CONSTITUTIONAL_FCT_CONTEXT"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1190",
+      "source": {
+        "featureId": "1190",
+        "code": "OG",
+        "name": "Ogun"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG028",
+        "code": "NG-OG",
+        "name": "Ogun",
+        "databaseId": "cmwg86hq400h7wb5stpkbvpc0"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "ogun",
+        "normalizedCanonicalName": "ogun",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1191",
+      "source": {
+        "featureId": "1191",
+        "code": "OY",
+        "name": "Oyo"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG031",
+        "code": "NG-OY",
+        "name": "Oyo",
+        "databaseId": "cmwg86jcf00j9wb5sq9wnkfvi"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "oyo",
+        "normalizedCanonicalName": "oyo",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1177",
+      "source": {
+        "featureId": "1177",
+        "code": "SO",
+        "name": "Sokoto"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG034",
+        "code": "NG-SO",
+        "name": "Sokoto",
+        "databaseId": "cmwg86kyc00lgwb5snmatdb65"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "sokoto",
+        "normalizedCanonicalName": "sokoto",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1178",
+      "source": {
+        "featureId": "1178",
+        "code": "ZA",
+        "name": "Zamfara"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG037",
+        "code": "NG-ZA",
+        "name": "Zamfara",
+        "databaseId": "cmwg86mbd00n6wb5sx19ik0kp"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "zamfara",
+        "normalizedCanonicalName": "zamfara",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1179",
+      "source": {
+        "featureId": "1179",
+        "code": "LA",
+        "name": "Lagos"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG025",
+        "code": "NG-LA",
+        "name": "Lagos",
+        "databaseId": "cmwg86gcs00ffwb5s7i59ntaj"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "lagos",
+        "normalizedCanonicalName": "lagos",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1193",
+      "source": {
+        "featureId": "1193",
+        "code": "AK",
+        "name": "Akwa Ibom"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG003",
+        "code": "NG-AK",
+        "name": "Akwa Ibom",
+        "databaseId": "cmwg863d30018wb5sa3vf7yfh"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "akwa ibom",
+        "normalizedCanonicalName": "akwa ibom",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1194",
+      "source": {
+        "featureId": "1194",
+        "code": "BY",
+        "name": "Bayelsa"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG006",
+        "code": "NG-BY",
+        "name": "Bayelsa",
+        "databaseId": "cmwg8656r003ewb5sehyke2na"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "bayelsa",
+        "normalizedCanonicalName": "bayelsa",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1195",
+      "source": {
+        "featureId": "1195",
+        "code": "ON",
+        "name": "Ondo"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG029",
+        "code": "NG-ON",
+        "name": "Ondo",
+        "databaseId": "cmwg86i7300htwb5s9osofgsl"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "ondo",
+        "normalizedCanonicalName": "ondo",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1196",
+      "source": {
+        "featureId": "1196",
+        "code": "DE",
+        "name": "Delta"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG010",
+        "code": "NG-DE",
+        "name": "Delta",
+        "databaseId": "cmwg867yf005qwb5swb20za6l"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "delta",
+        "normalizedCanonicalName": "delta",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1197",
+      "source": {
+        "featureId": "1197",
+        "code": "RI",
+        "name": "Rivers"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG033",
+        "code": "NG-RI",
+        "name": "Rivers",
+        "databaseId": "cmwg86ki200krwb5s8jqasdnk"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "rivers",
+        "normalizedCanonicalName": "rivers",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1182",
+      "source": {
+        "featureId": "1182",
+        "code": "KW",
+        "name": "Kwara"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG024",
+        "code": "NG-KW",
+        "name": "Kwara",
+        "databaseId": "cmwg86fvz00exwb5sml5stamn"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "kwara",
+        "normalizedCanonicalName": "kwara",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1183",
+      "source": {
+        "featureId": "1183",
+        "code": "KO",
+        "name": "Kogi"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG023",
+        "code": "NG-KO",
+        "name": "Kogi",
+        "databaseId": "cmwg86fg200eawb5sjbomao9z"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "kogi",
+        "normalizedCanonicalName": "kogi",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1184",
+      "source": {
+        "featureId": "1184",
+        "code": "BE",
+        "name": "Benue"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG007",
+        "code": "NG-BE",
+        "name": "Benue",
+        "databaseId": "cmwg865vp003owb5sbh94qotn"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "benue",
+        "normalizedCanonicalName": "benue",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1151",
+      "source": {
+        "featureId": "1151",
+        "code": "BR",
+        "name": "Borno"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG008",
+        "code": "NG-BO",
+        "name": "Borno",
+        "databaseId": "cmwg866kq004dwb5sbmfxz7xn"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "borno",
+        "normalizedCanonicalName": "borno",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1160",
+      "source": {
+        "featureId": "1160",
+        "code": "KT",
+        "name": "Katsina"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG021",
+        "code": "NG-KT",
+        "name": "Katsina",
+        "databaseId": "cmwg86ebe00cnwb5sijg0sfum"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "katsina",
+        "normalizedCanonicalName": "katsina",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1161",
+      "source": {
+        "featureId": "1161",
+        "code": "PL",
+        "name": "Plateau"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG032",
+        "code": "NG-PL",
+        "name": "Plateau",
+        "databaseId": "cmwg86k1500k8wb5st8dbsds1"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "plateau",
+        "normalizedCanonicalName": "plateau",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1162",
+      "source": {
+        "featureId": "1162",
+        "code": "ED",
+        "name": "Edo"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG012",
+        "code": "NG-ED",
+        "name": "Edo",
+        "databaseId": "cmwg869at006wwb5sc6vs2yc5"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "edo",
+        "normalizedCanonicalName": "edo",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1163",
+      "source": {
+        "featureId": "1163",
+        "code": "JI",
+        "name": "Jigawa"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG018",
+        "code": "NG-JI",
+        "name": "Jigawa",
+        "databaseId": "cmwg86cpg009vwb5sip23ihhp"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "jigawa",
+        "normalizedCanonicalName": "jigawa",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1165",
+      "source": {
+        "featureId": "1165",
+        "code": "AN",
+        "name": "Anambra"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG004",
+        "code": "NG-AN",
+        "name": "Anambra",
+        "databaseId": "cmwg8641n0025wb5s9rm69n34"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "anambra",
+        "normalizedCanonicalName": "anambra",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1166",
+      "source": {
+        "featureId": "1166",
+        "code": "KN",
+        "name": "Kano"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG020",
+        "code": "NG-KN",
+        "name": "Kano",
+        "databaseId": "cmwg86dmm00bdwb5scenvsf38"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "kano",
+        "normalizedCanonicalName": "kano",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1167",
+      "source": {
+        "featureId": "1167",
+        "code": "NA",
+        "name": "Nasarawa"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG026",
+        "code": "NG-NA",
+        "name": "Nasarawa",
+        "databaseId": "cmwg86gta00g1wb5sdg74tpn2"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "nasarawa",
+        "normalizedCanonicalName": "nasarawa",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1168",
+      "source": {
+        "featureId": "1168",
+        "code": "KB",
+        "name": "Kebbi"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG022",
+        "code": "NG-KE",
+        "name": "Kebbi",
+        "databaseId": "cmwg86f0600dnwb5sl6cbl225"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "kebbi",
+        "normalizedCanonicalName": "kebbi",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1169",
+      "source": {
+        "featureId": "1169",
+        "code": "IM",
+        "name": "Imo"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG017",
+        "code": "NG-IM",
+        "name": "Imo",
+        "databaseId": "cmwg86c9d0092wb5sv6k7aru7"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "imo",
+        "normalizedCanonicalName": "imo",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1148",
+      "source": {
+        "featureId": "1148",
+        "code": "GO",
+        "name": "Gombe"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG016",
+        "code": "NG-GO",
+        "name": "Gombe",
+        "databaseId": "cmwg86blg008pwb5scjtrm1ge"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "gombe",
+        "normalizedCanonicalName": "gombe",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1149",
+      "source": {
+        "featureId": "1149",
+        "code": "AD",
+        "name": "Adamawa"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG002",
+        "code": "NG-AD",
+        "name": "Adamawa",
+        "databaseId": "cmwg862nx000lwb5sd8bvgv27"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "adamawa",
+        "normalizedCanonicalName": "adamawa",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1150",
+      "source": {
+        "featureId": "1150",
+        "code": "YO",
+        "name": "Yobe"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG036",
+        "code": "NG-YO",
+        "name": "Yobe",
+        "databaseId": "cmwg86luy00mnwb5sqxgwp6k7"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "yobe",
+        "normalizedCanonicalName": "yobe",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1174",
+      "source": {
+        "featureId": "1174",
+        "code": "AB",
+        "name": "Abia"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG001",
+        "code": "NG-AB",
+        "name": "Abia",
+        "databaseId": "cmwg861rn0002wb5s3gqktyz8"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "abia",
+        "normalizedCanonicalName": "abia",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1153",
+      "source": {
+        "featureId": "1153",
+        "code": "EK",
+        "name": "Ekiti"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG013",
+        "code": "NG-EK",
+        "name": "Ekiti",
+        "databaseId": "cmwg869r6007gwb5sgl6af03w"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "ekiti",
+        "normalizedCanonicalName": "ekiti",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1156",
+      "source": {
+        "featureId": "1156",
+        "code": "OS",
+        "name": "Osun"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG030",
+        "code": "NG-OS",
+        "name": "Osun",
+        "databaseId": "cmwg86inq00idwb5s4dwg9w6b"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "osun",
+        "normalizedCanonicalName": "osun",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1157",
+      "source": {
+        "featureId": "1157",
+        "code": "BA",
+        "name": "Bauchi"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG005",
+        "code": "NG-BA",
+        "name": "Bauchi",
+        "databaseId": "cmwg864id002swb5sb9z6fx7c"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "bauchi",
+        "normalizedCanonicalName": "bauchi",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1158",
+      "source": {
+        "featureId": "1158",
+        "code": "NI",
+        "name": "Niger"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG027",
+        "code": "NG-NI",
+        "name": "Niger",
+        "databaseId": "cmwg86h9o00ggwb5sv3pbonz3"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "niger",
+        "normalizedCanonicalName": "niger",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1159",
+      "source": {
+        "featureId": "1159",
+        "code": "KD",
+        "name": "Kaduna"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG019",
+        "code": "NG-KD",
+        "name": "Kaduna",
+        "databaseId": "cmwg86d6200aowb5sum6379vq"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "kaduna",
+        "normalizedCanonicalName": "kaduna",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1170",
+      "source": {
+        "featureId": "1170",
+        "code": "EN",
+        "name": "Enugu"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG014",
+        "code": "NG-EN",
+        "name": "Enugu",
+        "databaseId": "cmwg86afd007ywb5s5zfqjdcy"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "enugu",
+        "normalizedCanonicalName": "enugu",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1171",
+      "source": {
+        "featureId": "1171",
+        "code": "TA",
+        "name": "Taraba"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG035",
+        "code": "NG-TA",
+        "name": "Taraba",
+        "databaseId": "cmwg86lex00m5wb5sphnsbew7"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "taraba",
+        "normalizedCanonicalName": "taraba",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    },
+    {
+      "reviewKey": "STATE:1173",
+      "source": {
+        "featureId": "1173",
+        "code": "EB",
+        "name": "Ebonyi"
+      },
+      "proposedCanonical": {
+        "sourceId": "NG011",
+        "code": "NG-EB",
+        "name": "Ebonyi",
+        "databaseId": "cmwg868mr006hwb5skuc9glv8"
+      },
+      "candidateBasis": "LEGACY_NORMALIZED_STATE_NAME_MATCH",
+      "nameComparison": {
+        "normalizedSourceName": "ebonyi",
+        "normalizedCanonicalName": "ebonyi",
+        "result": "EXACT_CASE_INSENSITIVE_NAME"
+      },
+      "supportingSources": [
+        "CONSTITUTION_NGA",
+        "INEC_STATE_DIRECTORY"
+      ],
+      "researchStatus": "NAME_LEVEL_CORROBORATED_PENDING_HUMAN_REVIEW",
+      "boundaryIdentityVerified": false,
+      "approvalEligible": false,
+      "reviewer": null,
+      "reviewedAt": null,
+      "reviewerRationale": null
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "This research compares source feature names with proposed canonical names and corroborates the administrative names against two independent Nigerian public authorities.",
+    "The GRID3 source feature IDs and source codes are copied from the existing candidate draft; this artifact does not independently inspect or validate the source polygon geometries or their attributes.",
+    "Name-level corroboration does not prove polygon identity, spatial equivalence, topology, legal boundary status, or suitability for coordinate resolution.",
+    "No mapping is approved. A human reviewer must inspect the source feature, canonical target, evidence, and any exceptions before approval.",
+    "The Federal Capital Territory source name 'Fct' is interpreted as the Federal Capital Territory, Abuja based on the constitutional and INEC context; this is not treated as a literal exact-name match."
+  ],
+  "safety": {
+    "databaseReadPerformed": false,
+    "databaseMutationPerformed": false,
+    "canonicalRecordsModified": false,
+    "serviceZonesModified": false,
+    "mappingsApproved": false,
+    "boundaryIdentityVerified": false
+  }
+}
