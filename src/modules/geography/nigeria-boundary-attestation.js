@@ -64,6 +64,20 @@ export function buildNigeriaBoundaryAttestationReport({
 }) {
   const findings = [];
   if (!dataset) findings.push({ code: "DATASET_NOT_FOUND" });
+  if (dataset && dataset.sourceKey !== "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES") {
+    findings.push({ code: "DATASET_SOURCE_KEY_UNSUPPORTED", sourceKey: dataset.sourceKey });
+  }
+  if (dataset && (dataset.license !== "CC BY 4.0" || !dataset.attribution?.trim() ||
+      !dataset.sourceName?.trim() || !dataset.retrievedAt || !dataset.sourceUrl)) {
+    findings.push({ code: "DATASET_PROVENANCE_INCOMPLETE" });
+  }
+  const manifestFiles = dataset?.manifest?.files;
+  const manifestVersion = manifestFiles?.states?.sha256 && manifestFiles?.lgas?.sha256
+    ? `${manifestFiles.states.sha256}-${manifestFiles.lgas.sha256}`
+    : null;
+  if (dataset && (!manifestVersion || manifestVersion !== dataset.sourceVersion)) {
+    findings.push({ code: "DATASET_MANIFEST_VERSION_MISMATCH" });
+  }
   const rows = features.filter(row => row.datasetId === dataset?.id);
   const states = rows.filter(row => row.level === "STATE");
   const lgas = rows.filter(row => row.level === "LGA");
