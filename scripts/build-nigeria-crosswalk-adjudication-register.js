@@ -67,6 +67,7 @@ async function main() {
     ochaLgas: featureCollection(ochaLgaBytes, "OCHA LGAs"),
     candidateDraft,
     spatialAudit,
+    spatialAuditSha256: sha256(spatialAuditBytes),
   });
   register.generatedAt = new Date().toISOString();
   register.sourceArtifacts = {
