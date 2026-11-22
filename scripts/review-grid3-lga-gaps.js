@@ -19,6 +19,19 @@ const stateAliases = new Map([
 
 // These are research leads only. They are deliberately not accepted as identity
 // evidence and must be reviewed against source feature IDs, codes and official records.
+const historicGapKeys = new Set([
+  "osun|ayedire", "kano|nassarawa", "kano|garun malam", "ekiti|ilejemeje",
+  "imo|mbatoli", "abia|obi nwga", "imo|onuimo", "cross river|bekwarra",
+  "abia|isuikwuato", "osun|atakunmosa east", "bauchi|dambam", "ogun|yewa south",
+  "zamfara|birnin magaji kiy aw", "edo|iguegben", "kaduna|makarfi",
+  "kogi|olamaboro", "sokoto|wamakko", "ekiti|gbonyin",
+  "nasarawa|nasarawa egon", "osun|atakunmosa west", "jigawa|kiri kasama",
+  "osun|ayedade", "federal capital territory|municipal area council",
+  "rivers|emuoha", "jigawa|birnin kudu", "yobe|tarmuwa",
+  "kaduna|zangon kataf", "ogun|yewa north", "oyo|atisbo",
+  "niger|munya", "plateau|barkin ladi", "kebbi|bagudu", "rivers|obio akpor",
+]);
+
 const reviewedNameLeads = new Map([
   ["abia|isuikwuato", "Isiukwuato"],
   ["abia|obi nwga", "Obi Ngwa"],
@@ -99,7 +112,9 @@ async function main() {
     const stateKey = normalize(sourceStateName);
     const canonicalStateName = stateAliases.get(stateKey) ?? stateKey;
     const canonicalState = canonicalStates.get(canonicalStateName);
-    const aliasTarget = reviewedNameLeads.get(`${canonicalStateName}|${normalize(sourceLgaName)}`);
+    const gapKey = `${canonicalStateName}|${normalize(sourceLgaName)}`;
+    if (!historicGapKeys.has(gapKey)) continue;
+    const aliasTarget = reviewedNameLeads.get(gapKey);
     const targetName = aliasTarget ?? sourceLgaName;
     const target = canonicalByStateAndName.get(`${canonicalStateName}|${normalize(targetName)}`);
     if (!canonicalState || !target || target.state.sourceId !== canonicalState.sourceId) continue;
