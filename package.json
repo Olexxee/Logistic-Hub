@@ -43,7 +43,9 @@
     "db:build:nigeria-crosswalk-candidates": "node scripts/build-nigeria-crosswalk-candidate-draft.js",
     "test:nigeria-crosswalk-candidate-draft": "node --test test/nigeria-crosswalk-candidate-draft.test.js",
     "db:audit:nigeria-crosswalk-candidates": "node scripts/audit-nigeria-crosswalk-candidate-draft.js",
-    "test:nigeria-crosswalk-candidate-audit": "node --test test/nigeria-crosswalk-candidate-audit.test.js"
+    "test:nigeria-crosswalk-candidate-audit": "node --test test/nigeria-crosswalk-candidate-audit.test.js",
+    "db:build:nigeria-crosswalk-evidence-register": "node scripts/build-nigeria-crosswalk-evidence-register.js",
+    "test:nigeria-crosswalk-evidence-register": "node --test test/nigeria-crosswalk-evidence-register.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
