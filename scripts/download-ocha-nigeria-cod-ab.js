@@ -66,8 +66,8 @@ export function validateOchaFeatures(features, source, objectIdField, expectedId
     }
     if (source.key === "lgas" && knownStates instanceof Map) {
       const parent = knownStates.get(parentCode);
-      const parentName = String(parent?.name ?? "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
-      const featureParentName = String(properties.adm1_en ?? "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
+      const parentName = String(parent?.name ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      const featureParentName = String(properties.adm1_en ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
       if (!parentName || parentName !== featureParentName) {
         throw new Error(`lgas: feature ${code} ADM1 name does not match parent P-code ${parentCode}.`);
       }
@@ -98,7 +98,7 @@ export function buildOchaStateIndex(features, source, objectIdField) {
       throw new Error(`states: missing or duplicate State P-code ${code ?? ""}.`);
     }
     const normalizedName = String(name ?? "").normalize("NFKD")
-      .replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
     if (!normalizedName || normalizedNames.has(normalizedName)) {
       throw new Error(`states: missing or duplicate normalized State name ${name ?? ""}.`);
     }
@@ -171,7 +171,7 @@ export async function downloadOchaNigeriaCodAb({ outputDir = OUTPUT_DIR } = {}) 
 
   const stateSource = SOURCES.find(source => source.key === "states");
   const lgaSource = SOURCES.find(source => source.key === "lgas");
-  for (const [passIndex, pass] of [firstPass, secondPass].entries()) {
+  for (const pass of [firstPass, secondPass]) {
     validateOchaFeatures(pass[0].features, stateSource, baselines[0].snapshot.objectIdField, baselines[0].ids);
     const stateIndex = buildOchaStateIndex(pass[0].features, stateSource, baselines[0].snapshot.objectIdField);
     validateOchaFeatures(pass[1].features, lgaSource, baselines[1].snapshot.objectIdField, baselines[1].ids, stateIndex);
