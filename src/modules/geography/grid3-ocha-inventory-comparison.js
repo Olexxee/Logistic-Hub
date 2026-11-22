@@ -85,9 +85,9 @@ export function compareGrid3OchaInventories({
   }
 
   requireNonEmpty(grid3States, ["statename", "statecode"], "GRID3 States");
-  requireNonEmpty(grid3Lgas, ["lganame", "lgacode", "statecode"], "GRID3 LGAs");
+  requireNonEmpty(grid3Lgas, ["lganame", "lgacode", "statecode", "statename"], "GRID3 LGAs");
   requireNonEmpty(ochaStates, ["adm1_en", "adm1_pcode"], "OCHA States");
-  requireNonEmpty(ochaLgas, ["adm2_en", "adm2_pcode", "adm1_pcode"], "OCHA LGAs");
+  requireNonEmpty(ochaLgas, ["adm2_en", "adm2_pcode", "adm1_pcode", "adm1_en"], "OCHA LGAs");
   requireUnique(grid3States, "statecode", "GRID3 States");
   requireUnique(grid3States, grid3StateObjectIdField === "FID" ? "uniq_id" : grid3StateObjectIdField, "GRID3 States");
   requireUnique(grid3Lgas, "lgacode", "GRID3 LGAs");
@@ -135,17 +135,30 @@ export function compareGrid3OchaInventories({
       sourceRow(feature, { code: "adm1_pcode", name: "adm1_en" }, ochaStateObjectIdField)));
   }
 
+  const grid3LgaParentLabelMismatches = grid3Lgas.filter(feature => {
+    const p = feature.properties ?? {};
+    const parentName = grid3StateByCode.get(get(p, "statecode"));
+    return parentName && normalizeAdministrativeLabel(parentName) !== normalizeAdministrativeLabel(get(p, "statename"));
+  }).map(feature => sourceRow(feature, { code: "lgacode", name: "lganame", parentCode: "statecode", parentName: "statename" }, "uniq_id"));
+  const ochaLgaParentLabelMismatches = ochaLgas.filter(feature => {
+    const p = feature.properties ?? {};
+    const parentName = ochaStateByCode.get(get(p, "adm1_pcode"));
+    return parentName && normalizeAdministrativeLabel(parentName) !== normalizeAdministrativeLabel(get(p, "adm1_en"));
+  }).map(feature => sourceRow(feature, { code: "adm2_pcode", name: "adm2_en", parentCode: "adm1_pcode", parentName: "adm1_en" }, ochaLgaObjectIdField));
+
   const grid3LgaGroups = groupBy(grid3Lgas, feature => {
     const p = feature.properties ?? {};
     const parentName = grid3StateByCode.get(get(p, "statecode"));
     const lgaName = normalizeAdministrativeLabel(get(p, "lganame"));
-    return parentName && lgaName ? `${normalizeAdministrativeLabel(parentName)}|${lgaName}` : null;
+    const parentLabelMatches = parentName && normalizeAdministrativeLabel(parentName) === normalizeAdministrativeLabel(get(p, "statename"));
+    return parentLabelMatches && lgaName ? `${normalizeAdministrativeLabel(parentName)}|${lgaName}` : null;
   });
   const ochaLgaGroups = groupBy(ochaLgas, feature => {
     const p = feature.properties ?? {};
     const parentName = ochaStateByCode.get(get(p, "adm1_pcode"));
     const lgaName = normalizeAdministrativeLabel(get(p, "adm2_en"));
-    return parentName && lgaName ? `${normalizeAdministrativeLabel(parentName)}|${lgaName}` : null;
+    const parentLabelMatches = parentName && normalizeAdministrativeLabel(parentName) === normalizeAdministrativeLabel(get(p, "adm1_en"));
+    return parentLabelMatches && lgaName ? `${normalizeAdministrativeLabel(parentName)}|${lgaName}` : null;
   });
 
   const lgaPairs = [];
@@ -153,10 +166,9 @@ export function compareGrid3OchaInventories({
   const unmatchedOchaLgas = [];
   const ambiguousLgas = [];
   const lgaKeys = new Set([...grid3LgaGroups.keys(), ...ochaLgaGroups.keys()]);
-  const toGrid3LgaRow = feature => {
-    const p = feature.properties ?? {};
-    return sourceRow(feature, { code: "lgacode", name: "lganame", parentCode: "statecode", parentName: null }, grid3LgaObjectIdField === "FID" ? "uniq_id" : grid3LgaObjectIdField);
-  };
+  const toGrid3LgaRow = feature => sourceRow(feature, {
+    code: "lgacode", name: "lganame", parentCode: "statecode", parentName: "statename",
+  }, grid3LgaObjectIdField === "FID" ? "uniq_id" : grid3LgaObjectIdField);
   const toOchaLgaRow = feature => sourceRow(feature, {
     code: "adm2_pcode", name: "adm2_en", parentCode: "adm1_pcode",
     parentName: "adm1_en",
@@ -187,7 +199,7 @@ export function compareGrid3OchaInventories({
   return {
     reportType: "GRID3_OCHA_ADMINISTRATIVE_INVENTORY_COMPARISON",
     schemaVersion: 1,
-    outcome: ambiguousStates.length || ambiguousLgas.length || missingGrid3LgaParents.length || missingOchaLgaParents.length
+    outcome: ambiguousStates.length || ambiguousLgas.length || missingGrid3LgaParents.length || missingOchaLgaParents.length || grid3LgaParentLabelMismatches.length || ochaLgaParentLabelMismatches.length
       ? "REVIEW_REQUIRED"
       : "NAME_HIERARCHY_COMPARISON_COMPLETE",
     identityVerified: false,
@@ -208,6 +220,8 @@ export function compareGrid3OchaInventories({
       ambiguousLgaGroups: ambiguousLgas.length,
       missingGrid3LgaParents: missingGrid3LgaParents.length,
       missingOchaLgaParents: missingOchaLgaParents.length,
+      grid3LgaParentLabelMismatches: grid3LgaParentLabelMismatches.length,
+      ochaLgaParentLabelMismatches: ochaLgaParentLabelMismatches.length,
     },
     statePairs,
     lgaPairs,
@@ -219,6 +233,8 @@ export function compareGrid3OchaInventories({
     ambiguousLgas,
     missingGrid3LgaParents,
     missingOchaLgaParents,
+    grid3LgaParentLabelMismatches,
+    ochaLgaParentLabelMismatches,
     limitations: [
       "This report compares source inventories using normalized names and parent-State labels only.",
       "It does not compare polygon coordinates, calculate overlap, establish spatial equivalence, or verify administrative identity.",
