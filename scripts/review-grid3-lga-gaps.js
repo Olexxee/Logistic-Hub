@@ -96,9 +96,12 @@ async function main() {
   const findings = [];
   const seenSourceIds = new Set();
   const sourceStatesByCode = new Map();
+  const sourceStateIds = new Map();
   for (const feature of states.features) {
     const properties = feature.properties ?? {};
     const code = first(properties, ["statecode", "state_code"]);
+    const featureId = first(properties, ["uniq_id", "FID", "OBJECTID"]);
+    if (featureId) sourceStateIds.set(featureId, (sourceStateIds.get(featureId) ?? 0) + 1);
     if (!code) continue;
     sourceStatesByCode.set(code, [...(sourceStatesByCode.get(code) ?? []), feature]);
   }
@@ -140,6 +143,10 @@ async function main() {
       continue;
     }
     const sourceParentFeatureId = first(sourceParentProperties, ["uniq_id", "FID", "OBJECTID"]);
+    if (!sourceParentFeatureId || sourceStateIds.get(sourceParentFeatureId) !== 1) {
+      findings.push({ code: "SOURCE_PARENT_STATE_FEATURE_ID_NOT_UNIQUE", sourceFeatureId, sourceParentFeatureId });
+      continue;
+    }
     const aliasTarget = reviewedNameLeads.get(gapKey);
     const targetName = aliasTarget ?? sourceLgaName;
     const target = canonicalByStateAndName.get(`${canonicalStateName}|${normalize(targetName)}`);
