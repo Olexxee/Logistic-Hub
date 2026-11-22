@@ -47,7 +47,8 @@
     "db:build:nigeria-crosswalk-evidence-register": "node scripts/build-nigeria-crosswalk-evidence-register.js",
     "test:nigeria-crosswalk-evidence-register": "node --test test/nigeria-crosswalk-evidence-register.test.js",
     "db:compare:nigeria-grid3-ocha-inventories": "node scripts/compare-grid3-ocha-admin-inventories.js",
-    "test:nigeria-grid3-ocha-inventory-comparison": "node --test test/grid3-ocha-inventory-comparison.test.js"
+    "test:nigeria-grid3-ocha-inventory-comparison": "node --test test/grid3-ocha-inventory-comparison.test.js",
+    "test:nigeria-crosswalk-adjudication": "node --test test/nigeria-crosswalk-adjudication.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
