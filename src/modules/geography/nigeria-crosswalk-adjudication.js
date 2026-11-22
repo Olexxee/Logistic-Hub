@@ -79,44 +79,54 @@ export function validateNigeriaCrosswalkDecision(decision) {
     findings.push(finding("DECISION_CLASSIFICATION_INVALID", { actual: classification ?? null }));
   }
 
-  for (const [label, item] of [["source", source], ["corroboratingSource", corroborating]]) {
-    if (!nonBlank(item.datasetKey) || !nonBlank(item.featureId) ||
-        !nonBlank(item.code) || !nonBlank(item.name)) {
-      findings.push(finding("SOURCE_FEATURE_IDENTITY_INCOMPLETE", { source: label }));
-    }
+  if (!nonBlank(source.datasetKey) || !nonBlank(source.featureId) ||
+      !nonBlank(source.code) || !nonBlank(source.name)) {
+    findings.push(finding("SOURCE_FEATURE_IDENTITY_INCOMPLETE", { source: "source" }));
   }
-  if (source.datasetKey && source.datasetKey === corroborating.datasetKey) {
+  const hasCorroboratingSource = nonBlank(corroborating.datasetKey) &&
+    nonBlank(corroborating.featureId) && nonBlank(corroborating.code) && nonBlank(corroborating.name);
+  if (decision?.corroboratingSource && !hasCorroboratingSource) {
+    findings.push(finding("SOURCE_FEATURE_IDENTITY_INCOMPLETE", { source: "corroboratingSource" }));
+  }
+  if (hasCorroboratingSource && source.datasetKey === corroborating.datasetKey) {
     findings.push(finding("CROSS_SOURCE_DATASETS_MUST_BE_DISTINCT"));
   }
-  if (classification === "EXACT_NAME_AND_HIERARCHY" &&
+  if (classification !== "UNRESOLVED_IDENTITY" && !hasCorroboratingSource) {
+    findings.push(finding("CLASSIFICATION_REQUIRES_CORROBORATING_SOURCE"));
+  }
+  if (classification === "EXACT_NAME_AND_HIERARCHY" && hasCorroboratingSource &&
       normalizeAdministrativeLabel(source.name) !== normalizeAdministrativeLabel(corroborating.name)) {
     findings.push(finding("EXACT_NAME_CLASSIFICATION_LABELS_DO_NOT_MATCH"));
   }
 
   if (level === "STATE") {
-    if (source.parentFeatureId || source.parentCode || source.parentName) {
+    if (source.parentFeatureId || source.parentCode || source.parentName ||
+        (hasCorroboratingSource && (corroborating.parentFeatureId || corroborating.parentCode || corroborating.parentName))) {
       findings.push(finding("STATE_SOURCE_MUST_NOT_HAVE_PARENT"));
     }
   } else if (level === "LGA") {
-    for (const [label, item] of [["source", source], ["corroboratingSource", corroborating]]) {
-      if (!nonBlank(item.parentFeatureId) || !nonBlank(item.parentCode) || !nonBlank(item.parentName)) {
-        findings.push(finding("LGA_SOURCE_PARENT_IDENTITY_INCOMPLETE", { source: label }));
-      }
+    if (!nonBlank(source.parentFeatureId) || !nonBlank(source.parentCode) || !nonBlank(source.parentName)) {
+      findings.push(finding("LGA_SOURCE_PARENT_IDENTITY_INCOMPLETE", { source: "source" }));
     }
-    if (classification === "EXACT_NAME_AND_HIERARCHY" &&
+    if (hasCorroboratingSource &&
+        (!nonBlank(corroborating.parentFeatureId) || !nonBlank(corroborating.parentCode) || !nonBlank(corroborating.parentName))) {
+      findings.push(finding("LGA_SOURCE_PARENT_IDENTITY_INCOMPLETE", { source: "corroboratingSource" }));
+    }
+    if (classification === "EXACT_NAME_AND_HIERARCHY" && hasCorroboratingSource &&
         normalizeAdministrativeLabel(source.parentName) !== normalizeAdministrativeLabel(corroborating.parentName)) {
       findings.push(finding("EXACT_PARENT_CLASSIFICATION_LABELS_DO_NOT_MATCH"));
     }
   }
 
-  if (!nonBlank(canonical.stateId)) findings.push(finding("CANONICAL_STATE_ID_REQUIRED"));
-  if (level === "STATE" && !nonBlank(canonical.stateName)) {
+  const isApproved = review.status === "APPROVED";
+  if (isApproved && !nonBlank(canonical.stateId)) findings.push(finding("CANONICAL_STATE_ID_REQUIRED"));
+  if (level === "STATE" && isApproved && !nonBlank(canonical.stateName)) {
     findings.push(finding("CANONICAL_STATE_LABEL_REQUIRED"));
   }
   if (level === "LGA") {
-    if (!nonBlank(canonical.lgaId)) findings.push(finding("CANONICAL_LGA_ID_REQUIRED"));
-    if (!nonBlank(canonical.lgaName)) findings.push(finding("CANONICAL_LGA_LABEL_REQUIRED"));
-    if (canonical.parentStateId !== canonical.stateId) {
+    if (isApproved && !nonBlank(canonical.lgaId)) findings.push(finding("CANONICAL_LGA_ID_REQUIRED"));
+    if (isApproved && !nonBlank(canonical.lgaName)) findings.push(finding("CANONICAL_LGA_LABEL_REQUIRED"));
+    if ((canonical.parentStateId || canonical.stateId) && canonical.parentStateId !== canonical.stateId) {
       findings.push(finding("CANONICAL_PARENT_STATE_MISMATCH"));
     }
   }
@@ -136,7 +146,8 @@ export function validateNigeriaCrosswalkDecision(decision) {
     findings.push(finding("SPATIAL_CONFLICT_REQUIRES_FINDING_AND_RATIONALE"));
   }
 
-  if (classification === "SPATIAL_CONFLICT" && !SPATIAL_CONFLICT_STATUSES.has(spatial.status)) {
+  if (classification === "SPATIAL_CONFLICT" &&
+      (!hasCorroboratingSource || !SPATIAL_CONFLICT_STATUSES.has(spatial.status))) {
     findings.push(finding("SPATIAL_CONFLICT_CLASSIFICATION_REQUIRES_CONFLICT_STATUS"));
   }
   if (SPATIAL_CONFLICT_STATUSES.has(spatial.status) && classification !== "SPATIAL_CONFLICT") {
@@ -158,7 +169,7 @@ export function validateNigeriaCrosswalkDecision(decision) {
     });
   }
   if (classification === "NAME_VARIANT" &&
-      (!Array.isArray(aliases) || aliases.length === 0 ||
+      (!hasCorroboratingSource || !Array.isArray(aliases) || aliases.length === 0 ||
        !aliases.some(alias => nonBlank(alias?.value) &&
          alias.value.trim().toLocaleLowerCase("en") !== source.name?.trim().toLocaleLowerCase("en") &&
          alias.value.trim().toLocaleLowerCase("en") !== corroborating.name?.trim().toLocaleLowerCase("en")))) {
@@ -184,6 +195,7 @@ export function validateNigeriaCrosswalkDecision(decision) {
     findings.push(finding("REVIEW_STATUS_INVALID", { actual: review.status ?? null }));
   }
   if (review.status === "APPROVED") {
+    if (!hasCorroboratingSource) findings.push(finding("APPROVAL_REQUIRES_CORROBORATING_SOURCE"));
     if (!nonBlank(review.reviewerUserId) || !nonBlank(review.reviewedAt) ||
         Number.isNaN(Date.parse(review.reviewedAt)) || !nonBlank(review.rationale)) {
       findings.push(finding("APPROVAL_REVIEWER_TIMESTAMP_AND_RATIONALE_REQUIRED"));
@@ -296,7 +308,7 @@ export function validateNigeriaCrosswalkDecisionRegister(register, expectedInven
     if (entry?.decision?.status === "APPROVED") {
       const target = entry.level === "STATE"
         ? `STATE:${entry.canonical?.stateId}`
-        : `LGA:${entry.canonical?.stateId}:${entry.canonical?.lgaId}`;
+        : `LGA:${entry.canonical?.lgaId}`;
       if (approvedTargets.has(target)) findings.push(finding("CANONICAL_TARGET_HAS_MULTIPLE_APPROVED_SOURCES", { target }));
       approvedTargets.add(target);
     }
