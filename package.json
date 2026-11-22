@@ -35,7 +35,9 @@
     "test:nigeria-administrative-coordinate-resolution": "node --test test/nigeria-administrative-coordinate-resolution.test.js",
     "db:attest:nigeria-boundaries": "node scripts/attest-nigeria-boundary-dataset.js",
     "test:nigeria-boundary-attestation": "node --test test/nigeria-boundary-attestation.test.js",
-    "test:nigeria-boundary-download": "node --test test/nigeria-boundary-download.test.js"
+    "test:nigeria-boundary-download": "node --test test/nigeria-boundary-download.test.js",
+    "db:download:nigeria-ocha-cod-ab": "node scripts/download-ocha-nigeria-cod-ab.js",
+    "test:nigeria-ocha-cod-ab-download": "node --test test/ocha-nigeria-cod-ab-download.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
