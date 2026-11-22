@@ -288,8 +288,36 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
     [normalizeAdministrativeLabel(row.state), row]));
   const exactLgaSpatial = new Map((spatialAudit.lgaComparison?.exactNamePairRows ?? []).map(row =>
     [key(normalizeAdministrativeLabel(row.state), normalizeAdministrativeLabel(row.name)), row]));
-  const highestOverlapByGrid3Code = new Map((spatialAudit.lgaComparison?.highestOverlapCandidateRows ?? []).map(row =>
+  const highestOverlapRows = spatialAudit.lgaComparison?.highestOverlapCandidateRows ?? [];
+  const highestOverlapByGrid3Code = new Map(highestOverlapRows.map(row =>
     [String(row.grid3_lgacode), row]));
+  const reciprocalRows = spatialAudit.lgaComparison?.reciprocalDifferentNamePairs ?? [];
+  const reciprocalByGrid3Code = new Map();
+  const reciprocalByOchaCode = new Map();
+  const reciprocalByStateAndGrid3Name = new Map(reciprocalRows.map(row =>
+    [key(normalizeAdministrativeLabel(row.state), normalizeAdministrativeLabel(row.grid3_lga)), row]));
+  for (const row of reciprocalRows) {
+    const reverse = reciprocalByStateAndGrid3Name.get(
+      key(normalizeAdministrativeLabel(row.state), normalizeAdministrativeLabel(row.ocha_lga)),
+    );
+    const possibleLabelInversion = Boolean(reverse &&
+      normalizeAdministrativeLabel(reverse.ocha_lga) === normalizeAdministrativeLabel(row.grid3_lga) &&
+      String(reverse.grid3_lgacode) !== String(row.grid3_lgacode));
+    const diagnostic = {
+      state: row.state,
+      grid3Name: row.grid3_lga,
+      grid3Code: String(row.grid3_lgacode),
+      ochaName: row.ocha_lga,
+      ochaPCode: row.ocha_pcode,
+      iou: row.iou,
+      possibleLabelInversion,
+      interpretation: possibleLabelInversion
+        ? "Crosswise reciprocal name/geometry lead; possible label inversion only, not an asserted identity."
+        : "Reciprocal spatial lead only; not an asserted identity.",
+    };
+    reciprocalByGrid3Code.set(String(row.grid3_lgacode), diagnostic);
+    reciprocalByOchaCode.set(String(row.ocha_pcode), diagnostic);
+  }
 
   const grid3StateGroups = groupBy(grid3StateRows, row => normalizeAdministrativeLabel(row.identity.name));
   const ochaStateGroups = groupBy(ochaStateRows, row => normalizeAdministrativeLabel(row.identity.name));
@@ -353,28 +381,33 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
       level: "LGA",
       row,
       canonicalCandidate: candidateByGrid3Feature.get(`LGA:${row.identity.featureId}`),
-      researchNote: diagnostic ? {
-        counterpartName: diagnostic.ocha_lga,
-        counterpartCode: diagnostic.ocha_pcode,
-        iou: diagnostic.iou,
-        sameNormalizedName: diagnostic.same_normalized_name,
-        interpretation: "Highest-overlap feature is a research lead only; it is not asserted as this feature's counterpart.",
-      } : null,
+      researchNote: {
+        highestOverlap: diagnostic ? {
+          counterpartName: diagnostic.ocha_lga,
+          counterpartCode: diagnostic.ocha_pcode,
+          iou: diagnostic.iou,
+          sameNormalizedName: diagnostic.same_normalized_name,
+          interpretation: "Highest-overlap feature is a research lead only; it is not asserted as this feature's counterpart.",
+        } : null,
+        reciprocalSpatialCandidate: reciprocalByGrid3Code.get(row.identity.code) ?? null,
+      },
     }));
   }
   for (const row of unmatchedOchaLgas) {
-    const diagnostic = (spatialAudit.lgaComparison?.highestOverlapCandidateRows ?? [])
-      .find(item => String(item.ocha_pcode) === row.identity.code);
+    const diagnostic = highestOverlapRows.find(item => String(item.ocha_pcode) === row.identity.code);
     entries.push(makeUnmatchedEntry({
       level: "LGA",
       row,
-      researchNote: diagnostic ? {
-        possibleGrid3Name: diagnostic.grid3_lga,
-        possibleGrid3Code: diagnostic.grid3_lgacode,
-        iou: diagnostic.iou,
-        sameNormalizedName: diagnostic.same_normalized_name,
-        interpretation: "Highest-overlap feature is a research lead only; it is not asserted as this feature's counterpart.",
-      } : null,
+      researchNote: {
+        highestOverlap: diagnostic ? {
+          possibleGrid3Name: diagnostic.grid3_lga,
+          possibleGrid3Code: diagnostic.grid3_lgacode,
+          iou: diagnostic.iou,
+          sameNormalizedName: diagnostic.same_normalized_name,
+          interpretation: "Highest-overlap feature is a research lead only; it is not asserted as this feature's counterpart.",
+        } : null,
+        reciprocalSpatialCandidate: reciprocalByOchaCode.get(row.identity.code) ?? null,
+      },
     }));
   }
 
