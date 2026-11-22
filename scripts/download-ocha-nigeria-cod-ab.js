@@ -12,26 +12,26 @@ const SOURCES = [
 ];
 
 export function stableStringify(value) {
-  if (Array.isArray(value)) return \`[\${value.map(stableStringify).join(",")}]\`;
-  if (value && typeof value === "object") return \`{\${Object.keys(value).sort().map(key => \`\${JSON.stringify(key)}:\${stableStringify(value[key])}\`).join(",")}}\`;
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
   return JSON.stringify(value);
 }
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 const normalizeIds = (ids, key) => {
-  if (!Array.isArray(ids) || !ids.length) throw new Error(\`\${key}: empty or invalid ObjectID inventory.\`);
+  if (!Array.isArray(ids) || !ids.length) throw new Error(`${key}: empty or invalid ObjectID inventory.`);
   const values = ids.map(String);
   if (values.some(value => !value || value === "null" || value === "undefined") || new Set(values).size !== values.length) {
-    throw new Error(\`\${key}: ObjectID inventory contains empty or duplicate identifiers.\`);
+    throw new Error(`${key}: ObjectID inventory contains empty or duplicate identifiers.`);
   }
   return values.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 };
 
 export function buildOchaLayerSnapshot(metadata, source) {
   const objectIdField = metadata.objectIdField ?? metadata.fields?.find(field => field.type === "esriFieldTypeOID")?.name;
-  if (!objectIdField) throw new Error(\`\${source.key}: OCHA layer has no ObjectID field.\`);
-  if (metadata.geometryType !== "esriGeometryPolygon") throw new Error(\`\${source.key}: expected polygon geometry.\`);
+  if (!objectIdField) throw new Error(`${source.key}: OCHA layer has no ObjectID field.`);
+  if (metadata.geometryType !== "esriGeometryPolygon") throw new Error(`${source.key}: expected polygon geometry.`);
   const fields = new Set((metadata.fields ?? []).map(field => field.name?.toLowerCase()));
-  for (const field of source.requiredFields) if (!fields.has(field.toLowerCase())) throw new Error(\`\${source.key}: required field \${field} is missing.\`);
+  for (const field of source.requiredFields) if (!fields.has(field.toLowerCase())) throw new Error(`${source.key}: required field ${field} is missing.`);
   const snapshot = {
     id: metadata.id ?? source.layerId,
     name: metadata.name ?? null,
@@ -47,25 +47,25 @@ export function buildOchaLayerSnapshot(metadata, source) {
 
 export function validateOchaFeatures(features, source, objectIdField, expectedIds, knownStateCodes = null) {
   if (!Array.isArray(features) || features.length !== source.expectedCount) {
-    throw new Error(\`\${source.key}: expected \${source.expectedCount} features; received \${features?.length ?? "invalid"}.\`);
+    throw new Error(`${source.key}: expected ${source.expectedCount} features; received ${features?.length ?? "invalid"}.`);
   }
   const ids = normalizeIds(features.map(feature => feature.properties?.[objectIdField]), source.key);
-  if (stableStringify(ids) !== stableStringify(expectedIds)) throw new Error(\`\${source.key}: returned ObjectIDs do not match requested inventory.\`);
+  if (stableStringify(ids) !== stableStringify(expectedIds)) throw new Error(`${source.key}: returned ObjectIDs do not match requested inventory.`);
   const codes = new Set();
   for (const feature of features) {
     const properties = feature.properties ?? {};
     const name = properties[source.nameField];
     const code = properties[source.codeField];
     const parentCode = properties[source.parentCodeField];
-    if (typeof name !== "string" || !name.trim()) throw new Error(\`\${source.key}: feature has no administrative name.\`);
-    if (typeof code !== "string" || !code.trim() || codes.has(code)) throw new Error(\`\${source.key}: missing or duplicate P-code \${code ?? ""}.\`);
+    if (typeof name !== "string" || !name.trim()) throw new Error(`${source.key}: feature has no administrative name.`);
+    if (typeof code !== "string" || !code.trim() || codes.has(code)) throw new Error(`${source.key}: missing or duplicate P-code ${code ?? ""}.`);
     codes.add(code);
-    if (typeof parentCode !== "string" || !parentCode.trim()) throw new Error(\`\${source.key}: feature \${code} has no parent P-code.\`);
+    if (typeof parentCode !== "string" || !parentCode.trim()) throw new Error(`${source.key}: feature ${code} has no parent P-code.`);
     if (source.key === "lgas" && knownStateCodes && !knownStateCodes.has(parentCode)) {
-      throw new Error(\`lgas: feature \${code} references unknown ADM1 P-code \${parentCode}.\`);
+      throw new Error(`lgas: feature ${code} references unknown ADM1 P-code ${parentCode}.`);
     }
     if (!feature.geometry || !["Polygon", "MultiPolygon"].includes(feature.geometry.type)) {
-      throw new Error(\`\${source.key}: feature \${code} has invalid polygon geometry.\`);
+      throw new Error(`${source.key}: feature ${code} has invalid polygon geometry.`);
     }
   }
   return codes;
@@ -73,18 +73,18 @@ export function validateOchaFeatures(features, source, objectIdField, expectedId
 
 async function getJson(url) {
   const response = await fetch(url, { headers: { accept: "application/json" } });
-  if (!response.ok) throw new Error(\`OCHA request failed (\${response.status}) for \${url}\`);
+  if (!response.ok) throw new Error(`OCHA request failed (${response.status}) for ${url}`);
   const payload = await response.json();
-  if (payload.error) throw new Error(\`OCHA ArcGIS error: \${payload.error.message ?? JSON.stringify(payload.error)}\`);
+  if (payload.error) throw new Error(`OCHA ArcGIS error: ${payload.error.message ?? JSON.stringify(payload.error)}`);
   return payload;
 }
 async function inspect(source) {
-  const url = \`\${SERVICE_URL}/\${source.layerId}\`;
-  const metadata = await getJson(\`\${url}?f=pjson\`);
+  const url = `${SERVICE_URL}/${source.layerId}`;
+  const metadata = await getJson(`${url}?f=pjson`);
   const snapshot = buildOchaLayerSnapshot(metadata, source);
-  const idsPayload = await getJson(\`\${url}/query?\${new URLSearchParams({ where: "1=1", returnIdsOnly: "true", f: "json" })}\`);
+  const idsPayload = await getJson(`${url}/query?${new URLSearchParams({ where: "1=1", returnIdsOnly: "true", f: "json" })}`);
   const ids = normalizeIds(idsPayload.objectIds, source.key);
-  if (ids.length !== source.expectedCount) throw new Error(\`\${source.key}: expected \${source.expectedCount} ObjectIDs; received \${ids.length}.\`);
+  if (ids.length !== source.expectedCount) throw new Error(`${source.key}: expected ${source.expectedCount} ObjectIDs; received ${ids.length}.`);
   return { source, url, metadata, snapshot, ids };
 }
 async function downloadPass(baseline) {
@@ -94,12 +94,12 @@ async function downloadPass(baseline) {
       objectIds: baseline.ids.slice(offset, offset + CHUNK_SIZE).join(","),
       outFields: "*", returnGeometry: "true", outSR: "4326", f: "geojson",
     });
-    const payload = await getJson(\`\${baseline.url}/query?\${query}\`);
-    if (!Array.isArray(payload.features)) throw new Error(\`\${baseline.source.key}: response is not a GeoJSON FeatureCollection.\`);
+    const payload = await getJson(`${baseline.url}/query?${query}`);
+    if (!Array.isArray(payload.features)) throw new Error(`${baseline.source.key}: response is not a GeoJSON FeatureCollection.`);
     features.push(...payload.features);
   }
   const sorted = [...features].sort((a, b) => String(a.properties?.[baseline.snapshot.objectIdField]).localeCompare(String(b.properties?.[baseline.snapshot.objectIdField]), undefined, { numeric: true }));
-  const geojson = { type: "FeatureCollection", name: \`OCHA Nigeria COD-AB \${baseline.source.key}\`, features: sorted };
+  const geojson = { type: "FeatureCollection", name: `OCHA Nigeria COD-AB ${baseline.source.key}`, features: sorted };
   const knownStateCodes = baseline.source.key === "lgas" ? null : undefined;
   validateOchaFeatures(sorted, baseline.source, baseline.snapshot.objectIdField, baseline.ids, knownStateCodes);
   return geojson;
@@ -107,7 +107,7 @@ async function downloadPass(baseline) {
 async function verifyBaselineUnchanged(baseline) {
   const current = await inspect(baseline.source);
   if (current.snapshot.digest !== baseline.snapshot.digest || stableStringify(current.ids) !== stableStringify(baseline.ids)) {
-    throw new Error(\`\${baseline.source.key}: OCHA layer metadata or ObjectID inventory changed during acquisition.\`);
+    throw new Error(`${baseline.source.key}: OCHA layer metadata or ObjectID inventory changed during acquisition.`);
   }
 }
 
@@ -136,9 +136,9 @@ export async function downloadOchaNigeriaCodAb({ outputDir = OUTPUT_DIR } = {}) 
     const source = SOURCES[index];
     const firstDigest = sha256(stableStringify(firstPass[index]));
     const secondDigest = sha256(stableStringify(secondPass[index]));
-    if (firstDigest !== secondDigest) throw new Error(\`\${source.key}: feature content changed between complete captures; discard and retry.\`);
-    const serialized = \`\${stableStringify(secondPass[index])}\\n\`;
-    const filename = \`ocha-nigeria-\${source.key}.geojson\`;
+    if (firstDigest !== secondDigest) throw new Error(`${source.key}: feature content changed between complete captures; discard and retry.`);
+    const serialized = `${stableStringify(secondPass[index])}\n`;
+    const filename = `ocha-nigeria-${source.key}.geojson`;
     staged.push({ filename, serialized });
     files[source.key] = { filename, featureCount: secondPass[index].features.length, sha256: sha256(serialized), contentDigest: secondDigest };
   }
@@ -162,12 +162,12 @@ export async function downloadOchaNigeriaCodAb({ outputDir = OUTPUT_DIR } = {}) 
     snapshotLimitations: "The OCHA service does not expose edit-tracking timestamps. Double content capture detects changes between passes but cannot provide a transactional server snapshot or rule out a change that occurs and reverts between observations.",
     sourceSemantics: "Independent COD-AB administrative reference. P-codes are source identifiers; no equivalence to GRID3 codes or Logistic Hub canonical IDs is assumed.",
     intendedUse: "Independent source evidence for administrative identity reconciliation; not a legal boundary certification or operational service-zone definition.",
-    sources: SOURCES.map(source => ({ key: source.key, layerId: source.layerId, url: \`\${SERVICE_URL}/\${source.layerId}\`, expectedCount: source.expectedCount, requiredFields: source.requiredFields })),
+    sources: SOURCES.map(source => ({ key: source.key, layerId: source.layerId, url: `${SERVICE_URL}/${source.layerId}`, expectedCount: source.expectedCount, requiredFields: source.requiredFields })),
     layerMetadata: Object.fromEntries(baselines.map(item => [item.source.key, { ...item.snapshot.snapshot, metadataSha256: item.snapshot.digest, objectIdInventorySha256: sha256(stableStringify(item.ids)), objectIds: item.ids }])),
     acquisitionIntegrity: { twoCompleteContentCapturesMatch: true, metadataAndObjectIdInventoriesRecheckedTwice: true, pCodesUniquePerLevel: true, lgaParentPCodesResolveToStateInventory: true },
     files,
   };
-  const serializedManifest = \`\${JSON.stringify(manifest, null, 2)}\\n\`;
+  const serializedManifest = `${JSON.stringify(manifest, null, 2)}\n`;
   await writeFile(resolve(outputDir, "manifest.json"), serializedManifest, "utf8");
   return manifest;
 }
