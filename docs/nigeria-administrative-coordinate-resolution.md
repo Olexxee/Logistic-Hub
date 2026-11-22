@@ -21,6 +21,26 @@ Administrative identity and operational coverage are independent:
 
 The database check constraint requires the attestation fields to be present only for VERIFIED datasets. The feature/mapping data must be treated as immutable after attestation; any future mutation path must invalidate the attestation before changing the data. Do not manually set the status to VERIFIED.
 
+## Controlled dataset attestation
+
+Run the review report after importing the exact GRID3 release and approving all 37 State and 774 LGA identity mappings:
+
+```bash
+npm run db:attest:nigeria-boundaries
+```
+
+The command verifies the downloaded source-file hashes against the manifest, selects the exact dataset version, reconstructs the expected imported feature inventory from those source files, and compares every stored source feature ID, source code, parent code, source name and geometry digest against that inventory. It then checks every stored geometry with the repository's Polygon/MultiPolygon topology validator, validates mapping provenance/reviewer metadata and canonical parent hierarchy, and screens every LGA ring vertex and segment midpoint against its mapped parent State polygon. It emits a complete State/LGA review matrix containing source identifiers, canonical IDs and labels, mapping evidence, reviewer metadata and geometry digests, plus a report SHA-256. Report generation never writes an attestation.
+
+The LGA containment check is a screening check, not a formal mathematical proof that every edge is contained. A report can only become a human-attestation candidate; it does not certify legal boundaries.
+
+After reviewing the full report, an active ADMIN reviewer must explicitly attest to that exact report digest:
+
+```bash
+node scripts/attest-nigeria-boundary-dataset.js --approve --reviewer-user-id=<ACTIVE_ADMIN_ID> --report-sha256=<REVIEWED_REPORT_SHA256>
+```
+
+The approval command confirms the reviewer is an active ADMIN and uses a conditional update inside a serializable transaction, matching the dataset's exact monotonic `verificationRevision`, `updatedAt`, source version and `PENDING` status captured when the report was generated. Database triggers increment the revision, update the timestamp and clear the attestation whenever a feature or mapping is inserted, updated or deleted. If the snapshot changed after review, the conditional update affects no row and approval fails.
+
 ## Coordinate resolution
 
 `prepareNigeriaAdministrativeBoundaries` validates the dataset gate, mapping completeness, source hierarchy and each Polygon/MultiPolygon geometry before preparing it for lookups.
