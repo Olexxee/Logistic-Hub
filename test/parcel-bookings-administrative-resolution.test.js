@@ -124,3 +124,18 @@ test("booking validates coordinates against administrative polygons, not Service
     error => error.message === "Reached createWithEvent",
   );
 });
+
+test("booking rejects a selected LGA that differs from the verified coordinate result", async () => {
+  const repository = baseRepository(verifiedSnapshot());
+  const service = createParcelBookingsService({ repository });
+  const input = bookingInput();
+  input.pickupLgaId = "different-canonical-lga";
+  await assert.rejects(
+    service.createDraft({
+      senderId: "customer",
+      idempotencyKey: "admin-boundary-test-3",
+      input,
+    }),
+    error => error.code === "SENDER_GEOGRAPHY_MISMATCH",
+  );
+});
