@@ -61,11 +61,31 @@ const reviewedNameLeads = new Map([
   ["kebbi|bagudu", "Bagudo"],
   ["plateau|barkin ladi", "Barikin Ladi"],
   ["rivers|emuoha", "Emohua"],
+  ["abia|obi nwga", "Obi Ngwa"],
+  ["osun|atakunmosa east", "Atakumosa East"],
+  ["osun|atakunmosa west", "Atakumosa West"],
+  ["rivers|obio akpor", "Obia/Akpor"],
+  ["zamfara|birnin magaji kiyaw", "Birnin Magaji"],
+  ["sokoto|wamakko", "Wamako"],
+  ["yobe|tarmuwa", "Tarmua"],
+  ["niger|munya", "Muya"],
+]);
+
+// Statutory corrections are stronger than spelling leads: the cited Act changes
+// the legal name of the same LGA. Keep the canonical seed untouched in this
+// review-only workflow and expose the instrument as proposal evidence.
+const statutoryNameCorrections = new Map([
+  ["oyo|atisbo", {
+    canonicalName: "Atigbo",
+    instrument: "Constitution of the Federal Republic of Nigeria 1999 (Fifth Alteration) (No. 4) Act 2023 (Act No. 15)",
+    effectiveDate: "2023-03-03",
+    sourceUrl: "https://placng.org/i/wp-content/uploads/2023/05/Constitution-of-the-Federal-Republic-of-Nigeria-1999-Fifth-Alteration-No.-4-Act-2023.pdf",
+  }],
 ]);
 
 const unresolvedHistoricNames = [
   ["Osun", "Atakunmosa East"], ["Osun", "Atakunmosa West"],
-  ["Oyo", "Atisbo"], ["Zamfara", "Birnin Magaji-Kiyaw"],
+  ["Zamfara", "Birnin Magaji-Kiyaw"],
   ["Yobe", "Tarmuwa"], ["Sokoto", "Wamakko"], ["Rivers", "Obio/Akpor"],
   ["Abia", "Obi Nwga"], ["Niger", "Munya"],
 ];
@@ -148,7 +168,11 @@ async function main() {
     }
   }
   const rows = [];
-  const seenSourceIds = new Set();
+  const sourceLgaIdCounts = new Map();
+  for (const feature of lgas.features) {
+    const id = first(feature.properties ?? {}, ["uniq_id", "FID", "OBJECTID"]);
+    if (id) sourceLgaIdCounts.set(id, (sourceLgaIdCounts.get(id) ?? 0) + 1);
+  }
   const seenHistoricGapKeys = new Set();
   const unresolvedByKey = new Map(unresolvedHistoricNames.map(([stateName, lgaName]) => [
     `${normalize(stateName)}|${normalize(lgaName)}`, {
@@ -178,14 +202,9 @@ async function main() {
     const sourceStateCode = first(p, ["statecode", "state_code"]);
     const sourceStateName = first(p, ["statename", "state_name", "shapeGroupName", "NAME_1"]);
     const sourceLgaName = first(p, ["lganame", "lga_name", "shapeName", "NAME_2", "name"]);
-    let uniqueSourceFeatureId = Boolean(sourceFeatureId);
-    if (!sourceFeatureId) {
-      uniqueSourceFeatureId = false;
-      findings.push({ code: "SOURCE_FEATURE_ID_MISSING", sourceStateName, sourceLgaName });
-    } else if (seenSourceIds.has(sourceFeatureId)) {
-      uniqueSourceFeatureId = false;
-      findings.push({ code: "SOURCE_FEATURE_ID_DUPLICATE", sourceFeatureId });
-    } else seenSourceIds.add(sourceFeatureId);
+    const uniqueSourceFeatureId = Boolean(sourceFeatureId) && sourceLgaIdCounts.get(sourceFeatureId) === 1;
+    if (!sourceFeatureId) findings.push({ code: "SOURCE_FEATURE_ID_MISSING", sourceStateName, sourceLgaName });
+    else if (!uniqueSourceFeatureId) findings.push({ code: "SOURCE_FEATURE_ID_DUPLICATE", sourceFeatureId, matches: sourceLgaIdCounts.get(sourceFeatureId) ?? 0 });
 
     const stateKey = normalize(sourceStateName);
     const canonicalStateName = stateAliases.get(stateKey) ?? stateKey;
@@ -217,7 +236,8 @@ async function main() {
       markUnresolved(sourceStateName, sourceLgaName, "The parent GRID3 State feature ID is missing or duplicated.");
       continue;
     }
-    const aliasTarget = reviewedNameLeads.get(gapKey);
+    const statutoryCorrection = statutoryNameCorrections.get(gapKey) ?? null;
+    const aliasTarget = reviewedNameLeads.get(gapKey) ?? statutoryCorrection?.canonicalName;
     const targetName = aliasTarget ?? sourceLgaName;
     const target = canonicalByStateAndName.get(`${canonicalStateName}|${normalize(targetName)}`);
     if (!canonicalState || !target || target.state.sourceId !== canonicalState.sourceId) {
@@ -251,7 +271,17 @@ async function main() {
       sourceLgaName,
       canonicalState: { sourceId: target.state.sourceId, code: target.state.code, name: target.state.name, databaseId: canonicalDatabaseState.id },
       canonicalLga: { sourceId: target.lga.sourceId, code: target.lga.code, name: target.lga.name, databaseId: canonicalDatabaseLga.id },
-      candidateBasis: aliasTarget ? "CURATED_RESEARCH_NAME_LEAD" : "EXACT_NORMALIZED_NAME",
+      candidateBasis: statutoryCorrection
+        ? "STATUTORY_NAME_CORRECTION"
+        : aliasTarget ? "CURATED_RESEARCH_NAME_LEAD" : "EXACT_NORMALIZED_NAME",
+      ...(statutoryCorrection ? {
+        identityEvidence: {
+          instrument: statutoryCorrection.instrument,
+          effectiveDate: statutoryCorrection.effectiveDate,
+          sourceUrl: statutoryCorrection.sourceUrl,
+          rationale: "The Act substitutes Atisbo for Atigbo in the First Schedule; this is a statutory correction to the LGA name, not a separate administrative unit.",
+        },
+      } : {}),
       reviewStatus: "PENDING_HUMAN_REVIEW",
       evidenceRequired: [
         "Confirm exact GRID3 feature identity and source code",
@@ -260,6 +290,7 @@ async function main() {
         "Record reviewer, date, source URL and rationale",
       ],
     });
+    unresolvedByKey.delete(gapKey);
   }
 
   for (const key of historicGapKeys) {

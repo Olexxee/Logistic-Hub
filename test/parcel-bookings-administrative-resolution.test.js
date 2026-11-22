@@ -1,0 +1,159 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createParcelBookingsService } from "../src/modules/parcels/parcel-bookings.service.js";
+import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
+
+const polygon = (west, south, east, north) => ({
+  type: "Polygon",
+  coordinates: [[
+    [west, south], [east, south], [east, north],
+    [west, north], [west, south],
+  ]],
+});
+
+const canonicalStates = [{
+  id: "canonical-state",
+  countryId: "nigeria",
+  code: "NG-TS",
+  name: "Test State",
+  isActive: true,
+  country: { code: "NG" },
+  lgas: [{
+    id: "canonical-lga",
+    stateId: "canonical-state",
+    code: "NG-TS-001",
+    name: "Test LGA",
+  }],
+}];
+
+function verifiedSnapshot() {
+  const expectedCanonicalSnapshotKey = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  const dataset = {
+    id: "grid3-dataset",
+    sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+    sourceVersion: "states-hash-lgas-hash",
+    verificationStatus: "VERIFIED",
+    verifiedAt: new Date("2026-11-20T12:00:00.000Z"),
+    verificationReportSha256: "a".repeat(64),
+  };
+  return {
+    dataset,
+    features: [
+      {
+        id: "state-feature", datasetId: dataset.id, level: "STATE",
+        sourceFeatureId: "S1", sourceCode: "S1",
+        geometry: polygon(0, 0, 10, 10),
+      },
+      {
+        id: "lga-feature", datasetId: dataset.id, level: "LGA",
+        sourceFeatureId: "L1", sourceCode: "L1", parentSourceCode: "S1",
+        geometry: polygon(1, 1, 9, 9),
+      },
+    ],
+    stateMappings: [{
+      id: "state-mapping", datasetId: dataset.id, featureId: "state-feature",
+      stateId: "canonical-state", reviewStatus: "APPROVED",
+      canonicalSnapshotKey: expectedCanonicalSnapshotKey,
+    }],
+    lgaMappings: [{
+      id: "lga-mapping", datasetId: dataset.id, featureId: "lga-feature",
+      stateId: "canonical-state", lgaId: "canonical-lga",
+      reviewStatus: "APPROVED", canonicalSnapshotKey: expectedCanonicalSnapshotKey,
+    }],
+    canonicalStates,
+  };
+}
+
+function bookingInput() {
+  return {
+    pickupStateId: "canonical-state",
+    pickupLgaId: "canonical-lga",
+    destinationStateId: "canonical-state",
+    destinationLgaId: "canonical-lga",
+    pickupAddress: "Pickup address",
+    pickup: { latitude: 5, longitude: 5 },
+    destinationAddress: "Destination address",
+    destination: { latitude: 6, longitude: 6 },
+    recipientName: "Recipient",
+    recipientPhone: "08000000000",
+    parcelCategory: "other",
+    parcelSize: "small",
+  };
+}
+
+function baseRepository(snapshot) {
+  return {
+    findByIdempotencyKey: async () => null,
+    findServiceableParcelZones: async () => [{
+      id: "service-zone",
+      boundaryGeoJson: polygon(0, 0, 10, 10),
+      // Deliberately different: these operational fields are not
+      // administrative identity evidence.
+      state: { id: "operational-state" },
+      lga: { id: "operational-lga" },
+    }],
+    findActiveLgaInState: async () => ({ id: "canonical-lga", stateId: "canonical-state" }),
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => snapshot,
+    findApplicablePricingRules: async () => [],
+    createWithEvent: async () => { throw new Error("Reached createWithEvent"); },
+  };
+}
+
+test("booking refuses selected State/LGA assertions until a verified boundary dataset exists", async () => {
+  const repository = baseRepository(null);
+  const service = createParcelBookingsService({ repository });
+  await assert.rejects(
+    service.createDraft({
+      senderId: "customer",
+      idempotencyKey: "admin-boundary-test-1",
+      input: bookingInput(),
+    }),
+    error => error.code === "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
+  );
+});
+
+test("booking validates coordinates against administrative polygons, not ServiceZone State/LGA labels", async () => {
+  const repository = baseRepository(verifiedSnapshot());
+  const service = createParcelBookingsService({ repository });
+  await assert.rejects(
+    service.createDraft({
+      senderId: "customer",
+      idempotencyKey: "admin-boundary-test-2",
+      input: bookingInput(),
+    }),
+    error => error.message === "Reached createWithEvent",
+  );
+});
+
+test("booking rejects a selected LGA that differs from the verified coordinate result", async () => {
+  const repository = baseRepository(verifiedSnapshot());
+  const service = createParcelBookingsService({ repository });
+  const input = bookingInput();
+  input.pickupLgaId = "different-canonical-lga";
+  await assert.rejects(
+    service.createDraft({
+      senderId: "customer",
+      idempotencyKey: "admin-boundary-test-3",
+      input,
+    }),
+    error => error.code === "SENDER_GEOGRAPHY_MISMATCH",
+  );
+});
+
+test("booking cannot bypass administrative boundary verification by omitting State/LGA IDs", async () => {
+  const repository = baseRepository(null);
+  const service = createParcelBookingsService({ repository });
+  const input = bookingInput();
+  delete input.pickupStateId;
+  delete input.pickupLgaId;
+  delete input.destinationStateId;
+  delete input.destinationLgaId;
+  await assert.rejects(
+    service.createDraft({
+      senderId: "customer",
+      idempotencyKey: "admin-boundary-test-4",
+      input,
+    }),
+    error => error.code === "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
+  );
+});
