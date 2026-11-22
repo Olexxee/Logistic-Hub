@@ -34,7 +34,8 @@
     "test:nigeria-boundary-crosswalk": "node --test test/nigeria-boundary-crosswalk.test.js",
     "test:nigeria-administrative-coordinate-resolution": "node --test test/nigeria-administrative-coordinate-resolution.test.js",
     "db:attest:nigeria-boundaries": "node scripts/attest-nigeria-boundary-dataset.js",
-    "test:nigeria-boundary-attestation": "node --test test/nigeria-boundary-attestation.test.js"
+    "test:nigeria-boundary-attestation": "node --test test/nigeria-boundary-attestation.test.js",
+    "test:nigeria-boundary-download": "node --test test/nigeria-boundary-download.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
