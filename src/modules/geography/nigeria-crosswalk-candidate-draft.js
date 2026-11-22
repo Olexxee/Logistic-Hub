@@ -60,8 +60,13 @@ export function buildNigeriaCrosswalkCandidateDraft({
     Array.isArray(canonicalGeography) && Boolean(canonicalSource?.name && canonicalSource?.version);
   const recoveryRows = legacyRecovery?.rows ?? [];
   const recoveryStateByDatabaseId = new Map();
+  const recoveryStateDatabaseIdByCanonicalSourceId = new Map();
   for (const row of recoveryRows.filter(item => item.level === "STATE" && item.status === "LEGACY_NAME_MATCH_UNVERIFIED")) {
     if (row.canonicalRecordId) recoveryStateByDatabaseId.set(row.canonicalRecordId, row);
+    const canonicalMatches = stateByCode.get(row.canonicalCode) ?? [];
+    if (row.canonicalRecordId && canonicalMatches.length === 1) {
+      recoveryStateDatabaseIdByCanonicalSourceId.set(canonicalMatches[0].sourceId, row.canonicalRecordId);
+    }
   }
 
   const candidates = [];
@@ -121,6 +126,10 @@ export function buildNigeriaCrosswalkCandidateDraft({
       continue;
     }
     if (row.level !== "LGA") continue;
+    if (!row.sourceParentFeatureId || !row.sourceParentCode) {
+      findings.push(finding("SOURCE_PARENT_STATE_IDENTITY_INCOMPLETE", { sourceFeatureId: row.sourceFeatureId }));
+      continue;
+    }
     const parentState = recoveryStateByDatabaseId.get(row.canonicalParentStateId);
     const canonicalParentMatches = parentState ? stateByCode.get(parentState.canonicalCode) ?? [] : [];
     if (canonicalParentMatches.length !== 1) {
