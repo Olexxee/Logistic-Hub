@@ -139,3 +139,21 @@ test("booking rejects a selected LGA that differs from the verified coordinate r
     error => error.code === "SENDER_GEOGRAPHY_MISMATCH",
   );
 });
+
+test("booking cannot bypass administrative boundary verification by omitting State/LGA IDs", async () => {
+  const repository = baseRepository(null);
+  const service = createParcelBookingsService({ repository });
+  const input = bookingInput();
+  delete input.pickupStateId;
+  delete input.pickupLgaId;
+  delete input.destinationStateId;
+  delete input.destinationLgaId;
+  await assert.rejects(
+    service.createDraft({
+      senderId: "customer",
+      idempotencyKey: "admin-boundary-test-4",
+      input,
+    }),
+    error => error.code === "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
+  );
+});
