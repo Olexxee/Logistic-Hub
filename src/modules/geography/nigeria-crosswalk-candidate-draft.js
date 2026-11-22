@@ -53,6 +53,11 @@ export function buildNigeriaCrosswalkCandidateDraft({
     }
   }
 
+  const canGenerateCandidates = sourceSnapshotValid &&
+    legacyRecovery?.reportType === "NIGERIA_GRID3_LEGACY_COMPARISON_RECOVERY" &&
+    gapReview?.reportType === "GRID3_LGA_GAP_REVIEW_PROPOSALS" &&
+    Array.isArray(legacyRecovery?.rows) && Array.isArray(gapReview?.proposals) &&
+    Array.isArray(canonicalGeography) && Boolean(canonicalSource?.name && canonicalSource?.version);
   const recoveryRows = legacyRecovery?.rows ?? [];
   const recoveryStateByDatabaseId = new Map();
   for (const row of recoveryRows.filter(item => item.level === "STATE" && item.status === "LEGACY_NAME_MATCH_UNVERIFIED")) {
@@ -92,7 +97,7 @@ export function buildNigeriaCrosswalkCandidateDraft({
     });
   };
 
-  for (const row of sourceSnapshotValid ? recoveryRows : []) {
+  for (const row of canGenerateCandidates ? recoveryRows : []) {
     if (row.status !== "LEGACY_NAME_MATCH_UNVERIFIED") continue;
     if (row.level === "STATE") {
       const matches = stateByCode.get(row.canonicalCode) ?? [];
@@ -148,7 +153,7 @@ export function buildNigeriaCrosswalkCandidateDraft({
     });
   }
 
-  for (const row of sourceSnapshotValid ? gapReview?.proposals ?? [] : []) {
+  for (const row of canGenerateCandidates ? gapReview?.proposals ?? [] : []) {
     addCandidate({
       level: "LGA",
       sourceFeatureId: row.sourceFeatureId,
