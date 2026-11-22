@@ -291,9 +291,17 @@ export function validateNigeriaCrosswalkDecisionRegister(register, expectedInven
             (entry.canonical?.stateId && sourceParent.canonical?.stateId !== entry.canonical.stateId)) {
           findings.push(finding("LGA_PARENT_STATE_CROSSWALK_MISMATCH", { entryIndex: index }));
         }
-        if (sourceParent.source?.code !== entry.source?.parentCode ||
+        const sourceParentIdentity = [sourceParent.source, sourceParent.corroboratingSource]
+          .find(item => item?.datasetKey === entry.source?.datasetKey);
+        const corroboratingParentIdentity = hasCorroboratingSource
+          ? [corroboratingParent.source, corroboratingParent.corroboratingSource]
+            .find(item => item?.datasetKey === entry.corroboratingSource?.datasetKey)
+          : null;
+        if (!sourceParentIdentity ||
+            sourceParentIdentity.code !== entry.source?.parentCode ||
             (hasCorroboratingSource &&
-              corroboratingParent.corroboratingSource?.code !== entry.corroboratingSource?.parentCode)) {
+              (!corroboratingParentIdentity ||
+                corroboratingParentIdentity.code !== entry.corroboratingSource?.parentCode))) {
           findings.push(finding("LGA_PARENT_SOURCE_CODE_MISMATCH", { entryIndex: index }));
         }
         if (entry.decision?.status === "APPROVED" &&
