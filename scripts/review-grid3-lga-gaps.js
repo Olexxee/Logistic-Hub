@@ -61,6 +61,14 @@ const reviewedNameLeads = new Map([
   ["kebbi|bagudu", "Bagudo"],
   ["plateau|barkin ladi", "Barikin Ladi"],
   ["rivers|emuoha", "Emohua"],
+  ["abia|obi nwga", "Obi Ngwa"],
+  ["osun|atakunmosa east", "Atakumosa East"],
+  ["osun|atakunmosa west", "Atakumosa West"],
+  ["rivers|obio akpor", "Obia/Akpor"],
+  ["zamfara|birnin magaji kiyaw", "Birnin Magaji"],
+  ["sokoto|wamakko", "Wamako"],
+  ["yobe|tarmuwa", "Tarmua"],
+  ["niger|munya", "Muya"],
 ]);
 
 // Statutory corrections are stronger than spelling leads: the cited Act changes
@@ -282,6 +290,7 @@ async function main() {
         "Record reviewer, date, source URL and rationale",
       ],
     });
+    unresolvedByKey.delete(gapKey);
   }
 
   for (const key of historicGapKeys) {
