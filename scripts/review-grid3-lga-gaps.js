@@ -61,6 +61,16 @@ const reviewedNameLeads = new Map([
   ["kebbi|bagudu", "Bagudo"],
   ["plateau|barkin ladi", "Barikin Ladi"],
   ["rivers|emuoha", "Emohua"],
+  // Additional researched leads. These remain proposals only; spelling variation
+  // and historical labels are not sufficient evidence to approve identity.
+  ["abia|obi nwga", "Obi Ngwa"],
+  ["osun|atakunmosa east", "Atakumosa East"],
+  ["osun|atakunmosa west", "Atakumosa West"],
+  ["rivers|obio akpor", "Obia/Akpor"],
+  ["zamfara|birnin magaji kiyaw", "Birnin Magaji"],
+  ["sokoto|wamakko", "Wamako"],
+  ["yobe|tarmuwa", "Tarmua"],
+  ["niger|munya", "Muya"],
 ]);
 
 const unresolvedHistoricNames = [
