@@ -272,22 +272,28 @@ export function validateNigeriaCrosswalkDecisionRegister(register, expectedInven
 
     if (entry?.level === "LGA") {
       const sourceParentKey = `${entry.source?.datasetKey}:STATE:${entry.source?.parentFeatureId}`;
-      const corroboratingParentKey = `${entry.corroboratingSource?.datasetKey}:STATE:${entry.corroboratingSource?.parentFeatureId}`;
       const sourceParent = stateDecisionsBySourceFeature.get(sourceParentKey);
-      const corroboratingParent = stateDecisionsBySourceFeature.get(corroboratingParentKey);
-      if (!sourceParent || !corroboratingParent) {
+      const hasCorroboratingSource = Boolean(entry.corroboratingSource?.datasetKey && entry.corroboratingSource?.featureId);
+      const corroboratingParentKey = hasCorroboratingSource
+        ? `${entry.corroboratingSource.datasetKey}:STATE:${entry.corroboratingSource.parentFeatureId}`
+        : null;
+      const corroboratingParent = corroboratingParentKey
+        ? stateDecisionsBySourceFeature.get(corroboratingParentKey)
+        : null;
+      if (!sourceParent || (hasCorroboratingSource && !corroboratingParent)) {
         findings.push(finding("LGA_PARENT_STATE_DECISION_MISSING", {
           entryIndex: index,
           sourceParentKey,
           corroboratingParentKey,
         }));
       } else {
-        if (sourceParent !== corroboratingParent ||
-            sourceParent.canonical?.stateId !== entry.canonical?.stateId) {
+        if ((hasCorroboratingSource && sourceParent !== corroboratingParent) ||
+            (entry.canonical?.stateId && sourceParent.canonical?.stateId !== entry.canonical.stateId)) {
           findings.push(finding("LGA_PARENT_STATE_CROSSWALK_MISMATCH", { entryIndex: index }));
         }
         if (sourceParent.source?.code !== entry.source?.parentCode ||
-            sourceParent.corroboratingSource?.code !== entry.corroboratingSource?.parentCode) {
+            (hasCorroboratingSource &&
+              corroboratingParent.corroboratingSource?.code !== entry.corroboratingSource?.parentCode)) {
           findings.push(finding("LGA_PARENT_SOURCE_CODE_MISMATCH", { entryIndex: index }));
         }
         if (entry.decision?.status === "APPROVED" &&
