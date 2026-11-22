@@ -44,7 +44,7 @@ The validator returns structural validity only. It deliberately returns `identit
 
 The register validator rejects duplicate decisions for a source feature, multiple approved source pairs targeting the same canonical State/LGA, and incomplete source inventory accounting when expected feature counts are supplied. Every LGA decision must reference a paired State decision for both source datasets, and an approved LGA requires its parent-State decision to be approved first.
 
-Every feature must eventually be represented by one decision record, including rejected and unresolved identities. A complete register does not mean every feature is approved.
+Every feature must eventually be represented by one decision record, including rejected and unresolved identities. A source feature without a defensible counterpart is represented as a one-sided `UNRESOLVED_IDENTITY` record; it must not be forced into a false pair. A complete register does not mean every feature is approved.
 
 ## Persistence boundary
 
