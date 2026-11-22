@@ -47,7 +47,13 @@ function geometrySnapshotDigest({ dataset, features, stateMappings, lgaMappings 
     }))
     .sort((a, b) => a.featureId.localeCompare(b.featureId));
   return sha256(stable({
-    dataset: { id: dataset.id, sourceKey: dataset.sourceKey, sourceVersion: dataset.sourceVersion },
+    dataset: {
+      id: dataset.id, sourceKey: dataset.sourceKey, sourceVersion: dataset.sourceVersion,
+      sourceName: dataset.sourceName, sourceUrl: dataset.sourceUrl,
+      license: dataset.license, attribution: dataset.attribution,
+      retrievedAt: dataset.retrievedAt?.toISOString?.() ?? dataset.retrievedAt ?? null,
+      manifest: dataset.manifest,
+    },
     features: featureRows,
     mappings: mappingRows,
   }));
@@ -158,6 +164,9 @@ export function buildNigeriaBoundaryAttestationReport({
     dataset: dataset ? {
       id: dataset.id, sourceKey: dataset.sourceKey, sourceVersion: dataset.sourceVersion,
       currentVerificationStatus: dataset.verificationStatus ?? "LEGACY_UNATTESTED",
+      verifiedAt: dataset.verifiedAt ?? null,
+      verifiedByUserId: dataset.verifiedByUserId ?? null,
+      verificationReportSha256: dataset.verificationReportSha256 ?? null,
     } : null,
     canonicalSnapshotKey: expectedCanonicalSnapshotKey ?? null,
     counts: {
