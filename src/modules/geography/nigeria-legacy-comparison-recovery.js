@@ -26,6 +26,8 @@ const first = (object, keys) => {
   return null;
 };
 const sourceFeatureId = feature => first(properties(feature), ["uniq_id", "FID", "OBJECTID"]);
+const stateCode = feature => first(properties(feature), ["statecode", "state_code"]);
+const lgaCode = feature => first(properties(feature), ["lgacode", "lga_code"]);
 const stateName = feature => first(properties(feature), ["statename", "state_name", "shapeName", "NAME_1", "name"]);
 const lgaName = feature => first(properties(feature), ["lganame", "lga_name", "shapeName", "NAME_2", "name"]);
 const parentName = feature => first(properties(feature), ["statename", "state_name", "shapeGroupName", "NAME_1"]);
@@ -85,6 +87,14 @@ export function buildLegacyNigeriaComparisonRecovery({
   const sourceLgas = lgaFeatureCollection?.features ?? [];
 
   const sourceStateGroups = group(sourceStates, feature => normalizeState(stateName(feature)));
+  const sourceStateIdGroups = group(sourceStates, feature => sourceFeatureId(feature) ?? "__MISSING_ID__");
+  for (const [id, matches] of sourceStateIdGroups) {
+    if (id === "__MISSING_ID__" || matches.length > 1) findings.push({
+      code: id === "__MISSING_ID__" ? "SOURCE_STATE_FEATURE_ID_MISSING" : "SOURCE_STATE_FEATURE_ID_DUPLICATE",
+      sourceFeatureId: id === "__MISSING_ID__" ? null : id,
+      count: matches.length,
+    });
+  }
   const canonicalStateGroups = group(canonicalStates, state => normalizeState(state.name));
   const stateRows = [];
   const matchedCanonicalStateIds = new Set();
@@ -94,7 +104,8 @@ export function buildLegacyNigeriaComparisonRecovery({
     const key = normalizeState(name);
     const sourceMatches = sourceStateGroups.get(key) ?? [];
     const canonicalMatches = canonicalStateGroups.get(key) ?? [];
-    const id = sourceFeatureId(feature);\n    const unique = Boolean(key && id) && sourceStateIdGroups.get(id)?.length === 1 && sourceMatches.length === 1 && canonicalMatches.length === 1;
+    const id = sourceFeatureId(feature);
+    const unique = Boolean(key && id) && sourceStateIdGroups.get(id)?.length === 1 && sourceMatches.length === 1 && canonicalMatches.length === 1;
     if (unique) matchedCanonicalStateIds.add(canonicalMatches[0].id);
     else findings.push({
       code: sourceMatches.length > 1 ? "AMBIGUOUS_SOURCE_STATE_NAME" :
@@ -108,7 +119,9 @@ export function buildLegacyNigeriaComparisonRecovery({
       level: "STATE",
       sourceFeatureId: sourceFeatureId(feature),
       sourceName: name,
+      sourceCode: stateCode(feature),
       canonicalRecordId: unique ? canonicalMatches[0].id : null,
+      canonicalCode: unique ? canonicalMatches[0].code ?? null : null,
       canonicalName: unique ? canonicalMatches[0].name : null,
       status: unique ? "LEGACY_NAME_MATCH_UNVERIFIED" : "UNRESOLVED",
       matchingRule: "NORMALIZED_NAME_ONLY",
@@ -121,7 +134,15 @@ export function buildLegacyNigeriaComparisonRecovery({
     return parent ? `${normalizeState(parent.name)}|${normalize(lga.name)}` : "";
   });
   const canonicalLgaNameGroups = group(canonicalLgas, lga => normalize(lga.name));
-  const sourceLgaGroups = group(sourceLgas, feature => `${normalizeState(parentName(feature))}|${normalize(lgaName(feature))}`);\n  const sourceLgaIdGroups = group(sourceLgas, feature => sourceFeatureId(feature) ?? "__MISSING_ID__");\n  for (const [id, matches] of sourceLgaIdGroups) {\n    if (id === "__MISSING_ID__" || matches.length > 1) findings.push({\n      code: id === "__MISSING_ID__" ? "SOURCE_LGA_FEATURE_ID_MISSING" : "SOURCE_LGA_FEATURE_ID_DUPLICATE",\n      sourceFeatureId: id === "__MISSING_ID__" ? null : id,\n      count: matches.length,\n    });\n  }
+  const sourceLgaGroups = group(sourceLgas, feature => `${normalizeState(parentName(feature))}|${normalize(lgaName(feature))}`);
+  const sourceLgaIdGroups = group(sourceLgas, feature => sourceFeatureId(feature) ?? "__MISSING_ID__");
+  for (const [id, matches] of sourceLgaIdGroups) {
+    if (id === "__MISSING_ID__" || matches.length > 1) findings.push({
+      code: id === "__MISSING_ID__" ? "SOURCE_LGA_FEATURE_ID_MISSING" : "SOURCE_LGA_FEATURE_ID_DUPLICATE",
+      sourceFeatureId: id === "__MISSING_ID__" ? null : id,
+      count: matches.length,
+    });
+  }
   const lgaRows = [];
   const matchedCanonicalLgaIds = new Set();
 
@@ -132,16 +153,20 @@ export function buildLegacyNigeriaComparisonRecovery({
     const sourceMatches = sourceLgaGroups.get(key) ?? [];
     const canonicalMatches = canonicalLgaGroups.get(key) ?? [];
     const sameNameCanonicalLgas = canonicalLgaNameGroups.get(normalize(name)) ?? [];
+    const id = sourceFeatureId(feature);
+    const uniqueSourceId = Boolean(id) && sourceLgaIdGroups.get(id)?.length === 1;
     const parentStateRows = stateRows.filter(row =>
       normalizeState(row.sourceName) === normalizeState(parent) &&
       row.status === "LEGACY_NAME_MATCH_UNVERIFIED");
-    const unique = Boolean(normalize(name) && normalizeState(parent)) &&
+    const unique = Boolean(normalize(name) && normalizeState(parent)) && uniqueSourceId &&
       sourceMatches.length === 1 && canonicalMatches.length === 1 && parentStateRows.length === 1;
     if (unique) matchedCanonicalLgaIds.add(canonicalMatches[0].id);
     else findings.push({
       code: sourceMatches.length > 1 ? "AMBIGUOUS_SOURCE_LGA_NAME" :
         canonicalMatches.length > 1 ? "AMBIGUOUS_CANONICAL_LGA_NAME" :
-        parentStateRows.length !== 1 ? "UNRESOLVED_PARENT_STATE" : "UNMATCHED_LGA_NAME",
+        parentStateRows.length !== 1 ? "UNRESOLVED_PARENT_STATE" :
+        sameNameCanonicalLgas.length > 0 ? "CANONICAL_LGA_PARENT_STATE_MISMATCH" :
+        !uniqueSourceId ? "SOURCE_LGA_FEATURE_ID_NOT_UNIQUE" : "UNMATCHED_LGA_NAME",
       sourceName: name,
       sourceParentName: parent,
       sourceFeatureId: sourceFeatureId(feature),
@@ -153,8 +178,10 @@ export function buildLegacyNigeriaComparisonRecovery({
       level: "LGA",
       sourceFeatureId: sourceFeatureId(feature),
       sourceName: name,
+      sourceCode: lgaCode(feature),
       sourceParentName: parent,
       canonicalRecordId: unique ? canonicalMatches[0].id : null,
+      canonicalCode: unique ? canonicalMatches[0].code ?? null : null,
       canonicalName: unique ? canonicalMatches[0].name : null,
       canonicalParentStateId: unique ? canonicalMatches[0].stateId : null,
       status: unique ? "LEGACY_NAME_MATCH_UNVERIFIED" : "UNRESOLVED",
