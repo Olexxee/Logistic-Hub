@@ -83,6 +83,7 @@ async function main() {
         id: context.dataset.id,
         sourceVersion: context.dataset.sourceVersion,
         updatedAt: context.dataset.updatedAt,
+        verificationRevision: context.dataset.verificationRevision,
         verificationStatus: "PENDING",
       },
       data: {
