@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { buildLegacyNigeriaComparisonRecovery } from "../src/modules/geography/nigeria-legacy-comparison-recovery.js";
 
 const directory = resolve(process.cwd(), "data/reference/nigeria");
 const prisma = new PrismaClient();
+const outputArg = process.argv.slice(2).find(value => value.startsWith("--output="))?.slice("--output=".length);
+const outputPath = outputArg ? resolve(process.cwd(), outputArg) : null;
 
 async function readJson(path) {
   try {
@@ -68,7 +70,9 @@ async function main() {
     sha256: canonicalSnapshotSha256,
     counts: { countries: countries.length, states: states.length, lgas: lgas.length },
   };
-  console.log(JSON.stringify(report, null, 2));
+  const serialized = JSON.stringify(report, null, 2);
+  if (outputPath) await writeFile(outputPath, `${serialized}\\n`, "utf8");
+  console.log(serialized);
   if (report.findings.length) process.exitCode = 2;
 }
 
