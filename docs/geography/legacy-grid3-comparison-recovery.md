@@ -14,10 +14,10 @@ The report recorded 37/37 state matches and 741/774 LGA matches. It did not reta
 3. Run:
 
 ```sh
-npm run db:recover:nigeria-legacy-boundary-comparison
+npm run db:recover:nigeria-legacy-boundary-comparison -- --output=data/reference/nigeria/grid3-legacy-comparison-recovery.json
 ```
 
-The command writes a JSON report to stdout. Capture that output as an audit artifact. It also records a deterministic SHA-256 digest of the canonical Country/State/LGA snapshot read during that run.
+The command writes a JSON report to stdout and, when `--output=path/to/report.json` is supplied, writes the same UTF-8 JSON to that file. It also records a deterministic SHA-256 digest of the canonical Country/State/LGA snapshot read during that run. The output file is consumed by the later crosswalk candidate-draft builder.
 
 ## Safety and interpretation
 
