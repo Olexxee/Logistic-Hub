@@ -99,3 +99,23 @@ test("report digest is independent of report generation timestamp", () => {
   const second = { ...first, generatedAt: "2030-01-01T00:00:00.000Z" };
   assert.equal(nigeriaBoundaryAttestationReportDigest(first), nigeriaBoundaryAttestationReportDigest(second));
 });
+
+test("fails closed without throwing when a parent State geometry is invalid", () => {
+  const input = fixture();
+  input.features[0].geometry = null;
+  const report = buildNigeriaBoundaryAttestationReport(input);
+  assert.equal(report.outcome, "REVIEW_REQUIRED");
+  assert.ok(report.findings.some(row => row.code === "FEATURE_GEOMETRY_INVALID"));
+});
+
+test("rejects unsupported feature levels in the attested dataset", () => {
+  const input = fixture();
+  input.features.push({
+    id: "unexpected-feature", datasetId: input.dataset.id, level: "WARD",
+    sourceFeatureId: "W1", geometry: polygon(3, 4, 3.1, 4.1),
+    geometrySha256: hash(polygon(3, 4, 3.1, 4.1)),
+  });
+  const report = buildNigeriaBoundaryAttestationReport(input);
+  assert.ok(report.findings.some(row => row.code === "UNSUPPORTED_FEATURE_LEVELS"));
+  assert.equal(report.outcome, "REVIEW_REQUIRED");
+});
