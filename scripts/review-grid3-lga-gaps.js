@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { nigeriaGeography, NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
+
+const prisma = new PrismaClient();
 
 const root = process.cwd();
 const sourceDir = resolve(root, "data/reference/nigeria");
@@ -68,6 +71,11 @@ const unresolvedHistoricNames = [
 ];
 
 const readJson = async path => JSON.parse(await readFile(path, "utf8"));
+const stable = value => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
 const first = (properties, keys) => {
   for (const key of keys) {
     const value = properties?.[key];
@@ -100,6 +108,37 @@ async function main() {
     throw new Error("GRID3 file content does not match the hashes recorded in manifest.json.");
   }
 
+  const countries = await prisma.country.findMany({
+    where: { code: "NG" },
+    select: { id: true, code: true, name: true },
+  });
+  const country = countries.length === 1 ? countries[0] : null;
+  const databaseStates = country ? await prisma.state.findMany({
+    where: { countryId: country.id },
+    select: { id: true, countryId: true, code: true, name: true, isActive: true },
+    orderBy: [{ code: "asc" }, { id: "asc" }],
+  }) : [];
+  const databaseLgas = databaseStates.length ? await prisma.lGA.findMany({
+    where: { stateId: { in: databaseStates.map(state => state.id) } },
+    select: { id: true, stateId: true, code: true, name: true },
+    orderBy: [{ code: "asc" }, { id: "asc" }],
+  }) : [];
+  const canonicalDatabaseSnapshot = { country, states: databaseStates, lgas: databaseLgas };
+  const canonicalDatabaseSnapshotSha256 = createHash("sha256")
+    .update(stable(canonicalDatabaseSnapshot))
+    .digest("hex");
+  if (countries.length !== 1) findings.push({ code: "CANONICAL_NIGERIA_COUNTRY_NOT_UNIQUE", matches: countries.length });
+  if (databaseStates.length !== 37) findings.push({ code: "CANONICAL_STATE_COUNT_MISMATCH", expected: 37, actual: databaseStates.length });
+  if (databaseLgas.length !== 774) findings.push({ code: "CANONICAL_LGA_COUNT_MISMATCH", expected: 774, actual: databaseLgas.length });
+  const databaseStatesByCode = new Map();
+  for (const state of databaseStates) {
+    databaseStatesByCode.set(state.code, [...(databaseStatesByCode.get(state.code) ?? []), state]);
+  }
+  const databaseLgasByCode = new Map();
+  for (const lga of databaseLgas) {
+    if (!lga.code) continue;
+    databaseLgasByCode.set(lga.code, [...(databaseLgasByCode.get(lga.code) ?? []), lga]);
+  }
   const canonicalStates = new Map(nigeriaGeography.map(state => [normalize(state.name), state]));
   const canonicalByStateAndName = new Map();
   for (const state of nigeriaGeography) {
@@ -186,6 +225,21 @@ async function main() {
       markUnresolved(sourceStateName, sourceLgaName, "No unique canonical LGA exists under the expected canonical State for this proposed name.");
       continue;
     }
+    const canonicalDatabaseStateMatches = databaseStatesByCode.get(target.state.code) ?? [];
+    if (canonicalDatabaseStateMatches.length !== 1) {
+      findings.push({ code: "CANONICAL_DATABASE_STATE_NOT_UNIQUE", sourceFeatureId, canonicalStateCode: target.state.code, matches: canonicalDatabaseStateMatches.length });
+      markUnresolved(sourceStateName, sourceLgaName, "The canonical State code does not resolve to exactly one seeded database State.");
+      continue;
+    }
+    const canonicalDatabaseState = canonicalDatabaseStateMatches[0];
+    const canonicalDatabaseLgaMatches = databaseLgasByCode.get(target.lga.code) ?? [];
+    const canonicalDatabaseLgaScoped = canonicalDatabaseLgaMatches.filter(lga => lga.stateId === canonicalDatabaseState.id);
+    if (canonicalDatabaseLgaMatches.length !== 1 || canonicalDatabaseLgaScoped.length !== 1) {
+      findings.push({ code: "CANONICAL_DATABASE_LGA_NOT_UNIQUE_OR_WRONG_PARENT", sourceFeatureId, canonicalLgaCode: target.lga.code, globalMatches: canonicalDatabaseLgaMatches.length, parentMatches: canonicalDatabaseLgaScoped.length });
+      markUnresolved(sourceStateName, sourceLgaName, "The canonical LGA code does not resolve to exactly one seeded database LGA under the expected State.");
+      continue;
+    }
+    const canonicalDatabaseLga = canonicalDatabaseLgaScoped[0];
 
     rows.push({
       level: "LGA",
@@ -195,8 +249,8 @@ async function main() {
       sourceParentFeatureId,
       sourceStateName,
       sourceLgaName,
-      canonicalState: { sourceId: target.state.sourceId, code: target.state.code, name: target.state.name },
-      canonicalLga: { sourceId: target.lga.sourceId, code: target.lga.code, name: target.lga.name },
+      canonicalState: { sourceId: target.state.sourceId, code: target.state.code, name: target.state.name, databaseId: canonicalDatabaseState.id },
+      canonicalLga: { sourceId: target.lga.sourceId, code: target.lga.code, name: target.lga.name, databaseId: canonicalDatabaseLga.id },
       candidateBasis: aliasTarget ? "CURATED_RESEARCH_NAME_LEAD" : "EXACT_NORMALIZED_NAME",
       reviewStatus: "PENDING_HUMAN_REVIEW",
       evidenceRequired: [
@@ -236,6 +290,7 @@ async function main() {
       lgaSha256: manifest.files?.lgas?.sha256 ?? null,
     },
     canonical: { name: NIGERIA_GEOGRAPHY_SOURCE.name, version: NIGERIA_GEOGRAPHY_SOURCE.version },
+    canonicalDatabaseSnapshot: { countryId: country?.id ?? null, states: databaseStates.length, lgas: databaseLgas.length, sha256: canonicalDatabaseSnapshotSha256 },
     counts: {
       sourceLgas: lgas.features.length,
       proposedReviewRows: rows.length,
@@ -260,4 +315,4 @@ async function main() {
   if (findings.length) process.exitCode = 2;
 }
 
-main().catch(error => { console.error(error.message); process.exitCode = 1; });
+main().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => prisma.$disconnect());
