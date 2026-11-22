@@ -27,6 +27,24 @@ function ringSegmentMidpoints(geometry) {
   ));
 }
 
+export function nigeriaCanonicalGeographySnapshotDigest({ canonicalStates = [] }) {
+  const states = canonicalStates.map(state => ({
+    id: state.id,
+    countryId: state.countryId,
+    countryCode: state.country?.code ?? null,
+    code: state.code,
+    name: state.name,
+    isActive: state.isActive,
+    lgas: (state.lgas ?? []).map(lga => ({
+      id: lga.id,
+      stateId: lga.stateId,
+      code: lga.code,
+      name: lga.name,
+    })).sort((a, b) => a.id.localeCompare(b.id)),
+  })).sort((a, b) => a.id.localeCompare(b.id));
+  return sha256(stable(states));
+}
+
 function geometrySnapshotDigest({ dataset, features, stateMappings, lgaMappings }) {
   const featureRows = features
     .filter(row => row.datasetId === dataset.id)
@@ -245,6 +263,7 @@ export function buildNigeriaBoundaryAttestationReport({
       findings: findings.length,
     },
     datasetDigest,
+    canonicalSnapshotDigest: nigeriaCanonicalGeographySnapshotDigest({ canonicalStates }),
     reviewRows,
     findings,
     scope: {
