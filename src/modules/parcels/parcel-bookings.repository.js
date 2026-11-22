@@ -27,8 +27,7 @@ export function createParcelBookingsRepository({ prismaClient }) {
         },
       });
     },
-    findVerifiedNigeriaAdministrativeBoundarySnapshot() {
-      return (async () => {
+    async findVerifiedNigeriaAdministrativeBoundarySnapshot() {
         const dataset = await prismaClient.administrativeBoundaryDataset.findFirst({
           where: {
             sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
@@ -71,8 +70,7 @@ export function createParcelBookingsRepository({ prismaClient }) {
             orderBy: { id: "asc" },
           }),
         ]);
-        return { dataset, features, stateMappings, lgaMappings, canonicalStates };
-      })();
+      return { dataset, features, stateMappings, lgaMappings, canonicalStates };
     },
     findActiveLgaInState({ stateId, lgaId }) {
       return prismaClient.lGA.findFirst({
