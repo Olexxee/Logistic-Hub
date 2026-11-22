@@ -51,7 +51,9 @@ function fixture(overrides = {}) {
     reviewedByUserId: "admin-1", reviewedAt: new Date("2026-11-21T00:00:00.000Z"),
   }];
   return {
-    dataset, features, stateMappings, lgaMappings,
+    dataset, features,
+    sourceFeatures: features.map(row => ({ ...row, geometry: structuredClone(row.geometry) })),
+    stateMappings, lgaMappings,
     canonicalStates: [{ id: "state-1" }],
     canonicalLgas: [{ id: "lga-1", stateId: "state-1" }],
     expectedCanonicalSnapshotKey: "canonical-v1",
