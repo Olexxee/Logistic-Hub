@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { nigeriaGeography, NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
@@ -76,13 +77,27 @@ const first = (properties, keys) => {
 };
 
 async function main() {
-  const [states, lgas, manifest] = await Promise.all([
-    readJson(resolve(sourceDir, "grid3-nigeria-states.geojson")),
-    readJson(resolve(sourceDir, "grid3-nigeria-lgas.geojson")),
+  const [stateBytes, lgaBytes, manifest] = await Promise.all([
+    readFile(resolve(sourceDir, "grid3-nigeria-states.geojson")),
+    readFile(resolve(sourceDir, "grid3-nigeria-lgas.geojson")),
     readJson(resolve(sourceDir, "manifest.json")),
   ]);
-  if (states.type !== "FeatureCollection" || lgas.type !== "FeatureCollection") {
-    throw new Error("Expected GRID3 State and LGA FeatureCollections.");
+  const states = JSON.parse(stateBytes.toString("utf8"));
+  const lgas = JSON.parse(lgaBytes.toString("utf8"));
+  if (states.type !== "FeatureCollection" || !Array.isArray(states.features) ||
+      lgas.type !== "FeatureCollection" || !Array.isArray(lgas.features)) {
+    throw new Error("Expected GRID3 State and LGA FeatureCollections with feature arrays.");
+  }
+  if (states.features.length !== 37 || lgas.features.length !== 774) {
+    throw new Error(`Unexpected GRID3 feature counts: ${states.features.length} States and ${lgas.features.length} LGAs.`);
+  }
+  const actualHashes = {
+    states: createHash("sha256").update(stateBytes).digest("hex"),
+    lgas: createHash("sha256").update(lgaBytes).digest("hex"),
+  };
+  if (actualHashes.states !== manifest.files?.states?.sha256 ||
+      actualHashes.lgas !== manifest.files?.lgas?.sha256) {
+    throw new Error("GRID3 file content does not match the hashes recorded in manifest.json.");
   }
 
   const canonicalStates = new Map(nigeriaGeography.map(state => [normalize(state.name), state]));
