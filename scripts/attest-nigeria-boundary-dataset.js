@@ -68,6 +68,9 @@ async function main() {
   if (context.report.outcome !== "READY_FOR_HUMAN_ATTESTATION") {
     throw new Error("Dataset has verification findings and cannot be attested.");
   }
+  if (context.dataset.verificationStatus !== "PENDING") {
+    throw new Error("Only a PENDING dataset can be attested. Existing VERIFIED releases must first be invalidated by a source or mapping change.");
+  }
 
   await prisma.$transaction(async tx => {
     const reviewer = await tx.user.findFirst({
@@ -80,7 +83,7 @@ async function main() {
         id: context.dataset.id,
         sourceVersion: context.dataset.sourceVersion,
         updatedAt: context.dataset.updatedAt,
-        verificationStatus: context.dataset.verificationStatus,
+        verificationStatus: "PENDING",
       },
       data: {
         verificationStatus: "VERIFIED",
