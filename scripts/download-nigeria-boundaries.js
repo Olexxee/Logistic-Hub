@@ -243,7 +243,9 @@ export async function downloadNigeriaBoundaryReferenceData({ outputDir = OUTPUT_
     attribution: "eHealth Africa and Proxy Logics. 2020. Nigeria Operational State and Local Government Area Boundaries. Geo-Referenced Infrastructure and Demographic Data for Development (GRID3). https://grid3.gov.ng/",
     sources: SOURCES.map(({ key, url, expectedCount, requiredFields }) => ({ key, url, expectedCount, requiredFields })),
     sourceMetadata,
-    acquisitionStartedAt,\n    acquisitionCompletedAt,\n    retrievedAt: acquisitionCompletedAt,
+    acquisitionStartedAt,
+    acquisitionCompletedAt,
+    retrievedAt: acquisitionCompletedAt,
     spatialReference: "EPSG:4326",
     acquisitionIntegrity: {
       metadataCapturedForAllLayersBeforeAndAfterAcquisition: true,
