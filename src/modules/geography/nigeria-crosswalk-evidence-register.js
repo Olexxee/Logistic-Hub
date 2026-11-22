@@ -106,6 +106,11 @@ export function validateNigeriaCrosswalkEvidenceRegister(register) {
       findings.push(finding("EVIDENCE_REGISTER_EVIDENCE_FIELDS_INVALID", { reviewKey: key }));
       continue;
     }
+    if (entry.evidence.length === 0 && entry.evidenceStatus === "PENDING") continue;
+    if (entry.evidence.length === 0 && entry.evidenceStatus !== "PENDING") {
+      findings.push(finding("EVIDENCE_STATUS_REQUIRES_EVIDENCE", { reviewKey: key }));
+      continue;
+    }
 
     const validEvidence = entry.evidence.filter(item =>
       item && typeof item.title === "string" && item.title.trim() &&
