@@ -15,6 +15,10 @@ const SPATIAL_STATUSES = new Set([
 ]);
 const REVIEW_STATUSES = new Set(["PENDING", "APPROVED", "REJECTED", "UNRESOLVED"]);
 const SPATIAL_CONFLICT_STATUSES = new Set(["MATERIAL_DIVERGENCE", "POSSIBLE_LABEL_INVERSION"]);
+const APPROVABLE_SPATIAL_DISPOSITIONS = new Set([
+  "AUTHORITATIVE_EVIDENCE_RESOLVES_IDENTITY",
+  "DOCUMENTED_SOURCE_VINTAGE_DIFFERENCE",
+]);
 const finding = (code, details = {}) => ({ code, ...details });
 const nonBlank = value => typeof value === "string" && value.trim().length > 0;
 const isHttps = value => typeof value === "string" && /^https:\/\//i.test(value);
@@ -63,6 +67,9 @@ export function validateNigeriaCrosswalkDecision(decision) {
   const canonical = decision?.canonical ?? {};
 
   if (decision?.schemaVersion !== 1) findings.push(finding("DECISION_SCHEMA_VERSION_UNSUPPORTED"));
+  if (decision?.identityVerified === true || decision?.approvalGranted === true) {
+    findings.push(finding("DECISION_MUST_NOT_SELF_ASSERT_IDENTITY_OR_APPROVAL"));
+  }
   if (!LEVELS.has(level)) findings.push(finding("DECISION_LEVEL_INVALID", { actual: level ?? null }));
   if (!CLASSIFICATIONS.has(classification)) {
     findings.push(finding("DECISION_CLASSIFICATION_INVALID", { actual: classification ?? null }));
@@ -144,7 +151,7 @@ export function validateNigeriaCrosswalkDecision(decision) {
         !nonBlank(change.effectiveDate) || !nonBlank(change.rationale)) {
       findings.push(finding("STATUTORY_CHANGE_REQUIRES_LEGAL_INSTRUMENT_AND_EFFECTIVE_DATE"));
     }
-    if (!evidence.some(item => item?.supports?.includes("LEGAL_EFFECT"))) {
+    if (!evidenceItems.some(item => item?.supports?.includes("LEGAL_EFFECT"))) {
       findings.push(finding("STATUTORY_LEGAL_EFFECT_EVIDENCE_MISSING"));
     }
   }
@@ -170,6 +177,11 @@ export function validateNigeriaCrosswalkDecision(decision) {
     if (classification === "SPATIAL_CONFLICT" &&
         !nonBlank(review.spatialConflictDisposition)) {
       findings.push(finding("SPATIAL_CONFLICT_CANNOT_BE_APPROVED_WITHOUT_DISPOSITION"));
+    }
+  } else if (review.status === "REJECTED") {
+    if (!nonBlank(review.reviewerUserId) || !nonBlank(review.reviewedAt) ||
+        Number.isNaN(Date.parse(review.reviewedAt)) || !nonBlank(review.rationale)) {
+      findings.push(finding("REJECTION_REVIEWER_TIMESTAMP_AND_RATIONALE_REQUIRED"));
     }
   } else if (review.status === "PENDING" || review.status === "UNRESOLVED") {
     if (review.reviewerUserId || review.reviewedAt) {
