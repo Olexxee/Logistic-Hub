@@ -3,7 +3,15 @@ RETURNS TRIGGER AS $$
 DECLARE
   affects_nigeria BOOLEAN := FALSE;
 BEGIN
-  IF TG_TABLE_NAME = 'states' THEN
+  IF TG_TABLE_NAME = 'countries' THEN
+    IF TG_OP = 'INSERT' THEN
+      affects_nigeria := NEW."code" = 'NG';
+    ELSIF TG_OP = 'DELETE' THEN
+      affects_nigeria := OLD."code" = 'NG';
+    ELSE
+      affects_nigeria := OLD."code" = 'NG' OR NEW."code" = 'NG';
+    END IF;
+  ELSIF TG_TABLE_NAME = 'states' THEN
     IF TG_OP = 'INSERT' THEN
       SELECT EXISTS (
         SELECT 1 FROM "countries"
@@ -70,5 +78,10 @@ EXECUTE FUNCTION invalidate_nigeria_boundary_attestation_on_canonical_change();
 
 CREATE TRIGGER invalidate_nigeria_boundary_attestation_on_lga_change
 AFTER INSERT OR UPDATE OR DELETE ON "lgas"
+FOR EACH ROW
+EXECUTE FUNCTION invalidate_nigeria_boundary_attestation_on_canonical_change();
+
+CREATE TRIGGER invalidate_nigeria_boundary_attestation_on_country_change
+AFTER INSERT OR UPDATE OR DELETE ON "countries"
 FOR EACH ROW
 EXECUTE FUNCTION invalidate_nigeria_boundary_attestation_on_canonical_change();
