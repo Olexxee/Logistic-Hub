@@ -55,11 +55,11 @@ function groupBy(features, keyFor) {
 function sourceRow(feature, fields, objectIdField) {
   const properties = feature.properties ?? {};
   return {
-    objectId: get(properties, objectIdField),
-    code: get(properties, fields.code),
-    name: get(properties, fields.name),
-    parentCode: fields.parentCode ? get(properties, fields.parentCode) : null,
-    parentName: fields.parentName ? get(properties, fields.parentName) : null,
+    sourceFeatureId: get(properties, objectIdField),
+    sourceCode: get(properties, fields.code),
+    sourceName: get(properties, fields.name),
+    sourceParentCode: fields.parentCode ? get(properties, fields.parentCode) : null,
+    sourceParentName: fields.parentName ? get(properties, fields.parentName) : null,
   };
 }
 
