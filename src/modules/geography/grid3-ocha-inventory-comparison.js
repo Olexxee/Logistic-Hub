@@ -21,6 +21,16 @@ const get = (properties, field) => {
     : String(value).trim();
 };
 
+function requireNonEmpty(features, fields, label) {
+  for (const [index, feature] of features.entries()) {
+    for (const field of fields) {
+      if (!get(feature.properties, field)) {
+        throw new Error(`${label}: feature at index ${index} is missing ${field}.`);
+      }
+    }
+  }
+}
+
 function requireUnique(features, field, label) {
   const values = new Set();
   for (const feature of features) {
@@ -74,6 +84,10 @@ export function compareGrid3OchaInventories({
     if (!Array.isArray(features)) throw new Error(`${label}: expected a feature array.`);
   }
 
+  requireNonEmpty(grid3States, ["statename", "statecode"], "GRID3 States");
+  requireNonEmpty(grid3Lgas, ["lganame", "lgacode", "statecode"], "GRID3 LGAs");
+  requireNonEmpty(ochaStates, ["adm1_en", "adm1_pcode"], "OCHA States");
+  requireNonEmpty(ochaLgas, ["adm2_en", "adm2_pcode", "adm1_pcode"], "OCHA LGAs");
   requireUnique(grid3States, "statecode", "GRID3 States");
   requireUnique(grid3States, grid3StateObjectIdField === "FID" ? "uniq_id" : grid3StateObjectIdField, "GRID3 States");
   requireUnique(grid3Lgas, "lgacode", "GRID3 LGAs");
