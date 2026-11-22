@@ -607,6 +607,7 @@ model User {
   receivedHubIntakes HubIntakeRecord[] @relation("HubIntakeReceiver")
   reviewedAdministrativeBoundaryStateMappings AdministrativeBoundaryStateMapping[] @relation("AdministrativeBoundaryStateMappingReviewer")
   reviewedAdministrativeBoundaryLgaMappings AdministrativeBoundaryLgaMapping[] @relation("AdministrativeBoundaryLgaMappingReviewer")
+  verifiedAdministrativeBoundaryDatasets AdministrativeBoundaryDataset[] @relation("AdministrativeBoundaryDatasetVerifier")
   recordedHubIntakePackageAttributions HubIntakePackageAttribution[] @relation("HubIntakePackageAttributionRecorder")
   recordedHubCustodyPackageEvents HubCustodyPackageEvent[] @relation("HubCustodyPackageEventActor")
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
@@ -906,10 +907,12 @@ model AdministrativeBoundaryDataset {
   verificationStatus       String   @default("PENDING")
   verificationReportSha256 String?
   verifiedAt               DateTime?
+  verifiedByUserId         String?
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
   features AdministrativeBoundaryFeature[]
+  verifiedBy User? @relation("AdministrativeBoundaryDatasetVerifier", fields: [verifiedByUserId], references: [id], onDelete: Restrict)
 
   @@unique([sourceKey, sourceVersion])
   @@index([sourceKey, retrievedAt])
