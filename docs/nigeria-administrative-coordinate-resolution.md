@@ -39,7 +39,7 @@ After reviewing the full report, an active ADMIN reviewer must explicitly attest
 node scripts/attest-nigeria-boundary-dataset.js --approve --reviewer-user-id=<ACTIVE_ADMIN_ID> --report-sha256=<REVIEWED_REPORT_SHA256>
 ```
 
-The approval command confirms the reviewer is an active ADMIN and uses a conditional update inside a serializable transaction, matching the dataset's exact monotonic `verificationRevision`, `updatedAt`, source version and `PENDING` status captured when the report was generated. Database triggers increment the revision, update the timestamp and clear the attestation whenever a feature or mapping is inserted, updated or deleted. If the snapshot changed after review, the conditional update affects no row and approval fails.
+The approval command confirms the reviewer is an active ADMIN and uses a conditional update inside a serializable transaction, matching the dataset's exact monotonic `verificationRevision`, `updatedAt`, source version and `PENDING` status captured when the report was generated. Database triggers increment the revision, update the timestamp and clear the attestation whenever a feature or mapping is inserted, updated or deleted. A separate canonical-geography trigger invalidates all GRID3 dataset attestations when a Nigerian State or LGA row is inserted, updated or deleted. The approval transaction also recomputes the canonical State/LGA snapshot digest before committing. If the boundary, mapping, or canonical snapshot changed after review, approval fails; canonical changes after approval invalidate the VERIFIED status.
 
 ## Coordinate resolution
 
