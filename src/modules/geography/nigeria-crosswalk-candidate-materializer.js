@@ -17,6 +17,7 @@ const EXPECTED = Object.freeze({
   },
 });
 const SPATIAL_CONSISTENCY_IOU = 0.9;
+const EXPECTED_SPATIAL_AUDIT_SHA256 = "cfd0c7ff4795cc9e4662862d18a277ae6e27a1560ccde3fc2f59faa205f9045b";
 const get = (properties, field) => {
   const value = properties?.[field];
   return value === undefined || value === null || String(value).trim() === ""
@@ -212,7 +213,10 @@ function makeUnmatchedEntry({ level, row, canonicalCandidate, researchNote }) {
   };
 }
 
-function assertSourceProvenance(spatialAudit, candidateDraft) {
+function assertSourceProvenance(spatialAudit, candidateDraft, spatialAuditSha256) {
+  if (spatialAuditSha256 !== EXPECTED_SPATIAL_AUDIT_SHA256) {
+    throw new Error("Spatial audit artifact SHA-256 does not match the reviewed audit snapshot.");
+  }
   if (spatialAudit?.reportType !== "GRID3_OCHA_NIGERIA_SPATIAL_RECONCILIATION_AUDIT") {
     throw new Error("Spatial audit report type is invalid.");
   }
@@ -236,15 +240,21 @@ function assertSourceProvenance(spatialAudit, candidateDraft) {
       candidateDraft.candidates.filter(item => item.level === "LGA").length !== 774) {
     throw new Error("GRID3 candidate draft is missing, incomplete, or pinned to different source snapshots.");
   }
-  if (spatialAudit?.internalIntegrity?.allFourLayersHaveValidNonEmptyGeometry !== true) {
-    throw new Error("Spatial audit does not attest that all four source layers have valid non-empty geometry.");
+  if (spatialAudit?.internalIntegrity?.allFourLayersHaveValidNonEmptyGeometry !== true ||
+      spatialAudit?.stateComparison?.matchedPairs !== 37 ||
+      spatialAudit?.lgaComparison?.exactNormalizedNamePairs !== 741 ||
+      spatialAudit?.lgaComparison?.unmatchedNamesEachSource !== 33 ||
+      spatialAudit?.lgaComparison?.exactNamePairRows?.length !== 741 ||
+      spatialAudit?.lgaComparison?.highestOverlapCandidateRows?.length !== 774 ||
+      spatialAudit?.lgaComparison?.reciprocalDifferentNamePairs?.length !== 37) {
+    throw new Error("Spatial audit integrity flags or expected comparison inventory counts are invalid.");
   }
 }
 
 export function buildNigeriaCrosswalkAdjudicationRegister({
-  grid3States, grid3Lgas, ochaStates, ochaLgas, candidateDraft, spatialAudit,
+  grid3States, grid3Lgas, ochaStates, ochaLgas, candidateDraft, spatialAudit, spatialAuditSha256,
 }) {
-  assertSourceProvenance(spatialAudit, candidateDraft);
+  assertSourceProvenance(spatialAudit, candidateDraft, spatialAuditSha256);
   requireFeatureCollection(grid3States, 37, "GRID3 States");
   requireFeatureCollection(grid3Lgas, 774, "GRID3 LGAs");
   requireFeatureCollection(ochaStates, 37, "OCHA States");
@@ -431,6 +441,7 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
       ocha: { datasetKey: NIGERIA_CROSSWALK_SOURCE_KEYS.OCHA, hashes: EXPECTED.ocha },
       canonicalCandidateDraft: candidateDraft.canonicalDatabaseSnapshot ?? null,
       spatialAuditGeneratedAt: spatialAudit.generatedAt ?? null,
+      spatialAuditSha256,
     },
     spatialScreening: {
       metric: "INTERSECTION_OVER_UNION",
