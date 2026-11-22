@@ -204,12 +204,12 @@ export async function downloadNigeriaBoundaryReferenceData({ outputDir = OUTPUT_
   const sourceMetadata = {};
   const retrievedAt = new Date().toISOString();
 
+  const stagedFiles = [];
   for (const source of SOURCES) {
     const downloaded = await downloadLayer(source);
     const filename = `grid3-nigeria-${source.key}.geojson`;
-    const path = resolve(outputDir, filename);
-    const serialized = `${JSON.stringify(downloaded.featureCollection)}\\n`;
-    await writeFile(path, serialized, "utf8");
+    const serialized = `${JSON.stringify(downloaded.featureCollection)}\n`;
+    stagedFiles.push({ filename, serialized });
     files[source.key] = {
       filename,
       featureCount: downloaded.featureCollection.features.length,
@@ -239,7 +239,7 @@ export async function downloadNigeriaBoundaryReferenceData({ outputDir = OUTPUT_
     files,
   };
 
-  await writeFile(resolve(outputDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\\n`, "utf8");
+  for (const { filename, serialized } of stagedFiles) {\n    await writeFile(resolve(outputDir, filename), serialized, "utf8");\n  }\n  await writeFile(resolve(outputDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   return manifest;
 }
 
