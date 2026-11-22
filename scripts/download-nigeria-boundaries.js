@@ -239,7 +239,10 @@ export async function downloadNigeriaBoundaryReferenceData({ outputDir = OUTPUT_
     files,
   };
 
-  for (const { filename, serialized } of stagedFiles) {\n    await writeFile(resolve(outputDir, filename), serialized, "utf8");\n  }\n  await writeFile(resolve(outputDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  for (const { filename, serialized } of stagedFiles) {
+    await writeFile(resolve(outputDir, filename), serialized, "utf8");
+  }
+  await writeFile(resolve(outputDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   return manifest;
 }
 
