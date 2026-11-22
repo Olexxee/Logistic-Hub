@@ -42,6 +42,13 @@ export function buildNigeriaCrosswalkCandidateDraft({
   if (!Array.isArray(gapReview?.proposals)) findings.push(finding("LGA_GAP_PROPOSALS_MISSING"));
   if (!Array.isArray(canonicalGeography)) findings.push(finding("CANONICAL_GEOGRAPHY_INVALID"));
   if (!canonicalSource?.name || !canonicalSource?.version) findings.push(finding("CANONICAL_SOURCE_PROVENANCE_MISSING"));
+  if (legacyRecovery?.counts?.canonicalStates !== 37 || legacyRecovery?.counts?.canonicalLgas !== 774) {
+    findings.push(finding("LEGACY_CANONICAL_COUNTS_INVALID", { states: legacyRecovery?.counts?.canonicalStates ?? null, lgas: legacyRecovery?.counts?.canonicalLgas ?? null }));
+  }
+  if (gapReview?.canonicalDatabaseSnapshot?.states !== 37 || gapReview?.canonicalDatabaseSnapshot?.lgas !== 774 || !gapReview?.canonicalDatabaseSnapshot?.sha256) {
+    findings.push(finding("GAP_REVIEW_CANONICAL_SNAPSHOT_INVALID", { states: gapReview?.canonicalDatabaseSnapshot?.states ?? null, lgas: gapReview?.canonicalDatabaseSnapshot?.lgas ?? null }));
+  }
+  if (!legacyRecovery?.canonicalSnapshot?.sha256) findings.push(finding("LEGACY_CANONICAL_SNAPSHOT_DIGEST_MISSING"));
 
   const stateByCode = new Map();
   const lgaByParentAndCode = new Map();
@@ -57,7 +64,10 @@ export function buildNigeriaCrosswalkCandidateDraft({
     legacyRecovery?.reportType === "NIGERIA_GRID3_LEGACY_COMPARISON_RECOVERY" &&
     gapReview?.reportType === "GRID3_LGA_GAP_REVIEW_PROPOSALS" &&
     Array.isArray(legacyRecovery?.rows) && Array.isArray(gapReview?.proposals) &&
-    Array.isArray(canonicalGeography) && Boolean(canonicalSource?.name && canonicalSource?.version);
+    Array.isArray(canonicalGeography) && Boolean(canonicalSource?.name && canonicalSource?.version) &&
+    legacyRecovery?.counts?.canonicalStates === 37 && legacyRecovery?.counts?.canonicalLgas === 774 &&
+    gapReview?.canonicalDatabaseSnapshot?.states === 37 && gapReview?.canonicalDatabaseSnapshot?.lgas === 774 &&
+    Boolean(legacyRecovery?.canonicalSnapshot?.sha256 && gapReview?.canonicalDatabaseSnapshot?.sha256);
   const recoveryRows = legacyRecovery?.rows ?? [];
   const recoveryStateByDatabaseId = new Map();
   const recoveryStateDatabaseIdByCanonicalSourceId = new Map();
