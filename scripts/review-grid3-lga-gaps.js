@@ -108,6 +108,7 @@ async function main() {
     throw new Error("GRID3 file content does not match the hashes recorded in manifest.json.");
   }
 
+  const findings = [];
   const countries = await prisma.country.findMany({
     where: { code: "NG" },
     select: { id: true, code: true, name: true },
@@ -147,7 +148,6 @@ async function main() {
     }
   }
   const rows = [];
-  const findings = [];
   const seenSourceIds = new Set();
   const seenHistoricGapKeys = new Set();
   const unresolvedByKey = new Map(unresolvedHistoricNames.map(([stateName, lgaName]) => [
