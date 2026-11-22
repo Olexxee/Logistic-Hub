@@ -381,3 +381,28 @@ test("accounts for unmatched source features as unresolved one-sided records", (
   assert.equal(result.outcome, "REGISTER_STRUCTURE_VALID");
   assert.equal(result.findings.length, 0);
 });
+
+test("accepts an approved LGA only when its paired parent State is also approved", () => {
+  const state = makeStateDecision("APPROVED");
+  const lga = makeDecision({
+    decision: {
+      status: "APPROVED",
+      reviewerUserId: "reviewer-lga",
+      reviewedAt: "2026-11-22T12:00:00.000Z",
+      rationale: "LGA identity, parent-State and spatial evidence reviewed.",
+      spatialConflictDisposition: null,
+    },
+  });
+  const register = {
+    reportType: "NIGERIA_CROSSWALK_ADJUDICATION_REGISTER",
+    schemaVersion: 1,
+    entries: [state, lga],
+  };
+  const result = validateNigeriaCrosswalkDecisionRegister(register, {
+    GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES: 2,
+    OCHA_NGA_COD_AB: 2,
+  });
+  assert.equal(result.outcome, "REGISTER_STRUCTURE_VALID");
+  assert.equal(result.counts.approved, 2);
+  assert.equal(result.findings.length, 0);
+});
