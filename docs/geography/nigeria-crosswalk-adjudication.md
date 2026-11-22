@@ -27,8 +27,8 @@ Each version 1 decision contains:
 
 ## Approval gates
 
-- Names alone never establish identity.
-- Every decision needs identity evidence.
+- Names alone never establish identity. An `EXACT_NAME_AND_HIERARCHY` classification must have normalized matching labels in both source datasets and, for LGAs, matching normalized parent-State labels.
+- Every approved decision needs identity evidence. Pending candidates may have an empty evidence list; they remain pending and are not approval-ready.
 - LGA decisions additionally need parent-State evidence from at least two distinct publishers.
 - A statutory change requires the legal instrument, source URL, effective date, rationale and evidence explicitly supporting legal effect.
 - A name-variant classification requires at least one documented variant with language metadata and a source.
@@ -36,13 +36,13 @@ Each version 1 decision contains:
 - A material spatial conflict requires an explicit disposition. The only dispositions accepted by this contract are `AUTHORITATIVE_EVIDENCE_RESOLVES_IDENTITY` and `DOCUMENTED_SOURCE_VINTAGE_DIFFERENCE`.
 - Spatially unassessed or non-comparable pairs cannot be approved.
 - Final approvals and rejections require reviewer user ID, valid review timestamp and rationale.
-- A pending or unresolved record cannot claim a completed reviewer decision.
+- A pending record cannot claim a completed reviewer decision. An explicitly unresolved record is a reviewed terminal outcome and requires reviewer identity, timestamp and rationale.
 
 The validator returns structural validity only. It deliberately returns `identityVerified: false` and `approvalGranted: false`; the persistence and authorization layer must perform the actual controlled approval.
 
 ## Register accounting
 
-The register validator rejects duplicate decisions for a source feature, multiple approved source pairs targeting the same canonical State/LGA, and incomplete source inventory accounting when expected feature counts are supplied.
+The register validator rejects duplicate decisions for a source feature, multiple approved source pairs targeting the same canonical State/LGA, and incomplete source inventory accounting when expected feature counts are supplied. Every LGA decision must reference a paired State decision for both source datasets, and an approved LGA requires its parent-State decision to be approved first.
 
 Every feature must eventually be represented by one decision record, including rejected and unresolved identities. A complete register does not mean every feature is approved.
 
