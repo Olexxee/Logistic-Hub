@@ -93,6 +93,11 @@ function sourceRows(features, datasetKey, level, fields, parentIndex) {
     if (level === "LGA" && !parent) {
       throw new Error(`${datasetKey} parent ${get(feature.properties, fields.parentCode)}: missing State feature.`);
     }
+    if (level === "LGA" && fields.parentName &&
+        normalizeAdministrativeLabel(get(feature.properties, fields.parentName)) !==
+        normalizeAdministrativeLabel(get(parent.properties, fields.parentFields.name))) {
+      throw new Error(`${datasetKey} LGA ${get(feature.properties, fields.id)}: embedded parent label does not match its State feature.`);
+    }
     return {
       feature,
       identity: sourceIdentity(feature, datasetKey, level, fields, parent
@@ -245,11 +250,11 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
   const ochaStateRows = sourceRows(ochaStates, NIGERIA_CROSSWALK_SOURCE_KEYS.OCHA, "STATE",
     { id: "fid", code: "adm1_pcode", name: "adm1_en" });
   const grid3LgaRows = sourceRows(grid3Lgas, NIGERIA_CROSSWALK_SOURCE_KEYS.GRID3, "LGA", {
-    id: "uniq_id", code: "lgacode", name: "lganame", parentCode: "statecode",
+    id: "uniq_id", code: "lgacode", name: "lganame", parentCode: "statecode", parentName: "statename",
     parentFields: { id: "uniq_id", code: "statecode", name: "statename" },
   }, grid3StateByCode);
   const ochaLgaRows = sourceRows(ochaLgas, NIGERIA_CROSSWALK_SOURCE_KEYS.OCHA, "LGA", {
-    id: "fid", code: "adm2_pcode", name: "adm2_en", parentCode: "adm1_pcode",
+    id: "fid", code: "adm2_pcode", name: "adm2_en", parentCode: "adm1_pcode", parentName: "adm1_en",
     parentFields: { id: "fid", code: "adm1_pcode", name: "adm1_en" },
   }, ochaStateByCode);
 
