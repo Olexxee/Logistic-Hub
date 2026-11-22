@@ -29,7 +29,7 @@ Run the review report after importing the exact GRID3 release and approving all 
 npm run db:attest:nigeria-boundaries
 ```
 
-The command verifies the downloaded source-file hashes against the manifest, selects the exact dataset version, checks every stored geometry with the repository's Polygon/MultiPolygon topology validator, checks stored geometry digests, validates mapping provenance/reviewer metadata and canonical parent hierarchy, and screens every LGA ring vertex and segment midpoint against its mapped parent State polygon. It emits a report SHA-256 and never writes an attestation.
+The command verifies the downloaded source-file hashes against the manifest, selects the exact dataset version, reconstructs the expected imported feature inventory from those source files, and compares every stored source feature ID, source code, parent code, source name and geometry digest against that inventory. It then checks every stored geometry with the repository's Polygon/MultiPolygon topology validator, validates mapping provenance/reviewer metadata and canonical parent hierarchy, and screens every LGA ring vertex and segment midpoint against its mapped parent State polygon. It emits a report SHA-256 and never writes an attestation.
 
 The LGA containment check is a screening check, not a formal mathematical proof that every edge is contained. A report can only become a human-attestation candidate; it does not certify legal boundaries.
 
