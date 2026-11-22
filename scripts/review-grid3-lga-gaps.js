@@ -96,6 +96,13 @@ async function main() {
   const rows = [];
   const findings = [];
   const seenSourceIds = new Set();
+  const sourceStatesByCode = new Map();
+  for (const feature of states.features) {
+    const properties = feature.properties ?? {};
+    const code = first(properties, ["statecode", "state_code"]);
+    if (!code) continue;
+    sourceStatesByCode.set(code, [...(sourceStatesByCode.get(code) ?? []), feature]);
+  }
 
   for (const feature of lgas.features) {
     const p = feature.properties ?? {};
@@ -104,15 +111,36 @@ async function main() {
     const sourceStateCode = first(p, ["statecode", "state_code"]);
     const sourceStateName = first(p, ["statename", "state_name", "shapeGroupName", "NAME_1"]);
     const sourceLgaName = first(p, ["lganame", "lga_name", "shapeName", "NAME_2", "name"]);
-    if (!sourceFeatureId) findings.push({ code: "SOURCE_FEATURE_ID_MISSING", sourceStateName, sourceLgaName });
-    else if (seenSourceIds.has(sourceFeatureId)) findings.push({ code: "SOURCE_FEATURE_ID_DUPLICATE", sourceFeatureId });
-    else seenSourceIds.add(sourceFeatureId);
+    let uniqueSourceFeatureId = Boolean(sourceFeatureId);
+    if (!sourceFeatureId) {
+      uniqueSourceFeatureId = false;
+      findings.push({ code: "SOURCE_FEATURE_ID_MISSING", sourceStateName, sourceLgaName });
+    } else if (seenSourceIds.has(sourceFeatureId)) {
+      uniqueSourceFeatureId = false;
+      findings.push({ code: "SOURCE_FEATURE_ID_DUPLICATE", sourceFeatureId });
+    } else seenSourceIds.add(sourceFeatureId);
 
     const stateKey = normalize(sourceStateName);
     const canonicalStateName = stateAliases.get(stateKey) ?? stateKey;
     const canonicalState = canonicalStates.get(canonicalStateName);
     const gapKey = `${canonicalStateName}|${normalize(sourceLgaName)}`;
     if (!historicGapKeys.has(gapKey)) continue;
+    if (!uniqueSourceFeatureId || !sourceCode || !sourceStateCode) {
+      findings.push({ code: "SOURCE_LGA_IDENTITY_FIELDS_INCOMPLETE", sourceFeatureId, sourceStateName, sourceLgaName });
+      continue;
+    }
+    const sourceParentMatches = sourceStatesByCode.get(sourceStateCode) ?? [];
+    if (sourceParentMatches.length !== 1) {
+      findings.push({ code: "SOURCE_PARENT_STATE_CODE_NOT_UNIQUE", sourceFeatureId, sourceParentStateCode: sourceStateCode, matches: sourceParentMatches.length });
+      continue;
+    }
+    const sourceParentProperties = sourceParentMatches[0].properties ?? {};
+    const sourceParentName = first(sourceParentProperties, ["statename", "state_name", "shapeName", "NAME_1", "name"]);
+    if (normalize(sourceParentName) !== stateKey) {
+      findings.push({ code: "SOURCE_PARENT_STATE_NAME_MISMATCH", sourceFeatureId, sourceStateName, sourceParentName });
+      continue;
+    }
+    const sourceParentFeatureId = first(sourceParentProperties, ["uniq_id", "FID", "OBJECTID"]);
     const aliasTarget = reviewedNameLeads.get(gapKey);
     const targetName = aliasTarget ?? sourceLgaName;
     const target = canonicalByStateAndName.get(`${canonicalStateName}|${normalize(targetName)}`);
@@ -123,6 +151,7 @@ async function main() {
       sourceFeatureId,
       sourceCode,
       sourceParentStateCode: sourceStateCode,
+      sourceParentFeatureId,
       sourceStateName,
       sourceLgaName,
       canonicalState: { sourceId: target.state.sourceId, code: target.state.code, name: target.state.name },
