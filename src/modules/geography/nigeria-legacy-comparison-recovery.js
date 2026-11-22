@@ -31,6 +31,7 @@ const lgaCode = feature => first(properties(feature), ["lgacode", "lga_code"]);
 const stateName = feature => first(properties(feature), ["statename", "state_name", "shapeName", "NAME_1", "name"]);
 const lgaName = feature => first(properties(feature), ["lganame", "lga_name", "shapeName", "NAME_2", "name"]);
 const parentName = feature => first(properties(feature), ["statename", "state_name", "shapeGroupName", "NAME_1"]);
+const parentCode = feature => first(properties(feature), ["statecode", "state_code"]);
 
 function group(rows, keyOf) {
   const result = new Map();
@@ -129,6 +130,7 @@ export function buildLegacyNigeriaComparisonRecovery({
   }
 
   const canonicalStateById = new Map(canonicalStates.map(state => [state.id, state]));
+  const sourceStateByCode = group(sourceStates, stateCode);
   const canonicalLgaGroups = group(canonicalLgas, lga => {
     const parent = canonicalStateById.get(lga.stateId);
     return parent ? `${normalizeState(parent.name)}|${normalize(lga.name)}` : "";
@@ -149,6 +151,9 @@ export function buildLegacyNigeriaComparisonRecovery({
   for (const feature of sourceLgas) {
     const name = lgaName(feature);
     const parent = parentName(feature);
+    const sourceParentCode = parentCode(feature);
+    const sourceParentMatches = sourceStateByCode.get(sourceParentCode) ?? [];
+    const sourceParentFeature = sourceParentMatches.length === 1 ? sourceParentMatches[0] : null;
     const key = `${normalizeState(parent)}|${normalize(name)}`;
     const sourceMatches = sourceLgaGroups.get(key) ?? [];
     const canonicalMatches = canonicalLgaGroups.get(key) ?? [];
@@ -180,6 +185,8 @@ export function buildLegacyNigeriaComparisonRecovery({
       sourceName: name,
       sourceCode: lgaCode(feature),
       sourceParentName: parent,
+      sourceParentCode,
+      sourceParentFeatureId: sourceParentFeature ? sourceFeatureId(sourceParentFeature) : null,
       canonicalRecordId: unique ? canonicalMatches[0].id : null,
       canonicalCode: unique ? canonicalMatches[0].code ?? null : null,
       canonicalName: unique ? canonicalMatches[0].name : null,
