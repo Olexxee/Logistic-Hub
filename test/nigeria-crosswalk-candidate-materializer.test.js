@@ -81,6 +81,14 @@ function fixture() {
       }
     }
   }
+  while (reciprocalDifferentNamePairs.length < 37) {
+    const n = reciprocalDifferentNamePairs.length;
+    reciprocalDifferentNamePairs.push({
+      state: stateNames[0], grid3_lga: `diagnostic-grid3-${n}`,
+      grid3_lgacode: `diagnostic-code-${n}`, ocha_lga: `diagnostic-ocha-${n}`,
+      ocha_pcode: `diagnostic-pcode-${n}`, iou: 0.5,
+    });
+  }
   assert.equal(lgaIndex, 774);
   const candidateDraft = {
     reportType: "NIGERIA_GRID3_CROSSWALK_CANDIDATE_DRAFT",
