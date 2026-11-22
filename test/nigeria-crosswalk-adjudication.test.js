@@ -110,8 +110,17 @@ test("requires multilingual or alternate-name metadata for name-variant classifi
   assert.equal(result.findings.length, 0);
 });
 
-test("requires a legal instrument, effective date and legal-effect evidence for statutory changes", () => {
-  const decision = makeDecision({ classification: "STATUTORY_CHANGE" });
+test("requires a legal instrument, effective date and legal-effect evidence before statutory approval", () => {
+  const decision = makeDecision({
+    classification: "STATUTORY_CHANGE",
+    decision: {
+      status: "APPROVED",
+      reviewerUserId: "reviewer-1",
+      reviewedAt: "2026-11-22T12:00:00.000Z",
+      rationale: "Attempted statutory approval.",
+      spatialConflictDisposition: null,
+    },
+  });
   const result = validateNigeriaCrosswalkDecision(decision);
   assert.ok(result.findings.some(item => item.code === "STATUTORY_CHANGE_REQUIRES_LEGAL_INSTRUMENT_AND_EFFECTIVE_DATE"));
   assert.ok(result.findings.some(item => item.code === "STATUTORY_LEGAL_EFFECT_EVIDENCE_MISSING"));
@@ -237,4 +246,28 @@ test("allows a documented material divergence only with an explicit accepted dis
   assert.equal(result.findings.length, 0);
   assert.equal(result.identityVerified, false);
   assert.equal(result.approvalGranted, false);
+});
+
+test("allows blank evidence on pending candidates without treating them as approval-ready", () => {
+  const decision = makeDecision();
+  decision.evidence = [];
+  const result = validateNigeriaCrosswalkDecision(decision);
+  assert.equal(result.outcome, "DECISION_STRUCTURE_VALID");
+  assert.equal(result.identityVerified, false);
+  assert.equal(result.approvalGranted, false);
+});
+
+test("requires reviewer attribution and rationale for an explicitly unresolved identity", () => {
+  const decision = makeDecision({
+    classification: "UNRESOLVED_IDENTITY",
+    decision: {
+      status: "UNRESOLVED",
+      reviewerUserId: null,
+      reviewedAt: null,
+      rationale: null,
+      spatialConflictDisposition: null,
+    },
+  });
+  const result = validateNigeriaCrosswalkDecision(decision);
+  assert.ok(result.findings.some(item => item.code === "UNRESOLVED_REVIEWER_TIMESTAMP_AND_RATIONALE_REQUIRED"));
 });
