@@ -14,13 +14,14 @@ const polygon = (west, south, east, north) => ({
 });
 
 function fixture(overrides = {}) {
+  const { dataset: datasetOverrides, ...otherOverrides } = overrides;
   const dataset = {
     id: "dataset-1",
     sourceVersion: "grid3-v1",
     verificationStatus: "VERIFIED",
     verificationReportSha256: "a".repeat(64),
     verifiedAt: new Date("2026-11-21T00:00:00.000Z"),
-    ...overrides.dataset,
+    ...datasetOverrides,
   };
   const features = [
     {
@@ -45,7 +46,7 @@ function fixture(overrides = {}) {
   return {
     dataset, features, stateMappings, lgaMappings,
     expectedCanonicalSnapshotKey: "canonical-v1",
-    ...overrides,
+    ...otherOverrides,
   };
 }
 
