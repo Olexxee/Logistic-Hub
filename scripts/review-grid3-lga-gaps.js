@@ -269,6 +269,7 @@ async function main() {
         "Record reviewer, date, source URL and rationale",
       ],
     });
+    unresolvedByKey.delete(gapKey);
   }
 
   for (const key of historicGapKeys) {
