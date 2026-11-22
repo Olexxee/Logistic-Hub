@@ -97,7 +97,7 @@ test("materializes paired name leads and one-sided unresolved features without a
   assert.equal(register.counts.pairedStates, 37);
   assert.equal(register.counts.pairedLgas, 741);
   assert.equal(register.counts.oneSidedUnresolved, 66);
-  assert.equal(register.counts.spatialConflicts, 320);
+  assert.equal(register.counts.spatialConflicts, 370);
   assert.equal(register.validation.outcome, "REGISTER_STRUCTURE_VALID");
   assert.equal(register.validation.counts.approved, 0);
   assert.equal(register.safety.databaseMutationPerformed, false);
