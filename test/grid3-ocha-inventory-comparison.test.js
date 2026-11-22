@@ -51,6 +51,7 @@ test("does not pair an LGA when the normalized name differs", () => {
   assert.equal(report.counts.lgaNameParentPairs, 0);
   assert.equal(report.counts.unmatchedGrid3Lgas, 1);
   assert.equal(report.counts.unmatchedOchaLgas, 1);
+  assert.equal(report.outcome, "REVIEW_REQUIRED");
 });
 
 test("rejects duplicate source codes and incomplete administrative labels", () => {
