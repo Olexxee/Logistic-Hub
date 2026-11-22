@@ -77,3 +77,15 @@ test("does not match an LGA beneath a different canonical parent state", () => {
   assert.equal(report.rows.find(row => row.sourceFeatureId === "L1").status, "UNRESOLVED");
   assert.ok(report.findings.some(item => item.code === "CANONICAL_LGA_PARENT_STATE_MISMATCH"));
 });
+
+test("does not emit candidates without unique source feature identifiers", () => {
+  const report = buildLegacyNigeriaComparisonRecovery({
+    ...fixture,
+    stateFeatureCollection: { type: "FeatureCollection", features: [
+      { properties: { statename: "Abia" } },
+      { properties: { uniq_id: "S2", statename: "Osun" } },
+    ] },
+  });
+  assert.equal(report.rows.find(row => row.sourceName === "Abia").status, "UNRESOLVED");
+  assert.ok(report.findings.some(item => item.code === "SOURCE_STATE_FEATURE_ID_MISSING"));
+});
