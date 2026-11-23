@@ -31,7 +31,7 @@ export function validateOsgofReferenceMetadata(metadata) {
     throw new Error("featureLevels must be a non-empty array of labels.");
   }
   if (!metadata.featureCounts || typeof metadata.featureCounts !== "object" ||
-      Array.isArray(metadata.featureCounts) ||
+      Array.isArray(metadata.featureCounts) || Object.keys(metadata.featureCounts).length === 0 ||
       Object.values(metadata.featureCounts).some(value => !Number.isInteger(value) || value < 0)) {
     throw new Error("featureCounts must be an object of non-negative integer counts.");
   }
