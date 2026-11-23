@@ -24,14 +24,14 @@ Default output: \`data/reference/nigeria/nigeria-priority-state-boundary-localiz
 - Source boundary samples are spaced at no more than 250 metres.
 - Each source sample is measured against continuous target boundary segments using point-to-segment distance in EPSG:6933; this avoids the earlier nearest-target-sample approximation.
 - Consecutive above-threshold samples on the same source edge are grouped into candidate review sections.
-- Each section records source feature identity, source ring/segment indices, target feature identifiers, sample count, approximate length, maximum deviation and endpoint coordinates.
-- Unmatched OSGOF edges are flagged as *possible internal edges* when their midpoint falls inside another LGA polygon. This is a topology warning, not a definitive classification.
+- Each section records all observed source and target feature/ring/segment provenance, feature identifiers, sample count, approximate length, maximum deviation and endpoint coordinates. The legacy singular source identifier fields remain convenience fields; the provenance arrays are the auditable references.
+- Unmatched OSGOF edges are flagged as *possible internal edges* when their midpoint falls inside another LGA polygon or sampled points along the edge lie within 1 metre of another LGA boundary segment. The latter catches some shared borders that remain unmatched because neighbouring polygons use different vertex segmentation. This is still a heuristic, not a full polygon overlay or proof of internal-edge status.
 
 ## Interpretation limits
 
 - Candidate sections are not legal boundary segments or adjudication evidence by themselves.
 - Section lengths are sample-count estimates, not exact line lengths.
-- OSGOF internal-edge classification uses midpoint containment; it can miss partial overlaps and is not a full polygon overlay.
+- OSGOF internal-edge classification combines midpoint-in-polygon checks with three-point proximity checks against other LGA boundary segments. It can still miss short or partial overlaps between the sample points, and is not a full polygon overlay.
 - GRID3/OCHA lineage independence is not established. OSGOF lineage independence is also unverified.
 - Geometric agreement does not establish source independence, legal authority or boundary correctness.
 - No State or LGA decisions, mappings, canonical geography, ServiceZones or database records are modified.
