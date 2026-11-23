@@ -60,7 +60,9 @@
     "db:attest:nigeria-osgof": "node scripts/attest-nigeria-osgof-reference.js",
     "test:nigeria-osgof-reference-intake": "node --test test/nigeria-osgof-reference-intake.test.js",
     "db:diagnose:nigeria-polygon-boundaries": "node scripts/diagnose-nigeria-polygon-boundaries.js",
-    "test:nigeria-polygon-boundary-diagnostics": "node --test test/nigeria-polygon-boundary-diagnostics.test.js"
+    "test:nigeria-polygon-boundary-diagnostics": "node --test test/nigeria-polygon-boundary-diagnostics.test.js",
+    "db:localize:nigeria-priority-state-boundaries": "node scripts/localize-nigeria-priority-state-boundaries.js",
+    "test:nigeria-polygon-boundary-localization": "node --test test/nigeria-polygon-boundary-localization.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
