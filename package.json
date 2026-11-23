@@ -52,7 +52,9 @@
     "db:build:nigeria-crosswalk-adjudication-register": "node scripts/build-nigeria-crosswalk-adjudication-register.js",
     "test:nigeria-crosswalk-candidate-materializer": "node --test test/nigeria-crosswalk-candidate-materializer.test.js",
     "db:build:nigeria-crosswalk-adjudication-review": "node scripts/build-nigeria-crosswalk-adjudication-review.js",
-    "test:nigeria-crosswalk-adjudication-review": "node --test test/nigeria-crosswalk-adjudication-review.test.js"
+    "test:nigeria-crosswalk-adjudication-review": "node --test test/nigeria-crosswalk-adjudication-review.test.js",
+    "geography:attach:nigeria-state-crosswalk-evidence": "node scripts/attach-nigeria-state-crosswalk-evidence.js",
+    "test:nigeria-state-crosswalk-evidence": "node --test test/nigeria-state-crosswalk-evidence.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
