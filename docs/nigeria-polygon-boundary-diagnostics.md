@@ -13,8 +13,8 @@ Optional input/output overrides use `--grid3=`, `--ocha=`, `--osgof=`, and `--ou
 
 ## Method and limits
 
-Coordinates are projected from EPSG:4326 to EPSG:6933. Each external edge is sampled at intervals no larger than 5 km. A spatial index estimates directed nearest-boundary distances, reporting median, 95th percentile, maximum sampled distance, share within 100 m, and symmetric sampled Hausdorff distance.
+Coordinates are projected from EPSG:4326 to EPSG:6933. Each external edge is sampled at intervals no larger than 250 m. A spatial index estimates directed nearest-boundary distances, reporting median, 95th percentile, maximum sampled distance, share within 500 m, and symmetric sampled Hausdorff distance.
 
-OSGOF dissolving uses exact shared-edge cancellation after endpoint quantization to 1e-7 degrees. This can leave internal edges where adjacent LGA polygons use different vertex segmentation. The report exposes repeated/candidate edge counts and flags this caveat; the outline must be visually/topologically inspected before interpretation.
+OSGOF dissolving uses exact shared-edge cancellation after endpoint quantization to 1 mm in projected metres. This can leave internal edges where adjacent LGA polygons use different vertex segmentation. The report exposes repeated/candidate edge counts and flags this caveat; the outline must be visually/topologically inspected before interpretation.
 
 These are boundary-proximity diagnostics, not polygon overlay, legal boundary determination, or evidence that any one source is correct. GRID3/OCHA provenance may overlap. OSGOF lineage remains unverified. No decisions, mappings, canonical geography, ServiceZones, or database records are changed.

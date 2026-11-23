@@ -2,8 +2,8 @@ const EARTH_RADIUS_M = 6378137;
 const STANDARD_PARALLEL = Math.PI / 6;
 const X_SCALE = EARTH_RADIUS_M * Math.cos(STANDARD_PARALLEL);
 const Y_SCALE = EARTH_RADIUS_M / Math.cos(STANDARD_PARALLEL);
-const EDGE_PRECISION = 1e7;
-const SAMPLE_SPACING_M = 5000;
+const EDGE_PRECISION = 1e3; // millimetre precision in projected metres
+const SAMPLE_SPACING_M = 250;
 const SEARCH_CELL_M = 5000;
 const MAX_SEARCH_RING = 12;
 
@@ -93,13 +93,14 @@ function directedDistances(source, target) {
   return source.map(point => {
     const cx = Math.floor(point[0] / SEARCH_CELL_M), cy = Math.floor(point[1] / SEARCH_CELL_M);
     let best = Infinity;
-    for (let ring = 0; ring <= MAX_SEARCH_RING && !Number.isFinite(best); ring++) {
+    for (let ring = 0; ring <= MAX_SEARCH_RING; ring++) {
       for (let dx = -ring; dx <= ring; dx++) for (let dy = -ring; dy <= ring; dy++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
         for (const candidate of index.get((cx + dx) + ":" + (cy + dy)) ?? []) {
           best = Math.min(best, Math.hypot(point[0] - candidate[0], point[1] - candidate[1]));
         }
       }
+      if (Number.isFinite(best) && ring * SEARCH_CELL_M >= best + SEARCH_CELL_M * Math.SQRT2) break;
     }
     return best;
   });
@@ -115,18 +116,18 @@ function compareBoundaries(a, b) {
   if (distances.length !== ab.length + ba.length) {
     throw new Error("Boundary distance search exceeded its configured radius; increase MAX_SEARCH_RING.");
   }
-  const within100m = values => values.filter(value => value <= 100).length / values.length * 100;
+  const within500m = values => values.filter(value => value <= 500).length / values.length * 100;
   return {
     samplingSpacingMeters: SAMPLE_SPACING_M,
     sourceBoundarySamples: ap.length,
     targetBoundarySamples: bp.length,
     sourceToTarget: {
       medianMeters: quantile(ab, 0.5), p95Meters: quantile(ab, 0.95),
-      maximumSampledMeters: Math.max(...ab), within100mPercent: within100m(ab),
+      maximumSampledMeters: Math.max(...ab), within500mPercent: within500m(ab),
     },
     targetToSource: {
       medianMeters: quantile(ba, 0.5), p95Meters: quantile(ba, 0.95),
-      maximumSampledMeters: Math.max(...ba), within100mPercent: within100m(ba),
+      maximumSampledMeters: Math.max(...ba), within500mPercent: within500m(ba),
     },
     symmetricSampledHausdorffMeters: Math.max(Math.max(...ab), Math.max(...ba)),
     interpretation: "Sampled boundary proximity only; not a legal boundary determination or polygon overlay.",
@@ -177,7 +178,7 @@ export function buildNigeriaPolygonBoundaryDiagnostics({ grid3, ocha, osgof, gen
         osgofExternalEdgeKeys: osgofEdges.edges.length,
         osgofRepeatedEdgeKeysRemoved: osgofEdges.repeatedEdgeKeys,
         osgofCandidateEdgeKeys: osgofEdges.candidateEdgeKeys,
-        osgofDissolveMethod: "Exact reversed/shared edge cancellation after 1e-7 degree endpoint quantization",
+        osgofDissolveMethod: "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
         osgofDissolveCaveat: "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative.",
       },
       comparisons: {
@@ -199,7 +200,7 @@ export function buildNigeriaPolygonBoundaryDiagnostics({ grid3, ocha, osgof, gen
       distanceMethod: "Projected equal-area planar distance between regularly sampled boundary points",
       sampleSpacingMeters: SAMPLE_SPACING_M,
       matching: "Normalized State names with FCT equivalence; OSGOF LGA polygons grouped by adm1nm and checked against adm1cd",
-      metrics: ["directed median/p95/maximum sampled boundary distance", "percentage of samples within 100m", "symmetric sampled Hausdorff distance"],
+      metrics: ["directed median/p95/maximum sampled boundary distance", "percentage of samples within 500m", "symmetric sampled Hausdorff distance"],
     },
     sourceLimitations: [
       "OSGOF State outlines are reconstructed from LGA polygons; exact shared-edge cancellation may not remove differently segmented internal borders.",
