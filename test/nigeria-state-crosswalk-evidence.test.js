@@ -171,10 +171,10 @@ test("recognizes FCT and Federal Capital Territory as the same canonical adminis
   const register = fixture();
   const fct = register.entries[0];
   fct.source.name = "Fct";
-  fct.corroboratingSource.name = "FCT";
+  fct.corroboratingSource.name = "Federal Capital Territory";
   fct.canonical.stateName = "Federal Capital Territory";
   register.entries.at(-1).source.parentName = "Fct";
-  register.entries.at(-1).corroboratingSource.parentName = "FCT";
+  register.entries.at(-1).corroboratingSource.parentName = "Federal Capital Territory";
 
   const result = attachNigeriaStateCrosswalkEvidence(register, {
     expectedInventory: inventory,
