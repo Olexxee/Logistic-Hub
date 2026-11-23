@@ -48,6 +48,19 @@ test("flags unmatched OSGOF edges whose midpoint lies inside another LGA polygon
   assert.ok(topology.possibleInternalEdges[0].containingOtherLgaFeatureIds.length>0);
   assert.equal(outer.properties.adm1nm,"Adamawa");
 });
+
+test("detects unmatched edges coincident with differently segmented neighbouring LGA boundaries",()=>{
+  const input=fixtures();
+  input.osgof.features.push({
+    type:"Feature",id:"adjacent-lga",properties:{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-adjacent"},
+    geometry:{type:"Polygon",coordinates:[[[1,0],[2,0],[2,1],[1,1],[1,0.4],[1,0]]]},
+  });
+  const report=buildNigeriaPolygonBoundaryLocalization(input);
+  const topology=report.items.find(x=>x.state==="Adamawa").osgofTopology;
+  const coincident=topology.possibleInternalEdges.find(edge=>edge.coincidentOtherLgaBoundarySegments.some(match=>match.featureId==="adjacent-lga"));
+  assert.ok(coincident,"expected a coincident unmatched boundary edge to be flagged");
+  assert.equal(coincident.containingOtherLgaFeatureIds.includes("adjacent-lga"),false);
+});
 test("keeps localization diagnostic-only and preserves source-independence caveats",()=>{
   const report=buildNigeriaPolygonBoundaryLocalization(fixtures());
   assert.equal(report.outcome,"DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW");
