@@ -30,7 +30,8 @@ function ringsOf(geometry) {
   return geometry.type === "Polygon" ? geometry.coordinates : geometry.coordinates.flat();
 }
 function projectedPolygons(feature) {
-  return ringsOf(feature.geometry).map(ring => ring.map(project));
+  const polygons=feature.geometry.type==="Polygon"?[feature.geometry.coordinates]:feature.geometry.coordinates;
+  return polygons.map(polygon=>polygon.map(ring=>ring.map(project)));
 }
 function featureIdentity(feature, index) {
   return feature.id ?? feature.properties?.id ?? feature.properties?.adm2cd ?? feature.properties?.adm2_pcode ?? feature.properties?.shapeID ?? "feature-index-"+index;
@@ -75,7 +76,7 @@ function classifyOsgofEdges(boundary, ownFeatureIds) {
   for(const edge of boundary.edges){
     const midpoint=[(edge.a[0]+edge.b[0])/2,(edge.a[1]+edge.b[1])/2];
     const own=new Set(edge.provenance.map(p=>p.featureId));
-    const containing=[...byId.entries()].filter(([id,rings])=>!own.has(id)&&insidePolygon(midpoint,rings)).map(([id])=>id);
+    const containing=[...byId.entries()].filter(([id,polygons])=>!own.has(id)&&polygons.some(rings=>insidePolygon(midpoint,rings))).map(([id])=>id);
     const record={
       featureIds:[...own],
       segmentIndexes:edge.provenance.map(p=>({featureId:p.featureId,ringIndex:p.ringIndex,segmentIndex:p.segmentIndex})),
