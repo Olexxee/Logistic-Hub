@@ -156,7 +156,7 @@ function directedReview(sourceEdges,targetEdges,thresholdMeters) {
     if(!sameRun) {
       flush();
       const p=sample.provenance[0]??{};
-      current={sourceFeatureId:p.featureId??null,sourceRingIndex:p.ringIndex??null,sourceSegmentStart:p.segmentIndex??null,sourceSegmentEnd:p.segmentIndex??null,sampleCount:0,approximateLengthMeters:0,maximumDeviationMeters:0,startCoordinate:null,endCoordinate:null,targetFeatureIds:[]};
+      current={sourceFeatureId:p.featureId??null,sourceRingIndex:p.ringIndex??null,sourceSegmentStart:p.segmentIndex??null,sourceSegmentEnd:p.segmentIndex??null,sourceFeatureIds:[],sourceProvenance:[],targetFeatureIds:[],targetProvenance:[],sampleCount:0,approximateLengthMeters:0,maximumDeviationMeters:0,startCoordinate:null,endCoordinate:null};
     }
     current.sampleCount++;
     current.maximumDeviationMeters=Math.max(current.maximumDeviationMeters,sample.distance);
@@ -164,8 +164,20 @@ function directedReview(sourceEdges,targetEdges,thresholdMeters) {
     const coord=[Number((sample.point[0]/X*180/Math.PI).toFixed(6)),Number((Math.asin(Math.max(-1,Math.min(1,sample.point[1]/Y)))*180/Math.PI).toFixed(6))];
     if(!current.startCoordinate)current.startCoordinate=coord;
     current.endCoordinate=coord;
-    const p=sample.provenance[0];if(p)current.sourceSegmentEnd=p.segmentIndex;
-    for(const p2 of sample.targetProvenance)if(!current.targetFeatureIds.includes(p2.featureId))current.targetFeatureIds.push(p2.featureId);
+    for(const p of sample.provenance){
+      const provenanceKey=[p.featureId,p.featureIndex,p.ringIndex,p.segmentIndex].join("|");
+      if(!current.sourceProvenance.some(x=>[x.featureId,x.featureIndex,x.ringIndex,x.segmentIndex].join("|")===provenanceKey))current.sourceProvenance.push({...p});
+      if(!current.sourceFeatureIds.includes(p.featureId))current.sourceFeatureIds.push(p.featureId);
+      if(p.featureId===current.sourceFeatureId&&p.ringIndex===current.sourceRingIndex){
+        current.sourceSegmentStart=Math.min(current.sourceSegmentStart??p.segmentIndex,p.segmentIndex);
+        current.sourceSegmentEnd=Math.max(current.sourceSegmentEnd??p.segmentIndex,p.segmentIndex);
+      }
+    }
+    for(const p of sample.targetProvenance){
+      const provenanceKey=[p.featureId,p.featureIndex,p.ringIndex,p.segmentIndex].join("|");
+      if(!current.targetProvenance.some(x=>[x.featureId,x.featureIndex,x.ringIndex,x.segmentIndex].join("|")===provenanceKey))current.targetProvenance.push({...p});
+      if(!current.targetFeatureIds.includes(p.featureId))current.targetFeatureIds.push(p.featureId);
+    }
   }
   flush();
   return {sampleCount:reviewed.length,exceedanceSampleCount:reviewed.filter(x=>x.distance>thresholdMeters).length,maximumDeviationMeters:Math.max(0,...reviewed.map(x=>x.distance)),sections};
