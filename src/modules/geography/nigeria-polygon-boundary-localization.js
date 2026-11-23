@@ -91,7 +91,7 @@ function classifyOsgofEdges(boundary) {
     const boundaryMatches=[];
     for(const fraction of [0.25,0.5,0.75]){
       const point=[edge.a[0]+(edge.b[0]-edge.a[0])*fraction,edge.a[1]+(edge.b[1]-edge.a[1])*fraction];
-      const nearest=nearestSegmentDistance(point,allSegmentIndex,own);
+      const nearest=nearestSegmentDistance(point,allSegmentIndex,own,true);
       if(nearest.distance<=1){
         const match=nearest.edge.provenance[0];
         if(match&&!boundaryMatches.some(x=>x.featureId===match.featureId&&x.ringIndex===match.ringIndex&&x.segmentIndex===match.segmentIndex)){
@@ -130,7 +130,7 @@ function segmentIndex(edges) {
   }
   return cells;
 }
-function nearestSegmentDistance(point,index,excludedFeatureIds=new Set()) {
+function nearestSegmentDistance(point,index,excludedFeatureIds=new Set(),allowNoMatch=false) {
   const cx=Math.floor(point[0]/CELL), cy=Math.floor(point[1]/CELL);
   let best=Infinity, bestEdge=null;
   for(let ring=0;ring<=MAX_RING;ring++){
@@ -144,7 +144,7 @@ function nearestSegmentDistance(point,index,excludedFeatureIds=new Set()) {
     }
     if(Number.isFinite(best)&&ring*CELL>=best+CELL*Math.SQRT2)break;
   }
-  if(!Number.isFinite(best))throw new Error("Nearest-segment search exceeded 60 km.");
+  if(!Number.isFinite(best)){if(allowNoMatch)return {distance:Infinity,edge:null};throw new Error("Nearest-segment search exceeded 60 km.");}
   return {distance:best,edge:bestEdge};
 }
 function samplesFor(edges) {
@@ -250,7 +250,7 @@ export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priori
         externalBoundaryCandidateCount:osgofTopology.externalCandidates.length,
         possibleInternalEdges:osgofTopology.possibleInternal,
         externalBoundaryCandidates:osgofTopology.externalCandidates,
-        interpretation:"Possible internal edges are unmatched OSGOF edges whose midpoint falls inside another LGA polygon. This is a topology warning, not a definitive classification.",
+        interpretation:"Possible internal edges are unmatched OSGOF edges whose midpoint falls inside another LGA polygon or whose sampled points lie within 1 metre of another LGA boundary segment. This is a topology warning, not a definitive classification.",
       },
       comparisons,
       reviewStatus:"PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW",
@@ -263,7 +263,7 @@ export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priori
       inputCrs:"EPSG:4326",analysisCrs:"EPSG:6933",
       distanceMethod:"Exact point-to-target-segment planar distance in projected coordinates; source boundary samples remain spaced at no more than 250 metres.",
       samplingSpacingMeters:SPACING,thresholdMeters,
-      sectionGrouping:"Consecutive above-threshold samples on the same source edge; section lengths are approximate sample-count estimates.",
+      sectionGrouping:"Consecutive above-threshold samples on the same source edge; complete observed source and target feature/ring/segment provenance is retained; section lengths are approximate sample-count estimates.",
       coordinateOrder:"[longitude, latitude]",
       limitation:"Sections are candidate review locations, not legal boundary segments. Source lineage, topology, polygon overlay and legal instruments remain unverified.",
     },
