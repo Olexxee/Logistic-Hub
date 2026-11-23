@@ -70,7 +70,7 @@ function insidePolygon(point, rings) {
   for(let i=1;i<rings.length;i++) if(insideRing(point,rings[i])) return false;
   return true;
 }
-function classifyOsgofEdges(boundary, ownFeatureIds) {
+function classifyOsgofEdges(boundary) {
   const byId=new Map(boundary.polygons.map(p=>[p.id,p.rings]));
   const possibleInternal=[], externalCandidates=[];
   for(const edge of boundary.edges){
@@ -132,7 +132,7 @@ function samplesFor(edges) {
       const t=(i+0.5)/count;
       samples.push({
         point:[edge.a[0]+(edge.b[0]-edge.a[0])*t,edge.a[1]+(edge.b[1]-edge.a[1])*t],
-        edgeIndex, sampleIndex:i, provenance:edge.provenance,
+        edgeIndex, sampleIndex:i, stepLengthMeters:length/count, provenance:edge.provenance,
       });
     }
   });
@@ -160,7 +160,7 @@ function directedReview(sourceEdges,targetEdges,thresholdMeters) {
     }
     current.sampleCount++;
     current.maximumDeviationMeters=Math.max(current.maximumDeviationMeters,sample.distance);
-    current.approximateLengthMeters+=SPACING;
+    current.approximateLengthMeters+=sample.stepLengthMeters;
     const coord=[Number((sample.point[0]/X*180/Math.PI).toFixed(6)),Number((Math.asin(Math.max(-1,Math.min(1,sample.point[1]/Y)))*180/Math.PI).toFixed(6))];
     if(!current.startCoordinate)current.startCoordinate=coord;
     current.endCoordinate=coord;
@@ -189,7 +189,7 @@ export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priori
     const lgas=osgof.features.filter(f=>keyOf(f.properties?.adm1nm)===keyOf(state));
     if(!lgas.length)throw new Error("No OSGOF LGA features found for "+state+".");
     const g=collectBoundary(gf,"GRID3 "+state),o=collectBoundary(of,"OCHA "+state),s=collectBoundary(lgas,"OSGOF "+state);
-    const osgofTopology=classifyOsgofEdges(s,new Set(lgas.map((f,i)=>featureIdentity(f,i))));
+    const osgofTopology=classifyOsgofEdges(s);
     const pairs=[
       ["GRID3","OCHA",g.edges,o.edges],
       ["GRID3","OSGOF",g.edges,s.edges],
