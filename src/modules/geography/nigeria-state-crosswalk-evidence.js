@@ -120,7 +120,7 @@ export function attachNigeriaStateCrosswalkEvidence(register, options = {}) {
         !nonBlank(entry.source?.featureId) || !nonBlank(entry.source?.code) ||
         !nonBlank(entry.source?.name) || !nonBlank(entry.corroboratingSource?.featureId) ||
         !nonBlank(entry.corroboratingSource?.code) || !nonBlank(entry.corroboratingSource?.name) ||
-        normalize(entry.source.name) !== normalize(entry.corroboratingSource.name) ||
+        normalizeStateIdentity(entry.source.name) !== normalizeStateIdentity(entry.corroboratingSource.name) ||
         !nonBlank(entry.canonical?.stateId) || !nonBlank(entry.canonical?.stateName) ||
         normalizeStateIdentity(entry.canonical.stateName) !== normalizeStateIdentity(entry.source.name)) {
       throw new Error(`State source/canonical identity is incomplete or inconsistent for ${entry.source?.name ?? "(unknown)"}.`);
