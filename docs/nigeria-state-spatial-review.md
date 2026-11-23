@@ -33,3 +33,18 @@ The dossier records directional coverage percentages, intersection, symmetric di
 The five attached State evidence items support identity/provenance only. The Constitution establishes the legal administrative entities, not exact GIS boundaries. GRID3 and OCHA are not presumed to be independent publishers; OCHA attribution overlaps with eHealth Africa/OSGOF. GRID3 State data last-edit metadata is 2022-12-15, GRID3 LGA data last-edit metadata is 2024-04-30, and OCHA COD-AB boundary validity is 2019-04-17 (source review date 2025-10-30).
 
 No decision can be approved by this report. A human reviewer must supply their own identity, timestamp, evidence and reasoned disposition. No canonical geography, ServiceZone, mapping record or database state is changed.
+
+
+## Authoritative boundary evidence path
+
+For material boundary discrepancies, the review must distinguish entity identity from the legally or administratively determined boundary line. The preferred escalation sources are:
+
+- National Boundary Commission (NBC): https://boundarycommission.gov.ng/about-us/ — the Commission states that its mandate includes defining, delineating, delimiting and determining Nigeria's internal boundaries. It reports 86 internal boundaries between the States and FCT and says this work is undertaken with the affected States and relevant government agencies.
+- NBC Department of Internal Boundaries: https://boundarycommission.gov.ng/department-of-internal-boundaries/ — its described work includes searches for delimitation records, joint field investigations, provisional demarcation, and investigation or resolution of reported boundary disputes.
+- Office of the Surveyor-General of the Federation (OSGOF), Internal Boundaries Department: https://osgof.gov.ng/internal-boundaries/ — its functions include interstate boundary delineation/demarcation, maintenance of boundary vistas, liaison with NBC, and resolving lingering interstate boundary issues.
+
+For a disputed State edge, request or locate the actual delimitation instrument/record, approved survey or demarcation plan, field investigation record, and any relevant State Boundary Committee record. A general administrative map or publisher feature record is not a substitute for these.
+
+The UN Geospatial Nigeria page identifies OSGOF as the National Geospatial Information Authority and lists a validated administrative-units polygon dataset with temporal validity through 2024-08-08: https://www.un.org/geospatial/en/data/nga. This is a candidate additional OSGOF reference snapshot to acquire and hash-pin. It has not been acquired or compared in this implementation, and must not be treated as independent corroboration until its provenance is established. OCHA COD-AB already attributes its source lineage to OSGOF, eHealth Africa and the UN Cartographic Section.
+
+These institutional mandates establish where authoritative boundary evidence should be sought; they do not resolve any of the five pending State cases by themselves.
