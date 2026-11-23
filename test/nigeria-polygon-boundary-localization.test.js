@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildNigeriaPolygonBoundaryLocalization } from "../src/modules/geography/nigeria-polygon-boundary-localization.js";
+
+const PRIORITY=["Adamawa","Gombe","Kebbi","Sokoto","Zamfara"];
+const polygon=(x0,y0,x1,y1,properties,id)=>({
+  type:"Feature",id,properties,
+  geometry:{type:"Polygon",coordinates:[[[x0,y0],[x1,y0],[x1,y1],[x0,y1],[x0,y0]]]},
+});
+function fixtures(){
+  const grid3={type:"FeatureCollection",features:[]};
+  const ocha={type:"FeatureCollection",features:[]};
+  const osgof={type:"FeatureCollection",features:[]};
+  PRIORITY.forEach((state,i)=>{
+    const x=i*3;
+    grid3.features.push(polygon(x+0.02,0,x+1.02,1,{statename:state,statecode:"S"+i},"grid-"+state));
+    ocha.features.push(polygon(x,0,x+1,1,{adm1_en:state,adm1_pcode:"NG"+i},"ocha-"+state));
+    osgof.features.push(polygon(x,0,x+1,1,{adm1nm:state,adm1cd:"NGA"+i,adm2cd:"LGA-"+state},"osgof-"+state));
+  });
+  return {grid3,ocha,osgof};
+}
+test("localizes above-threshold sections using point-to-continuous-segment distances",()=>{
+  const report=buildNigeriaPolygonBoundaryLocalization(fixtures());
+  assert.equal(report.items.length,5);
+  const adamawa=report.items.find(x=>x.state==="Adamawa");
+  assert.ok(adamawa.comparisons.grid3VsOCHA.sourceToTarget.exceedanceSampleCount>0);
+  assert.ok(adamawa.comparisons.grid3VsOCHA.sourceToTarget.sections.length>0);
+  assert.equal(report.method.distanceMethod.includes("point-to-target-segment"),true);
+});
+test("accepts OCHA COD-AB v01 adm1_name field",()=>{
+  const input=fixtures();
+  for(const feature of input.ocha.features){feature.properties.adm1_name=feature.properties.adm1_en;delete feature.properties.adm1_en;}
+  const report=buildNigeriaPolygonBoundaryLocalization(input);
+  assert.equal(report.items.length,5);
+});
+test("flags unmatched OSGOF edges whose midpoint lies inside another LGA polygon",()=>{
+  const input=fixtures();
+  const outer=input.osgof.features.find(f=>f.properties.adm1nm==="Adamawa");
+  input.osgof.features.push(polygon(0.2,0.2,0.4,0.4,{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-inner"},"inner-lga"));
+  const report=buildNigeriaPolygonBoundaryLocalization(input);
+  const topology=report.items.find(x=>x.state==="Adamawa").osgofTopology;
+  assert.ok(topology.possibleInternalEdgeCount>0);
+  assert.ok(topology.possibleInternalEdges[0].containingOtherLgaFeatureIds.length>0);
+  assert.equal(outer.properties.adm1nm,"Adamawa");
+});
+test("keeps localization diagnostic-only and preserves source-independence caveats",()=>{
+  const report=buildNigeriaPolygonBoundaryLocalization(fixtures());
+  assert.equal(report.outcome,"DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW");
+  assert.equal(report.sourceIndependence.OSGOF,"Not established; source lineage remains pending documentary verification.");
+  assert.equal(report.safety.stateDecisionsChanged,false);
+  assert.equal(report.safety.lgaDecisionsChanged,false);
+  assert.equal(report.safety.mappingsApproved,false);
+  assert.equal(report.safety.databaseMutationPerformed,false);
+});
