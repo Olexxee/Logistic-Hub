@@ -156,7 +156,7 @@ function samplesFor(edges) {
       const t=(i+0.5)/count;
       samples.push({
         point:[edge.a[0]+(edge.b[0]-edge.a[0])*t,edge.a[1]+(edge.b[1]-edge.a[1])*t],
-        edgeIndex, sampleIndex:i, stepLengthMeters:length/count, provenance:edge.provenance,
+        edgeIndex, sampleIndex:i, edgeSampleCount:count, edgeStart:edge.a, edgeEnd:edge.b, stepLengthMeters:length/count, provenance:edge.provenance,
       });
     }
   });
@@ -175,13 +175,19 @@ function directedReview(sourceEdges,targetEdges,thresholdMeters) {
   for(let i=0;i<reviewed.length;i++){
     const sample=reviewed[i], flagged=sample.distance>thresholdMeters;
     const previous=reviewed[i-1];
-    const sameRun=current && previous && previous.edgeIndex===sample.edgeIndex && previous.sampleIndex+1===sample.sampleIndex;
+    const sameEdgeRun=current && previous && previous.edgeIndex===sample.edgeIndex && previous.sampleIndex+1===sample.sampleIndex;
+    const previousSource=previous?.provenance?.[0], currentSource=sample.provenance?.[0];
+    const adjacentEdgeRun=current && previous && previous.edgeIndex+1===sample.edgeIndex && previous.sampleIndex+1===previous.edgeSampleCount && sample.sampleIndex===0 &&
+      previousSource?.featureId===currentSource?.featureId && previousSource?.ringIndex===currentSource?.ringIndex && currentSource?.segmentIndex===previousSource?.segmentIndex+1 &&
+      Math.hypot(previous.edgeEnd[0]-sample.edgeStart[0],previous.edgeEnd[1]-sample.edgeStart[1])<=0.01;
+    const sameRun=sameEdgeRun||adjacentEdgeRun;
     if(!flagged){flush();continue;}
     if(!sameRun) {
       flush();
       const p=sample.provenance[0]??{};
-      current={sourceFeatureId:p.featureId??null,sourceRingIndex:p.ringIndex??null,sourceSegmentStart:p.segmentIndex??null,sourceSegmentEnd:p.segmentIndex??null,sourceFeatureIds:[],sourceProvenance:[],targetFeatureIds:[],targetProvenance:[],sampleCount:0,approximateLengthMeters:0,maximumDeviationMeters:0,startCoordinate:null,endCoordinate:null};
+      current={sourceFeatureId:p.featureId??null,sourceRingIndex:p.ringIndex??null,sourceSegmentStart:p.segmentIndex??null,sourceSegmentEnd:p.segmentIndex??null,sourceFeatureIds:[],sourceProvenance:[],sourceEdgeIndexes:[],targetFeatureIds:[],targetProvenance:[],sampleCount:0,approximateLengthMeters:0,maximumDeviationMeters:0,startCoordinate:null,endCoordinate:null};
     }
+    if(!current.sourceEdgeIndexes.includes(sample.edgeIndex))current.sourceEdgeIndexes.push(sample.edgeIndex);
     current.sampleCount++;
     current.maximumDeviationMeters=Math.max(current.maximumDeviationMeters,sample.distance);
     current.approximateLengthMeters+=sample.stepLengthMeters;
@@ -258,12 +264,12 @@ export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priori
   }
   return {
     reportType:"NIGERIA_PRIORITY_STATE_BOUNDARY_DISCREPANCY_LOCALIZATION",
-    schemaVersion:1,generatedAt,outcome:"DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW",
+    schemaVersion:2,generatedAt,outcome:"DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW",
     method:{
       inputCrs:"EPSG:4326",analysisCrs:"EPSG:6933",
       distanceMethod:"Exact point-to-target-segment planar distance in projected coordinates; source boundary samples remain spaced at no more than 250 metres.",
       samplingSpacingMeters:SPACING,thresholdMeters,
-      sectionGrouping:"Consecutive above-threshold samples on the same source edge; complete observed source and target feature/ring/segment provenance is retained; section lengths are approximate sample-count estimates.",
+      sectionGrouping:"Consecutive above-threshold samples are joined across the same edge and directly adjacent source-ring edges when feature, ring, segment order and shared endpoints agree; complete observed source and target feature/ring/segment provenance is retained.",
       coordinateOrder:"[longitude, latitude]",
       limitation:"Sections are candidate review locations, not legal boundary segments. Source lineage, topology, polygon overlay and legal instruments remain unverified.",
     },
