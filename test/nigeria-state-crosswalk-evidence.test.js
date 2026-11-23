@@ -171,7 +171,7 @@ test("recognizes FCT and Federal Capital Territory as the same canonical adminis
   const register = fixture();
   const fct = register.entries[0];
   fct.source.name = "Fct";
-  fct.corroboratingSource.name = "FCT";
+  fct.corroboratingSource.name = "Federal Capital Territory";
   fct.canonical.stateName = "Federal Capital Territory";
   register.entries.at(-1).source.parentName = "Fct";
   register.entries.at(-1).corroboratingSource.parentName = "FCT";
@@ -183,6 +183,24 @@ test("recognizes FCT and Federal Capital Territory as the same canonical adminis
   assert.equal(result.report.outcome, "STATE_EVIDENCE_ATTACHED_PENDING_HUMAN_DECISION");
   assert.equal(result.register.entries[0].decision.status, "PENDING");
   assert.equal(result.register.entries[0].canonical.stateName, "Federal Capital Territory");
+  assert.equal(result.report.validation.outcome, "REGISTER_STRUCTURE_VALID");
+});
+
+test("recognizes the GRID3 Fct label against the OCHA Federal Capital Territory label", () => {
+  const register = fixture();
+  const fct = register.entries[0];
+  fct.source.name = "Fct";
+  fct.corroboratingSource.name = "Federal Capital Territory";
+  fct.canonical.stateName = "Federal Capital Territory";
+  register.entries.at(-1).source.parentName = "Fct";
+  register.entries.at(-1).corroboratingSource.parentName = "Federal Capital Territory";
+
+  const result = attachNigeriaStateCrosswalkEvidence(register, {
+    expectedInventory: inventory,
+  });
+
+  assert.equal(result.report.outcome, "STATE_EVIDENCE_ATTACHED_PENDING_HUMAN_DECISION");
+  assert.equal(result.register.entries[0].decision.status, "PENDING");
   assert.equal(result.report.validation.outcome, "REGISTER_STRUCTURE_VALID");
 });
 
