@@ -73,6 +73,7 @@ test("detects unmatched edges coincident with differently segmented neighbouring
 });
 test("keeps localization diagnostic-only and preserves source-independence caveats",()=>{
   const report=buildNigeriaPolygonBoundaryLocalization(fixtures());
+  assert.equal(report.schemaVersion,2);
   assert.equal(report.outcome,"DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW");
   assert.equal(report.sourceIndependence.OSGOF,"Not established; source lineage remains pending documentary verification.");
   assert.equal(report.safety.stateDecisionsChanged,false);
