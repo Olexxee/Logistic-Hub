@@ -1,0 +1,238 @@
+const R = 6378137;
+const X = R * Math.cos(Math.PI / 6);
+const Y = R / Math.cos(Math.PI / 6);
+const CELL = 5000;
+const MAX_RING = 12;
+const SPACING = 250;
+const PRECISION = 1000;
+const PRIORITY = ["Adamawa", "Gombe", "Kebbi", "Sokoto", "Zamfara"];
+
+const norm = value => String(value ?? "").normalize("NFKC").trim().toLocaleLowerCase("en")
+  .replace(/[’‘\x60´]/g, "'").replace(/[‐-‒–—]/g, "-").replace(/\s+/g, " ");
+const keyOf = value => {
+  const key = norm(value);
+  if (key === "fct" || key === "federal capital territory") return "federal capital territory";
+  if (key === "akwa lbom") return "akwa ibom";
+  if (key === "nassarawa") return "nasarawa";
+  return key;
+};
+const project = ([lon, lat]) => {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90) throw new Error("Invalid GeoJSON coordinate.");
+  return [X * lon * Math.PI / 180, Y * Math.sin(lat * Math.PI / 180)];
+};
+const pointKey = p => Math.round(p[0] * PRECISION) + "," + Math.round(p[1] * PRECISION);
+const edgeKey = (a,b) => {
+  const x=pointKey(a), y=pointKey(b);
+  return x < y ? x+"|"+y : y+"|"+x;
+};
+function ringsOf(geometry) {
+  if (!geometry || !["Polygon","MultiPolygon"].includes(geometry.type)) throw new Error("Only Polygon and MultiPolygon geometries are supported.");
+  return geometry.type === "Polygon" ? geometry.coordinates : geometry.coordinates.flat();
+}
+function projectedPolygons(feature) {
+  return ringsOf(feature.geometry).map(ring => ring.map(project));
+}
+function featureIdentity(feature, index) {
+  return feature.id ?? feature.properties?.id ?? feature.properties?.adm2cd ?? feature.properties?.adm2_pcode ?? feature.properties?.shapeID ?? "feature-index-"+index;
+}
+function collectBoundary(features, label) {
+  const map = new Map();
+  const polygons = features.map((feature,index)=>({id:featureIdentity(feature,index), rings:projectedPolygons(feature)}));
+  features.forEach((feature,featureIndex)=>{
+    const featureId=featureIdentity(feature,featureIndex);
+    ringsOf(feature.geometry).forEach((ring,ringIndex)=>{
+      for(let segmentIndex=1;segmentIndex<ring.length;segmentIndex++){
+        const a=project(ring[segmentIndex-1]), b=project(ring[segmentIndex]);
+        if(Math.hypot(b[0]-a[0],b[1]-a[1])<0.01) continue;
+        const k=edgeKey(a,b);
+        const item=map.get(k);
+        const provenance={featureId,featureIndex,ringIndex,segmentIndex};
+        if(item){item.count++;item.provenance.push(provenance);}
+        else map.set(k,{a,b,count:1,provenance:[provenance]});
+      }
+    });
+  });
+  const edges=[...map.values()].filter(x=>x.count===1);
+  if(!edges.length) throw new Error(label+" produced no external boundary edges.");
+  return {edges, repeated:[...map.values()].filter(x=>x.count>1), candidateCount:map.size, polygons};
+}
+function insideRing(point, ring) {
+  let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const [xi,yi]=ring[i], [xj,yj]=ring[j];
+    if(((yi>point[1])!==(yj>point[1])) && point[0]<(xj-xi)*(point[1]-yi)/(yj-yi)+xi) inside=!inside;
+  }
+  return inside;
+}
+function insidePolygon(point, rings) {
+  if(!rings.length || !insideRing(point,rings[0])) return false;
+  for(let i=1;i<rings.length;i++) if(insideRing(point,rings[i])) return false;
+  return true;
+}
+function classifyOsgofEdges(boundary, ownFeatureIds) {
+  const byId=new Map(boundary.polygons.map(p=>[p.id,p.rings]));
+  const possibleInternal=[], externalCandidates=[];
+  for(const edge of boundary.edges){
+    const midpoint=[(edge.a[0]+edge.b[0])/2,(edge.a[1]+edge.b[1])/2];
+    const own=new Set(edge.provenance.map(p=>p.featureId));
+    const containing=[...byId.entries()].filter(([id,rings])=>!own.has(id)&&insidePolygon(midpoint,rings)).map(([id])=>id);
+    const record={
+      featureIds:[...own],
+      segmentIndexes:edge.provenance.map(p=>({featureId:p.featureId,ringIndex:p.ringIndex,segmentIndex:p.segmentIndex})),
+      midpoint:[Number((midpoint[0]/X*180/Math.PI).toFixed(6)),Number((Math.asin(Math.max(-1,Math.min(1,midpoint[1]/Y)))*180/Math.PI).toFixed(6))],
+      lengthMeters:Math.hypot(edge.b[0]-edge.a[0],edge.b[1]-edge.a[1]),
+      containingOtherLgaFeatureIds:containing,
+    };
+    if(containing.length) possibleInternal.push(record); else externalCandidates.push(record);
+  }
+  return {possibleInternal,externalCandidates};
+}
+function segmentDistance(point, edge) {
+  const dx=edge.b[0]-edge.a[0], dy=edge.b[1]-edge.a[1];
+  const length2=dx*dx+dy*dy;
+  const t=length2===0?0:Math.max(0,Math.min(1,((point[0]-edge.a[0])*dx+(point[1]-edge.a[1])*dy)/length2));
+  const x=edge.a[0]+t*dx, y=edge.a[1]+t*dy;
+  return Math.hypot(point[0]-x,point[1]-y);
+}
+function segmentIndex(edges) {
+  const cells=new Map();
+  for(const edge of edges){
+    const minX=Math.floor(Math.min(edge.a[0],edge.b[0])/CELL), maxX=Math.floor(Math.max(edge.a[0],edge.b[0])/CELL);
+    const minY=Math.floor(Math.min(edge.a[1],edge.b[1])/CELL), maxY=Math.floor(Math.max(edge.a[1],edge.b[1])/CELL);
+    if((maxX-minX+1)*(maxY-minY+1)>2000) throw new Error("A boundary segment spans too many spatial-index cells.");
+    for(let x=minX;x<=maxX;x++) for(let y=minY;y<=maxY;y++){
+      const k=x+":"+y;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(edge);
+    }
+  }
+  return cells;
+}
+function nearestSegmentDistance(point,index) {
+  const cx=Math.floor(point[0]/CELL), cy=Math.floor(point[1]/CELL);
+  let best=Infinity, bestEdge=null;
+  for(let ring=0;ring<=MAX_RING;ring++){
+    for(let dx=-ring;dx<=ring;dx++) for(let dy=-ring;dy<=ring;dy++){
+      if(Math.max(Math.abs(dx),Math.abs(dy))!==ring)continue;
+      for(const edge of index.get((cx+dx)+":"+(cy+dy))??[]){
+        const distance=segmentDistance(point,edge);
+        if(distance<best){best=distance;bestEdge=edge;}
+      }
+    }
+    if(Number.isFinite(best)&&ring*CELL>=best+CELL*Math.SQRT2)break;
+  }
+  if(!Number.isFinite(best))throw new Error("Nearest-segment search exceeded 60 km.");
+  return {distance:best,edge:bestEdge};
+}
+function samplesFor(edges) {
+  const samples=[];
+  edges.forEach((edge,edgeIndex)=>{
+    const length=Math.hypot(edge.b[0]-edge.a[0],edge.b[1]-edge.a[1]);
+    const count=Math.max(1,Math.ceil(length/SPACING));
+    for(let i=0;i<count;i++){
+      const t=(i+0.5)/count;
+      samples.push({
+        point:[edge.a[0]+(edge.b[0]-edge.a[0])*t,edge.a[1]+(edge.b[1]-edge.a[1])*t],
+        edgeIndex, sampleIndex:i, provenance:edge.provenance,
+      });
+    }
+  });
+  return samples;
+}
+function directedReview(sourceEdges,targetEdges,thresholdMeters) {
+  const index=segmentIndex(targetEdges);
+  const samples=samplesFor(sourceEdges);
+  const reviewed=samples.map(sample=>{
+    const nearest=nearestSegmentDistance(sample.point,index);
+    return {...sample,distance:nearest.distance,targetProvenance:nearest.edge?.provenance??[]};
+  });
+  const sections=[];
+  let current=null;
+  const flush=()=>{if(current)sections.push(current);current=null;};
+  for(let i=0;i<reviewed.length;i++){
+    const sample=reviewed[i], flagged=sample.distance>thresholdMeters;
+    const previous=reviewed[i-1];
+    const sameRun=current && previous && previous.edgeIndex===sample.edgeIndex && previous.sampleIndex+1===sample.sampleIndex;
+    if(!flagged){flush();continue;}
+    if(!sameRun) {
+      flush();
+      const p=sample.provenance[0]??{};
+      current={sourceFeatureId:p.featureId??null,sourceRingIndex:p.ringIndex??null,sourceSegmentStart:p.segmentIndex??null,sourceSegmentEnd:p.segmentIndex??null,sampleCount:0,approximateLengthMeters:0,maximumDeviationMeters:0,startCoordinate:null,endCoordinate:null,targetFeatureIds:[]};
+    }
+    current.sampleCount++;
+    current.maximumDeviationMeters=Math.max(current.maximumDeviationMeters,sample.distance);
+    current.approximateLengthMeters+=SPACING;
+    const coord=[Number((sample.point[0]/X*180/Math.PI).toFixed(6)),Number((Math.asin(Math.max(-1,Math.min(1,sample.point[1]/Y)))*180/Math.PI).toFixed(6))];
+    if(!current.startCoordinate)current.startCoordinate=coord;
+    current.endCoordinate=coord;
+    const p=sample.provenance[0];if(p)current.sourceSegmentEnd=p.segmentIndex;
+    for(const p2 of sample.targetProvenance)if(!current.targetFeatureIds.includes(p2.featureId))current.targetFeatureIds.push(p2.featureId);
+  }
+  flush();
+  return {sampleCount:reviewed.length,exceedanceSampleCount:reviewed.filter(x=>x.distance>thresholdMeters).length,maximumDeviationMeters:Math.max(0,...reviewed.map(x=>x.distance)),sections};
+}
+function findStateFeature(collection,nameField,state) {
+  const found=collection.features.filter(f=>keyOf(f.properties?.[nameField])===keyOf(state));
+  if(found.length!==1)throw new Error("Expected one "+state+" feature in "+nameField+" source; found "+found.length+".");
+  return found;
+}
+export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priorityStates=PRIORITY,thresholdMeters=1000,generatedAt=new Date().toISOString()}) {
+  for(const [name,c] of [["GRID3",grid3],["OCHA",ocha],["OSGOF",osgof]])if(c?.type!=="FeatureCollection"||!Array.isArray(c.features))throw new Error(name+" must be a GeoJSON FeatureCollection.");
+  if(!Number.isFinite(thresholdMeters)||thresholdMeters<=0)throw new Error("thresholdMeters must be positive.");
+  const sections=[];
+  for(const state of priorityStates){
+    const gf=findStateFeature(grid3,"statename",state);
+    const of=findStateFeature(ocha,"adm1_en",state).length?findStateFeature(ocha,"adm1_en",state):findStateFeature(ocha,"adm1_name",state);
+    const lgas=osgof.features.filter(f=>keyOf(f.properties?.adm1nm)===keyOf(state));
+    if(!lgas.length)throw new Error("No OSGOF LGA features found for "+state+".");
+    const g=collectBoundary(gf,"GRID3 "+state),o=collectBoundary(of,"OCHA "+state),s=collectBoundary(lgas,"OSGOF "+state);
+    const osgofTopology=classifyOsgofEdges(s,new Set(lgas.map((f,i)=>featureIdentity(f,i))));
+    const pairs=[
+      ["GRID3","OCHA",g.edges,o.edges],
+      ["GRID3","OSGOF",g.edges,s.edges],
+      ["OCHA","OSGOF",o.edges,s.edges],
+    ];
+    const comparisons={};
+    for(const [a,b,ae,be] of pairs){
+      comparisons[a.toLowerCase()+"Vs"+b]={
+        source:a,target:b,thresholdMeters,
+        sourceToTarget:directedReview(ae,be,thresholdMeters),
+        targetToSource:directedReview(be,ae,thresholdMeters),
+      };
+    }
+    sections.push({
+      state,
+      sourceFeatureCounts:{grid3:gf.length,ocha:of.length,osgofLgas:lgas.length},
+      osgofTopology:{
+        dissolveMethod:"Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        candidateEdgeCount:s.candidateCount,
+        repeatedSharedEdgeCount:s.repeated.length,
+        possibleInternalEdgeCount:osgofTopology.possibleInternal.length,
+        externalBoundaryCandidateCount:osgofTopology.externalCandidates.length,
+        possibleInternalEdges:osgofTopology.possibleInternal,
+        externalBoundaryCandidates:osgofTopology.externalCandidates,
+        interpretation:"Possible internal edges are unmatched OSGOF edges whose midpoint falls inside another LGA polygon. This is a topology warning, not a definitive classification.",
+      },
+      comparisons,
+      reviewStatus:"PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW",
+    });
+  }
+  return {
+    reportType:"NIGERIA_PRIORITY_STATE_BOUNDARY_DISCREPANCY_LOCALIZATION",
+    schemaVersion:1,generatedAt,outcome:"DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW",
+    method:{
+      inputCrs:"EPSG:4326",analysisCrs:"EPSG:6933",
+      distanceMethod:"Exact point-to-target-segment planar distance in projected coordinates; source boundary samples remain spaced at no more than 250 metres.",
+      samplingSpacingMeters:SPACING,thresholdMeters,
+      sectionGrouping:"Consecutive above-threshold samples on the same source edge; section lengths are approximate sample-count estimates.",
+      coordinateOrder:"[longitude, latitude]",
+      limitation:"Sections are candidate review locations, not legal boundary segments. Source lineage, topology, polygon overlay and legal instruments remain unverified.",
+    },
+    sourceIndependence:{
+      GRID3AndOCHA:"Not established by geometric agreement; lineage may overlap.",
+      OSGOF:"Not established; source lineage remains pending documentary verification.",
+      rule:"Geometric similarity is not evidence of independent provenance or legal authority.",
+    },
+    priorityStates:[...priorityStates],counts:{states:sections.length,localizedSections:Object.values(sections).reduce((n,s)=>n+Object.values(s.comparisons).reduce((m,c)=>m+c.sourceToTarget.sections.length+c.targetToSource.sections.length,0),0)},
+    safety:{databaseMutationPerformed:false,adjudicationRegisterModified:false,stateDecisionsChanged:false,lgaDecisionsChanged:false,mappingsApproved:false,canonicalGeographyModified:false,serviceZonesModified:false},
+    items:sections,
+  };
+}
