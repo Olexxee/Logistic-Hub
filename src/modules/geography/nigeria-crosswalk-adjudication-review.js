@@ -15,7 +15,6 @@ const QUEUES = Object.freeze({
   PAIRED_LGA_REVIEW: { priority: 6, title: "Paired LGA review", rationale: "Name and hierarchy pairing is a research lead, not proof of geographic identity." },
 });
 
-const nonBlank = value => typeof value === "string" && value.trim().length > 0;
 const round = value => typeof value === "number" ? Number(value.toFixed(6)) : null;
 
 function classifyQueue(entry) {
@@ -150,13 +149,13 @@ function countBy(items, selector) {
   }, {});
 }
 
-export function buildNigeriaCrosswalkAdjudicationReview(register) {
+export function buildNigeriaCrosswalkAdjudicationReview(register, { expectedInventory = EXPECTED_INVENTORY } = {}) {
   if (register?.reportType !== "NIGERIA_CROSSWALK_ADJUDICATION_REGISTER" ||
       register?.schemaVersion !== 1 || !Array.isArray(register.entries)) {
     throw new Error("Unsupported or incomplete Nigeria crosswalk adjudication register.");
   }
 
-  const validation = validateNigeriaCrosswalkDecisionRegister(register, EXPECTED_INVENTORY);
+  const validation = validateNigeriaCrosswalkDecisionRegister(register, expectedInventory);
   if (validation.outcome !== "REGISTER_STRUCTURE_VALID") {
     throw new Error(`Adjudication register failed validation: ${validation.findings.map(item => item.code).join(", ")}`);
   }
