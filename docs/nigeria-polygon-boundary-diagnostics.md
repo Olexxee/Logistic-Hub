@@ -11,6 +11,8 @@ npm run db:diagnose:nigeria-polygon-boundaries
 
 Optional input/output overrides use `--grid3=`, `--ocha=`, `--osgof=`, and `--output=`.
 
+OCHA State identity supports both `adm1_en` and `adm1_name` (COD-AB v01); the State code is read from `adm1_pcode`.
+
 ## Method and limits
 
 Coordinates are projected from EPSG:4326 to EPSG:6933. Each external edge is sampled at intervals no larger than 250 m. A spatial index estimates directed nearest-boundary distances, reporting median, 95th percentile, maximum sampled distance, share within 500 m, and symmetric sampled Hausdorff distance.
