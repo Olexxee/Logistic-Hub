@@ -18,7 +18,7 @@ All evidence items support the `IDENTITY` claim. The constitutional source suppo
 
 ## State review findings
 
-The generated review plan contains 37 unique GRID3 State features, 37 unique OCHA State features and 37 unique canonical State candidates. Every pair is classified `EXACT_NAME_AND_HIERARCHY`, has normalized matching State labels, and has a `CONSISTENT` spatial screening result at or above IoU 0.90.
+The generated review plan contains 37 unique GRID3 administrative-level-1 features, 37 unique OCHA administrative-level-1 features and 37 unique canonical administrative-area candidates (36 States plus the FCT). Every pair is classified `EXACT_NAME_AND_HIERARCHY`, has matching source labels, and has a `CONSISTENT` spatial screening result at or above IoU 0.90. The canonical identity comparison explicitly recognizes only `FCT` and `Federal Capital Territory` as equivalent designations; it does not treat `Abuja` as a synonym.
 
 The observed State IoU range is 0.928770–0.997045. IoU is a screening metric only. It is not a legal-boundary certification or proof that the two polygon sources are geometrically identical.
 
