@@ -13,6 +13,8 @@ Optional input/output overrides use `--grid3=`, `--ocha=`, `--osgof=`, and `--ou
 
 OCHA State identity supports both `adm1_en` and `adm1_name` (COD-AB v01); the State code is read from `adm1_pcode`.
 
+OSGOF State identity uses `adm1nm` and checks `adm1cd` consistency within each State group. Two verified source-label variants are handled only in the OSGOF resolver: `Akwa lbom` maps to canonical State identity `Akwa Ibom`, and `Nassarawa` maps to `Nasarawa`. The report preserves the original OSGOF label and code and records the exact normalization rule. These aliases do not alter LGA names or the source GeoJSON. Any unrecognized State label remains unmatched and causes the 37-State inventory check to fail.
+
 ## Method and limits
 
 Coordinates are projected from EPSG:4326 to EPSG:6933. Each external edge is sampled at intervals no larger than 250 m. A spatial index estimates directed nearest-boundary distances, reporting median, 95th percentile, maximum sampled distance, share within 500 m, and symmetric sampled Hausdorff distance.
