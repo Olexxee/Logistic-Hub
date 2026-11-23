@@ -45,6 +45,14 @@ const normalize = value => String(value ?? "")
   .replace(/[‐‑‒–—]/g, "-")
   .replace(/\s+/g, " ");
 
+function normalizeStateIdentity(value) {
+  const normalized = normalize(value);
+  if (normalized === "fct" || normalized === "federal capital territory") {
+    return "federal capital territory";
+  }
+  return normalized;
+}
+
 function sourceFeatureEvidence(entry) {
   const grid3Id = encodeURIComponent(entry.source.featureId);
   const ochaId = encodeURIComponent(entry.corroboratingSource.featureId);
@@ -114,7 +122,7 @@ export function attachNigeriaStateCrosswalkEvidence(register, options = {}) {
         !nonBlank(entry.corroboratingSource?.code) || !nonBlank(entry.corroboratingSource?.name) ||
         normalize(entry.source.name) !== normalize(entry.corroboratingSource.name) ||
         !nonBlank(entry.canonical?.stateId) || !nonBlank(entry.canonical?.stateName) ||
-        normalize(entry.canonical.stateName) !== normalize(entry.source.name)) {
+        normalizeStateIdentity(entry.canonical.stateName) !== normalizeStateIdentity(entry.source.name)) {
       throw new Error(`State source/canonical identity is incomplete or inconsistent for ${entry.source?.name ?? "(unknown)"}.`);
     }
 
