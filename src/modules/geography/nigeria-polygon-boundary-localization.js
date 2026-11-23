@@ -72,19 +72,42 @@ function insidePolygon(point, rings) {
 }
 function classifyOsgofEdges(boundary) {
   const byId=new Map(boundary.polygons.map(p=>[p.id,p.rings]));
+  const allSegments=[];
+  for(const polygon of boundary.polygons){
+    polygon.rings.forEach((rings,ringIndex)=>rings.forEach((ring,segmentRingIndex)=>{
+      for(let i=1;i<ring.length;i++){
+        const a=ring[i-1],b=ring[i];
+        if(Math.hypot(b[0]-a[0],b[1]-a[1])<0.01)continue;
+        allSegments.push({a,b,provenance:[{featureId:polygon.id,ringIndex:segmentRingIndex,segmentIndex:i}]});
+      }
+    }));
+  }
+  const allSegmentIndex=segmentIndex(allSegments);
   const possibleInternal=[], externalCandidates=[];
   for(const edge of boundary.edges){
     const midpoint=[(edge.a[0]+edge.b[0])/2,(edge.a[1]+edge.b[1])/2];
     const own=new Set(edge.provenance.map(p=>p.featureId));
     const containing=[...byId.entries()].filter(([id,polygons])=>!own.has(id)&&polygons.some(rings=>insidePolygon(midpoint,rings))).map(([id])=>id);
+    const boundaryMatches=[];
+    for(const fraction of [0.25,0.5,0.75]){
+      const point=[edge.a[0]+(edge.b[0]-edge.a[0])*fraction,edge.a[1]+(edge.b[1]-edge.a[1])*fraction];
+      const nearest=nearestSegmentDistance(point,allSegmentIndex,own);
+      if(nearest.distance<=1){
+        const match=nearest.edge.provenance[0];
+        if(match&&!boundaryMatches.some(x=>x.featureId===match.featureId&&x.ringIndex===match.ringIndex&&x.segmentIndex===match.segmentIndex)){
+          boundaryMatches.push({featureId:match.featureId,ringIndex:match.ringIndex,segmentIndex:match.segmentIndex,distanceMeters:nearest.distance});
+        }
+      }
+    }
     const record={
       featureIds:[...own],
       segmentIndexes:edge.provenance.map(p=>({featureId:p.featureId,ringIndex:p.ringIndex,segmentIndex:p.segmentIndex})),
       midpoint:[Number((midpoint[0]/X*180/Math.PI).toFixed(6)),Number((Math.asin(Math.max(-1,Math.min(1,midpoint[1]/Y)))*180/Math.PI).toFixed(6))],
       lengthMeters:Math.hypot(edge.b[0]-edge.a[0],edge.b[1]-edge.a[1]),
       containingOtherLgaFeatureIds:containing,
+      coincidentOtherLgaBoundarySegments:boundaryMatches,
     };
-    if(containing.length) possibleInternal.push(record); else externalCandidates.push(record);
+    if(containing.length||boundaryMatches.length)possibleInternal.push(record);else externalCandidates.push(record);
   }
   return {possibleInternal,externalCandidates};
 }
@@ -107,13 +130,14 @@ function segmentIndex(edges) {
   }
   return cells;
 }
-function nearestSegmentDistance(point,index) {
+function nearestSegmentDistance(point,index,excludedFeatureIds=new Set()) {
   const cx=Math.floor(point[0]/CELL), cy=Math.floor(point[1]/CELL);
   let best=Infinity, bestEdge=null;
   for(let ring=0;ring<=MAX_RING;ring++){
     for(let dx=-ring;dx<=ring;dx++) for(let dy=-ring;dy<=ring;dy++){
       if(Math.max(Math.abs(dx),Math.abs(dy))!==ring)continue;
       for(const edge of index.get((cx+dx)+":"+(cy+dy))??[]){
+        if(edge.provenance?.every(p=>excludedFeatureIds.has(p.featureId)))continue;
         const distance=segmentDistance(point,edge);
         if(distance<best){best=distance;bestEdge=edge;}
       }
