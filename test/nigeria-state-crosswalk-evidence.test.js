@@ -166,6 +166,26 @@ test("rejects any State decision that is no longer pending", () => {
   );
 });
 
+
+test("recognizes FCT and Federal Capital Territory as the same canonical administrative entity", () => {
+  const register = fixture();
+  const fct = register.entries[0];
+  fct.source.name = "Fct";
+  fct.corroboratingSource.name = "FCT";
+  fct.canonical.stateName = "Federal Capital Territory";
+  register.entries.at(-1).source.parentName = "Fct";
+  register.entries.at(-1).corroboratingSource.parentName = "FCT";
+
+  const result = attachNigeriaStateCrosswalkEvidence(register, {
+    expectedInventory: inventory,
+  });
+
+  assert.equal(result.report.outcome, "STATE_EVIDENCE_ATTACHED_PENDING_HUMAN_DECISION");
+  assert.equal(result.register.entries[0].decision.status, "PENDING");
+  assert.equal(result.register.entries[0].canonical.stateName, "Federal Capital Territory");
+  assert.equal(result.report.validation.outcome, "REGISTER_STRUCTURE_VALID");
+});
+
 test("rejects mismatched source labels or canonical State labels", () => {
   const register = fixture();
   register.entries[0].corroboratingSource.name = "Different State";
