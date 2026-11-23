@@ -25,6 +25,11 @@ test("localizes above-threshold sections using point-to-continuous-segment dista
   const adamawa=report.items.find(x=>x.state==="Adamawa");
   assert.ok(adamawa.comparisons.grid3VsOCHA.sourceToTarget.exceedanceSampleCount>0);
   assert.ok(adamawa.comparisons.grid3VsOCHA.sourceToTarget.sections.length>0);
+  const section=adamawa.comparisons.grid3VsOCHA.sourceToTarget.sections[0];
+  assert.ok(section.sourceProvenance.length>0);
+  assert.ok(section.targetProvenance.length>0);
+  assert.ok(section.sourceFeatureIds.includes(section.sourceFeatureId));
+  assert.ok(section.targetFeatureIds.length>0);
   assert.equal(report.method.distanceMethod.includes("point-to-target-segment"),true);
 });
 test("accepts OCHA COD-AB v01 adm1_name field",()=>{
