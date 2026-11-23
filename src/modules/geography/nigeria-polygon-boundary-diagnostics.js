@@ -150,7 +150,8 @@ export function buildNigeriaPolygonBoundaryDiagnostics({ grid3, ocha, osgof, gen
     }
   }
   const grid = indexUnique(grid3.features, f => f.properties?.statename, "GRID3 State layer");
-  const humanitarian = indexUnique(ocha.features, f => f.properties?.adm1_en, "OCHA State layer");
+  const ochaStateName = feature => feature.properties?.adm1_en ?? feature.properties?.adm1_name;
+  const humanitarian = indexUnique(ocha.features, ochaStateName, "OCHA State layer");
   const osm = dissolveOsgofByState(osgof.features);
   if (grid.size !== 37 || humanitarian.size !== 37 || osm.size !== 37) {
     throw new Error("Expected exactly 37 States in GRID3, OCHA and OSGOF ADM1 grouping.");
@@ -166,10 +167,10 @@ export function buildNigeriaPolygonBoundaryDiagnostics({ grid3, ocha, osgof, gen
     const osgofGroup = osm.get(key);
     const osgofEdges = collectEdges(osgofGroup.features, "OSGOF " + key);
     items.push({
-      state: humanitarian.get(key).properties.adm1_en,
+      state: ochaStateName(humanitarian.get(key)),
       sourceIdentity: {
         grid3: { name: grid.get(key).properties.statename, code: grid.get(key).properties.statecode ?? null },
-        ocha: { name: humanitarian.get(key).properties.adm1_en, code: humanitarian.get(key).properties.adm1_pcode ?? null },
+        ocha: { name: ochaStateName(humanitarian.get(key)), code: humanitarian.get(key).properties.adm1_pcode ?? null },
         osgof: { name: osgofGroup.features[0].properties.adm1nm, code: osgofGroup.code, lgaFeatureCount: osgofGroup.features.length },
       },
       boundaryConstruction: {
