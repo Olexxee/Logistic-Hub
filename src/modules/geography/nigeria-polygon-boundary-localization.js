@@ -169,10 +169,14 @@ function directedReview(sourceEdges,targetEdges,thresholdMeters) {
   flush();
   return {sampleCount:reviewed.length,exceedanceSampleCount:reviewed.filter(x=>x.distance>thresholdMeters).length,maximumDeviationMeters:Math.max(0,...reviewed.map(x=>x.distance)),sections};
 }
-function findStateFeature(collection,nameField,state) {
-  const found=collection.features.filter(f=>keyOf(f.properties?.[nameField])===keyOf(state));
-  if(found.length!==1)throw new Error("Expected one "+state+" feature in "+nameField+" source; found "+found.length+".");
-  return found;
+function findStateFeature(collection,nameFields,state) {
+  const fields=Array.isArray(nameFields)?nameFields:[nameFields];
+  for(const nameField of fields){
+    const found=collection.features.filter(f=>keyOf(f.properties?.[nameField])===keyOf(state));
+    if(found.length===1)return found;
+    if(found.length>1)throw new Error("Expected one "+state+" feature in "+nameField+" source; found "+found.length+".");
+  }
+  throw new Error("Expected one "+state+" feature in "+fields.join("/")+" source; found none.");
 }
 export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priorityStates=PRIORITY,thresholdMeters=1000,generatedAt=new Date().toISOString()}) {
   for(const [name,c] of [["GRID3",grid3],["OCHA",ocha],["OSGOF",osgof]])if(c?.type!=="FeatureCollection"||!Array.isArray(c.features))throw new Error(name+" must be a GeoJSON FeatureCollection.");
@@ -180,7 +184,7 @@ export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priori
   const sections=[];
   for(const state of priorityStates){
     const gf=findStateFeature(grid3,"statename",state);
-    const of=findStateFeature(ocha,"adm1_en",state).length?findStateFeature(ocha,"adm1_en",state):findStateFeature(ocha,"adm1_name",state);
+    const of=findStateFeature(ocha,["adm1_en","adm1_name"],state);
     const lgas=osgof.features.filter(f=>keyOf(f.properties?.adm1nm)===keyOf(state));
     if(!lgas.length)throw new Error("No OSGOF LGA features found for "+state+".");
     const g=collectBoundary(gf,"GRID3 "+state),o=collectBoundary(of,"OCHA "+state),s=collectBoundary(lgas,"OSGOF "+state);
