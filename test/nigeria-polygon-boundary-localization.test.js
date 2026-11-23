@@ -32,6 +32,16 @@ test("localizes above-threshold sections using point-to-continuous-segment dista
   assert.ok(section.targetFeatureIds.length>0);
   assert.equal(report.method.distanceMethod.includes("point-to-target-segment"),true);
 });
+test("joins above-threshold sections across directly adjacent source-ring edges",()=>{
+  const input=fixtures();
+  const grid3=input.grid3.features.find(f=>f.properties.statename==="Adamawa");
+  grid3.geometry.coordinates=[[[0,0.02],[0.5,0.02],[1,0.02],[1,1.02],[0,1.02],[0,0.02]]];
+  const report=buildNigeriaPolygonBoundaryLocalization(input);
+  const sections=report.items.find(x=>x.state==="Adamawa").comparisons.grid3VsOCHA.sourceToTarget.sections;
+  const joined=sections.find(section=>section.sourceProvenance.some(p=>p.segmentIndex===1)&&section.sourceProvenance.some(p=>p.segmentIndex===2));
+  assert.ok(joined,"expected adjacent discrepant source edges to be grouped");
+  assert.ok(joined.sourceEdgeIndexes.length>=2);
+});
 test("accepts OCHA COD-AB v01 adm1_name field",()=>{
   const input=fixtures();
   for(const feature of input.ocha.features){feature.properties.adm1_name=feature.properties.adm1_en;delete feature.properties.adm1_en;}
