@@ -1,0 +1,3332 @@
+{
+  "reportType": "NIGERIA_THREE_SOURCE_POLYGON_BOUNDARY_DIAGNOSTICS",
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-23T07:19:57.558Z",
+  "outcome": "DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW",
+  "method": {
+    "inputCrs": "EPSG:4326",
+    "analysisCrs": "EPSG:6933",
+    "distanceMethod": "Projected equal-area planar distance between regularly sampled boundary points",
+    "sampleSpacingMeters": 250,
+    "matching": "Normalized State names with FCT equivalence; OSGOF-only source-label aliases Akwa lbom -> Akwa Ibom and Nassarawa -> Nasarawa; raw OSGOF labels retained and ADM1 codes checked for consistency",
+    "metrics": [
+      "directed median/p95/maximum sampled boundary distance",
+      "percentage of samples within 500m",
+      "symmetric sampled Hausdorff distance"
+    ]
+  },
+  "sourceLimitations": [
+    "OSGOF State outlines are reconstructed from LGA polygons; exact shared-edge cancellation may not remove differently segmented internal borders.",
+    "Sampled distances are approximations and do not calculate polygon symmetric difference or legal boundary displacement.",
+    "GRID3 and OCHA lineage may overlap; OSGOF lineage remains unverified until independently documented.",
+    "No source is designated legally authoritative by this diagnostic."
+  ],
+  "counts": {
+    "states": 37,
+    "osgofLgaFeatures": 774
+  },
+  "safety": {
+    "databaseMutationPerformed": false,
+    "adjudicationRegisterModified": false,
+    "stateDecisionsChanged": false,
+    "lgaDecisionsChanged": false,
+    "mappingsApproved": false,
+    "canonicalGeographyModified": false,
+    "serviceZonesModified": false
+  },
+  "items": [
+    {
+      "state": "Abia",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Abia",
+          "code": "AB"
+        },
+        "ocha": {
+          "name": "Abia",
+          "code": "NG001"
+        },
+        "osgof": {
+          "name": "Abia",
+          "code": "NGA001",
+          "lgaFeatureCount": 17,
+          "canonicalStateIdentity": "Abia",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1052,
+        "ochaExternalEdgeKeys": 930,
+        "osgofExternalEdgeKeys": 888,
+        "osgofRepeatedEdgeKeysRemoved": 357,
+        "osgofCandidateEdgeKeys": 1245,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2647,
+          "targetBoundarySamples": 2623,
+          "sourceToTarget": {
+            "medianMeters": 0.020542320517128114,
+            "p95Meters": 976.9078782745075,
+            "maximumSampledMeters": 2821.937255698184,
+            "within500mPercent": 90.21533811862486
+          },
+          "targetToSource": {
+            "medianMeters": 0.019905451426913436,
+            "p95Meters": 1369.0395590705589,
+            "maximumSampledMeters": 3813.2035876561727,
+            "within500mPercent": 88.29584445291651
+          },
+          "symmetricSampledHausdorffMeters": 3813.2035876561727,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2647,
+          "targetBoundarySamples": 2549,
+          "sourceToTarget": {
+            "medianMeters": 0.00005044714731948912,
+            "p95Meters": 1194.9619213839123,
+            "maximumSampledMeters": 3526.7821234928037,
+            "within500mPercent": 92.85984132980732
+          },
+          "targetToSource": {
+            "medianMeters": 0.00004748687739045309,
+            "p95Meters": 1229.0057797439838,
+            "maximumSampledMeters": 3524.4877487927774,
+            "within500mPercent": 92.85994507650058
+          },
+          "symmetricSampledHausdorffMeters": 3526.7821234928037,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2623,
+          "targetBoundarySamples": 2549,
+          "sourceToTarget": {
+            "medianMeters": 0.010204625852652917,
+            "p95Meters": 969.1454064909815,
+            "maximumSampledMeters": 4050.272981480504,
+            "within500mPercent": 91.26953869614944
+          },
+          "targetToSource": {
+            "medianMeters": 0.009896517835768556,
+            "p95Meters": 611.6355878469525,
+            "maximumSampledMeters": 2184.5385829358233,
+            "within500mPercent": 93.60533542565712
+          },
+          "symmetricSampledHausdorffMeters": 4050.272981480504,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Adamawa",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Adamawa",
+          "code": "AD"
+        },
+        "ocha": {
+          "name": "Adamawa",
+          "code": "NG002"
+        },
+        "osgof": {
+          "name": "Adamawa",
+          "code": "NGA002",
+          "lgaFeatureCount": 21,
+          "canonicalStateIdentity": "Adamawa",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1224,
+        "ochaExternalEdgeKeys": 1470,
+        "osgofExternalEdgeKeys": 4664,
+        "osgofRepeatedEdgeKeysRemoved": 1181,
+        "osgofCandidateEdgeKeys": 5845,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 6204,
+          "targetBoundarySamples": 6061,
+          "sourceToTarget": {
+            "medianMeters": 666.4343707196078,
+            "p95Meters": 8149.712274609263,
+            "maximumSampledMeters": 18863.23442810695,
+            "within500mPercent": 44.47130883301096
+          },
+          "targetToSource": {
+            "medianMeters": 627.7202049699312,
+            "p95Meters": 8098.241602476878,
+            "maximumSampledMeters": 20109.940495508567,
+            "within500mPercent": 45.86701864378816
+          },
+          "symmetricSampledHausdorffMeters": 20109.940495508567,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 6204,
+          "targetBoundarySamples": 8713,
+          "sourceToTarget": {
+            "medianMeters": 702.4891598414717,
+            "p95Meters": 8237.388517880412,
+            "maximumSampledMeters": 17613.766684913022,
+            "within500mPercent": 45.857511283043195
+          },
+          "targetToSource": {
+            "medianMeters": 1026.2435451467827,
+            "p95Meters": 13642.348904670424,
+            "maximumSampledMeters": 21561.406679937896,
+            "within500mPercent": 38.218753586594744
+          },
+          "symmetricSampledHausdorffMeters": 21561.406679937896,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 6061,
+          "targetBoundarySamples": 8713,
+          "sourceToTarget": {
+            "medianMeters": 111.59848816944428,
+            "p95Meters": 2532.7481971929715,
+            "maximumSampledMeters": 4086.9509293291003,
+            "within500mPercent": 62.23395479293846
+          },
+          "targetToSource": {
+            "medianMeters": 561.5711351912795,
+            "p95Meters": 3223.9379505004995,
+            "maximumSampledMeters": 6722.3794501706025,
+            "within500mPercent": 47.98576839205784
+          },
+          "symmetricSampledHausdorffMeters": 6722.3794501706025,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Akwa Ibom",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Akwa Ibom",
+          "code": "AK"
+        },
+        "ocha": {
+          "name": "Akwa Ibom",
+          "code": "NG003"
+        },
+        "osgof": {
+          "name": "Akwa lbom",
+          "code": "NGA003",
+          "lgaFeatureCount": 31,
+          "canonicalStateIdentity": "Akwa Ibom",
+          "identityNormalizationRule": "OSGOF_SOURCE_LABEL_TYPO_AKWA_LBOM"
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 648,
+        "ochaExternalEdgeKeys": 1665,
+        "osgofExternalEdgeKeys": 658,
+        "osgofRepeatedEdgeKeysRemoved": 2477,
+        "osgofCandidateEdgeKeys": 3135,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2039,
+          "targetBoundarySamples": 3192,
+          "sourceToTarget": {
+            "medianMeters": 62.0739167756718,
+            "p95Meters": 2376.0553881422793,
+            "maximumSampledMeters": 4372.818327086445,
+            "within500mPercent": 82.58950465914664
+          },
+          "targetToSource": {
+            "medianMeters": 354.7450228840541,
+            "p95Meters": 9571.211773770643,
+            "maximumSampledMeters": 12336.203386036068,
+            "within500mPercent": 55.29448621553885
+          },
+          "symmetricSampledHausdorffMeters": 12336.203386036068,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2039,
+          "targetBoundarySamples": 2040,
+          "sourceToTarget": {
+            "medianMeters": 0.00006174334914688632,
+            "p95Meters": 2348.4438131004868,
+            "maximumSampledMeters": 4235.074375037497,
+            "within500mPercent": 82.98185384992644
+          },
+          "targetToSource": {
+            "medianMeters": 0.00006174334914688632,
+            "p95Meters": 2462.825344696483,
+            "maximumSampledMeters": 4024.1390329190613,
+            "within500mPercent": 82.54901960784314
+          },
+          "symmetricSampledHausdorffMeters": 4235.074375037497,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 3192,
+          "targetBoundarySamples": 2040,
+          "sourceToTarget": {
+            "medianMeters": 293.0281629584315,
+            "p95Meters": 10919.192474651856,
+            "maximumSampledMeters": 13841.74031548307,
+            "within500mPercent": 57.26817042606517
+          },
+          "targetToSource": {
+            "medianMeters": 0.01763827884320965,
+            "p95Meters": 1054.19843782571,
+            "maximumSampledMeters": 2881.0068842777273,
+            "within500mPercent": 87.15686274509804
+          },
+          "symmetricSampledHausdorffMeters": 13841.74031548307,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Anambra",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Anambra",
+          "code": "AN"
+        },
+        "ocha": {
+          "name": "Anambra",
+          "code": "NG004"
+        },
+        "osgof": {
+          "name": "Anambra",
+          "code": "NGA004",
+          "lgaFeatureCount": 21,
+          "canonicalStateIdentity": "Anambra",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 555,
+        "ochaExternalEdgeKeys": 388,
+        "osgofExternalEdgeKeys": 428,
+        "osgofRepeatedEdgeKeysRemoved": 502,
+        "osgofCandidateEdgeKeys": 930,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1952,
+          "targetBoundarySamples": 1867,
+          "sourceToTarget": {
+            "medianMeters": 44.7133318887515,
+            "p95Meters": 2717.938794078262,
+            "maximumSampledMeters": 4313.707539446435,
+            "within500mPercent": 73.97540983606558
+          },
+          "targetToSource": {
+            "medianMeters": 35.67289417844556,
+            "p95Meters": 2477.1950790821716,
+            "maximumSampledMeters": 8618.906202880553,
+            "within500mPercent": 74.0224959828602
+          },
+          "symmetricSampledHausdorffMeters": 8618.906202880553,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1952,
+          "targetBoundarySamples": 1826,
+          "sourceToTarget": {
+            "medianMeters": 14.87923164026515,
+            "p95Meters": 3084.7139978578625,
+            "maximumSampledMeters": 6228.47438519238,
+            "within500mPercent": 80.58401639344262
+          },
+          "targetToSource": {
+            "medianMeters": 8.954676727295377,
+            "p95Meters": 2724.190680811014,
+            "maximumSampledMeters": 8618.922071043486,
+            "within500mPercent": 81.87294633077765
+          },
+          "symmetricSampledHausdorffMeters": 8618.922071043486,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1867,
+          "targetBoundarySamples": 1826,
+          "sourceToTarget": {
+            "medianMeters": 0.009387421110317632,
+            "p95Meters": 2360.9935744664563,
+            "maximumSampledMeters": 4276.070478524019,
+            "within500mPercent": 85.64542046063202
+          },
+          "targetToSource": {
+            "medianMeters": 0.009271739599146081,
+            "p95Meters": 2186.580151713671,
+            "maximumSampledMeters": 4291.785450125421,
+            "within500mPercent": 87.18510405257393
+          },
+          "symmetricSampledHausdorffMeters": 4291.785450125421,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Bauchi",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Bauchi",
+          "code": "BA"
+        },
+        "ocha": {
+          "name": "Bauchi",
+          "code": "NG005"
+        },
+        "osgof": {
+          "name": "Bauchi",
+          "code": "NGA005",
+          "lgaFeatureCount": 20,
+          "canonicalStateIdentity": "Bauchi",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 3536,
+        "ochaExternalEdgeKeys": 1942,
+        "osgofExternalEdgeKeys": 2207,
+        "osgofRepeatedEdgeKeysRemoved": 880,
+        "osgofCandidateEdgeKeys": 3087,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 8653,
+          "targetBoundarySamples": 7168,
+          "sourceToTarget": {
+            "medianMeters": 903.7111221190557,
+            "p95Meters": 4310.0433390658445,
+            "maximumSampledMeters": 14753.926600227564,
+            "within500mPercent": 35.30567433260141
+          },
+          "targetToSource": {
+            "medianMeters": 805.3488601680002,
+            "p95Meters": 5556.96900171214,
+            "maximumSampledMeters": 14475.094610115539,
+            "within500mPercent": 38.699776785714285
+          },
+          "symmetricSampledHausdorffMeters": 14753.926600227564,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 8653,
+          "targetBoundarySamples": 7262,
+          "sourceToTarget": {
+            "medianMeters": 1329.206750457532,
+            "p95Meters": 4744.953642977245,
+            "maximumSampledMeters": 14753.951413954275,
+            "within500mPercent": 29.192187680573213
+          },
+          "targetToSource": {
+            "medianMeters": 1158.8385777815865,
+            "p95Meters": 5508.320678352617,
+            "maximumSampledMeters": 14475.071538270648,
+            "within500mPercent": 32.415312586064445
+          },
+          "symmetricSampledHausdorffMeters": 14753.951413954275,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 7168,
+          "targetBoundarySamples": 7262,
+          "sourceToTarget": {
+            "medianMeters": 0.023300516422282536,
+            "p95Meters": 2837.0795429896716,
+            "maximumSampledMeters": 4540.963189272057,
+            "within500mPercent": 79.50613839285714
+          },
+          "targetToSource": {
+            "medianMeters": 0.023481779690303847,
+            "p95Meters": 2919.116419593314,
+            "maximumSampledMeters": 4466.379972741321,
+            "within500mPercent": 78.16028642247315
+          },
+          "symmetricSampledHausdorffMeters": 4540.963189272057,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Bayelsa",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Bayelsa",
+          "code": "BY"
+        },
+        "ocha": {
+          "name": "Bayelsa",
+          "code": "NG006"
+        },
+        "osgof": {
+          "name": "Bayelsa",
+          "code": "NGA006",
+          "lgaFeatureCount": 8,
+          "canonicalStateIdentity": "Bayelsa",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 501,
+        "ochaExternalEdgeKeys": 616,
+        "osgofExternalEdgeKeys": 469,
+        "osgofRepeatedEdgeKeysRemoved": 344,
+        "osgofCandidateEdgeKeys": 813,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2634,
+          "targetBoundarySamples": 2563,
+          "sourceToTarget": {
+            "medianMeters": 110.7862569735801,
+            "p95Meters": 4908.930506038144,
+            "maximumSampledMeters": 12886.217656772917,
+            "within500mPercent": 75.28473804100227
+          },
+          "targetToSource": {
+            "medianMeters": 99.2472172553878,
+            "p95Meters": 3574.3716291547903,
+            "maximumSampledMeters": 5088.911633312396,
+            "within500mPercent": 79.24307452204448
+          },
+          "symmetricSampledHausdorffMeters": 12886.217656772917,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2634,
+          "targetBoundarySamples": 2611,
+          "sourceToTarget": {
+            "medianMeters": 0.00005300987236464968,
+            "p95Meters": 622.5261061505942,
+            "maximumSampledMeters": 1848.8970487189667,
+            "within500mPercent": 92.71070615034168
+          },
+          "targetToSource": {
+            "medianMeters": 0.00005261587269486731,
+            "p95Meters": 622.8098432907702,
+            "maximumSampledMeters": 1693.5677088323632,
+            "within500mPercent": 92.7230945997702
+          },
+          "symmetricSampledHausdorffMeters": 1848.8970487189667,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2563,
+          "targetBoundarySamples": 2611,
+          "sourceToTarget": {
+            "medianMeters": 82.94317857680535,
+            "p95Meters": 3574.3715925294046,
+            "maximumSampledMeters": 5093.054947957663,
+            "within500mPercent": 67.69410846664066
+          },
+          "targetToSource": {
+            "medianMeters": 95.19447246656824,
+            "p95Meters": 5370.420781394271,
+            "maximumSampledMeters": 14358.687727947006,
+            "within500mPercent": 65.22405208732287
+          },
+          "symmetricSampledHausdorffMeters": 14358.687727947006,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Benue",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Benue",
+          "code": "BE"
+        },
+        "ocha": {
+          "name": "Benue",
+          "code": "NG007"
+        },
+        "osgof": {
+          "name": "Benue",
+          "code": "NGA007",
+          "lgaFeatureCount": 23,
+          "canonicalStateIdentity": "Benue",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 850,
+        "ochaExternalEdgeKeys": 774,
+        "osgofExternalEdgeKeys": 707,
+        "osgofRepeatedEdgeKeysRemoved": 748,
+        "osgofCandidateEdgeKeys": 1455,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4509,
+          "targetBoundarySamples": 4573,
+          "sourceToTarget": {
+            "medianMeters": 48.338676447511254,
+            "p95Meters": 5239.648693188106,
+            "maximumSampledMeters": 10861.898723010721,
+            "within500mPercent": 68.35218451984919
+          },
+          "targetToSource": {
+            "medianMeters": 52.0402491179173,
+            "p95Meters": 6102.112917808152,
+            "maximumSampledMeters": 10862.071876195516,
+            "within500mPercent": 66.69582331073694
+          },
+          "symmetricSampledHausdorffMeters": 10862.071876195516,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4509,
+          "targetBoundarySamples": 4371,
+          "sourceToTarget": {
+            "medianMeters": 0.00011774360613231399,
+            "p95Meters": 1976.674642268512,
+            "maximumSampledMeters": 6679.71756783845,
+            "within500mPercent": 83.49966733200266
+          },
+          "targetToSource": {
+            "medianMeters": 0.00009332271362541358,
+            "p95Meters": 1834.8603336485517,
+            "maximumSampledMeters": 6444.89021996061,
+            "within500mPercent": 85.03774879890186
+          },
+          "symmetricSampledHausdorffMeters": 6679.71756783845,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4573,
+          "targetBoundarySamples": 4371,
+          "sourceToTarget": {
+            "medianMeters": 0.020245859679902174,
+            "p95Meters": 5998.7203293947505,
+            "maximumSampledMeters": 10862.071879706165,
+            "within500mPercent": 71.44106713317298
+          },
+          "targetToSource": {
+            "medianMeters": 0.0192252483964801,
+            "p95Meters": 5427.740809251201,
+            "maximumSampledMeters": 10861.898722212723,
+            "within500mPercent": 74.71974376572867
+          },
+          "symmetricSampledHausdorffMeters": 10862.071879706165,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Borno",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Borno",
+          "code": "BR"
+        },
+        "ocha": {
+          "name": "Borno",
+          "code": "NG008"
+        },
+        "osgof": {
+          "name": "Borno",
+          "code": "NGA008",
+          "lgaFeatureCount": 27,
+          "canonicalStateIdentity": "Borno",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 6715,
+        "ochaExternalEdgeKeys": 2250,
+        "osgofExternalEdgeKeys": 5303,
+        "osgofRepeatedEdgeKeysRemoved": 3708,
+        "osgofCandidateEdgeKeys": 9011,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 11654,
+          "targetBoundarySamples": 7361,
+          "sourceToTarget": {
+            "medianMeters": 512.7060144183755,
+            "p95Meters": 3554.2806242156557,
+            "maximumSampledMeters": 8911.996345943588,
+            "within500mPercent": 49.20199073279561
+          },
+          "targetToSource": {
+            "medianMeters": 467.9845454302555,
+            "p95Meters": 3751.3620622667036,
+            "maximumSampledMeters": 8742.196883333112,
+            "within500mPercent": 51.650590952316264
+          },
+          "symmetricSampledHausdorffMeters": 8911.996345943588,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 11654,
+          "targetBoundarySamples": 9664,
+          "sourceToTarget": {
+            "medianMeters": 234.4311874719839,
+            "p95Meters": 4358.9984107388655,
+            "maximumSampledMeters": 8904.35242029633,
+            "within500mPercent": 59.62759567530461
+          },
+          "targetToSource": {
+            "medianMeters": 311.864247212176,
+            "p95Meters": 3848.5216800606445,
+            "maximumSampledMeters": 8738.558457783489,
+            "within500mPercent": 57.88493377483444
+          },
+          "symmetricSampledHausdorffMeters": 8904.35242029633,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 7361,
+          "targetBoundarySamples": 9664,
+          "sourceToTarget": {
+            "medianMeters": 181.10517933405714,
+            "p95Meters": 2263.4200938663416,
+            "maximumSampledMeters": 7845.936986070609,
+            "within500mPercent": 71.81089525879636
+          },
+          "targetToSource": {
+            "medianMeters": 277.05794342150887,
+            "p95Meters": 2050.970481605558,
+            "maximumSampledMeters": 5947.9033609923035,
+            "within500mPercent": 66.31829470198676
+          },
+          "symmetricSampledHausdorffMeters": 7845.936986070609,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Cross River",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Cross River",
+          "code": "CR"
+        },
+        "ocha": {
+          "name": "Cross River",
+          "code": "NG009"
+        },
+        "osgof": {
+          "name": "Cross River",
+          "code": "NGA009",
+          "lgaFeatureCount": 18,
+          "canonicalStateIdentity": "Cross River",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1332,
+        "ochaExternalEdgeKeys": 1860,
+        "osgofExternalEdgeKeys": 1752,
+        "osgofRepeatedEdgeKeysRemoved": 1359,
+        "osgofCandidateEdgeKeys": 3111,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4264,
+          "targetBoundarySamples": 4921,
+          "sourceToTarget": {
+            "medianMeters": 55.97095973718975,
+            "p95Meters": 2432.588410418808,
+            "maximumSampledMeters": 4235.076372758349,
+            "within500mPercent": 79.47936210131333
+          },
+          "targetToSource": {
+            "medianMeters": 109.68670960326392,
+            "p95Meters": 3354.224409152421,
+            "maximumSampledMeters": 7692.126627611051,
+            "within500mPercent": 67.20178825441984
+          },
+          "symmetricSampledHausdorffMeters": 7692.126627611051,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4264,
+          "targetBoundarySamples": 4494,
+          "sourceToTarget": {
+            "medianMeters": 18.756452558141035,
+            "p95Meters": 1936.7931975132237,
+            "maximumSampledMeters": 5417.274733511728,
+            "within500mPercent": 80.01876172607881
+          },
+          "targetToSource": {
+            "medianMeters": 29.929229296554254,
+            "p95Meters": 2142.8470995144585,
+            "maximumSampledMeters": 4024.1390329190613,
+            "within500mPercent": 73.56475300400534
+          },
+          "symmetricSampledHausdorffMeters": 5417.274733511728,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4921,
+          "targetBoundarySamples": 4494,
+          "sourceToTarget": {
+            "medianMeters": 66.69309892703649,
+            "p95Meters": 3231.4605525594493,
+            "maximumSampledMeters": 7692.126676924998,
+            "within500mPercent": 69.27453769559034
+          },
+          "targetToSource": {
+            "medianMeters": 19.06076373146564,
+            "p95Meters": 2169.802908769612,
+            "maximumSampledMeters": 3459.5503032831693,
+            "within500mPercent": 76.07921673342234
+          },
+          "symmetricSampledHausdorffMeters": 7692.126676924998,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Delta",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Delta",
+          "code": "DE"
+        },
+        "ocha": {
+          "name": "Delta",
+          "code": "NG010"
+        },
+        "osgof": {
+          "name": "Delta",
+          "code": "NGA010",
+          "lgaFeatureCount": 25,
+          "canonicalStateIdentity": "Delta",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 863,
+        "ochaExternalEdgeKeys": 789,
+        "osgofExternalEdgeKeys": 796,
+        "osgofRepeatedEdgeKeysRemoved": 1305,
+        "osgofCandidateEdgeKeys": 2101,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4458,
+          "targetBoundarySamples": 3770,
+          "sourceToTarget": {
+            "medianMeters": 19.220490030435037,
+            "p95Meters": 20864.216193004904,
+            "maximumSampledMeters": 30616.531047444838,
+            "within500mPercent": 72.11754149842979
+          },
+          "targetToSource": {
+            "medianMeters": 0.012474614524056491,
+            "p95Meters": 966.1207631225932,
+            "maximumSampledMeters": 1981.6159368821736,
+            "within500mPercent": 84.61538461538461
+          },
+          "symmetricSampledHausdorffMeters": 30616.531047444838,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4458,
+          "targetBoundarySamples": 4449,
+          "sourceToTarget": {
+            "medianMeters": 0.00004690133633774274,
+            "p95Meters": 490.4632089487055,
+            "maximumSampledMeters": 2703.687275932795,
+            "within500mPercent": 95.13234634365186
+          },
+          "targetToSource": {
+            "medianMeters": 0.00004679757141591776,
+            "p95Meters": 532.0335027616177,
+            "maximumSampledMeters": 4042.151067675395,
+            "within500mPercent": 94.5830523713194
+          },
+          "symmetricSampledHausdorffMeters": 4042.151067675395,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 3770,
+          "targetBoundarySamples": 4449,
+          "sourceToTarget": {
+            "medianMeters": 0.00836447324932384,
+            "p95Meters": 966.0580390244897,
+            "maximumSampledMeters": 1992.6578175362151,
+            "within500mPercent": 87.40053050397879
+          },
+          "targetToSource": {
+            "medianMeters": 0.009361075010096823,
+            "p95Meters": 23076.1543760624,
+            "maximumSampledMeters": 34021.357980585824,
+            "within500mPercent": 73.74690941784671
+          },
+          "symmetricSampledHausdorffMeters": 34021.357980585824,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Ebonyi",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Ebonyi",
+          "code": "EB"
+        },
+        "ocha": {
+          "name": "Ebonyi",
+          "code": "NG011"
+        },
+        "osgof": {
+          "name": "Ebonyi",
+          "code": "NGA011",
+          "lgaFeatureCount": 13,
+          "canonicalStateIdentity": "Ebonyi",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 544,
+        "ochaExternalEdgeKeys": 465,
+        "osgofExternalEdgeKeys": 397,
+        "osgofRepeatedEdgeKeysRemoved": 431,
+        "osgofCandidateEdgeKeys": 828,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2299,
+          "targetBoundarySamples": 2286,
+          "sourceToTarget": {
+            "medianMeters": 52.52490119867666,
+            "p95Meters": 1564.9709113198899,
+            "maximumSampledMeters": 3095.1689886485233,
+            "within500mPercent": 77.81644193127447
+          },
+          "targetToSource": {
+            "medianMeters": 50.52708584857606,
+            "p95Meters": 2046.4846654909766,
+            "maximumSampledMeters": 6032.941804692137,
+            "within500mPercent": 76.29046369203849
+          },
+          "symmetricSampledHausdorffMeters": 6032.941804692137,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2299,
+          "targetBoundarySamples": 2142,
+          "sourceToTarget": {
+            "medianMeters": 25.024823284375888,
+            "p95Meters": 2244.0713219809595,
+            "maximumSampledMeters": 5417.274733511728,
+            "within500mPercent": 78.55589386689866
+          },
+          "targetToSource": {
+            "medianMeters": 14.724859405804999,
+            "p95Meters": 1681.4537160354603,
+            "maximumSampledMeters": 3604.9078085832302,
+            "within500mPercent": 81.46591970121382
+          },
+          "symmetricSampledHausdorffMeters": 5417.274733511728,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2286,
+          "targetBoundarySamples": 2142,
+          "sourceToTarget": {
+            "medianMeters": 0.0179007735971088,
+            "p95Meters": 2600.728159191256,
+            "maximumSampledMeters": 6049.312082500857,
+            "within500mPercent": 81.80227471566054
+          },
+          "targetToSource": {
+            "medianMeters": 0.017059768280519864,
+            "p95Meters": 1246.367000118854,
+            "maximumSampledMeters": 3083.8758848093894,
+            "within500mPercent": 86.83473389355743
+          },
+          "symmetricSampledHausdorffMeters": 6049.312082500857,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Edo",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Edo",
+          "code": "ED"
+        },
+        "ocha": {
+          "name": "Edo",
+          "code": "NG012"
+        },
+        "osgof": {
+          "name": "Edo",
+          "code": "NGA012",
+          "lgaFeatureCount": 18,
+          "canonicalStateIdentity": "Edo",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1097,
+        "ochaExternalEdgeKeys": 1030,
+        "osgofExternalEdgeKeys": 1009,
+        "osgofRepeatedEdgeKeysRemoved": 1309,
+        "osgofCandidateEdgeKeys": 2318,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4145,
+          "targetBoundarySamples": 4106,
+          "sourceToTarget": {
+            "medianMeters": 0.011357859424968824,
+            "p95Meters": 269.5262517052962,
+            "maximumSampledMeters": 3761.7627675881245,
+            "within500mPercent": 96.35705669481302
+          },
+          "targetToSource": {
+            "medianMeters": 0.011265393843053395,
+            "p95Meters": 264.4249663301666,
+            "maximumSampledMeters": 4362.101751274633,
+            "within500mPercent": 96.39551875304433
+          },
+          "symmetricSampledHausdorffMeters": 4362.101751274633,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4145,
+          "targetBoundarySamples": 4087,
+          "sourceToTarget": {
+            "medianMeters": 0.000055802781329230616,
+            "p95Meters": 136.78605773533906,
+            "maximumSampledMeters": 2703.687275932795,
+            "within500mPercent": 99.27623642943306
+          },
+          "targetToSource": {
+            "medianMeters": 0.0000549075913118697,
+            "p95Meters": 132.36325101525733,
+            "maximumSampledMeters": 1473.7015032480033,
+            "within500mPercent": 99.65745045265476
+          },
+          "symmetricSampledHausdorffMeters": 2703.687275932795,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4106,
+          "targetBoundarySamples": 4087,
+          "sourceToTarget": {
+            "medianMeters": 0.008693196182694624,
+            "p95Meters": 87.9163698800761,
+            "maximumSampledMeters": 4362.101677259209,
+            "within500mPercent": 96.63906478324404
+          },
+          "targetToSource": {
+            "medianMeters": 0.008677078174460512,
+            "p95Meters": 52.11163684204681,
+            "maximumSampledMeters": 3761.7627715046247,
+            "within500mPercent": 96.96598972351357
+          },
+          "symmetricSampledHausdorffMeters": 4362.101677259209,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Ekiti",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Ekiti",
+          "code": "EK"
+        },
+        "ocha": {
+          "name": "Ekiti",
+          "code": "NG013"
+        },
+        "osgof": {
+          "name": "Ekiti",
+          "code": "NGA013",
+          "lgaFeatureCount": 16,
+          "canonicalStateIdentity": "Ekiti",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 445,
+        "ochaExternalEdgeKeys": 381,
+        "osgofExternalEdgeKeys": 366,
+        "osgofRepeatedEdgeKeysRemoved": 413,
+        "osgofCandidateEdgeKeys": 779,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1731,
+          "targetBoundarySamples": 1719,
+          "sourceToTarget": {
+            "medianMeters": 0.012055716460914839,
+            "p95Meters": 543.3164971074336,
+            "maximumSampledMeters": 2295.8546701477326,
+            "within500mPercent": 94.62738301559793
+          },
+          "targetToSource": {
+            "medianMeters": 0.011960285477825834,
+            "p95Meters": 770.8121923941034,
+            "maximumSampledMeters": 2658.872759721076,
+            "within500mPercent": 93.07737056428155
+          },
+          "symmetricSampledHausdorffMeters": 2658.872759721076,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1731,
+          "targetBoundarySamples": 1688,
+          "sourceToTarget": {
+            "medianMeters": 0.00004964466542352807,
+            "p95Meters": 79.93987129971411,
+            "maximumSampledMeters": 410.51700909000704,
+            "within500mPercent": 100
+          },
+          "targetToSource": {
+            "medianMeters": 0.0000482137375756505,
+            "p95Meters": 63.583219215576364,
+            "maximumSampledMeters": 410.51700909000704,
+            "within500mPercent": 100
+          },
+          "symmetricSampledHausdorffMeters": 410.51700909000704,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1719,
+          "targetBoundarySamples": 1688,
+          "sourceToTarget": {
+            "medianMeters": 0.009487577343928305,
+            "p95Meters": 770.8122162105244,
+            "maximumSampledMeters": 2658.872753587104,
+            "within500mPercent": 93.07737056428155
+          },
+          "targetToSource": {
+            "medianMeters": 0.009378865344833828,
+            "p95Meters": 543.3164904239343,
+            "maximumSampledMeters": 2295.854634615335,
+            "within500mPercent": 94.60900473933648
+          },
+          "symmetricSampledHausdorffMeters": 2658.872753587104,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Enugu",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Enugu",
+          "code": "EN"
+        },
+        "ocha": {
+          "name": "Enugu",
+          "code": "NG014"
+        },
+        "osgof": {
+          "name": "Enugu",
+          "code": "NGA014",
+          "lgaFeatureCount": 17,
+          "canonicalStateIdentity": "Enugu",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 467,
+        "ochaExternalEdgeKeys": 339,
+        "osgofExternalEdgeKeys": 272,
+        "osgofRepeatedEdgeKeysRemoved": 400,
+        "osgofCandidateEdgeKeys": 672,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2208,
+          "targetBoundarySamples": 2139,
+          "sourceToTarget": {
+            "medianMeters": 60.81662224365988,
+            "p95Meters": 2489.5983706492734,
+            "maximumSampledMeters": 6845.505689025316,
+            "within500mPercent": 73.6413043478261
+          },
+          "targetToSource": {
+            "medianMeters": 52.789731708727494,
+            "p95Meters": 2153.8562052969187,
+            "maximumSampledMeters": 6057.629799356201,
+            "within500mPercent": 74.14679756895745
+          },
+          "symmetricSampledHausdorffMeters": 6845.505689025316,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2208,
+          "targetBoundarySamples": 2016,
+          "sourceToTarget": {
+            "medianMeters": 30.141937212691094,
+            "p95Meters": 2071.2102074417685,
+            "maximumSampledMeters": 6845.502807190154,
+            "within500mPercent": 78.89492753623189
+          },
+          "targetToSource": {
+            "medianMeters": 20.775547082839175,
+            "p95Meters": 1508.2489223885896,
+            "maximumSampledMeters": 5084.028837571127,
+            "within500mPercent": 83.13492063492063
+          },
+          "symmetricSampledHausdorffMeters": 6845.502807190154,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2139,
+          "targetBoundarySamples": 2016,
+          "sourceToTarget": {
+            "medianMeters": 0.01344238664239733,
+            "p95Meters": 1658.7438986006196,
+            "maximumSampledMeters": 6049.312082500857,
+            "within500mPercent": 84.47872837774662
+          },
+          "targetToSource": {
+            "medianMeters": 0.012560589883670842,
+            "p95Meters": 1060.8762751376382,
+            "maximumSampledMeters": 3203.046589129732,
+            "within500mPercent": 88.74007936507937
+          },
+          "symmetricSampledHausdorffMeters": 6049.312082500857,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Federal Capital Territory",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Fct",
+          "code": "FC"
+        },
+        "ocha": {
+          "name": "Federal Capital Territory",
+          "code": "NG015"
+        },
+        "osgof": {
+          "name": "Federal Capital Territory",
+          "code": "NGA015",
+          "lgaFeatureCount": 6,
+          "canonicalStateIdentity": "Federal Capital Territory",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 124,
+        "ochaExternalEdgeKeys": 78,
+        "osgofExternalEdgeKeys": 52,
+        "osgofRepeatedEdgeKeysRemoved": 317,
+        "osgofCandidateEdgeKeys": 369,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1694,
+          "targetBoundarySamples": 1627,
+          "sourceToTarget": {
+            "medianMeters": 459.74875121116105,
+            "p95Meters": 5493.028165572056,
+            "maximumSampledMeters": 5835.380769089361,
+            "within500mPercent": 51.652892561983464
+          },
+          "targetToSource": {
+            "medianMeters": 436.1582210300722,
+            "p95Meters": 3510.534282588573,
+            "maximumSampledMeters": 5643.384019228358,
+            "within500mPercent": 52.67363245236631
+          },
+          "symmetricSampledHausdorffMeters": 5835.380769089361,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1694,
+          "targetBoundarySamples": 1640,
+          "sourceToTarget": {
+            "medianMeters": 66.96139374604431,
+            "p95Meters": 3309.111116537725,
+            "maximumSampledMeters": 5623.179095407852,
+            "within500mPercent": 74.2621015348288
+          },
+          "targetToSource": {
+            "medianMeters": 62.74815184199849,
+            "p95Meters": 3003.093764834411,
+            "maximumSampledMeters": 3758.56728868102,
+            "within500mPercent": 74.8780487804878
+          },
+          "symmetricSampledHausdorffMeters": 5623.179095407852,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1627,
+          "targetBoundarySamples": 1640,
+          "sourceToTarget": {
+            "medianMeters": 14.290167265980797,
+            "p95Meters": 2907.307024080009,
+            "maximumSampledMeters": 5642.996049632867,
+            "within500mPercent": 78.18070067609096
+          },
+          "targetToSource": {
+            "medianMeters": 15.21120236375388,
+            "p95Meters": 5385.451405805612,
+            "maximumSampledMeters": 5835.0938661519995,
+            "within500mPercent": 77.01219512195122
+          },
+          "symmetricSampledHausdorffMeters": 5835.0938661519995,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Gombe",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Gombe",
+          "code": "GO"
+        },
+        "ocha": {
+          "name": "Gombe",
+          "code": "NG016"
+        },
+        "osgof": {
+          "name": "Gombe",
+          "code": "NGA016",
+          "lgaFeatureCount": 11,
+          "canonicalStateIdentity": "Gombe",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 679,
+        "ochaExternalEdgeKeys": 653,
+        "osgofExternalEdgeKeys": 626,
+        "osgofRepeatedEdgeKeysRemoved": 570,
+        "osgofCandidateEdgeKeys": 1196,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 3103,
+          "targetBoundarySamples": 3007,
+          "sourceToTarget": {
+            "medianMeters": 877.3655094565863,
+            "p95Meters": 5567.833306846362,
+            "maximumSampledMeters": 9851.154352298714,
+            "within500mPercent": 38.57557202707058
+          },
+          "targetToSource": {
+            "medianMeters": 882.736232776024,
+            "p95Meters": 5576.459635426498,
+            "maximumSampledMeters": 9093.645348662501,
+            "within500mPercent": 39.07549052211506
+          },
+          "symmetricSampledHausdorffMeters": 9851.154352298714,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 3103,
+          "targetBoundarySamples": 2994,
+          "sourceToTarget": {
+            "medianMeters": 1096.6524572486576,
+            "p95Meters": 5567.821804197596,
+            "maximumSampledMeters": 9851.146152254452,
+            "within500mPercent": 37.02868192072189
+          },
+          "targetToSource": {
+            "medianMeters": 1093.8765042766101,
+            "p95Meters": 5587.6143560177625,
+            "maximumSampledMeters": 9093.647629783909,
+            "within500mPercent": 37.5751503006012
+          },
+          "symmetricSampledHausdorffMeters": 9851.146152254452,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 3007,
+          "targetBoundarySamples": 2994,
+          "sourceToTarget": {
+            "medianMeters": 0.02111695816459858,
+            "p95Meters": 862.9184456441967,
+            "maximumSampledMeters": 2263.1781533632684,
+            "within500mPercent": 91.61955437312936
+          },
+          "targetToSource": {
+            "medianMeters": 0.02105302216294993,
+            "p95Meters": 852.8781507408734,
+            "maximumSampledMeters": 2206.450750774433,
+            "within500mPercent": 91.48296593186373
+          },
+          "symmetricSampledHausdorffMeters": 2263.1781533632684,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Imo",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Imo",
+          "code": "IM"
+        },
+        "ocha": {
+          "name": "Imo",
+          "code": "NG017"
+        },
+        "osgof": {
+          "name": "Imo",
+          "code": "NGA017",
+          "lgaFeatureCount": 27,
+          "canonicalStateIdentity": "Imo",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 775,
+        "ochaExternalEdgeKeys": 635,
+        "osgofExternalEdgeKeys": 700,
+        "osgofRepeatedEdgeKeysRemoved": 1810,
+        "osgofCandidateEdgeKeys": 2510,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1694,
+          "targetBoundarySamples": 1644,
+          "sourceToTarget": {
+            "medianMeters": 0.016131303416613695,
+            "p95Meters": 1749.010571164033,
+            "maximumSampledMeters": 4287.05307999417,
+            "within500mPercent": 84.29752066115702
+          },
+          "targetToSource": {
+            "medianMeters": 0.013004198672424323,
+            "p95Meters": 1811.472832110282,
+            "maximumSampledMeters": 3517.7058451493103,
+            "within500mPercent": 83.27250608272506
+          },
+          "symmetricSampledHausdorffMeters": 4287.05307999417,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1694,
+          "targetBoundarySamples": 1643,
+          "sourceToTarget": {
+            "medianMeters": 0.00004316057729979435,
+            "p95Meters": 118.6429506065124,
+            "maximumSampledMeters": 3309.244642294355,
+            "within500mPercent": 95.74970484061393
+          },
+          "targetToSource": {
+            "medianMeters": 0.00004184999747574115,
+            "p95Meters": 525.1515351744063,
+            "maximumSampledMeters": 3131.807487753956,
+            "within500mPercent": 94.82653682288496
+          },
+          "symmetricSampledHausdorffMeters": 3309.244642294355,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 1644,
+          "targetBoundarySamples": 1643,
+          "sourceToTarget": {
+            "medianMeters": 0.008926425667790503,
+            "p95Meters": 2428.88668422249,
+            "maximumSampledMeters": 4276.070478524019,
+            "within500mPercent": 82.48175182481752
+          },
+          "targetToSource": {
+            "medianMeters": 0.008926425667790503,
+            "p95Meters": 2553.7149693270876,
+            "maximumSampledMeters": 4291.785450125421,
+            "within500mPercent": 82.5928180158247
+          },
+          "symmetricSampledHausdorffMeters": 4291.785450125421,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Jigawa",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Jigawa",
+          "code": "JI"
+        },
+        "ocha": {
+          "name": "Jigawa",
+          "code": "NG018"
+        },
+        "osgof": {
+          "name": "Jigawa",
+          "code": "NGA018",
+          "lgaFeatureCount": 27,
+          "canonicalStateIdentity": "Jigawa",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 3631,
+        "ochaExternalEdgeKeys": 2349,
+        "osgofExternalEdgeKeys": 2574,
+        "osgofRepeatedEdgeKeysRemoved": 2256,
+        "osgofCandidateEdgeKeys": 4830,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 7710,
+          "targetBoundarySamples": 6301,
+          "sourceToTarget": {
+            "medianMeters": 833.4022319427278,
+            "p95Meters": 2977.7356094184033,
+            "maximumSampledMeters": 5022.941873478658,
+            "within500mPercent": 34.11154345006485
+          },
+          "targetToSource": {
+            "medianMeters": 736.5593550292498,
+            "p95Meters": 2823.9761837252645,
+            "maximumSampledMeters": 9061.718381135055,
+            "within500mPercent": 37.75591176003809
+          },
+          "symmetricSampledHausdorffMeters": 9061.718381135055,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 7710,
+          "targetBoundarySamples": 6408,
+          "sourceToTarget": {
+            "medianMeters": 1054.124709422416,
+            "p95Meters": 3327.3180654167604,
+            "maximumSampledMeters": 5022.931328600867,
+            "within500mPercent": 26.511024643320365
+          },
+          "targetToSource": {
+            "medianMeters": 959.0554388302401,
+            "p95Meters": 3196.8296521135035,
+            "maximumSampledMeters": 9061.728551713026,
+            "within500mPercent": 31.19538077403246
+          },
+          "symmetricSampledHausdorffMeters": 9061.728551713026,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 6301,
+          "targetBoundarySamples": 6408,
+          "sourceToTarget": {
+            "medianMeters": 0.023292667286665875,
+            "p95Meters": 1723.3134596853463,
+            "maximumSampledMeters": 4540.963189272057,
+            "within500mPercent": 84.85954610379305
+          },
+          "targetToSource": {
+            "medianMeters": 0.02350024346918735,
+            "p95Meters": 1858.9521000530603,
+            "maximumSampledMeters": 4466.379972741321,
+            "within500mPercent": 83.48938826466916
+          },
+          "symmetricSampledHausdorffMeters": 4540.963189272057,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Kaduna",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Kaduna",
+          "code": "KD"
+        },
+        "ocha": {
+          "name": "Kaduna",
+          "code": "NG019"
+        },
+        "osgof": {
+          "name": "Kaduna",
+          "code": "NGA019",
+          "lgaFeatureCount": 23,
+          "canonicalStateIdentity": "Kaduna",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 3072,
+        "ochaExternalEdgeKeys": 1667,
+        "osgofExternalEdgeKeys": 1615,
+        "osgofRepeatedEdgeKeysRemoved": 1598,
+        "osgofCandidateEdgeKeys": 3213,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 7579,
+          "targetBoundarySamples": 6461,
+          "sourceToTarget": {
+            "medianMeters": 554.691130374116,
+            "p95Meters": 3515.4114705081834,
+            "maximumSampledMeters": 6506.378093039158,
+            "within500mPercent": 47.816334608787436
+          },
+          "targetToSource": {
+            "medianMeters": 592.4044817357928,
+            "p95Meters": 4166.844191789972,
+            "maximumSampledMeters": 11134.741322082948,
+            "within500mPercent": 47.34561213434453
+          },
+          "symmetricSampledHausdorffMeters": 11134.741322082948,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 7579,
+          "targetBoundarySamples": 6420,
+          "sourceToTarget": {
+            "medianMeters": 590.1390795279023,
+            "p95Meters": 3452.320795825427,
+            "maximumSampledMeters": 6506.372292543519,
+            "within500mPercent": 47.06425649821877
+          },
+          "targetToSource": {
+            "medianMeters": 588.7527501544422,
+            "p95Meters": 4124.264408423672,
+            "maximumSampledMeters": 11134.771412567343,
+            "within500mPercent": 47.66355140186916
+          },
+          "symmetricSampledHausdorffMeters": 11134.771412567343,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 6461,
+          "targetBoundarySamples": 6420,
+          "sourceToTarget": {
+            "medianMeters": 0.019235793784425106,
+            "p95Meters": 936.5103835228041,
+            "maximumSampledMeters": 4870.642102391153,
+            "within500mPercent": 92.09100758396534
+          },
+          "targetToSource": {
+            "medianMeters": 0.019161106712804663,
+            "p95Meters": 953.1170089374439,
+            "maximumSampledMeters": 5869.550253063819,
+            "within500mPercent": 92.32087227414331
+          },
+          "symmetricSampledHausdorffMeters": 5869.550253063819,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Kano",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Kano",
+          "code": "KN"
+        },
+        "ocha": {
+          "name": "Kano",
+          "code": "NG020"
+        },
+        "osgof": {
+          "name": "Kano",
+          "code": "NGA020",
+          "lgaFeatureCount": 44,
+          "canonicalStateIdentity": "Kano",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 2572,
+        "ochaExternalEdgeKeys": 1397,
+        "osgofExternalEdgeKeys": 1407,
+        "osgofRepeatedEdgeKeysRemoved": 2110,
+        "osgofCandidateEdgeKeys": 3517,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5593,
+          "targetBoundarySamples": 4407,
+          "sourceToTarget": {
+            "medianMeters": 906.7143847804883,
+            "p95Meters": 2564.9887600771144,
+            "maximumSampledMeters": 4435.319523687505,
+            "within500mPercent": 29.679957089218668
+          },
+          "targetToSource": {
+            "medianMeters": 862.5847127686814,
+            "p95Meters": 2803.5864095236625,
+            "maximumSampledMeters": 9061.718381135055,
+            "within500mPercent": 32.902201043793966
+          },
+          "symmetricSampledHausdorffMeters": 9061.718381135055,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5593,
+          "targetBoundarySamples": 4399,
+          "sourceToTarget": {
+            "medianMeters": 962.5483602865976,
+            "p95Meters": 2900.4880600750503,
+            "maximumSampledMeters": 4535.9411129796845,
+            "within500mPercent": 27.301984623636688
+          },
+          "targetToSource": {
+            "medianMeters": 985.7631164196251,
+            "p95Meters": 3190.7190264952833,
+            "maximumSampledMeters": 9061.728551713026,
+            "within500mPercent": 30.5296658331439
+          },
+          "symmetricSampledHausdorffMeters": 9061.728551713026,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4407,
+          "targetBoundarySamples": 4399,
+          "sourceToTarget": {
+            "medianMeters": 0.021061625696643833,
+            "p95Meters": 942.7087985466648,
+            "maximumSampledMeters": 3677.425016676188,
+            "within500mPercent": 92.19423644202406
+          },
+          "targetToSource": {
+            "medianMeters": 0.021033024714571295,
+            "p95Meters": 986.0504177384499,
+            "maximumSampledMeters": 3734.8451824093104,
+            "within500mPercent": 92.06637872243691
+          },
+          "symmetricSampledHausdorffMeters": 3734.8451824093104,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Katsina",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Katsina",
+          "code": "KT"
+        },
+        "ocha": {
+          "name": "Katsina",
+          "code": "NG021"
+        },
+        "osgof": {
+          "name": "Katsina",
+          "code": "NGA021",
+          "lgaFeatureCount": 34,
+          "canonicalStateIdentity": "Katsina",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1672,
+        "ochaExternalEdgeKeys": 1197,
+        "osgofExternalEdgeKeys": 1326,
+        "osgofRepeatedEdgeKeysRemoved": 3056,
+        "osgofCandidateEdgeKeys": 4382,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5099,
+          "targetBoundarySamples": 4584,
+          "sourceToTarget": {
+            "medianMeters": 874.8240664678631,
+            "p95Meters": 2753.52840209677,
+            "maximumSampledMeters": 5070.70841541249,
+            "within500mPercent": 34.98725240243185
+          },
+          "targetToSource": {
+            "medianMeters": 872.9842878234242,
+            "p95Meters": 3022.3542585010014,
+            "maximumSampledMeters": 6112.040124639399,
+            "within500mPercent": 36.147469458987786
+          },
+          "symmetricSampledHausdorffMeters": 6112.040124639399,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5099,
+          "targetBoundarySamples": 4654,
+          "sourceToTarget": {
+            "medianMeters": 1182.4849560764917,
+            "p95Meters": 3190.518841188965,
+            "maximumSampledMeters": 5070.711027408573,
+            "within500mPercent": 27.49558737007256
+          },
+          "targetToSource": {
+            "medianMeters": 1208.498148277389,
+            "p95Meters": 3394.334008346836,
+            "maximumSampledMeters": 6112.046302985862,
+            "within500mPercent": 29.09325311559948
+          },
+          "symmetricSampledHausdorffMeters": 6112.046302985862,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4584,
+          "targetBoundarySamples": 4654,
+          "sourceToTarget": {
+            "medianMeters": 0.027678996970782344,
+            "p95Meters": 1430.1520317211484,
+            "maximumSampledMeters": 3677.425016676188,
+            "within500mPercent": 77.46509598603839
+          },
+          "targetToSource": {
+            "medianMeters": 0.028266918572672488,
+            "p95Meters": 1491.1468684811862,
+            "maximumSampledMeters": 3734.8451824093104,
+            "within500mPercent": 76.79415556510529
+          },
+          "symmetricSampledHausdorffMeters": 3734.8451824093104,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Kebbi",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Kebbi",
+          "code": "KB"
+        },
+        "ocha": {
+          "name": "Kebbi",
+          "code": "NG022"
+        },
+        "osgof": {
+          "name": "Kebbi",
+          "code": "NGA022",
+          "lgaFeatureCount": 21,
+          "canonicalStateIdentity": "Kebbi",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 2271,
+        "ochaExternalEdgeKeys": 1089,
+        "osgofExternalEdgeKeys": 1157,
+        "osgofRepeatedEdgeKeysRemoved": 885,
+        "osgofCandidateEdgeKeys": 2042,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 8297,
+          "targetBoundarySamples": 7237,
+          "sourceToTarget": {
+            "medianMeters": 917.7519446000267,
+            "p95Meters": 6111.639387875061,
+            "maximumSampledMeters": 20522.548661711426,
+            "within500mPercent": 35.75991322164638
+          },
+          "targetToSource": {
+            "medianMeters": 832.9369544359989,
+            "p95Meters": 5954.484916930192,
+            "maximumSampledMeters": 13458.349118205022,
+            "within500mPercent": 38.524250379991706
+          },
+          "symmetricSampledHausdorffMeters": 20522.548661711426,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 8297,
+          "targetBoundarySamples": 7085,
+          "sourceToTarget": {
+            "medianMeters": 1026.9967986441343,
+            "p95Meters": 11159.803819301042,
+            "maximumSampledMeters": 20522.568749987677,
+            "within500mPercent": 33.903820658069186
+          },
+          "targetToSource": {
+            "medianMeters": 915.7009244493681,
+            "p95Meters": 7786.501649374538,
+            "maximumSampledMeters": 15644.22014184206,
+            "within500mPercent": 37.374735356386736
+          },
+          "symmetricSampledHausdorffMeters": 20522.568749987677,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 7237,
+          "targetBoundarySamples": 7085,
+          "sourceToTarget": {
+            "medianMeters": 0.028563045425155333,
+            "p95Meters": 5357.520013551163,
+            "maximumSampledMeters": 12979.938361691362,
+            "within500mPercent": 66.60218322509327
+          },
+          "targetToSource": {
+            "medianMeters": 0.02726108466837011,
+            "p95Meters": 3931.4145368361487,
+            "maximumSampledMeters": 15985.826733786855,
+            "within500mPercent": 67.80522230063515
+          },
+          "symmetricSampledHausdorffMeters": 15985.826733786855,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Kogi",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Kogi",
+          "code": "KO"
+        },
+        "ocha": {
+          "name": "Kogi",
+          "code": "NG023"
+        },
+        "osgof": {
+          "name": "Kogi",
+          "code": "NGA023",
+          "lgaFeatureCount": 21,
+          "canonicalStateIdentity": "Kogi",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1175,
+        "ochaExternalEdgeKeys": 827,
+        "osgofExternalEdgeKeys": 789,
+        "osgofRepeatedEdgeKeysRemoved": 992,
+        "osgofCandidateEdgeKeys": 1781,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5302,
+          "targetBoundarySamples": 5139,
+          "sourceToTarget": {
+            "medianMeters": 0.02680395090339782,
+            "p95Meters": 1709.9998357944423,
+            "maximumSampledMeters": 5587.658230532966,
+            "within500mPercent": 87.47642399094681
+          },
+          "targetToSource": {
+            "medianMeters": 0.019251502481131288,
+            "p95Meters": 1902.485775135577,
+            "maximumSampledMeters": 7377.023818770417,
+            "within500mPercent": 85.8532788480249
+          },
+          "symmetricSampledHausdorffMeters": 7377.023818770417,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5302,
+          "targetBoundarySamples": 5076,
+          "sourceToTarget": {
+            "medianMeters": 0.00009131991463044118,
+            "p95Meters": 1244.2878574455779,
+            "maximumSampledMeters": 5139.229181216903,
+            "within500mPercent": 92.4933987174651
+          },
+          "targetToSource": {
+            "medianMeters": 0.00007886369374867374,
+            "p95Meters": 1462.797047571615,
+            "maximumSampledMeters": 6444.89021996061,
+            "within500mPercent": 91.82427107959022
+          },
+          "symmetricSampledHausdorffMeters": 6444.89021996061,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5139,
+          "targetBoundarySamples": 5076,
+          "sourceToTarget": {
+            "medianMeters": 0.011495376137768248,
+            "p95Meters": 2467.3783745711735,
+            "maximumSampledMeters": 7374.804530128452,
+            "within500mPercent": 87.0791982876046
+          },
+          "targetToSource": {
+            "medianMeters": 0.011362840905859983,
+            "p95Meters": 2228.32251488272,
+            "maximumSampledMeters": 6834.003261008526,
+            "within500mPercent": 87.96296296296296
+          },
+          "symmetricSampledHausdorffMeters": 7374.804530128452,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Kwara",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Kwara",
+          "code": "KW"
+        },
+        "ocha": {
+          "name": "Kwara",
+          "code": "NG024"
+        },
+        "osgof": {
+          "name": "Kwara",
+          "code": "NGA024",
+          "lgaFeatureCount": 16,
+          "canonicalStateIdentity": "Kwara",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 734,
+        "ochaExternalEdgeKeys": 735,
+        "osgofExternalEdgeKeys": 1287,
+        "osgofRepeatedEdgeKeysRemoved": 578,
+        "osgofCandidateEdgeKeys": 1865,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5625,
+          "targetBoundarySamples": 5699,
+          "sourceToTarget": {
+            "medianMeters": 0.02749834910431039,
+            "p95Meters": 1302.5122255683905,
+            "maximumSampledMeters": 4712.75278759155,
+            "within500mPercent": 83.09333333333333
+          },
+          "targetToSource": {
+            "medianMeters": 0.028675869422614315,
+            "p95Meters": 1391.0036417349352,
+            "maximumSampledMeters": 4487.441346274134,
+            "within500mPercent": 81.29496402877699
+          },
+          "symmetricSampledHausdorffMeters": 4712.75278759155,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5625,
+          "targetBoundarySamples": 6056,
+          "sourceToTarget": {
+            "medianMeters": 0.00023905002973045872,
+            "p95Meters": 1492.0273484081213,
+            "maximumSampledMeters": 5912.115668142676,
+            "within500mPercent": 86.34666666666668
+          },
+          "targetToSource": {
+            "medianMeters": 0.0005474174661260412,
+            "p95Meters": 1715.580792118563,
+            "maximumSampledMeters": 7025.720074652143,
+            "within500mPercent": 81.34081902245707
+          },
+          "symmetricSampledHausdorffMeters": 7025.720074652143,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5699,
+          "targetBoundarySamples": 6056,
+          "sourceToTarget": {
+            "medianMeters": 0.015406232413632787,
+            "p95Meters": 687.1789253677277,
+            "maximumSampledMeters": 2650.593209896279,
+            "within500mPercent": 92.56009826285313
+          },
+          "targetToSource": {
+            "medianMeters": 0.01633840111467033,
+            "p95Meters": 845.2794851950645,
+            "maximumSampledMeters": 2757.607734733348,
+            "within500mPercent": 90.32364597093792
+          },
+          "symmetricSampledHausdorffMeters": 2757.607734733348,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Lagos",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Lagos",
+          "code": "LA"
+        },
+        "ocha": {
+          "name": "Lagos",
+          "code": "NG025"
+        },
+        "osgof": {
+          "name": "Lagos",
+          "code": "NGA025",
+          "lgaFeatureCount": 20,
+          "canonicalStateIdentity": "Lagos",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 726,
+        "ochaExternalEdgeKeys": 553,
+        "osgofExternalEdgeKeys": 1475,
+        "osgofRepeatedEdgeKeysRemoved": 540,
+        "osgofCandidateEdgeKeys": 2015,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2167,
+          "targetBoundarySamples": 2059,
+          "sourceToTarget": {
+            "medianMeters": 232.74245630816378,
+            "p95Meters": 1475.5290596506575,
+            "maximumSampledMeters": 2123.9273493630585,
+            "within500mPercent": 77.84956160590679
+          },
+          "targetToSource": {
+            "medianMeters": 241.29376243967823,
+            "p95Meters": 1489.4234676130025,
+            "maximumSampledMeters": 2120.419961042402,
+            "within500mPercent": 76.10490529383196
+          },
+          "symmetricSampledHausdorffMeters": 2123.9273493630585,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2167,
+          "targetBoundarySamples": 3117,
+          "sourceToTarget": {
+            "medianMeters": 136.83208290593402,
+            "p95Meters": 1553.80862347596,
+            "maximumSampledMeters": 2123.937241189491,
+            "within500mPercent": 73.65020766035994
+          },
+          "targetToSource": {
+            "medianMeters": 471.7854601182139,
+            "p95Meters": 12972.519950400934,
+            "maximumSampledMeters": 16221.2034447331,
+            "within500mPercent": 50.5935194096888
+          },
+          "symmetricSampledHausdorffMeters": 16221.2034447331,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2059,
+          "targetBoundarySamples": 3117,
+          "sourceToTarget": {
+            "medianMeters": 49.14667727713142,
+            "p95Meters": 753.3832092340814,
+            "maximumSampledMeters": 1390.230274838442,
+            "within500mPercent": 89.65517241379311
+          },
+          "targetToSource": {
+            "medianMeters": 240.29958539736867,
+            "p95Meters": 12921.901096110289,
+            "maximumSampledMeters": 16207.720278454472,
+            "within500mPercent": 61.084376002566565
+          },
+          "symmetricSampledHausdorffMeters": 16207.720278454472,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Nasarawa",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Nasarawa",
+          "code": "NA"
+        },
+        "ocha": {
+          "name": "Nasarawa",
+          "code": "NG026"
+        },
+        "osgof": {
+          "name": "Nassarawa",
+          "code": "NGA026",
+          "lgaFeatureCount": 13,
+          "canonicalStateIdentity": "Nasarawa",
+          "identityNormalizationRule": "OSGOF_SOURCE_LABEL_TYPO_NASSARAWA"
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 822,
+        "ochaExternalEdgeKeys": 799,
+        "osgofExternalEdgeKeys": 728,
+        "osgofRepeatedEdgeKeysRemoved": 762,
+        "osgofCandidateEdgeKeys": 1490,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4537,
+          "targetBoundarySamples": 4599,
+          "sourceToTarget": {
+            "medianMeters": 12.983227186723958,
+            "p95Meters": 3379.8503740615383,
+            "maximumSampledMeters": 6506.378093039158,
+            "within500mPercent": 71.1483359047829
+          },
+          "targetToSource": {
+            "medianMeters": 15.478904253337165,
+            "p95Meters": 3624.145209954408,
+            "maximumSampledMeters": 11134.741322082948,
+            "within500mPercent": 69.18895412046096
+          },
+          "symmetricSampledHausdorffMeters": 11134.741322082948,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4537,
+          "targetBoundarySamples": 4488,
+          "sourceToTarget": {
+            "medianMeters": 0.00008460460840226282,
+            "p95Meters": 2939.234337254826,
+            "maximumSampledMeters": 6506.372292543519,
+            "within500mPercent": 83.31496583645581
+          },
+          "targetToSource": {
+            "medianMeters": 0.00007895239418878186,
+            "p95Meters": 3058.1526624748944,
+            "maximumSampledMeters": 11134.771412567343,
+            "within500mPercent": 83.06595365418895
+          },
+          "symmetricSampledHausdorffMeters": 11134.771412567343,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4599,
+          "targetBoundarySamples": 4488,
+          "sourceToTarget": {
+            "medianMeters": 0.019363291522560926,
+            "p95Meters": 2346.1207501389895,
+            "maximumSampledMeters": 5432.218730532189,
+            "within500mPercent": 82.93107197216786
+          },
+          "targetToSource": {
+            "medianMeters": 0.018871345652275412,
+            "p95Meters": 2031.316436590651,
+            "maximumSampledMeters": 5869.550253063819,
+            "within500mPercent": 84.69251336898395
+          },
+          "symmetricSampledHausdorffMeters": 5869.550253063819,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Niger",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Niger",
+          "code": "NI"
+        },
+        "ocha": {
+          "name": "Niger",
+          "code": "NG027"
+        },
+        "osgof": {
+          "name": "Niger",
+          "code": "NGA027",
+          "lgaFeatureCount": 25,
+          "canonicalStateIdentity": "Niger",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 2538,
+        "ochaExternalEdgeKeys": 1543,
+        "osgofExternalEdgeKeys": 1565,
+        "osgofRepeatedEdgeKeysRemoved": 1750,
+        "osgofCandidateEdgeKeys": 3315,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 9828,
+          "targetBoundarySamples": 9256,
+          "sourceToTarget": {
+            "medianMeters": 109.47225415358088,
+            "p95Meters": 5322.266182072004,
+            "maximumSampledMeters": 12256.247277194629,
+            "within500mPercent": 65.29304029304029
+          },
+          "targetToSource": {
+            "medianMeters": 106.65040933394693,
+            "p95Meters": 6169.570502459878,
+            "maximumSampledMeters": 24175.82504408008,
+            "within500mPercent": 64.70397579948141
+          },
+          "symmetricSampledHausdorffMeters": 24175.82504408008,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 9828,
+          "targetBoundarySamples": 9197,
+          "sourceToTarget": {
+            "medianMeters": 82.9687750442113,
+            "p95Meters": 5027.7472342621595,
+            "maximumSampledMeters": 12221.902224944495,
+            "within500mPercent": 66.34106634106635
+          },
+          "targetToSource": {
+            "medianMeters": 66.31670201669664,
+            "p95Meters": 6169.5764348344355,
+            "maximumSampledMeters": 24042.743314132047,
+            "within500mPercent": 65.93454387300206
+          },
+          "symmetricSampledHausdorffMeters": 24042.743314132047,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 9256,
+          "targetBoundarySamples": 9197,
+          "sourceToTarget": {
+            "medianMeters": 0.01748942901710098,
+            "p95Meters": 1941.194954070437,
+            "maximumSampledMeters": 9006.73279442389,
+            "within500mPercent": 86.38720829732065
+          },
+          "targetToSource": {
+            "medianMeters": 0.017396270220603895,
+            "p95Meters": 1442.5154110996812,
+            "maximumSampledMeters": 5835.0938661519995,
+            "within500mPercent": 86.94139393280417
+          },
+          "symmetricSampledHausdorffMeters": 9006.73279442389,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Ogun",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Ogun",
+          "code": "OG"
+        },
+        "ocha": {
+          "name": "Ogun",
+          "code": "NG028"
+        },
+        "osgof": {
+          "name": "Ogun",
+          "code": "NGA028",
+          "lgaFeatureCount": 20,
+          "canonicalStateIdentity": "Ogun",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1565,
+        "ochaExternalEdgeKeys": 1699,
+        "osgofExternalEdgeKeys": 1692,
+        "osgofRepeatedEdgeKeysRemoved": 683,
+        "osgofCandidateEdgeKeys": 2375,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5155,
+          "targetBoundarySamples": 5185,
+          "sourceToTarget": {
+            "medianMeters": 108.41752970866614,
+            "p95Meters": 1905.5709702555873,
+            "maximumSampledMeters": 6558.700635373482,
+            "within500mPercent": 73.65664403491755
+          },
+          "targetToSource": {
+            "medianMeters": 121.6762842987204,
+            "p95Meters": 2006.2363766372544,
+            "maximumSampledMeters": 6620.636782828148,
+            "within500mPercent": 72.09257473481195
+          },
+          "symmetricSampledHausdorffMeters": 6620.636782828148,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5155,
+          "targetBoundarySamples": 5188,
+          "sourceToTarget": {
+            "medianMeters": 120.75008440335516,
+            "p95Meters": 1871.0906835964915,
+            "maximumSampledMeters": 6488.135400383089,
+            "within500mPercent": 71.71677982541223
+          },
+          "targetToSource": {
+            "medianMeters": 130.73207204383348,
+            "p95Meters": 1934.718059517354,
+            "maximumSampledMeters": 6584.327727205194,
+            "within500mPercent": 70.74016962220509
+          },
+          "symmetricSampledHausdorffMeters": 6584.327727205194,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5185,
+          "targetBoundarySamples": 5188,
+          "sourceToTarget": {
+            "medianMeters": 0.010806330827224975,
+            "p95Meters": 869.2627068454359,
+            "maximumSampledMeters": 2888.7529792927,
+            "within500mPercent": 86.8466730954677
+          },
+          "targetToSource": {
+            "medianMeters": 0.010809329581376868,
+            "p95Meters": 878.7109337505543,
+            "maximumSampledMeters": 3074.0519633412655,
+            "within500mPercent": 86.81572860447186
+          },
+          "symmetricSampledHausdorffMeters": 3074.0519633412655,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Ondo",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Ondo",
+          "code": "ON"
+        },
+        "ocha": {
+          "name": "Ondo",
+          "code": "NG029"
+        },
+        "osgof": {
+          "name": "Ondo",
+          "code": "NGA029",
+          "lgaFeatureCount": 18,
+          "canonicalStateIdentity": "Ondo",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1220,
+        "ochaExternalEdgeKeys": 1237,
+        "osgofExternalEdgeKeys": 1145,
+        "osgofRepeatedEdgeKeysRemoved": 1013,
+        "osgofCandidateEdgeKeys": 2158,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4091,
+          "targetBoundarySamples": 4140,
+          "sourceToTarget": {
+            "medianMeters": 0.014243622130237143,
+            "p95Meters": 1196.0357028949597,
+            "maximumSampledMeters": 3761.7627675881245,
+            "within500mPercent": 84.6247861158641
+          },
+          "targetToSource": {
+            "medianMeters": 0.014441513088327435,
+            "p95Meters": 1672.7242529338023,
+            "maximumSampledMeters": 4362.101751274633,
+            "within500mPercent": 82.99516908212561
+          },
+          "symmetricSampledHausdorffMeters": 4362.101751274633,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4091,
+          "targetBoundarySamples": 4065,
+          "sourceToTarget": {
+            "medianMeters": 0.00005745429834052896,
+            "p95Meters": 244.30169853383876,
+            "maximumSampledMeters": 2270.7497774086346,
+            "within500mPercent": 96.28452701051089
+          },
+          "targetToSource": {
+            "medianMeters": 0.000056799876992017265,
+            "p95Meters": 315.870915015903,
+            "maximumSampledMeters": 3066.0086617721845,
+            "within500mPercent": 95.79335793357934
+          },
+          "symmetricSampledHausdorffMeters": 3066.0086617721845,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4140,
+          "targetBoundarySamples": 4065,
+          "sourceToTarget": {
+            "medianMeters": 0.01009160213388731,
+            "p95Meters": 1258.91574942876,
+            "maximumSampledMeters": 4362.101677259209,
+            "within500mPercent": 85.31400966183574
+          },
+          "targetToSource": {
+            "medianMeters": 0.009968612059692097,
+            "p95Meters": 1130.7495708115882,
+            "maximumSampledMeters": 3761.7627715046247,
+            "within500mPercent": 86.51906519065192
+          },
+          "symmetricSampledHausdorffMeters": 4362.101677259209,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Osun",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Osun",
+          "code": "OS"
+        },
+        "ocha": {
+          "name": "Osun",
+          "code": "NG030"
+        },
+        "osgof": {
+          "name": "Osun",
+          "code": "NGA030",
+          "lgaFeatureCount": 30,
+          "canonicalStateIdentity": "Osun",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 677,
+        "ochaExternalEdgeKeys": 641,
+        "osgofExternalEdgeKeys": 562,
+        "osgofRepeatedEdgeKeysRemoved": 957,
+        "osgofCandidateEdgeKeys": 1519,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2448,
+          "targetBoundarySamples": 2448,
+          "sourceToTarget": {
+            "medianMeters": 0.015425900971679686,
+            "p95Meters": 1602.421824790165,
+            "maximumSampledMeters": 3127.0373357940325,
+            "within500mPercent": 84.59967320261438
+          },
+          "targetToSource": {
+            "medianMeters": 0.015425900971679686,
+            "p95Meters": 1766.3067795641275,
+            "maximumSampledMeters": 3735.653951787528,
+            "within500mPercent": 82.88398692810458
+          },
+          "symmetricSampledHausdorffMeters": 3735.653951787528,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2448,
+          "targetBoundarySamples": 2365,
+          "sourceToTarget": {
+            "medianMeters": 0.00010615257506225539,
+            "p95Meters": 998.9375333166607,
+            "maximumSampledMeters": 2341.3975009403107,
+            "within500mPercent": 92.97385620915033
+          },
+          "targetToSource": {
+            "medianMeters": 0.00010147236713020542,
+            "p95Meters": 901.3460489067085,
+            "maximumSampledMeters": 2226.6855038266035,
+            "within500mPercent": 93.3615221987315
+          },
+          "symmetricSampledHausdorffMeters": 2341.3975009403107,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2448,
+          "targetBoundarySamples": 2365,
+          "sourceToTarget": {
+            "medianMeters": 0.009333269706405547,
+            "p95Meters": 1629.3633637595065,
+            "maximumSampledMeters": 3735.284755260804,
+            "within500mPercent": 87.17320261437908
+          },
+          "targetToSource": {
+            "medianMeters": 0.009074007384518634,
+            "p95Meters": 1256.139673593992,
+            "maximumSampledMeters": 3127.0374672562302,
+            "within500mPercent": 89.3446088794926
+          },
+          "symmetricSampledHausdorffMeters": 3735.284755260804,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Oyo",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Oyo",
+          "code": "OY"
+        },
+        "ocha": {
+          "name": "Oyo",
+          "code": "NG031"
+        },
+        "osgof": {
+          "name": "Oyo",
+          "code": "NGA031",
+          "lgaFeatureCount": 33,
+          "canonicalStateIdentity": "Oyo",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 949,
+        "ochaExternalEdgeKeys": 976,
+        "osgofExternalEdgeKeys": 1188,
+        "osgofRepeatedEdgeKeysRemoved": 938,
+        "osgofCandidateEdgeKeys": 2126,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4429,
+          "targetBoundarySamples": 4401,
+          "sourceToTarget": {
+            "medianMeters": 38.772715823229554,
+            "p95Meters": 1828.844255031677,
+            "maximumSampledMeters": 5471.762795551064,
+            "within500mPercent": 79.06976744186046
+          },
+          "targetToSource": {
+            "medianMeters": 37.23218934048834,
+            "p95Meters": 1655.209302745291,
+            "maximumSampledMeters": 3735.653951787528,
+            "within500mPercent": 79.23199272892525
+          },
+          "symmetricSampledHausdorffMeters": 5471.762795551064,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4429,
+          "targetBoundarySamples": 4492,
+          "sourceToTarget": {
+            "medianMeters": 14.607656485837303,
+            "p95Meters": 1454.911411292647,
+            "maximumSampledMeters": 5471.773167340396,
+            "within500mPercent": 84.87243170015805
+          },
+          "targetToSource": {
+            "medianMeters": 16.72992169612854,
+            "p95Meters": 1166.1983432630336,
+            "maximumSampledMeters": 3301.5602297221085,
+            "within500mPercent": 84.26090828138913
+          },
+          "symmetricSampledHausdorffMeters": 5471.773167340396,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4401,
+          "targetBoundarySamples": 4492,
+          "sourceToTarget": {
+            "medianMeters": 0.011952039237179305,
+            "p95Meters": 934.2746869370446,
+            "maximumSampledMeters": 3735.284755260804,
+            "within500mPercent": 90.70665757782322
+          },
+          "targetToSource": {
+            "medianMeters": 0.012195520328005943,
+            "p95Meters": 817.2969236834807,
+            "maximumSampledMeters": 3127.0374672562302,
+            "within500mPercent": 91.34016028495103
+          },
+          "symmetricSampledHausdorffMeters": 3735.284755260804,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Plateau",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Plateau",
+          "code": "PL"
+        },
+        "ocha": {
+          "name": "Plateau",
+          "code": "NG032"
+        },
+        "osgof": {
+          "name": "Plateau",
+          "code": "NGA032",
+          "lgaFeatureCount": 17,
+          "canonicalStateIdentity": "Plateau",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1272,
+        "ochaExternalEdgeKeys": 1128,
+        "osgofExternalEdgeKeys": 1165,
+        "osgofRepeatedEdgeKeysRemoved": 1390,
+        "osgofCandidateEdgeKeys": 2555,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4471,
+          "targetBoundarySamples": 4380,
+          "sourceToTarget": {
+            "medianMeters": 24.14766610524348,
+            "p95Meters": 3507.5185597649925,
+            "maximumSampledMeters": 6222.296867496852,
+            "within500mPercent": 67.50167747707448
+          },
+          "targetToSource": {
+            "medianMeters": 18.24542878187327,
+            "p95Meters": 4181.300744340385,
+            "maximumSampledMeters": 7553.723091836392,
+            "within500mPercent": 66.94063926940639
+          },
+          "symmetricSampledHausdorffMeters": 7553.723091836392,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4471,
+          "targetBoundarySamples": 4362,
+          "sourceToTarget": {
+            "medianMeters": 4.808943143129976,
+            "p95Meters": 3594.1896927402195,
+            "maximumSampledMeters": 6103.340174675482,
+            "within500mPercent": 69.78304629836725
+          },
+          "targetToSource": {
+            "medianMeters": 1.8331066236887676,
+            "p95Meters": 4109.996778699537,
+            "maximumSampledMeters": 7553.70152867374,
+            "within500mPercent": 69.80742778541953
+          },
+          "symmetricSampledHausdorffMeters": 7553.70152867374,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4380,
+          "targetBoundarySamples": 4362,
+          "sourceToTarget": {
+            "medianMeters": 0.020113866282423884,
+            "p95Meters": 1645.2115185319008,
+            "maximumSampledMeters": 3819.491790313669,
+            "within500mPercent": 89.06392694063928
+          },
+          "targetToSource": {
+            "medianMeters": 0.020054666125371393,
+            "p95Meters": 1621.9412381678576,
+            "maximumSampledMeters": 4335.243400702441,
+            "within500mPercent": 89.22512608895002
+          },
+          "symmetricSampledHausdorffMeters": 4335.243400702441,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Rivers",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Rivers",
+          "code": "RI"
+        },
+        "ocha": {
+          "name": "Rivers",
+          "code": "NG033"
+        },
+        "osgof": {
+          "name": "Rivers",
+          "code": "NGA033",
+          "lgaFeatureCount": 23,
+          "canonicalStateIdentity": "Rivers",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 768,
+        "ochaExternalEdgeKeys": 689,
+        "osgofExternalEdgeKeys": 675,
+        "osgofRepeatedEdgeKeysRemoved": 716,
+        "osgofCandidateEdgeKeys": 1391,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 3766,
+          "targetBoundarySamples": 2955,
+          "sourceToTarget": {
+            "medianMeters": 281.0088279376405,
+            "p95Meters": 19311.408754324115,
+            "maximumSampledMeters": 26485.361513153457,
+            "within500mPercent": 56.611789697291556
+          },
+          "targetToSource": {
+            "medianMeters": 108.68365139370454,
+            "p95Meters": 3495.0844391880632,
+            "maximumSampledMeters": 4924.574295126671,
+            "within500mPercent": 72.35194585448393
+          },
+          "symmetricSampledHausdorffMeters": 26485.361513153457,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 3766,
+          "targetBoundarySamples": 3759,
+          "sourceToTarget": {
+            "medianMeters": 2.2007282252042066,
+            "p95Meters": 905.7234090138446,
+            "maximumSampledMeters": 2682.876828094108,
+            "within500mPercent": 88.36962294211365
+          },
+          "targetToSource": {
+            "medianMeters": 2.0892092569948404,
+            "p95Meters": 1085.7148110656817,
+            "maximumSampledMeters": 5953.807088191516,
+            "within500mPercent": 87.54988028731046
+          },
+          "symmetricSampledHausdorffMeters": 5953.807088191516,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 2955,
+          "targetBoundarySamples": 3759,
+          "sourceToTarget": {
+            "medianMeters": 13.605962746327787,
+            "p95Meters": 3438.9850295143087,
+            "maximumSampledMeters": 4480.104518387281,
+            "within500mPercent": 72.28426395939086
+          },
+          "targetToSource": {
+            "medianMeters": 250.89939739522123,
+            "p95Meters": 19585.486739234533,
+            "maximumSampledMeters": 26485.361497158792,
+            "within500mPercent": 56.131949986698594
+          },
+          "symmetricSampledHausdorffMeters": 26485.361497158792,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Sokoto",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Sokoto",
+          "code": "SO"
+        },
+        "ocha": {
+          "name": "Sokoto",
+          "code": "NG034"
+        },
+        "osgof": {
+          "name": "Sokoto",
+          "code": "NGA034",
+          "lgaFeatureCount": 23,
+          "canonicalStateIdentity": "Sokoto",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 998,
+        "ochaExternalEdgeKeys": 641,
+        "osgofExternalEdgeKeys": 824,
+        "osgofRepeatedEdgeKeysRemoved": 958,
+        "osgofCandidateEdgeKeys": 1782,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5560,
+          "targetBoundarySamples": 4908,
+          "sourceToTarget": {
+            "medianMeters": 1068.5230244523966,
+            "p95Meters": 8115.612755462782,
+            "maximumSampledMeters": 12012.382243060212,
+            "within500mPercent": 31.06115107913669
+          },
+          "targetToSource": {
+            "medianMeters": 911.1063482735193,
+            "p95Meters": 7506.467409842779,
+            "maximumSampledMeters": 11489.106937272061,
+            "within500mPercent": 34.209453952730236
+          },
+          "symmetricSampledHausdorffMeters": 12012.382243060212,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5560,
+          "targetBoundarySamples": 4996,
+          "sourceToTarget": {
+            "medianMeters": 1812.2279139861828,
+            "p95Meters": 8226.735113122015,
+            "maximumSampledMeters": 13971.195204335834,
+            "within500mPercent": 18.794964028776977
+          },
+          "targetToSource": {
+            "medianMeters": 1494.7654933887238,
+            "p95Meters": 7378.090853298284,
+            "maximumSampledMeters": 11489.120166193512,
+            "within500mPercent": 20.936749399519616
+          },
+          "symmetricSampledHausdorffMeters": 13971.195204335834,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4908,
+          "targetBoundarySamples": 4996,
+          "sourceToTarget": {
+            "medianMeters": 88.21277022412369,
+            "p95Meters": 3482.132967057756,
+            "maximumSampledMeters": 7010.177305652336,
+            "within500mPercent": 63.039934800326
+          },
+          "targetToSource": {
+            "medianMeters": 97.69063879764796,
+            "p95Meters": 3492.2280279522556,
+            "maximumSampledMeters": 6733.209392626476,
+            "within500mPercent": 62.61008807045636
+          },
+          "symmetricSampledHausdorffMeters": 7010.177305652336,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Taraba",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Taraba",
+          "code": "TA"
+        },
+        "ocha": {
+          "name": "Taraba",
+          "code": "NG035"
+        },
+        "osgof": {
+          "name": "Taraba",
+          "code": "NGA035",
+          "lgaFeatureCount": 16,
+          "canonicalStateIdentity": "Taraba",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1063,
+        "ochaExternalEdgeKeys": 1252,
+        "osgofExternalEdgeKeys": 3535,
+        "osgofRepeatedEdgeKeysRemoved": 1347,
+        "osgofCandidateEdgeKeys": 4882,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 6612,
+          "targetBoundarySamples": 6819,
+          "sourceToTarget": {
+            "medianMeters": 121.29935069889085,
+            "p95Meters": 8060.634509814744,
+            "maximumSampledMeters": 14753.926600227564,
+            "within500mPercent": 58.7265577737447
+          },
+          "targetToSource": {
+            "medianMeters": 196.32643794001393,
+            "p95Meters": 9460.846842958801,
+            "maximumSampledMeters": 14475.094610115539,
+            "within500mPercent": 56.16659334213227
+          },
+          "symmetricSampledHausdorffMeters": 14753.926600227564,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 6612,
+          "targetBoundarySamples": 8529,
+          "sourceToTarget": {
+            "medianMeters": 41.15941809454343,
+            "p95Meters": 6831.2297351319785,
+            "maximumSampledMeters": 14753.951413954275,
+            "within500mPercent": 64.44343617664852
+          },
+          "targetToSource": {
+            "medianMeters": 320.11019302804397,
+            "p95Meters": 9569.735490112873,
+            "maximumSampledMeters": 14475.071538270648,
+            "within500mPercent": 53.030835971391724
+          },
+          "symmetricSampledHausdorffMeters": 14753.951413954275,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 6819,
+          "targetBoundarySamples": 8529,
+          "sourceToTarget": {
+            "medianMeters": 0.024364695065703636,
+            "p95Meters": 4594.965810651997,
+            "maximumSampledMeters": 10862.071879706165,
+            "within500mPercent": 81.14092975509605
+          },
+          "targetToSource": {
+            "medianMeters": 81.32626386702843,
+            "p95Meters": 4692.183225533864,
+            "maximumSampledMeters": 10861.898722212723,
+            "within500mPercent": 76.58576620940322
+          },
+          "symmetricSampledHausdorffMeters": 10862.071879706165,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Yobe",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Yobe",
+          "code": "YO"
+        },
+        "ocha": {
+          "name": "Yobe",
+          "code": "NG036"
+        },
+        "osgof": {
+          "name": "Yobe",
+          "code": "NGA036",
+          "lgaFeatureCount": 17,
+          "canonicalStateIdentity": "Yobe",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 3000,
+        "ochaExternalEdgeKeys": 1544,
+        "osgofExternalEdgeKeys": 2178,
+        "osgofRepeatedEdgeKeysRemoved": 2610,
+        "osgofCandidateEdgeKeys": 4788,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 7404,
+          "targetBoundarySamples": 5680,
+          "sourceToTarget": {
+            "medianMeters": 1263.1558428033725,
+            "p95Meters": 4026.102533999986,
+            "maximumSampledMeters": 14312.899551645718,
+            "within500mPercent": 29.48406266882766
+          },
+          "targetToSource": {
+            "medianMeters": 1013.9188088169209,
+            "p95Meters": 3917.641291662124,
+            "maximumSampledMeters": 9093.645348662501,
+            "within500mPercent": 35.22887323943662
+          },
+          "symmetricSampledHausdorffMeters": 14312.899551645718,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 7404,
+          "targetBoundarySamples": 6052,
+          "sourceToTarget": {
+            "medianMeters": 1801.9335122580405,
+            "p95Meters": 5151.357195834849,
+            "maximumSampledMeters": 14312.90914505637,
+            "within500mPercent": 21.961102106969204
+          },
+          "targetToSource": {
+            "medianMeters": 1445.8588656555237,
+            "p95Meters": 4848.210219732886,
+            "maximumSampledMeters": 9093.647629783909,
+            "within500mPercent": 27.79246530072703
+          },
+          "symmetricSampledHausdorffMeters": 14312.90914505637,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5680,
+          "targetBoundarySamples": 6052,
+          "sourceToTarget": {
+            "medianMeters": 61.841541196635525,
+            "p95Meters": 3326.6284382606887,
+            "maximumSampledMeters": 7845.936986070609,
+            "within500mPercent": 75.80985915492958
+          },
+          "targetToSource": {
+            "medianMeters": 77.45972569286126,
+            "p95Meters": 3271.9012431168194,
+            "maximumSampledMeters": 5947.9033609923035,
+            "within500mPercent": 75.46265697290153
+          },
+          "symmetricSampledHausdorffMeters": 7845.936986070609,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    },
+    {
+      "state": "Zamfara",
+      "sourceIdentity": {
+        "grid3": {
+          "name": "Zamfara",
+          "code": "ZA"
+        },
+        "ocha": {
+          "name": "Zamfara",
+          "code": "NG037"
+        },
+        "osgof": {
+          "name": "Zamfara",
+          "code": "NGA037",
+          "lgaFeatureCount": 14,
+          "canonicalStateIdentity": "Zamfara",
+          "identityNormalizationRule": null
+        }
+      },
+      "boundaryConstruction": {
+        "grid3ExternalEdgeKeys": 1592,
+        "ochaExternalEdgeKeys": 860,
+        "osgofExternalEdgeKeys": 883,
+        "osgofRepeatedEdgeKeysRemoved": 733,
+        "osgofCandidateEdgeKeys": 1616,
+        "osgofDissolveMethod": "Exact reversed/shared edge cancellation after 1 mm projected-endpoint quantization",
+        "osgofDissolveCaveat": "Non-identical segmentation along shared LGA borders may leave internal edges; inspect source topology before treating the dissolved outline as authoritative."
+      },
+      "comparisons": {
+        "grid3VsOcha": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5595,
+          "targetBoundarySamples": 4653,
+          "sourceToTarget": {
+            "medianMeters": 929.046074402897,
+            "p95Meters": 8114.318634822145,
+            "maximumSampledMeters": 12012.382243060212,
+            "within500mPercent": 36.193029490616624
+          },
+          "targetToSource": {
+            "medianMeters": 810.8860904224362,
+            "p95Meters": 8157.092199426438,
+            "maximumSampledMeters": 16157.170757453583,
+            "within500mPercent": 39.02858370943477
+          },
+          "symmetricSampledHausdorffMeters": 16157.170757453583,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "grid3VsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 5595,
+          "targetBoundarySamples": 4638,
+          "sourceToTarget": {
+            "medianMeters": 1084.5962029917187,
+            "p95Meters": 10939.051857207034,
+            "maximumSampledMeters": 15835.423041029842,
+            "within500mPercent": 33.70866845397676
+          },
+          "targetToSource": {
+            "medianMeters": 950.3018708444739,
+            "p95Meters": 9346.699913219143,
+            "maximumSampledMeters": 16157.187680103394,
+            "within500mPercent": 36.61060802069858
+          },
+          "symmetricSampledHausdorffMeters": 16157.187680103394,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        },
+        "ochaVsOsgof": {
+          "samplingSpacingMeters": 250,
+          "sourceBoundarySamples": 4653,
+          "targetBoundarySamples": 4638,
+          "sourceToTarget": {
+            "medianMeters": 0.01968976364472888,
+            "p95Meters": 5652.9450438711165,
+            "maximumSampledMeters": 12979.938361691362,
+            "within500mPercent": 84.35418009886095
+          },
+          "targetToSource": {
+            "medianMeters": 0.01965114244911401,
+            "p95Meters": 4937.408827995237,
+            "maximumSampledMeters": 15985.826733786855,
+            "within500mPercent": 84.73479948253558
+          },
+          "symmetricSampledHausdorffMeters": 15985.826733786855,
+          "interpretation": "Sampled boundary proximity only; not a legal boundary determination or polygon overlay."
+        }
+      },
+      "reviewStatus": "PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW"
+    }
+  ]
+}
