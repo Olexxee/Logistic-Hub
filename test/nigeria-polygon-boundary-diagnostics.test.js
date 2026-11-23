@@ -30,7 +30,9 @@ test("rejects duplicate State identity", () => {
   assert.throws(()=>buildNigeriaPolygonBoundaryDiagnostics(input),/duplicate State identity/);
 });
 test("rejects conflicting OSGOF ADM1 codes", () => {
-  const input=fixtures(); input.osgof.features[1].properties.adm1cd="WRONG";
+  const input=fixtures();
+  input.osgof.features[1].properties.adm1nm="Abia";
+  input.osgof.features[1].properties.adm1cd="WRONG";
   assert.throws(()=>buildNigeriaPolygonBoundaryDiagnostics(input),/conflicting ADM1 codes/);
 });
 test("keeps the report diagnostic-only and all decisions unchanged", () => {
