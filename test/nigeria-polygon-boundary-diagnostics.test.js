@@ -21,6 +21,17 @@ test("compares 37 State outlines across GRID3, OCHA and OSGOF ADM1 groups", () =
   assert.equal(report.items[0].comparisons.grid3VsOcha.symmetricSampledHausdorffMeters,0);
   assert.equal(report.safety.stateDecisionsChanged,false);
 });
+test("supports OCHA COD-AB v01 adm1_name State identity", () => {
+  const input = fixtures();
+  for (const feature of input.ocha.features) {
+    feature.properties.adm1_name = feature.properties.adm1_en;
+    delete feature.properties.adm1_en;
+  }
+  const report = buildNigeriaPolygonBoundaryDiagnostics(input);
+  assert.equal(report.counts.states, 37);
+  assert.equal(report.items[0].state, "Abia");
+  assert.equal(report.items[0].sourceIdentity.ocha.name, "Abia");
+});
 test("rejects incomplete State inventory", () => {
   const input=fixtures(); input.osgof.features.pop();
   assert.throws(()=>buildNigeriaPolygonBoundaryDiagnostics(input),/exactly 37 States/);
