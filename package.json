@@ -56,7 +56,9 @@
     "geography:attach:nigeria-state-crosswalk-evidence": "node scripts/attach-nigeria-state-crosswalk-evidence.js",
     "test:nigeria-state-crosswalk-evidence": "node --test test/nigeria-state-crosswalk-evidence.test.js",
     "db:build:nigeria-state-spatial-review": "node scripts/build-nigeria-state-spatial-review.js",
-    "test:nigeria-state-spatial-review": "node --test test/nigeria-state-spatial-review.test.js"
+    "test:nigeria-state-spatial-review": "node --test test/nigeria-state-spatial-review.test.js",
+    "db:attest:nigeria-osgof": "node scripts/attest-nigeria-osgof-reference.js",
+    "test:nigeria-osgof-reference-intake": "node --test test/nigeria-osgof-reference-intake.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
