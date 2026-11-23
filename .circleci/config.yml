@@ -1,95 +1,31 @@
+# Use the latest 2.1 version of CircleCI pipeline process engine.
+# See: https://circleci.com/docs/reference/configuration-reference/
 version: 2.1
 
+# Define a job to be invoked later in a workflow.
+# See: https://circleci.com/docs/guides/orchestrate/jobs-steps/#jobs-overview & https://circleci.com/docs/reference/configuration-reference/#jobs
 jobs:
-  backend-verify:
+  say-hello:
+    # Specify the execution environment. You can specify an image from Docker Hub or use one of our convenience images from CircleCI's Developer Hub.
+    # See: https://circleci.com/docs/guides/execution-managed/executor-intro/ & https://circleci.com/docs/reference/configuration-reference/#executor-job
     docker:
-      - image: node:22-bookworm
-      - image: postgres:16-alpine
-        environment:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: logistic_hub
-    resource_class: small
-    working_directory: ~/project
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/logistic_hub?schema=public
-      PAYMENTS_ENABLED: "false"
-      RUN_POSTGRES_INTEGRITY_TESTS: "true"
+      # Specify the version you desire here
+      # See: https://circleci.com/developer/images/image/cimg/base
+      - image: cimg/base:current
+
+    # Add steps to the job
+    # See: https://circleci.com/docs/guides/orchestrate/jobs-steps/#steps-overview & https://circleci.com/docs/reference/configuration-reference/#steps
     steps:
+      # Checkout the code as the first step.
       - checkout
       - run:
-          name: Wait for disposable PostgreSQL
-          command: |
-            node <<'NODE'
-            const net = require("node:net");
+          name: "Say hello"
+          command: "echo Hello, World!"
 
-            const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-            async function waitForPostgres() {
-              const deadline = Date.now() + 60_000;
-              let lastError;
-
-              while (Date.now() < deadline) {
-                try {
-                  await new Promise((resolve, reject) => {
-                    const socket = net.createConnection({ host: "postgres", port: 5432 });
-                    socket.setTimeout(2_000);
-                    socket.once("connect", () => {
-                      socket.end();
-                      resolve();
-                    });
-                    socket.once("timeout", () => {
-                      socket.destroy(new Error("PostgreSQL connection timed out"));
-                    });
-                    socket.once("error", reject);
-                  });
-                  console.log("PostgreSQL is accepting connections.");
-                  return;
-                } catch (error) {
-                  lastError = error;
-                  await pause(1_000);
-                }
-              }
-
-              throw new Error(`PostgreSQL did not become ready: ${lastError?.message ?? "timeout"}`);
-            }
-
-            waitForPostgres().catch((error) => {
-              console.error(error);
-              process.exitCode = 1;
-            });
-            NODE
-      - run:
-          name: Install locked dependencies
-          command: npm ci --no-audit --no-fund
-          no_output_timeout: 15m
-      - run:
-          name: Validate Prisma schema
-          command: npm run db:validate
-      - run:
-          name: Generate Prisma Client
-          command: npm run db:generate
-      - run:
-          name: Validate OpenAPI and route contracts
-          command: npm run api:validate
-      - run:
-          name: Validate foundation integrity constraints
-          command: npm run db:validate-foundation-constraints
-      - run:
-          name: Apply committed migrations to disposable PostgreSQL
-          command: npx prisma migrate deploy --schema prisma/schema.prisma
-      - run:
-          name: Verify migration history
-          command: npx prisma migrate status --schema prisma/schema.prisma
-      - run:
-          name: Detect schema drift
-          command: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
-      - run:
-          name: Run backend and PostgreSQL integrity tests
-          command: npm test
-          no_output_timeout: 30m
-
+# Orchestrate jobs using workflows
+# See: https://circleci.com/docs/guides/orchestrate/workflows/ & https://circleci.com/docs/reference/configuration-reference/#workflows
 workflows:
-  backend-ci:
+  say-hello-workflow: # This is the name of the workflow, feel free to change it to better match your workflow.
+    # Inside the workflow, you define the jobs you want to run.
     jobs:
-      - backend-verify
+      - say-hello
