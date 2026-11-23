@@ -13,6 +13,26 @@ const stateKey = value => {
   const key = normalize(value);
   return key === "fct" || key === "federal capital territory" ? "federal capital territory" : key;
 };
+
+// These are source-label corrections, not global aliases. Keep the raw OSGOF
+// label in the report so the source spelling remains auditable.
+const OSGOF_STATE_LABEL_ALIASES = new Map([
+  ["akwa lbom", { key: "akwa ibom", canonicalName: "Akwa Ibom", rule: "OSGOF_SOURCE_LABEL_TYPO_AKWA_LBOM" }],
+  ["nassarawa", { key: "nasarawa", canonicalName: "Nasarawa", rule: "OSGOF_SOURCE_LABEL_TYPO_NASSARAWA" }],
+]);
+function resolveOsgofStateIdentity(value) {
+  const sourceLabel = String(value ?? "").trim();
+  const normalizedLabel = normalize(sourceLabel);
+  const alias = OSGOF_STATE_LABEL_ALIASES.get(normalizedLabel);
+  return {
+    key: alias?.key ?? stateKey(sourceLabel),
+    sourceLabel,
+    canonicalName: alias?.canonicalName ?? sourceLabel,
+    normalizationRule: alias?.rule ?? (stateKey(sourceLabel) === "federal capital territory" && normalizedLabel === "fct"
+      ? "FCT_EQUIVALENCE"
+      : null),
+  };
+}
 const project = ([longitude, latitude]) => {
   if (!Number.isFinite(longitude) || !Number.isFinite(latitude) || Math.abs(latitude) > 90) {
     throw new Error("Invalid GeoJSON coordinate.");
@@ -56,13 +76,17 @@ function collectEdges(features, label) {
 function dissolveOsgofByState(features) {
   const grouped = new Map();
   for (const feature of features) {
-    const key = stateKey(feature.properties?.adm1nm);
+    const identity = resolveOsgofStateIdentity(feature.properties?.adm1nm);
+    const { key, sourceLabel, canonicalName, normalizationRule } = identity;
     const code = String(feature.properties?.adm1cd ?? "").trim();
-    if (!key || !code) throw new Error("OSGOF feature is missing adm1nm or adm1cd.");
+    if (!key || !sourceLabel || !code) throw new Error("OSGOF feature is missing adm1nm or adm1cd.");
     const existing = grouped.get(key);
     if (existing && existing.code !== code) throw new Error("OSGOF has conflicting ADM1 codes for " + key + ".");
+    if (existing && existing.sourceLabel !== sourceLabel) {
+      throw new Error("OSGOF has multiple source State labels resolving to " + key + ".");
+    }
     if (existing) existing.features.push(feature);
-    else grouped.set(key, { code, features: [feature] });
+    else grouped.set(key, { code, sourceLabel, canonicalName, normalizationRule, features: [feature] });
   }
   return grouped;
 }
@@ -171,7 +195,13 @@ export function buildNigeriaPolygonBoundaryDiagnostics({ grid3, ocha, osgof, gen
       sourceIdentity: {
         grid3: { name: grid.get(key).properties.statename, code: grid.get(key).properties.statecode ?? null },
         ocha: { name: ochaStateName(humanitarian.get(key)), code: humanitarian.get(key).properties.adm1_pcode ?? null },
-        osgof: { name: osgofGroup.features[0].properties.adm1nm, code: osgofGroup.code, lgaFeatureCount: osgofGroup.features.length },
+        osgof: {
+          name: osgofGroup.sourceLabel,
+          code: osgofGroup.code,
+          lgaFeatureCount: osgofGroup.features.length,
+          canonicalStateIdentity: osgofGroup.canonicalName,
+          identityNormalizationRule: osgofGroup.normalizationRule,
+        },
       },
       boundaryConstruction: {
         grid3ExternalEdgeKeys: gridEdges.edges.length,
@@ -200,7 +230,7 @@ export function buildNigeriaPolygonBoundaryDiagnostics({ grid3, ocha, osgof, gen
       analysisCrs: "EPSG:6933",
       distanceMethod: "Projected equal-area planar distance between regularly sampled boundary points",
       sampleSpacingMeters: SAMPLE_SPACING_M,
-      matching: "Normalized State names with FCT equivalence; OSGOF LGA polygons grouped by adm1nm and checked against adm1cd",
+      matching: "Normalized State names with FCT equivalence; OSGOF-only source-label aliases Akwa lbom -> Akwa Ibom and Nassarawa -> Nasarawa; raw OSGOF labels retained and ADM1 codes checked for consistency",
       metrics: ["directed median/p95/maximum sampled boundary distance", "percentage of samples within 500m", "symmetric sampled Hausdorff distance"],
     },
     sourceLimitations: [
