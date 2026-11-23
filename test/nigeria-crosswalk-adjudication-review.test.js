@@ -132,5 +132,5 @@ test("renders a readable markdown worklist with per-record review requirements",
   assert.match(markdown, /## Review queues/);
   assert.match(markdown, /Possible label inversion|Material spatial divergence/);
   assert.match(markdown, /Required review:/);
-  assert.match(markdown, /names alone/);
+  assert.match(markdown, /candidate-generation criteria only/);
 });
