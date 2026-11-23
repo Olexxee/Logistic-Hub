@@ -155,6 +155,12 @@ export function buildNigeriaCrosswalkAdjudicationReview(register, { expectedInve
     throw new Error("Unsupported or incomplete Nigeria crosswalk adjudication register.");
   }
 
+  // Enforce the initial-review lifecycle before full approval validation. A finalized
+  // decision may be otherwise incomplete, but this planner must reject it explicitly.
+  if (register.entries.some(entry => entry?.decision?.status !== "PENDING")) {
+    throw new Error("Initial review-plan generation requires every adjudication decision to remain PENDING.");
+  }
+
   const validation = validateNigeriaCrosswalkDecisionRegister(register, expectedInventory);
   if (validation.outcome !== "REGISTER_STRUCTURE_VALID") {
     throw new Error(`Adjudication register failed validation: ${validation.findings.map(item => item.code).join(", ")}`);
@@ -167,9 +173,6 @@ export function buildNigeriaCrosswalkAdjudicationReview(register, { expectedInve
       register.safety?.identityVerified !== false ||
       register.safety?.approvalGranted !== false) {
     throw new Error("Review report requires a read-only, unapproved adjudication register.");
-  }
-  if (register.entries.some(entry => entry.decision?.status !== "PENDING")) {
-    throw new Error("Initial review-plan generation requires every adjudication decision to remain PENDING.");
   }
 
   const items = register.entries.map(makeReviewItem);
