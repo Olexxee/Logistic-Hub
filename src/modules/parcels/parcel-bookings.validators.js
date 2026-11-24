@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createParcelBookingSchema, idempotencyKeySchema } from "./parcel-bookings.schemas.js";
+import { assessParcelBookingLocationsSchema, createParcelBookingSchema, idempotencyKeySchema } from "./parcel-bookings.schemas.js";
 import { ValidationError } from "../../shared/http/app-error.js";
 
 const bookingStatuses = [
@@ -33,6 +33,18 @@ export function validateListParcelBookings(req, _res, next) {
     ));
   }
   req.validated = { ...(req.validated ?? {}), query: parsed.data };
+  return next();
+}
+
+export function validateAssessParcelBookingLocations(req, _res, next) {
+  const parsed = assessParcelBookingLocationsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return next(new ValidationError(
+      "The parcel address assessment request is invalid.",
+      parsed.error.issues.map(({ path, message }) => ({ path: path.join("."), message })),
+    ));
+  }
+  req.validated = { ...(req.validated ?? {}), body: parsed.data };
   return next();
 }
 
