@@ -383,11 +383,13 @@ export function summarizeNigeriaPolygonBoundaryLocalization(report) {
     reviewStatus:item.reviewStatus,
   }));
   return {
-    reportType:"NIGERIA_ALL_STATE_BOUNDARY_LOCALIZATION_SUMMARY",
+    reportType:"NIGERIA_STATE_BOUNDARY_LOCALIZATION_SUMMARY",
     schemaVersion:1,detailLevel:"COMPACT_SUMMARY",generatedAt:report.generatedAt,outcome:report.outcome,
     method:report.method,sourceIndependence:report.sourceIndependence,
     priorityStates:report.priorityStates,
     stateInventory:ALL_NIGERIA_STATES,
+    processedStates:items.map(item=>item.state),
+    completeInventory:items.length===ALL_NIGERIA_STATES.length&&ALL_NIGERIA_STATES.every(state=>items.some(item=>keyOf(item.state)===keyOf(state))),
     counts:{
       states:items.length,
       localizedSections:items.reduce((total,item)=>total+Object.values(item.comparisons).reduce((sum,comparison)=>sum+comparison.sourceToTarget.sectionCount+comparison.targetToSource.sectionCount,0),0),
