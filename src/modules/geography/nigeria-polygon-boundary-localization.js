@@ -57,7 +57,21 @@ function collectBoundary(features, label) {
   if(!edges.length) throw new Error(label+" produced no external boundary edges.");
   return {edges, repeated:[...map.values()].filter(x=>x.count>1), candidateCount:map.size, polygons};
 }
+function pointOnSegment(point, a, b, toleranceMeters=0.01) {
+  const dx=b[0]-a[0], dy=b[1]-a[1];
+  const length2=dx*dx+dy*dy;
+  if(length2===0)return Math.hypot(point[0]-a[0],point[1]-a[1])<=toleranceMeters;
+  const t=((point[0]-a[0])*dx+(point[1]-a[1])*dy)/length2;
+  if(t < 0 || t > 1)return false;
+  const projection=[a[0]+t*dx,a[1]+t*dy];
+  return Math.hypot(point[0]-projection[0],point[1]-projection[1])<=toleranceMeters;
+}
+function pointOnRing(point, ring) {
+  for(let i=1;i<ring.length;i++)if(pointOnSegment(point,ring[i-1],ring[i]))return true;
+  return false;
+}
 function insideRing(point, ring) {
+  if(pointOnRing(point,ring))return false;
   let inside=false;
   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
     const [xi,yi]=ring[i], [xj,yj]=ring[j];
@@ -66,8 +80,9 @@ function insideRing(point, ring) {
   return inside;
 }
 function insidePolygon(point, rings) {
-  if(!rings.length || !insideRing(point,rings[0])) return false;
-  for(let i=1;i<rings.length;i++) if(insideRing(point,rings[i])) return false;
+  if(!rings.length || rings.some(ring=>pointOnRing(point,ring)))return false;
+  if(!insideRing(point,rings[0]))return false;
+  for(let i=1;i<rings.length;i++)if(insideRing(point,rings[i]))return false;
   return true;
 }
 function classifyOsgofEdges(boundary) {
