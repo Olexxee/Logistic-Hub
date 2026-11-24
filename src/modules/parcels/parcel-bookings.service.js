@@ -101,8 +101,6 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         destinationZone,
         pickupAdministrativeLocation,
         destinationAdministrativeLocation,
-        snapshot,
-        expectedCanonicalSnapshotKey,
       } = await assessParcelBookingLocations({ db, input, now });
       return {
         assessmentOnly: true,
@@ -130,6 +128,8 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         destinationZone,
         pickupAdministrativeLocation,
         destinationAdministrativeLocation,
+        snapshot,
+        expectedCanonicalSnapshotKey,
       } = await assessParcelBookingLocations({ db, input, now });
       const pickupServiceZoneId = pickupZone.id;
       const destinationServiceZoneId = destinationZone.id;
