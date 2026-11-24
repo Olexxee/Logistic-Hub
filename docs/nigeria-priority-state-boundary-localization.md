@@ -14,7 +14,9 @@ Optional arguments use \`--name=value\`:
 
 - \`--threshold=1000\`: above-threshold review distance in metres.
 - \`--grid3=path\`, \`--ocha=path\`, \`--osgof=path\`: source GeoJSON overrides.
-- \`--output=path\`: output report path.\n- `--states=all`: process all 37 States; a comma-separated list selects a specific batch.\n- `--summary-only`: emit the compact summary without per-section provenance arrays or the full external-boundary candidate list.
+- \`--output=path\`: output report path.
+- `--states=all`: process all 37 States; a comma-separated list selects a specific batch.
+- `--summary-only`: emit the compact summary without per-section provenance arrays or the full external-boundary candidate list.
 
 Default five-State output: \`data/reference/nigeria/nigeria-priority-state-boundary-localization.json\`. The all-State compact command writes `data/reference/nigeria/nigeria-all-state-boundary-localization-summary.json` by default.
 
