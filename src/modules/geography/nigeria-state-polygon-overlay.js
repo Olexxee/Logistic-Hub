@@ -136,7 +136,7 @@ export function buildNigeriaStatePolygonOverlay({ grid3, ocha, osgof, generatedA
   assertFeatureCollection(osgof, "OSGOF LGA layer");
 
   const grid = indexUnique(grid3.features, feature => feature.properties?.statename, "GRID3 State layer");
-  const ocha = indexUnique(ocha.features, feature => feature.properties?.adm1_en ?? feature.properties?.adm1_name, "OCHA State layer");
+  const ochaIndex = indexUnique(ocha.features, feature => feature.properties?.adm1_en ?? feature.properties?.adm1_name, "OCHA State layer");
   const osgofGroups = groupOsgof(osgof.features);
   const expected = new Set([
     "abia", "adamawa", "akwa ibom", "anambra", "bauchi", "bayelsa", "benue", "borno",
@@ -145,7 +145,7 @@ export function buildNigeriaStatePolygonOverlay({ grid3, ocha, osgof, generatedA
     "lagos", "nasarawa", "niger", "ogun", "ondo", "osun", "oyo", "plateau", "rivers",
     "sokoto", "taraba", "yobe", "zamfara",
   ]);
-  for (const [label, inventory] of [["GRID3", grid], ["OCHA", ocha], ["OSGOF", osgofGroups]]) {
+  for (const [label, inventory] of [["GRID3", grid], ["OCHA", ochaIndex], ["OSGOF", osgofGroups]]) {
     if (inventory.size !== 37 || [...expected].some(key => !inventory.has(key))) {
       throw new Error(label + " does not contain the exact canonical 37-State inventory.");
     }
@@ -154,7 +154,7 @@ export function buildNigeriaStatePolygonOverlay({ grid3, ocha, osgof, generatedA
   const items = [];
   for (const key of [...expected].sort()) {
     const gridFeature = grid.get(key);
-    const ochaFeature = ocha.get(key);
+    const ochaFeature = ochaIndex.get(key);
     const osgofGroup = osgofGroups.get(key);
     const gridGeometry = geometryToMultiPolygon(gridFeature.geometry, "GRID3 " + key);
     const ochaGeometry = geometryToMultiPolygon(ochaFeature.geometry, "OCHA " + key);
