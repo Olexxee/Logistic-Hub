@@ -165,3 +165,27 @@ File changed: `test/nigeria-crosswalk-adjudication.test.js`
 Commit: `6d5b107b0e83fa481042800760b0ca40cd1b7d72`
 
 The validator was not weakened. Verification is pending.
+
+### Batch A — Staging diagnostics excluded from automatic unit-test discovery (implementation started; tests pending)
+
+The two staging failures came from standalone diagnostics named `scripts/test-staging-*.js`. Because the repository's test command is `node --test`, Node discovered and executed these scripts as test modules. They intentionally connect to a staging database and are not ordinary unit tests.
+
+The scripts have been renamed so they are no longer matched by test discovery:
+- `scripts/staging-db-connection-check.js`
+- `scripts/staging-shared-prisma-check.js`
+
+Explicit commands were added:
+- `npm run db:diagnose:staging-connection`
+- `npm run db:diagnose:staging-prisma`
+
+The diagnostic behavior and fail-on-connection-error behavior are retained. Staging checks are not being silently skipped; they are now opt-in diagnostics rather than part of every unit-test run.
+
+Commits:
+- `219088570b27f99a3232f19a1ba731530b67eb22`
+- `e11bdf8509791eb5383903e7fd8eacee429478e6`
+- `cc336abcf627c7a3ed88a8b2fe9aee4bf70a8af9`
+- `ee0390b0a09d2c4b0869b05f3d9670ac5ad976a6`
+- `379fa6eae932b8f1be816b8b6e476a508026923d`
+
+Verification is pending. The renamed diagnostics still need to be run explicitly against the intended staging environment.
+
