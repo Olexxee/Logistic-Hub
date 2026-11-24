@@ -5,7 +5,14 @@ const CELL = 5000;
 const MAX_RING = 12;
 const SPACING = 250;
 const PRECISION = 1000;
-const PRIORITY = ["Adamawa", "Gombe", "Kebbi", "Sokoto", "Zamfara"];
+export const PRIORITY_NIGERIA_STATES = ["Adamawa", "Gombe", "Kebbi", "Sokoto", "Zamfara"];
+export const ALL_NIGERIA_STATES = [
+  "Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue", "Borno",
+  "Cross River", "Delta", "Ebonyi", "Edo", "Ekiti", "Enugu", "Federal Capital Territory",
+  "Gombe", "Imo", "Jigawa", "Kaduna", "Kano", "Katsina", "Kebbi", "Kogi", "Kwara",
+  "Lagos", "Nasarawa", "Niger", "Ogun", "Ondo", "Osun", "Oyo", "Plateau", "Rivers",
+  "Sokoto", "Taraba", "Yobe", "Zamfara",
+];
 
 const norm = value => String(value ?? "").normalize("NFKC").trim().toLocaleLowerCase("en")
   .replace(/[’‘\x60´]/g, "'").replace(/[‐-‒–—]/g, "-").replace(/\s+/g, " ");
@@ -274,7 +281,7 @@ function findStateFeature(collection,nameFields,state) {
   }
   throw new Error("Expected one "+state+" feature in "+fields.join("/")+" source; found none.");
 }
-export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priorityStates=PRIORITY,thresholdMeters=1000,generatedAt=new Date().toISOString()}) {
+export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priorityStates=PRIORITY_NIGERIA_STATES,thresholdMeters=1000,generatedAt=new Date().toISOString()}) {
   for(const [name,c] of [["GRID3",grid3],["OCHA",ocha],["OSGOF",osgof]])if(c?.type!=="FeatureCollection"||!Array.isArray(c.features))throw new Error(name+" must be a GeoJSON FeatureCollection.");
   if(!Number.isFinite(thresholdMeters)||thresholdMeters<=0)throw new Error("thresholdMeters must be positive.");
   const sections=[];
@@ -334,5 +341,59 @@ export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priori
     priorityStates:[...priorityStates],counts:{states:sections.length,localizedSections:Object.values(sections).reduce((n,s)=>n+Object.values(s.comparisons).reduce((m,c)=>m+c.sourceToTarget.sections.length+c.targetToSource.sections.length,0),0)},
     safety:{databaseMutationPerformed:false,adjudicationRegisterModified:false,stateDecisionsChanged:false,lgaDecisionsChanged:false,mappingsApproved:false,canonicalGeographyModified:false,serviceZonesModified:false},
     items:sections,
+  };
+}
+
+
+export function summarizeNigeriaPolygonBoundaryLocalization(report) {
+  if(report?.reportType!=="NIGERIA_PRIORITY_STATE_BOUNDARY_DISCREPANCY_LOCALIZATION"||!Array.isArray(report.items)){
+    throw new Error("A valid Nigeria polygon-boundary localization report is required.");
+  }
+  const items=report.items.map(item=>({
+    state:item.state,
+    sourceFeatureCounts:{...item.sourceFeatureCounts},
+    osgofTopology:{
+      dissolveMethod:item.osgofTopology.dissolveMethod,
+      candidateEdgeCount:item.osgofTopology.candidateEdgeCount,
+      repeatedSharedEdgeCount:item.osgofTopology.repeatedSharedEdgeCount,
+      possibleInternalEdgeCount:item.osgofTopology.possibleInternalEdgeCount,
+      externalBoundaryCandidateCount:item.osgofTopology.externalBoundaryCandidateCount,
+      possibleInternalEdges:item.osgofTopology.possibleInternalEdges.map(edge=>({...edge})),
+      interpretation:item.osgofTopology.interpretation,
+    },
+    comparisons:Object.fromEntries(Object.entries(item.comparisons).map(([key,value])=>[key,{
+      source:value.source,target:value.target,thresholdMeters:value.thresholdMeters,
+      sourceToTarget:{
+        sampleCount:value.sourceToTarget.sampleCount,
+        exceedanceSampleCount:value.sourceToTarget.exceedanceSampleCount,
+        maximumDeviationMeters:value.sourceToTarget.maximumDeviationMeters,
+        sectionCount:value.sourceToTarget.sections.length,
+      },
+      targetToSource:{
+        sampleCount:value.targetToSource.sampleCount,
+        exceedanceSampleCount:value.targetToSource.exceedanceSampleCount,
+        maximumDeviationMeters:value.targetToSource.maximumDeviationMeters,
+        sectionCount:value.targetToSource.sections.length,
+      },
+    }])),
+    reviewStatus:item.reviewStatus,
+  }));
+  return {
+    reportType:"NIGERIA_ALL_STATE_BOUNDARY_LOCALIZATION_SUMMARY",
+    schemaVersion:1,generatedAt:report.generatedAt,outcome:report.outcome,
+    method:report.method,sourceIndependence:report.sourceIndependence,
+    priorityStates:report.priorityStates,
+    stateInventory:ALL_NIGERIA_STATES,
+    counts:{
+      states:items.length,
+      localizedSections:items.reduce((total,item)=>total+Object.values(item.comparisons).reduce((sum,comparison)=>sum+comparison.sourceToTarget.sectionCount+comparison.targetToSource.sectionCount,0),0),
+      possibleInternalEdges:items.reduce((total,item)=>total+item.osgofTopology.possibleInternalEdgeCount,0),
+    },
+    safety:report.safety,items,
+    limitations:[
+      "This is a compact index of sampled boundary diagnostics, not a polygon overlay or legal boundary determination.",
+      "A low deviation does not establish source independence, authority, canonical identity or correctness.",
+      "Every State remains pending human geometry and lineage review.",
+    ],
   };
 }
