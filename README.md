@@ -625,3 +625,23 @@ The HAT per-leg resolver is implemented in `src/modules/execution-readiness`. It
 - The production Render service `Logistic-Hub` is live on backend commit `78b52307182d2b8f56d6323d83bb5858e58d63f9` (merge of PR #279), which includes the Admin-only DRAFT tariff PATCH endpoint.
 - The Render staging service checked out the same commit, but its deployment failed during `prisma migrate deploy` with Prisma `P1001`: it could not reach `db.prisma.io:5432`. The staging failure is a database-connectivity blocker; it is not evidence that the pricing code failed, and staging must not be treated as release-verified.
 - Do not run end-to-end acceptance against production using real tariff, payment or shipment mutations. Restore staging database reachability and deploy successfully before using staging for destructive or state-changing acceptance.
+
+
+## Session checkpoint — 24 November 2026
+
+### Booking address assessment
+
+- The read-only booking address assessment flow is implemented on the backend at `POST /api/v1/parcel-bookings/address-assessment`.
+- Shared authoritative resolution is centralized in `src/modules/parcels/parcel-booking-location-assessment.js`.
+- Assessment uses active parcel service-zone polygon coverage and the verified Nigerian boundary snapshot/digest; it resolves State/LGA from coordinates and validates any supplied State/LGA assertions.
+- Invalid, overlapping or unresolved service-zone results fail closed. Google Maps/Places remains a discovery/geocoding aid; backend coordinate and service-zone resolution is authoritative.
+- Assessment does not create a quote or booking and does not promise price, capacity or service availability beyond the specific assessment result.
+- **Acceptance still required:** test real Nigerian pickup and delivery addresses, including valid in-zone, out-of-zone, boundary, ambiguous/overlapping-zone and mismatched State/LGA assertion cases. Verify the complete frontend-to-backend request/response flow against the deployed/staging environment.
+
+### Workflow and release boundaries
+
+- SFW-05 quote acceptance and stale-state revalidation are implemented; operational acceptance and staging/release acceptance remain separate gates.
+- SFW-06 must verify the permitted operational journey without bypassing the payment boundary. Customer-funded local-direct acceptance moves the booking/leg/assignment to `AWAITING_PAYMENT`; execution remains blocked until the backend confirms `SUCCEEDED`.
+- Checkout/payment initialization remains intentionally disabled. Quote acceptance is not payment confirmation. Do not simulate payment success or advance operational execution to make an end-to-end test appear complete.
+- Keep HAT dispatch automation, custody transitions, driver payout snapshots, partner custody entitlements and financial activation within their existing authorization and immutable-evidence boundaries.
+- The frontend checkpoint and role-specific UI work are recorded in the [frontend repository README](https://github.com/Olexxee/logistic-frontend#session-checkpoint--24-november-2026).
