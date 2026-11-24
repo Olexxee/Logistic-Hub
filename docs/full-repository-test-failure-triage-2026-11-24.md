@@ -189,3 +189,32 @@ Commits:
 
 Verification is pending. The renamed diagnostics still need to be run explicitly against the intended staging environment.
 
+
+
+### Verification update — full repository run
+
+User-reported full-suite result after the earlier focused batches:
+
+| Result | Count |
+|---|---:|
+| Tests discovered | 1,208 |
+| Passed | 1,189 |
+| Failed | 2 |
+| Skipped | 17 |
+| Runtime | 90,577.894337 ms |
+
+The reduction from 1,210 to 1,208 discovered tests is expected after moving the two staging-only diagnostics out of Node's automatic test discovery. The 17 skipped tests remain unchanged.
+
+Both remaining failures were in `test/delivery-plan.test.js`:
+- Cross-state route selection fell back to `END_TO_END` instead of selecting `HUB_ASSISTED`.
+- A pinned integration hub-assisted route was rejected with `DELIVERY_ROUTE_SNAPSHOT_INVALID`.
+
+Root cause: the delivery-plan test fixtures still used unsupported package category `BOX`. The canonical category registry accepts `documents`, `clothing`, `electronics`, and `other`; it recognizes specific legacy aliases but not `BOX`. Since hub eligibility now normalizes and validates package categories, these fixtures made otherwise eligible hubs ineligible. The pinned-route revalidation correctly failed closed for the same invalid category.
+
+Correction:
+- Updated `test/delivery-plan.test.js` fixtures from `BOX` to canonical `other`, including hub accepted-parcel types and package facts.
+- Preserved the deliberately incompatible hub fixture using `DOCUMENT` (canonical `documents`) so the test continues to verify category filtering.
+
+Commit: `e05b1a5b016c3dbbc7e1b7063088d226478c6724`
+
+Verification status: the updated file was fetched back from the target branch and confirmed to contain no remaining `"BOX"` fixture literals. The focused delivery-plan test and full repository suite have **not yet been rerun**. Do not mark this batch resolved until those results are supplied.
