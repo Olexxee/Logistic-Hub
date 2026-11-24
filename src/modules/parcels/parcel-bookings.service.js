@@ -104,7 +104,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
       } = await assessParcelBookingLocations({ db, input, now });
       return {
         assessmentOnly: true,
-        serviceable: true,
+        endpointsCovered: true,
         assessedAt: now.toISOString(),
         pickup: {
           stateId: pickupAdministrativeLocation.stateId,
