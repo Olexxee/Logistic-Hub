@@ -118,7 +118,9 @@ test("rejects duplicate or unknown State selections before geometry work",()=>{
 test("creates a compact all-State summary without dropping review counts or safety flags",()=>{
   const full=buildNigeriaPolygonBoundaryLocalization(fixtures());
   const summary=summarizeNigeriaPolygonBoundaryLocalization(full);
-  assert.equal(summary.reportType,"NIGERIA_ALL_STATE_BOUNDARY_LOCALIZATION_SUMMARY");
+  assert.equal(summary.reportType,"NIGERIA_STATE_BOUNDARY_LOCALIZATION_SUMMARY");
+  assert.equal(summary.completeInventory,false);
+  assert.equal(summary.processedStates.length,5);
   assert.equal(summary.schemaVersion,1);
   assert.equal(summary.detailLevel,"COMPACT_SUMMARY");
   assert.equal(ALL_NIGERIA_STATES.length,37);
