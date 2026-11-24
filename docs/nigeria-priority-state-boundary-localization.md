@@ -25,13 +25,13 @@ Default output: \`data/reference/nigeria/nigeria-priority-state-boundary-localiz
 - Each source sample is measured against continuous target boundary segments using point-to-segment distance in EPSG:6933; this avoids the earlier nearest-target-sample approximation.
 - Consecutive above-threshold samples are grouped across the same source edge and directly adjacent source-ring edges only when feature identity, ring identity, segment order and shared endpoints agree. Disconnected sections remain separate.
 - Each section records all observed source and target feature/ring/segment provenance, feature identifiers, sample count, approximate length, maximum deviation and endpoint coordinates. The legacy singular source identifier fields remain convenience fields; the provenance arrays are the auditable references.
-- Unmatched OSGOF edges are flagged as *possible internal edges* when their midpoint falls inside another LGA polygon or sampled points along the edge lie within 1 metre of another LGA boundary segment. The latter catches some shared borders that remain unmatched because neighbouring polygons use different vertex segmentation. This is still a heuristic, not a full polygon overlay or proof of internal-edge status.
+- Unmatched OSGOF edges are flagged as *possible internal edges* when their midpoint falls strictly inside another LGA polygon or when another LGA boundary segment has more than 0.5 metres of collinear overlap with the unmatched edge and no more than 0.05 metres of lateral offset. The overlap test is performed in the projected metric coordinate system and accepts reversed segment direction and different vertex segmentation. Shared-endpoint-only contacts are recorded separately and do not trigger the warning. These thresholds are computational screening parameters, not legal tolerances; this remains a heuristic, not a full polygon overlay or proof of internal-edge status.
 
 ## Interpretation limits
 
 - Candidate sections are not legal boundary segments or adjudication evidence by themselves.
 - Section lengths are sums of actual source-edge sample intervals, not exact legal boundary lengths. A section is a computational review grouping, not a legal boundary segment.
-- OSGOF internal-edge classification combines midpoint-in-polygon checks with three-point proximity checks against other LGA boundary segments. It can still miss short or partial overlaps between the sample points, and is not a full polygon overlay.
+- OSGOF internal-edge classification combines strict midpoint-in-polygon checks with a metric collinear-overlap test. It can still miss complex polygon-topology defects and does not replace a full polygon overlay. The 0.5 m minimum overlap and 0.05 m lateral-offset limits are screening thresholds, not authoritative boundary tolerances.
 - GRID3/OCHA lineage independence is not established. OSGOF lineage independence is also unverified.
 - Geometric agreement does not establish source independence, legal authority or boundary correctness.
 - No State or LGA decisions, mappings, canonical geography, ServiceZones or database records are modified.
