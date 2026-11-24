@@ -37,8 +37,8 @@ console.log(JSON.stringify({
     possibleOsgofInternalEdges:item.osgofTopology.possibleInternalEdgeCount,
     externalBoundaryCandidates:item.osgofTopology.externalBoundaryCandidateCount,
     comparisons:Object.fromEntries(Object.entries(item.comparisons).map(([key,value])=>[key,{
-      sourceSections:value.sourceToTarget.sections.length,
-      targetSections:value.targetToSource.sections.length,
+      sourceSections:value.sourceToTarget.sectionCount??value.sourceToTarget.sections?.length??0,
+      targetSections:value.targetToSource.sectionCount??value.targetToSource.sections?.length??0,
       sourceMaxDeviationMeters:value.sourceToTarget.maximumDeviationMeters,
       targetMaxDeviationMeters:value.targetToSource.maximumDeviationMeters,
     }])),
