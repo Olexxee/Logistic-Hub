@@ -107,6 +107,14 @@ test("does not classify a near-parallel boundary offset by more than the colline
   assert.equal(source.some(edge=>edge.coincidentOtherLgaBoundarySegments.some(match=>match.featureId==="offset-b")),false);
 });
 \n
+
+test("rejects duplicate or unknown State selections before geometry work",()=>{
+  const input=fixtures();
+  assert.throws(()=>buildNigeriaPolygonBoundaryLocalization({...input,priorityStates:["Adamawa","Adamawa"]}),/duplicate State identities/);
+  assert.throws(()=>buildNigeriaPolygonBoundaryLocalization({...input,priorityStates:["Atlantis"]}),/unrecognized Nigeria State/);
+  assert.throws(()=>buildNigeriaPolygonBoundaryLocalization({...input,priorityStates:[]}),/at least one recognized State/);
+});
+
 test("creates a compact all-State summary without dropping review counts or safety flags",()=>{
   const full=buildNigeriaPolygonBoundaryLocalization(fixtures());
   const summary=summarizeNigeriaPolygonBoundaryLocalization(full);
