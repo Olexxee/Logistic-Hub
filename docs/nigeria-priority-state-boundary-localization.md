@@ -55,3 +55,30 @@ This is a screening observation, not a State ranking or a determination that any
 - No State or LGA decisions, mappings, canonical geography, ServiceZones or database records are modified.
 
 The report intentionally remains \`DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW\`.
+
+## Exact State polygon overlay
+
+The all-State localization report is a boundary-distance screening product. It does not quantify how much area two State geometries share or disagree on. The separate polygon-overlay command performs Boolean polygon operations for every State:
+
+```powershell
+npm run test:nigeria-state-polygon-overlay
+npm run db:overlay:nigeria-state-boundaries
+```
+
+The command writes `data/reference/nigeria/nigeria-all-state-polygon-overlay.json` by default. Use `--output=path` to choose another report path. The three source files can also be overridden with `--grid3=path`, `--ocha=path` and `--osgof=path`.
+
+The overlay reconstructs each OSGOF State geometry by unioning its LGA polygons, then compares GRID3–OCHA, GRID3–OSGOF and OCHA–OSGOF. It reports:
+
+- Each source geometry's area
+- Intersection and union areas
+- Symmetric-difference area, plus left-only and right-only areas
+- Intersection-over-union (IoU)
+- Directional area coverage (left covered by right, and right covered by left)
+- Polygon and hole component counts
+
+Coordinates are transformed from EPSG:4326 to EPSG:6933 before overlay. Areas are calculated with the shoelace formula in the equal-area projected coordinate system and reported in square kilometres. Boolean operations use `polygon-clipping` 0.15.7, an MIT-licensed implementation of the Martinez-Rueda-Feito polygon clipping algorithm. Its input contract accepts self-crossing rings and interprets them using the non-zero winding rule; therefore, the overlay must not be mistaken for an independent source-geometry validity audit.
+
+**Interpretation discipline:** IoU and symmetric-difference area quantify geometric agreement, not which source is correct. Directional coverage helps distinguish omission from excess coverage, but neither direction establishes legal ownership. OSGOF's reconstructed outline inherits any gaps, overlaps or geometry defects in its LGA polygons. GRID3/OCHA/OSGOF source independence, temporal alignment and legal authority remain separate evidence questions.
+
+This overlay is read-only and diagnostic-only. It does not write to the database, modify adjudication registers, change State or LGA decisions, approve mappings, or alter canonical geography or ServiceZones. All results remain `DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW`.
+
