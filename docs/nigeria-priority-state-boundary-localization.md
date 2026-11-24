@@ -82,3 +82,26 @@ Coordinates are transformed from EPSG:4326 to EPSG:6933 before overlay. Areas ar
 
 This overlay is read-only and diagnostic-only. It does not write to the database, modify adjudication registers, change State or LGA decisions, approve mappings, or alter canonical geography or ServiceZones. All results remain `DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW`.
 
+## All-State localization run (2026-11-24)
+
+The all-State compact localization run completed with 37 States processed, 5,966 localized sections and zero edges classified as possible OSGOF internal edges by the current screening heuristic. The report remained `DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW`; its safety flags confirm no database mutation, adjudication change, mapping approval, canonical-geography change or ServiceZone change.
+
+The largest directional maximum deviations in that run were:
+
+| State | Directional maximum | Comparison |
+|---|---:|---|
+| Delta | 34.0 km | OCHA → OSGOF |
+| Rivers | 26.5 km | GRID3 → OCHA |
+| Niger | 24.1 km | GRID3 → OCHA |
+| Adamawa | 21.6 km | GRID3 → OSGOF |
+| Kebbi | 20.5 km | GRID3 → OCHA |
+| Lagos | 16.2 km | GRID3 → OSGOF |
+| Zamfara | 16.1 km | OCHA → OSGOF |
+| Sokoto | 14.0 km | GRID3 → OSGOF |
+| Bauchi | 14.8 km | GRID3 → OCHA |
+| Taraba | 14.8 km | GRID3 → OCHA |
+
+These are directional maxima from localized point-to-segment distance sampling, not State-wide average deviations, area discrepancies or exact Hausdorff distances. Large values can be driven by a single localized section. Repeated or similar values on neighbouring States may also refer to the same shared inter-State boundary and must not be counted as independent defects without inspecting the detailed section provenance.
+
+Zero possible-internal-edge warnings means the current midpoint-containment and collinear-overlap heuristic found no qualifying cases. It does not prove that all OSGOF LGA polygons form a valid, gap-free, non-overlapping partition. Endpoint-only contacts are intentionally reported separately and do not trigger this warning. The exact polygon overlay below is the next measurement layer; it still does not replace source validity, lineage or human boundary review.
+
