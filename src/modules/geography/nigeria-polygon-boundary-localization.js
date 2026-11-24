@@ -284,6 +284,10 @@ function findStateFeature(collection,nameFields,state) {
 export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priorityStates=PRIORITY_NIGERIA_STATES,thresholdMeters=1000,generatedAt=new Date().toISOString()}) {
   for(const [name,c] of [["GRID3",grid3],["OCHA",ocha],["OSGOF",osgof]])if(c?.type!=="FeatureCollection"||!Array.isArray(c.features))throw new Error(name+" must be a GeoJSON FeatureCollection.");
   if(!Number.isFinite(thresholdMeters)||thresholdMeters<=0)throw new Error("thresholdMeters must be positive.");
+  if(!Array.isArray(priorityStates)||priorityStates.length===0)throw new Error("priorityStates must contain at least one recognized State.");
+  const requestedStateKeys=priorityStates.map(keyOf);
+  if(requestedStateKeys.some(key=>!ALL_NIGERIA_STATES.some(state=>keyOf(state)===key)))throw new Error("priorityStates contains an unrecognized Nigeria State.");
+  if(new Set(requestedStateKeys).size!==requestedStateKeys.length)throw new Error("priorityStates must not contain duplicate State identities.");
   const sections=[];
   for(const state of priorityStates){
     const gf=findStateFeature(grid3,"statename",state);
