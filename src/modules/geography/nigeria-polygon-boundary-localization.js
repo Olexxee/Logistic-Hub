@@ -104,13 +104,20 @@ function classifyOsgofEdges(boundary) {
     const own=new Set(edge.provenance.map(p=>p.featureId));
     const containing=[...byId.entries()].filter(([id,polygons])=>!own.has(id)&&polygons.some(rings=>insidePolygon(midpoint,rings))).map(([id])=>id);
     const boundaryMatches=[];
-    for(const fraction of [0.25,0.5,0.75]){
-      const point=[edge.a[0]+(edge.b[0]-edge.a[0])*fraction,edge.a[1]+(edge.b[1]-edge.a[1])*fraction];
-      const nearest=nearestSegmentDistance(point,allSegmentIndex,own,true);
-      if(nearest.distance<=1){
-        const match=nearest.edge.provenance[0];
-        if(match&&!boundaryMatches.some(x=>x.featureId===match.featureId&&x.ringIndex===match.ringIndex&&x.segmentIndex===match.segmentIndex)){
-          boundaryMatches.push({featureId:match.featureId,ringIndex:match.ringIndex,segmentIndex:match.segmentIndex,distanceMeters:nearest.distance});
+    const endpointContacts=[];
+    for(const candidate of segmentCandidates(edge,allSegmentIndex)){
+      if(candidate.provenance?.every(p=>own.has(p.featureId)))continue;
+      const overlap=collinearOverlap(edge,candidate);
+      const match=candidate.provenance?.[0];
+      if(!match)continue;
+      const provenance={featureId:match.featureId,ringIndex:match.ringIndex,segmentIndex:match.segmentIndex};
+      if(overlap.overlapMeters>0.5){
+        if(!boundaryMatches.some(x=>x.featureId===match.featureId&&x.ringIndex===match.ringIndex&&x.segmentIndex===match.segmentIndex)){
+          boundaryMatches.push({...provenance,maximumLineOffsetMeters:overlap.maximumLineOffsetMeters,overlapMeters:overlap.overlapMeters});
+        }
+      }else if(overlap.endpointDistanceMeters<=0.05){
+        if(!endpointContacts.some(x=>x.featureId===match.featureId&&x.ringIndex===match.ringIndex&&x.segmentIndex===match.segmentIndex)){
+          endpointContacts.push({...provenance,distanceMeters:overlap.endpointDistanceMeters});
         }
       }
     }
@@ -120,11 +127,41 @@ function classifyOsgofEdges(boundary) {
       midpoint:[Number((midpoint[0]/X*180/Math.PI).toFixed(6)),Number((Math.asin(Math.max(-1,Math.min(1,midpoint[1]/Y)))*180/Math.PI).toFixed(6))],
       lengthMeters:Math.hypot(edge.b[0]-edge.a[0],edge.b[1]-edge.a[1]),
       containingOtherLgaFeatureIds:containing,
-      coincidentOtherLgaBoundarySegments:boundaryMatches,
+      coincidentOtherLgaBoundarySegments:boundaryMatches,\n      endpointOnlyOtherLgaBoundarySegments:endpointContacts,
     };
     if(containing.length||boundaryMatches.length)possibleInternal.push(record);else externalCandidates.push(record);
   }
   return {possibleInternal,externalCandidates};
+}
+function segmentCandidates(edge,index,padding=0.05) {
+  const minX=Math.floor((Math.min(edge.a[0],edge.b[0])-padding)/CELL);
+  const maxX=Math.floor((Math.max(edge.a[0],edge.b[0])+padding)/CELL);
+  const minY=Math.floor((Math.min(edge.a[1],edge.b[1])-padding)/CELL);
+  const maxY=Math.floor((Math.max(edge.a[1],edge.b[1])+padding)/CELL);
+  if((maxX-minX+1)*(maxY-minY+1)>2000)throw new Error("A boundary query spans too many spatial-index cells.");
+  const found=new Set();
+  for(let x=minX;x<=maxX;x++)for(let y=minY;y<=maxY;y++){
+    for(const candidate of index.get(x+":"+y)??[])found.add(candidate);
+  }
+  return [...found];
+}
+function collinearOverlap(source,target) {
+  const dx=source.b[0]-source.a[0],dy=source.b[1]-source.a[1];
+  const length=Math.hypot(dx,dy);
+  if(length===0)return {overlapMeters:0,maximumLineOffsetMeters:Infinity,endpointDistanceMeters:Infinity};
+  const ux=dx/length,uy=dy/length;
+  const perpendicular=point=>Math.abs((point[0]-source.a[0])*(-uy)+(point[1]-source.a[1])*ux);
+  const projectAlong=point=>(point[0]-source.a[0])*ux+(point[1]-source.a[1])*uy;
+  const offsets=[perpendicular(target.a),perpendicular(target.b)];
+  const targetStart=projectAlong(target.a),targetEnd=projectAlong(target.b);
+  const overlapMeters=Math.max(0,Math.min(length,Math.max(targetStart,targetEnd))-Math.max(0,Math.min(targetStart,targetEnd)));
+  const endpointDistanceMeters=Math.min(
+    Math.hypot(source.a[0]-target.a[0],source.a[1]-target.a[1]),
+    Math.hypot(source.a[0]-target.b[0],source.a[1]-target.b[1]),
+    Math.hypot(source.b[0]-target.a[0],source.b[1]-target.a[1]),
+    Math.hypot(source.b[0]-target.b[0],source.b[1]-target.b[1]),
+  );
+  return {overlapMeters,maximumLineOffsetMeters:Math.max(...offsets),endpointDistanceMeters};
 }
 function segmentDistance(point, edge) {
   const dx=edge.b[0]-edge.a[0], dy=edge.b[1]-edge.a[1];
@@ -271,7 +308,7 @@ export function buildNigeriaPolygonBoundaryLocalization({grid3,ocha,osgof,priori
         externalBoundaryCandidateCount:osgofTopology.externalCandidates.length,
         possibleInternalEdges:osgofTopology.possibleInternal,
         externalBoundaryCandidates:osgofTopology.externalCandidates,
-        interpretation:"Possible internal edges are unmatched OSGOF edges whose midpoint falls inside another LGA polygon or whose sampled points lie within 1 metre of another LGA boundary segment. This is a topology warning, not a definitive classification.",
+        interpretation:"Possible internal edges are unmatched OSGOF edges whose midpoint falls inside another LGA polygon or which have more than 0.5 metres of collinear overlap with another LGA boundary segment within 0.05 metres lateral offset. Endpoint-only contacts are recorded separately and do not trigger this warning. This is a topology warning, not a definitive classification.",
       },
       comparisons,
       reviewStatus:"PENDING_HUMAN_GEOMETRY_AND_LINEAGE_REVIEW",
