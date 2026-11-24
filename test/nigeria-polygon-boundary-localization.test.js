@@ -98,20 +98,16 @@ test("does not classify shared endpoint-only contacts as internal edges",()=>{
   // Keep the comparison datasets spatially aligned with this deliberately sparse
   // topology fixture. Otherwise the unrelated 60 km nearest-segment guard fires
   // before the endpoint-contact assertion can exercise the topology classifier.
-  input.grid3.features=input.grid3.features.filter(f=>f.properties.statename!=="Adamawa");
-  input.ocha.features=input.ocha.features.filter(f=>(f.properties.adm1_en??f.properties.adm1_name)!=="Adamawa");
-  for (const [source,properties] of [
-    [input.grid3,{statename:"Adamawa",statecode:"S0"}],
-    [input.ocha,{adm1_en:"Adamawa",adm1_pcode:"NG0"}],
-  ]) {
-    for (const [feature,index] of [[endpointA,1],[endpointB,2]]) {
-      source.features.push({
-        type:"Feature",id:source===input.grid3?"grid-endpoint-"+index:"ocha-endpoint-"+index,
-        properties:{...properties},
-        geometry:structuredClone(feature.geometry),
-      });
-    }
-  }
+  const endpointGeometry={
+    type:"MultiPolygon",
+    coordinates:[structuredClone(endpointA.geometry.coordinates),structuredClone(endpointB.geometry.coordinates)],
+  };
+  // GRID3 and OCHA represent the State as one feature each; use a MultiPolygon
+  // to retain that source cardinality while matching the two OSGOF test polygons.
+  const gridAdamawa=input.grid3.features.find(f=>f.properties.statename==="Adamawa");
+  const ochaAdamawa=input.ocha.features.find(f=>(f.properties.adm1_en??f.properties.adm1_name)==="Adamawa");
+  gridAdamawa.geometry=structuredClone(endpointGeometry);
+  ochaAdamawa.geometry=structuredClone(endpointGeometry);
   const topology=buildNigeriaPolygonBoundaryLocalization(input).items.find(x=>x.state==="Adamawa").osgofTopology;
   assert.equal(topology.possibleInternalEdges.some(edge=>edge.featureIds.includes("endpoint-a")),false);
   assert.ok(topology.externalBoundaryCandidates.some(edge=>edge.featureIds.includes("endpoint-a")));
