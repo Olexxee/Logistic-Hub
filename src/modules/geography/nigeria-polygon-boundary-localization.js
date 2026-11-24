@@ -384,7 +384,7 @@ export function summarizeNigeriaPolygonBoundaryLocalization(report) {
   }));
   return {
     reportType:"NIGERIA_ALL_STATE_BOUNDARY_LOCALIZATION_SUMMARY",
-    schemaVersion:1,generatedAt:report.generatedAt,outcome:report.outcome,
+    schemaVersion:1,detailLevel:"COMPACT_SUMMARY",generatedAt:report.generatedAt,outcome:report.outcome,
     method:report.method,sourceIndependence:report.sourceIndependence,
     priorityStates:report.priorityStates,
     stateInventory:ALL_NIGERIA_STATES,
