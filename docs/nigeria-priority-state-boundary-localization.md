@@ -28,6 +28,21 @@ Default output: \`data/reference/nigeria/nigeria-priority-state-boundary-localiz
 - Each section records all observed source and target feature/ring/segment provenance, feature identifiers, sample count, approximate length, maximum deviation and endpoint coordinates. The legacy singular source identifier fields remain convenience fields; the provenance arrays are the auditable references.
 - Unmatched OSGOF edges are flagged as *possible internal edges* when their midpoint falls strictly inside another LGA polygon or when another LGA boundary segment has more than 0.5 metres of collinear overlap with the unmatched edge and no more than 0.05 metres of lateral offset. The overlap test is performed in the projected metric coordinate system and accepts reversed segment direction and different vertex segmentation. Shared-endpoint-only contacts are recorded separately and do not trigger the warning. These thresholds are computational screening parameters, not legal tolerances; this remains a heuristic, not a full polygon overlay or proof of internal-edge status.
 
+
+## Wider 37-State screening
+
+The checked-in three-source diagnostic contains all 37 State comparisons. Its 250 m sampled symmetric boundary-distance metric identifies additional high-discrepancy States outside the original five-State review queue:
+
+| State | Largest sampled symmetric boundary distance | Pair |
+|---|---:|---|
+| Delta | 34.0 km | OCHA–OSGOF |
+| Rivers | 26.5 km | GRID3–OCHA |
+| Niger | 24.2 km | GRID3–OCHA |
+| Adamawa | 21.6 km | GRID3–OSGOF |
+| Kebbi | 20.5 km | GRID3–OCHA |
+
+This is a screening observation, not a State ranking or a determination that any source is wrong. The symmetric metric is computed from sampled boundary points at 250 m spacing; it is not a continuous Hausdorff calculation or polygon overlay. Delta, Rivers, Niger and Lagos must not be omitted from later geometry review merely because the initial dossier prioritized five other States. The all-State localization mode exists to expose geographically localized review candidates without generating a giant full-detail report.
+
 ## Interpretation limits
 
 - Candidate sections are not legal boundary segments or adjudication evidence by themselves.
