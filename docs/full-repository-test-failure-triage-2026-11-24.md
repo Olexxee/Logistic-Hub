@@ -117,3 +117,51 @@ Commits:
 - `b2823b6eba1bfdfa5666446437b440ac7bea7ffc`
 
 No production category validation was loosened. The focused tests and full suite have not yet been rerun against these commits; Batch D remains unverified until the user supplies test output or CI evidence.
+
+### Batch B — Execution readiness fixtures (implementation started; tests pending)
+
+Two failures were traced to test-fixture defects rather than a demonstrated production eligibility defect:
+- The “no single rate card covers all packages” fixture duplicated a 500g package, while its only rate covered 0–1,000g. The fixture therefore described a card that did cover every package. The second package is now 1,500g in both the booking facts and accepted-quote snapshot.
+- The automatic-selection replay fixture's transaction mock always returned `null` from `deliveryLegExecutionSnapshot.findFirst`, even after it had stored a snapshot. It now searches the in-memory snapshots by delivery-leg ID so the second system-selection attempt observes the existing immutable snapshot.
+
+File changed: `src/modules/execution-readiness/execution-readiness.service.test.js`
+
+Commit: `b12bfd7133ed7d99c57b4a6276d45ddd34150272`
+
+No production execution-readiness logic was changed in this batch. Verification is pending.
+
+### Batch C — Customer hub-assisted quote route selection (implementation started; tests pending)
+
+The seven customer-quote failures were not caused by a missing production transaction delegate. The test fixture exposed the actual route-selection mismatch:
+- Booking package category was canonical `documents`.
+- Hub `acceptedParcelTypes` contained the recognized legacy value `DOCUMENT`.
+- `delivery-route-planner.js` compared these values literally, rejected both otherwise eligible hubs, and fell back to the END_TO_END partner-rate path.
+- That fallback then invoked partner-rate assessment, whose required transaction delegates were not present in the hub-assisted test harness. The missing-delegate exception was a downstream symptom of incorrect hub eligibility.
+
+The route planner now normalizes package categories on both sides through `resolveStoredPackageCategory`. It still rejects unknown categories and still enforces hub capacity. This preserves strict category validation while recognizing the existing `DOCUMENT` → `documents` legacy mapping.
+
+File changed: `src/modules/delivery-legs/delivery-route-planner.js`
+
+Commit: `ae154427abb943bc5429fa12f64fbf1376a0a35c`
+
+The existing hub-assisted quote fixture exercises this compatibility case. Focused and full-suite verification are pending.
+
+### Batch E — GEO-03 booking geography test fixtures (implementation started; tests pending)
+
+The four failing booking tests injected repositories without the verified administrative-boundary snapshot method. The production repository already implements that method. The tests now supply a small, internally consistent verified-boundary fixture with approved State/LGA mappings and a canonical snapshot digest.
+
+File changed: `test/geo03-service-zone-resolution.test.js`
+
+Commit: `639822a1e191239b33901681e5bad0ae8a5be163`
+
+The production fail-closed checks remain unchanged. The fixture tests both coordinate-resolved ServiceZone IDs and verified administrative resolution; verification is pending.
+
+### Batch F — Crosswalk validator finding-code assertion (implementation started; tests pending)
+
+The validator's current finding code is `NAME_VARIANT_CLASSIFICATION_REQUIRES_DISTINCT_ALIAS`, which explicitly captures the requirement that the alias differ from both source labels. The test now asserts that current contract instead of the superseded `NAME_VARIANT_CLASSIFICATION_REQUIRES_ALIAS`.
+
+File changed: `test/nigeria-crosswalk-adjudication.test.js`
+
+Commit: `6d5b107b0e83fa481042800760b0ca40cd1b7d72`
+
+The validator was not weakened. Verification is pending.
