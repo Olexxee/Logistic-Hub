@@ -218,3 +218,24 @@ Correction:
 Commit: `e05b1a5b016c3dbbc7e1b7063088d226478c6724`
 
 Verification status: the updated file was fetched back from the target branch and confirmed to contain no remaining `"BOX"` fixture literals. The focused delivery-plan test and full repository suite have **not yet been rerun**. Do not mark this batch resolved until those results are supplied.
+
+
+### Final verification — full repository suite clean
+
+User-reported full-suite result after commit `e05b1a5b016c3dbbc7e1b7063088d226478c6724`:
+
+| Result | Count |
+|---|---:|
+| Tests discovered | 1,208 |
+| Passed | 1,191 |
+| Failed | 0 |
+| Skipped | 17 |
+| Cancelled | 0 |
+| Todo | 0 |
+| Runtime | 74,110.426323 ms |
+
+All previously recorded 30 test failures are now cleared in the full-suite run. The two fewer discovered tests compared with the original 1,210-test baseline are the staging-only diagnostic scripts now invoked explicitly through `npm run db:diagnose:staging-connection` and `npm run db:diagnose:staging-prisma`.
+
+The focused eight-file regression batch also passed 102/102 before this final full-suite run.
+
+**Status:** full repository automated test suite verified clean based on user-provided output. The 17 skipped tests remain skipped; their reasons were not included in the supplied output. Staging database diagnostics still require explicit execution against the intended staging environment. Booking-address lifecycle end-to-end acceptance remains a separate, open sign-off gate and is not closed by this test result.
