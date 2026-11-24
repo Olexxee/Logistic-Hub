@@ -84,15 +84,34 @@ test("detects unmatched edges coincident with differently segmented neighbouring
 
 test("does not classify shared endpoint-only contacts as internal edges",()=>{
   const input=fixtures();
-  input.osgof.features=input.osgof.features.filter(f=>f.properties.adm1nm!=="Adamawa");
-  input.osgof.features.push({
+  const endpointA={
     type:"Feature",id:"endpoint-a",properties:{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-endpoint-a"},
     geometry:{type:"Polygon",coordinates:[[[0.2,0.2],[0.5,0.2],[0.5,0.2000002],[0.2,0.2]]]},
-  });
-  input.osgof.features.push({
+  };
+  const endpointB={
     type:"Feature",id:"endpoint-b",properties:{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-endpoint-b"},
     geometry:{type:"Polygon",coordinates:[[[0.5,0.2000002],[0.8,0.3],[0.8,0.1],[0.5,0.2000002]]]},
-  });
+  };
+  input.osgof.features=input.osgof.features.filter(f=>f.properties.adm1nm!=="Adamawa");
+  input.osgof.features.push(endpointA,endpointB);
+
+  // Keep the comparison datasets spatially aligned with this deliberately sparse
+  // topology fixture. Otherwise the unrelated 60 km nearest-segment guard fires
+  // before the endpoint-contact assertion can exercise the topology classifier.
+  input.grid3.features=input.grid3.features.filter(f=>f.properties.statename!=="Adamawa");
+  input.ocha.features=input.ocha.features.filter(f=>(f.properties.adm1_en??f.properties.adm1_name)!=="Adamawa");
+  for (const [source,properties] of [
+    [input.grid3,{statename:"Adamawa",statecode:"S0"}],
+    [input.ocha,{adm1_en:"Adamawa",adm1_pcode:"NG0"}],
+  ]) {
+    for (const [feature,index] of [[endpointA,1],[endpointB,2]]) {
+      source.features.push({
+        type:"Feature",id:source===input.grid3?"grid-endpoint-"+index:"ocha-endpoint-"+index,
+        properties:{...properties},
+        geometry:structuredClone(feature.geometry),
+      });
+    }
+  }
   const topology=buildNigeriaPolygonBoundaryLocalization(input).items.find(x=>x.state==="Adamawa").osgofTopology;
   assert.equal(topology.possibleInternalEdges.some(edge=>edge.featureIds.includes("endpoint-a")),false);
   assert.ok(topology.externalBoundaryCandidates.some(edge=>edge.featureIds.includes("endpoint-a")));
