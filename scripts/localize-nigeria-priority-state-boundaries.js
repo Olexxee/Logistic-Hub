@@ -1,6 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { buildNigeriaPolygonBoundaryLocalization } from "../src/modules/geography/nigeria-polygon-boundary-localization.js";
+import {
+  ALL_NIGERIA_STATES,
+  PRIORITY_NIGERIA_STATES,
+  buildNigeriaPolygonBoundaryLocalization,
+  summarizeNigeriaPolygonBoundaryLocalization,
+} from "../src/modules/geography/nigeria-polygon-boundary-localization.js";
 
 const args=process.argv.slice(2);
 const option=name=>args.find(v=>v.startsWith("--"+name+"="))?.slice(name.length+3);
@@ -10,14 +15,23 @@ const [grid3,ocha,osgof]=await Promise.all([
   read(option("ocha")??"data/reference/nigeria/ocha-cod-ab/ocha-nigeria-states.geojson"),
   read(option("osgof")??"data/reference/nigeria/osgof/osgof-reference-a67a3add567c5ee1ee7bc8411992b385c589d2c1d0294fe3487d8bb1bccecbe0.geojson"),
 ]);
-const report=buildNigeriaPolygonBoundaryLocalization({
-  grid3,ocha,osgof,
+const stateOption=option("states");
+const selectedStates=stateOption==="all"?ALL_NIGERIA_STATES:
+  stateOption?stateOption.split(",").map(value=>value.trim()).filter(Boolean):PRIORITY_NIGERIA_STATES;
+if(!selectedStates.length)throw new Error("--states must name at least one State or use --states=all.");
+const fullReport=buildNigeriaPolygonBoundaryLocalization({
+  grid3,ocha,osgof,priorityStates:selectedStates,
   thresholdMeters:Number(option("threshold")??1000),
 });
-const output=resolve(option("output")??"data/reference/nigeria/nigeria-priority-state-boundary-localization.json");
+const summaryOnly=args.includes("--summary-only");
+const report=summaryOnly?summarizeNigeriaPolygonBoundaryLocalization(fullReport):fullReport;
+const defaultOutput=summaryOnly||stateOption==="all"
+  ?"data/reference/nigeria/nigeria-all-state-boundary-localization-summary.json"
+  :"data/reference/nigeria/nigeria-priority-state-boundary-localization.json";
+const output=resolve(option("output")??defaultOutput);
 await writeFile(output,JSON.stringify(report,null,2)+"\n","utf8");
 console.log(JSON.stringify({
-  output,outcome:report.outcome,counts:report.counts,
+  output,outcome:report.outcome,counts:report.counts,summaryOnly,
   states:report.items.map(item=>({
     state:item.state,
     possibleOsgofInternalEdges:item.osgofTopology.possibleInternalEdgeCount,
