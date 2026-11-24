@@ -75,8 +75,34 @@ test("detects unmatched edges coincident with differently segmented neighbouring
   const coincident=topology.possibleInternalEdges.find(edge=>edge.coincidentOtherLgaBoundarySegments.some(match=>match.featureId==="adjacent-lga"));
   assert.ok(coincident,"expected a coincident unmatched boundary edge to be flagged");
   assert.equal(coincident.containingOtherLgaFeatureIds.includes("adjacent-lga"),false);
+  assert.ok(coincident.coincidentOtherLgaBoundarySegments.some(match=>match.overlapMeters>0.5&&match.maximumLineOffsetMeters<=0.05));
 });
-test("keeps localization diagnostic-only and preserves source-independence caveats",()=>{
+
+test("does not classify shared endpoint-only contacts as internal edges",()=>{
+  const input=fixtures();
+  input.osgof.features=input.osgof.features.filter(f=>f.properties.adm1nm!=="Adamawa");
+  input.osgof.features.push({
+    type:"Feature",id:"endpoint-a",properties:{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-endpoint-a"},
+    geometry:{type:"Polygon",coordinates:[[[0.2,0.2],[0.5,0.2],[0.5,0.2000002],[0.2,0.2]]]},
+  });
+  input.osgof.features.push({
+    type:"Feature",id:"endpoint-b",properties:{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-endpoint-b"},
+    geometry:{type:"Polygon",coordinates:[[[0.5,0.2000002],[0.8,0.3],[0.8,0.1],[0.5,0.2000002]]]},
+  });
+  const topology=buildNigeriaPolygonBoundaryLocalization(input).items.find(x=>x.state==="Adamawa").osgofTopology;
+  assert.equal(topology.possibleInternalEdges.some(edge=>edge.featureIds.includes("endpoint-a")),false);
+  assert.ok(topology.externalBoundaryCandidates.some(edge=>edge.featureIds.includes("endpoint-a")));
+});
+test("does not classify a near-parallel boundary offset by more than the collinearity tolerance",()=>{
+  const input=fixtures();
+  input.osgof.features=input.osgof.features.filter(f=>f.properties.adm1nm!=="Adamawa");
+  input.osgof.features.push(polygon(0.2,0.1,0.5,0.9,{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-offset-a"},"offset-a"));
+  input.osgof.features.push(polygon(0.5000045,0.1,0.8,0.9,{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-offset-b"},"offset-b"));
+  const topology=buildNigeriaPolygonBoundaryLocalization(input).items.find(x=>x.state==="Adamawa").osgofTopology;
+  const source=topology.possibleInternalEdges.filter(edge=>edge.featureIds.includes("offset-a"));
+  assert.equal(source.some(edge=>edge.coincidentOtherLgaBoundarySegments.some(match=>match.featureId==="offset-b")),false);
+});
+\ntest("keeps localization diagnostic-only and preserves source-independence caveats",()=>{
   const report=buildNigeriaPolygonBoundaryLocalization(fixtures());
   assert.equal(report.schemaVersion,2);
   assert.equal(report.outcome,"DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW");
