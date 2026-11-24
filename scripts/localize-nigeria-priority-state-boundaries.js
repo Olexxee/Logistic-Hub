@@ -25,9 +25,10 @@ const fullReport=buildNigeriaPolygonBoundaryLocalization({
 });
 const summaryOnly=args.includes("--summary-only");
 const report=summaryOnly?summarizeNigeriaPolygonBoundaryLocalization(fullReport):fullReport;
-const defaultOutput=summaryOnly||stateOption==="all"
-  ?"data/reference/nigeria/nigeria-all-state-boundary-localization-summary.json"
-  :"data/reference/nigeria/nigeria-priority-state-boundary-localization.json";
+const outputScope=stateOption==="all"?"all-state":stateOption?"selected-state":"priority-state";
+const defaultOutput=summaryOnly
+  ?`data/reference/nigeria/nigeria-${outputScope}-boundary-localization-summary.json`
+  :`data/reference/nigeria/nigeria-${outputScope}-boundary-localization.json`;
 const output=resolve(option("output")??defaultOutput);
 await writeFile(output,JSON.stringify(report,null,2)+"\n","utf8");
 console.log(JSON.stringify({
