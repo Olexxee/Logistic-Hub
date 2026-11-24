@@ -92,3 +92,28 @@ Do not mark booking address resolution complete until all of the following are v
 - No canonical geography or ServiceZone records are changed by this test-triage work.
 - No database write or production migration is authorized by this document.
 - Batch fixes must be isolated, tested, and recorded separately.
+
+## Work log
+
+### Batch D — Package-category contract (implementation started; tests pending)
+
+Reviewed `src/shared/domain/package-categories.js`:
+- Canonical persisted/request category identifiers are `documents`, `clothing`, `electronics`, and `other`.
+- `GENERAL` is a recognized legacy alias for canonical `other`.
+- `BOX` is not a supported canonical category or registered legacy alias.
+
+The observed Batch D failures came from test fixtures using unsupported `BOX` values and one assertion expecting the legacy alias `GENERAL` instead of the canonical normalized result `other`. The tests were updated to use canonical `other` for package facts and pricing-rate fixtures, and to expect canonical `other` in the normalized payout assessment.
+
+Files changed:
+- `test/end-to-end-partner-rate-assessment.service.test.js`
+- `test/end-to-end-partner-rate-parity.test.js`
+- `test/platform-driver-payout-assessment.service.test.js`
+- `test/delivery-leg-dispatch.test.js`
+
+Commits:
+- `095a85fbe11d157775eea642335bc2162f722e30`
+- `352636e1d7a69faff1095be8117366af8045238c`
+- `5f2f0f125c257cb1be1089ba812d66a41810249d`
+- `b2823b6eba1bfdfa5666446437b440ac7bea7ffc`
+
+No production category validation was loosened. The focused tests and full suite have not yet been rerun against these commits; Batch D remains unverified until the user supplies test output or CI evidence.
