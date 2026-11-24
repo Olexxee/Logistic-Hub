@@ -197,7 +197,11 @@ test("accepts an unchanged operational quote and flags each leg for execution re
   assert.ok(calls.deliveryLegCreate.every(leg => leg.metadata.requiresOperationalReview === true));
   assert.ok(calls.deliveryLegCreate.every(leg => leg.metadata.executionReadiness === "NOT_ASSESSED"));
   assert.equal(calls.bookingEvents.length, 1);
-  const persistedPricingSnapshot = calls.bookingUpdate[0].data.pricingSnapshot;
+  const acceptedBookingUpdate = calls.bookingUpdate.find(call =>
+    call.data.status === "AWAITING_PARTNER_ASSIGNMENT"
+  );
+  assert.ok(acceptedBookingUpdate, "acceptance must persist the booking transition");
+  const persistedPricingSnapshot = acceptedBookingUpdate.data.pricingSnapshot;
   assert.equal(persistedPricingSnapshot.executionReadiness.status, "NOT_ASSESSED");
   assert.equal(Object.hasOwn(persistedPricingSnapshot, "driverPayoutMinor"), false);
   assert.equal(Object.hasOwn(persistedPricingSnapshot, "partnerExecutionCostMinor"), false);
