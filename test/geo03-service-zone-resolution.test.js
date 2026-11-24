@@ -2,11 +2,56 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { prepareServiceZoneBoundaries, resolveServiceZoneForPoint } from "../src/modules/geography/service-zone-resolution.js";
 import { createParcelBookingsService } from "../src/modules/parcels/parcel-bookings.service.js";
+import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 
 const exterior = [[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]];
 const hole = [[3.4, 6.4], [3.6, 6.4], [3.6, 6.6], [3.4, 6.6], [3.4, 6.4]];
 const zone = (id, boundaryGeoJson = { type: "Polygon", coordinates: [exterior] }) => ({ id, boundaryGeoJson });
+
 const point = (longitude, latitude) => ({ longitude, latitude });
+
+function administrativeSnapshot() {
+  const dataset = {
+    id: "verified-grid3-dataset",
+    sourceVersion: "grid3-test-v1",
+    verificationStatus: "VERIFIED",
+    verificationReportSha256: "a".repeat(64),
+    verifiedAt: new Date("2026-11-01T00:00:00.000Z"),
+  };
+  const canonicalStates = [
+    {
+      id: "state-a", countryId: "country-ng", code: "NG-LA", name: "Lagos",
+      isActive: true, country: { code: "NG" },
+      lgas: [{ id: "lga-a", stateId: "state-a", code: "IKEJA", name: "Ikeja" }],
+    },
+    {
+      id: "state-b", countryId: "country-ng", code: "NG-OG", name: "Ogun",
+      isActive: true, country: { code: "NG" },
+      lgas: [{ id: "lga-b", stateId: "state-b", code: "ABEOKUTA", name: "Abeokuta" }],
+    },
+  ];
+  const canonicalSnapshotKey = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  const polygon = (west, south, east, north) => ({
+    type: "Polygon",
+    coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+  });
+  const features = [
+    { id: "state-feature-a", datasetId: dataset.id, level: "STATE", sourceCode: "SA", geometry: polygon(3, 6, 4, 7) },
+    { id: "lga-feature-a", datasetId: dataset.id, level: "LGA", sourceCode: "LA", parentSourceCode: "SA", geometry: polygon(3, 6, 4, 7) },
+    { id: "state-feature-b", datasetId: dataset.id, level: "STATE", sourceCode: "SB", geometry: polygon(5, 6, 6, 7) },
+    { id: "lga-feature-b", datasetId: dataset.id, level: "LGA", sourceCode: "LB", parentSourceCode: "SB", geometry: polygon(5, 6, 6, 7) },
+  ];
+  const stateMappings = [
+    { id: "state-map-a", datasetId: dataset.id, featureId: "state-feature-a", stateId: "state-a", reviewStatus: "APPROVED", canonicalSnapshotKey },
+    { id: "state-map-b", datasetId: dataset.id, featureId: "state-feature-b", stateId: "state-b", reviewStatus: "APPROVED", canonicalSnapshotKey },
+  ];
+  const lgaMappings = [
+    { id: "lga-map-a", datasetId: dataset.id, featureId: "lga-feature-a", stateId: "state-a", lgaId: "lga-a", reviewStatus: "APPROVED", canonicalSnapshotKey },
+    { id: "lga-map-b", datasetId: dataset.id, featureId: "lga-feature-b", stateId: "state-b", lgaId: "lga-b", reviewStatus: "APPROVED", canonicalSnapshotKey },
+  ];
+  return { dataset, features, stateMappings, lgaMappings, canonicalStates };
+}
+
 
 test("resolves a point inside a Polygon and treats its exterior edge as inclusive", () => {
   const prepared = prepareServiceZoneBoundaries([zone("zone-a")]);
@@ -54,6 +99,7 @@ test("parcel booking persists server-resolved zone IDs and uses the resolved pic
     repository: {
       findByIdempotencyKey: async () => null,
       findServiceableParcelZones: async () => zones,
+      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
       findApplicablePricingRules: async zoneId => {
         pricedZone = zoneId;
         return [{ id: "pricing-1", serviceZoneId: zoneId, currency: "NGN", fixedConnectionFeeMinor: 100n, minimumDriverFareMinor: 200n, version: 1 }];
@@ -102,6 +148,7 @@ test("sender State and LGA assertions must match coordinate-resolved geography",
   const service = createParcelBookingsService({ repository: {
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => zones,
+      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findActiveLgaInState: async assertion => {
       lookups.push(assertion);
       return { id: assertion.lgaId, stateId: assertion.stateId };
@@ -125,6 +172,7 @@ test("sender geography rejects State mismatch and explicit ServiceZone LGA misma
   const base = {
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-actual" }, lga: { id: "lga-actual" } }],
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findActiveLgaInState: async assertion => ({ id: assertion.lgaId, stateId: assertion.stateId }),
     findApplicablePricingRules: async () => [],
   };
@@ -144,6 +192,7 @@ test("sender LGA must be an active Nigerian LGA belonging to the submitted State
   const service = createParcelBookingsService({ repository: {
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: null }],
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findActiveLgaInState: async () => null,
     findApplicablePricingRules: async () => [],
   } });
