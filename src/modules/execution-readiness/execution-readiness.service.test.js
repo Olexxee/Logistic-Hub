@@ -502,12 +502,12 @@ test("blocks partner execution when no single rate card covers all packages", as
     metadata: { quoteId: "quote-1", pricingSource: "PLATFORM_OPERATIONAL_TARIFF", requiresOperationalReview: true },
     parcelBooking: {
       ...baseLeg().parcelBooking,
-      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }],
+      parcelPackages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL", weightGrams: 1500 }],
       quotes: [{
         ...baseLeg().parcelBooking.quotes[0],
         inputSnapshot: { source: "PLATFORM_OPERATIONAL_TARIFF", packageRateSnapshot: [{
           sequence: 1, type: "INTERSTATE_TRANSPORT",
-          packages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL" }].map((pkg, index) => ({
+          packages: [...packageFacts, { ...packageFacts[0], id: "package-2", packageSequence: 2, packageCategory: "GENERAL", weightGrams: 1500 }].map((pkg, index) => ({
             packageId: pkg.id, packageSequence: index + 1, packageCategory: pkg.packageCategory,
             weightGrams: pkg.weightGrams,
             dimensionsMm: { length: pkg.lengthMm, width: pkg.widthMm, height: pkg.heightMm },
@@ -673,7 +673,7 @@ test("automatic executor selection ranks eligible local drivers deterministicall
     driverAssignment: { count: async () => 0 },
     partnerDeliveryAssignment: { count: async () => 0 },
     deliveryLegExecutionSnapshot: {
-      findFirst: async () => null,
+      findFirst: async ({ where }) => [...snapshots.values()].find(item => item.deliveryLegId === where.deliveryLegId) ?? null,
       findUnique: async ({ where }) => snapshots.get(where.idempotencyKey) ?? null,
       aggregate: async () => ({ _max: { version: Math.max(0, ...[...snapshots.values()].map(item => item.version)) } }),
       create: async ({ data }) => {
