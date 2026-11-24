@@ -106,7 +106,6 @@ test("does not classify a near-parallel boundary offset by more than the colline
   const source=topology.possibleInternalEdges.filter(edge=>edge.featureIds.includes("offset-a"));
   assert.equal(source.some(edge=>edge.coincidentOtherLgaBoundarySegments.some(match=>match.featureId==="offset-b")),false);
 });
-\n
 
 test("rejects duplicate or unknown State selections before geometry work",()=>{
   const input=fixtures();
