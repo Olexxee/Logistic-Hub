@@ -7,6 +7,7 @@ This diagnostic extends the three-source polygon comparison with geographically 
 \`\`\`powershell
 npm run test:nigeria-polygon-boundary-localization
 npm run db:localize:nigeria-priority-state-boundaries
+npm run db:localize:nigeria-priority-state-boundaries -- --states=all --summary-only
 \`\`\`
 
 Optional arguments use \`--name=value\`:
