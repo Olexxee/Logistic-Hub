@@ -1,7 +1,6 @@
 # SFW-05 — Customer quote acceptance and stale-state integrity
 
-**Status:** Implementation on review branch; backend CI run #43992127042 passed; staging acceptance pending.  
-**Branch:** `fix/customer-quote-stale-route-revalidation-sfw05`  
+**Status:** Backend implementation merged in PR #222; backend CI run #43992127042 passed. Frontend implementation merged in PR #92. Staging acceptance remains pending. Subsequent quote reload/recovery and customer-safe response alignment were merged in backend PR #284 and frontend PR #146; backend PR #284's GitHub Actions run was blocked by repository billing, so that CI result is not verified.  
 **Scope:** Backend acceptance-time revalidation for customer `ShipmentQuote` records.  
 **Change boundary:** No tariff values, route availability, payment activation, dispatch automation or financial transfer behavior is changed.
 
