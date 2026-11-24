@@ -120,6 +120,8 @@ test("creates a compact all-State summary without dropping review counts or safe
   const summary=summarizeNigeriaPolygonBoundaryLocalization(full);
   assert.equal(summary.reportType,"NIGERIA_ALL_STATE_BOUNDARY_LOCALIZATION_SUMMARY");
   assert.equal(summary.schemaVersion,1);
+  assert.equal(summary.detailLevel,"COMPACT_SUMMARY");
+  assert.equal(ALL_NIGERIA_STATES.length,37);
   assert.equal(summary.stateInventory.length,37);
   assert.equal(new Set(summary.stateInventory).size,37);
   assert.equal(summary.counts.states,5);
