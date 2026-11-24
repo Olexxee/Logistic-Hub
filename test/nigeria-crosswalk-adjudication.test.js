@@ -143,7 +143,7 @@ test("requires LGA parent identity and canonical parent consistency", () => {
 test("requires multilingual or alternate-name metadata for name-variant classification", () => {
   const decision = makeDecision({ classification: "NAME_VARIANT" });
   let result = validateNigeriaCrosswalkDecision(decision);
-  assert.ok(result.findings.some(item => item.code === "NAME_VARIANT_CLASSIFICATION_REQUIRES_ALIAS"));
+  assert.ok(result.findings.some(item => item.code === "NAME_VARIANT_CLASSIFICATION_REQUIRES_DISTINCT_ALIAS"));
   decision.nameVariants = [{
     value: "Ife Agbedemeji",
     languageTag: "yo",
