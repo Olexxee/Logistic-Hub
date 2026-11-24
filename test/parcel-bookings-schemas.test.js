@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createParcelBookingSchema, idempotencyKeySchema } from "../src/modules/parcels/parcel-bookings.schemas.js";
+import { assessParcelBookingLocationsSchema, createParcelBookingSchema, idempotencyKeySchema } from "../src/modules/parcels/parcel-bookings.schemas.js";
 
 const validBooking = {
   pickupServiceZoneId: "zone_ikeja",
@@ -98,5 +98,30 @@ test("new parcel requests accept only the four supported contents categories", (
   assert.equal(createParcelBookingSchema.safeParse({
     ...base,
     packages: [{ packageCategory: "fragile", weightGrams: 500 }],
+  }).success, false);
+});
+
+
+test("address assessment accepts coordinates with paired administrative assertions only", () => {
+  const valid = {
+    pickup: { latitude: 6.6018, longitude: 3.3515 },
+    destination: { latitude: 6.5095, longitude: 3.3711 },
+    pickupStateId: "state-a",
+    pickupLgaId: "lga-a",
+    destinationStateId: "state-b",
+    destinationLgaId: "lga-b",
+  };
+  assert.equal(assessParcelBookingLocationsSchema.safeParse(valid).success, true);
+  assert.equal(assessParcelBookingLocationsSchema.safeParse({
+    ...valid,
+    pickupLgaId: undefined,
+  }).success, false);
+  assert.equal(assessParcelBookingLocationsSchema.safeParse({
+    ...valid,
+    destination: { latitude: 95, longitude: 3.3 },
+  }).success, false);
+  assert.equal(assessParcelBookingLocationsSchema.safeParse({
+    ...valid,
+    serviceable: true,
   }).success, false);
 });

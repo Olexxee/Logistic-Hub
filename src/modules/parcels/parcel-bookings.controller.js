@@ -2,6 +2,10 @@ import { NotFoundError } from "../../shared/http/app-error.js";
 
 export function createParcelBookingsController({ service, notifications, quoteService }) {
   return {
+    assessLocations: async (req, res) => {
+      const result = await service.assessLocations({ input: req.validated.body });
+      return res.status(200).json({ success: true, data: result });
+    },
     createQuote: async (req, res) => {
       const result = await quoteService.createQuote({ bookingId: req.validated.params.bookingId, userId: req.user.id, expiresInMinutes: req.validated.body.expiresInMinutes });
       if (result.notFound || result.forbidden) throw new NotFoundError("The parcel booking was not found.");

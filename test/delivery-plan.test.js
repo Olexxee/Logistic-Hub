@@ -13,7 +13,7 @@ function booking(overrides = {}) {
     pickupLongitude: 3.3792,
     destinationLatitude: 6.8,
     destinationLongitude: 3.5,
-    parcelCategory: "BOX",
+    parcelCategory: "other",
     ...overrides,
   };
 }
@@ -27,7 +27,7 @@ function hub(id, serviceZoneId, latitude, longitude) {
     serviceZoneId,
     latitude,
     longitude,
-    acceptedParcelTypes: ["BOX"],
+    acceptedParcelTypes: ["other"],
     capacityConfig: { maxParcels: 20 },
   };
 }
@@ -141,7 +141,7 @@ test("multi-package hub selection requires capacity for the full consignment", a
   });
   const plan = await createMultiLegPlan({
     tx,
-    booking: booking({ packages: [{ packageCategory: "BOX" }, { packageCategory: "BOX" }] }),
+    booking: booking({ packages: [{ packageCategory: "other" }, { packageCategory: "other" }] }),
     quote: { id: "quote_capacity" },
     now,
   });
@@ -235,7 +235,7 @@ test("integration hub-assisted quote preserves pinned hubs and creates HAT legs 
   });
   const plan = await createMultiLegPlan({
     tx,
-    booking: booking({ packages: [{ packageCategory: "BOX" }] }),
+    booking: booking({ packages: [{ packageCategory: "other" }] }),
     quote: {
       id: "integration_quote",
       inputSnapshot: { source: "INTEGRATION_QUOTE", routeSnapshot },
@@ -274,7 +274,7 @@ test("integration hub-assisted quote rejects a changed or incomplete pinned hub 
   await assert.rejects(
     createMultiLegPlan({
       tx,
-      booking: booking({ packages: [{ packageCategory: "BOX" }] }),
+      booking: booking({ packages: [{ packageCategory: "other" }] }),
       quote: { id: "integration_quote", inputSnapshot: { source: "INTEGRATION_QUOTE", routeSnapshot } },
       now,
     }),

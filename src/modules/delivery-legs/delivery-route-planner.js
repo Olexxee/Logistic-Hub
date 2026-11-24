@@ -1,3 +1,5 @@
+import { resolveStoredPackageCategory } from "../../shared/domain/package-categories.js";
+
 function distanceMeters(latitudeA, longitudeA, latitudeB, longitudeB) {
   const radians = (value) => value * Math.PI / 180;
   const dLat = radians(latitudeB - latitudeA);
@@ -14,12 +16,16 @@ function packageFacts(booking) {
 
 function eligibleHub(hub, packages) {
   const accepted = Array.isArray(hub.acceptedParcelTypes) ? hub.acceptedParcelTypes : [];
+  const acceptedCategories = new Set(accepted.map(resolveStoredPackageCategory).filter(Boolean));
   const capacity = hub.capacityConfig && typeof hub.capacityConfig === "object"
     ? hub.capacityConfig.maxParcels
     : null;
   return Number.isInteger(capacity)
     && capacity >= packages.length
-    && packages.every((pkg) => accepted.includes(pkg.packageCategory));
+    && packages.every(pkg => {
+      const category = resolveStoredPackageCategory(pkg.packageCategory);
+      return category !== null && acceptedCategories.has(category);
+    });
 }
 
 function nearestHub(hubs, zoneId, packages, latitude, longitude) {

@@ -1,12 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createParcelBookingsRepository } from "./parcel-bookings.repository.js";
-import { ConflictError, ForbiddenError, ValidationError } from "../../shared/http/app-error.js";
-import { prepareServiceZoneBoundaries, resolveServiceZoneForPoint } from "../geography/service-zone-resolution.js";
-import {
-  prepareNigeriaAdministrativeBoundaries,
-  resolveNigeriaAdministrativePoint,
-} from "../geography/nigeria-administrative-coordinate-resolution.js";
-import { nigeriaCanonicalGeographySnapshotDigest } from "../geography/nigeria-boundary-attestation.js";
+import { ConflictError, ForbiddenError } from "../../shared/http/app-error.js";
+import { assessParcelBookingLocations } from "./parcel-booking-location-assessment.js";
 
 function requestHash(input) { return createHash("sha256").update(JSON.stringify(input)).digest("hex"); }
 function publicReference() { return `LH-PCL-${randomBytes(6).toString("hex").toUpperCase()}`; }
@@ -99,97 +94,43 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
     return { booking: serializeBooking(existing), replay: true };
   }
   return {
+    async assessLocations({ input }) {
+      const now = clock();
+      const {
+        pickupZone,
+        destinationZone,
+        pickupAdministrativeLocation,
+        destinationAdministrativeLocation,
+      } = await assessParcelBookingLocations({ db, input, now });
+      return {
+        assessmentOnly: true,
+        endpointsCovered: true,
+        assessedAt: now.toISOString(),
+        pickup: {
+          stateId: pickupAdministrativeLocation.stateId,
+          lgaId: pickupAdministrativeLocation.lgaId,
+          serviceZoneId: pickupZone.id,
+        },
+        destination: {
+          stateId: destinationAdministrativeLocation.stateId,
+          lgaId: destinationAdministrativeLocation.lgaId,
+          serviceZoneId: destinationZone.id,
+        },
+      };
+    },
     async createDraft({ senderId, idempotencyKey, input }) {
       const hash = requestHash(input);
       const existing = await findExistingByIdempotencyKey(idempotencyKey, hash, senderId);
       if (existing) return existing;
       const now = clock();
-      const serviceableZones = await db.findServiceableParcelZones(now);
-      const preparedZones = prepareServiceZoneBoundaries(serviceableZones);
-      const pickupResolution = resolveServiceZoneForPoint(preparedZones, input.pickup);
-      const destinationResolution = resolveServiceZoneForPoint(preparedZones, input.destination);
-      function requireResolvedZone(result, label) {
-        if (result.status === "invalid-boundary") {
-          throw new ConflictError("An active parcel zone has an invalid stored boundary and must be corrected by an administrator.", "SERVICE_ZONE_BOUNDARY_INVALID");
-        }
-        if (result.status === "ambiguous") {
-          throw new ConflictError(`The ${label} coordinate falls in more than one active parcel service zone.`, "SERVICE_ZONE_AMBIGUOUS");
-        }
-        if (result.status !== "resolved") {
-          throw new ConflictError(`The ${label} coordinate is outside active parcel service coverage.`, "SERVICE_ZONE_NOT_FOUND");
-        }
-        return result.zone;
-      }
-      const pickupZone = requireResolvedZone(pickupResolution, "Pickup");
-      const destinationZone = requireResolvedZone(destinationResolution, "Destination");
-      if (input.pickupServiceZoneId && input.pickupServiceZoneId !== pickupZone.id) {
-        throw new ConflictError("The supplied pickup zone no longer matches the server-resolved coordinate.", "SERVICE_ZONE_RESOLUTION_MISMATCH");
-      }
-      if (input.destinationServiceZoneId && input.destinationServiceZoneId !== destinationZone.id) {
-        throw new ConflictError("The supplied destination zone no longer matches the server-resolved coordinate.", "SERVICE_ZONE_RESOLUTION_MISMATCH");
-      }
-      const snapshot = await db.findVerifiedNigeriaAdministrativeBoundarySnapshot();
-      if (!snapshot) {
-        throw new ConflictError(
-          "Administrative boundary verification is not complete. Booking location validation is temporarily unavailable.",
-          "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
-        );
-      }
-      const expectedCanonicalSnapshotKey = nigeriaCanonicalGeographySnapshotDigest({
-        canonicalStates: snapshot.canonicalStates,
-      });
-      const preparedAdministrativeBoundaries = prepareNigeriaAdministrativeBoundaries({
-        ...snapshot,
+      const {
+        pickupZone,
+        destinationZone,
+        pickupAdministrativeLocation,
+        destinationAdministrativeLocation,
+        snapshot,
         expectedCanonicalSnapshotKey,
-      });
-      if (preparedAdministrativeBoundaries.status !== "ready") {
-        throw new ConflictError(
-          "The verified administrative boundary dataset is not usable for booking location validation.",
-          preparedAdministrativeBoundaries.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
-        );
-      }
-      const pickupAdministrativeResolution = resolveNigeriaAdministrativePoint(
-        preparedAdministrativeBoundaries,
-        input.pickup,
-      );
-      const destinationAdministrativeResolution = resolveNigeriaAdministrativePoint(
-        preparedAdministrativeBoundaries,
-        input.destination,
-      );
-      function requireAdministrativeResolution(result, label) {
-        if (result.status !== "resolved") {
-          throw new ConflictError(
-            "The " + label.toLowerCase() + " coordinates could not be resolved to one verified Nigerian State and LGA.",
-            result.reason ?? "ADMIN_BOUNDARY_POINT_UNRESOLVED",
-          );
-        }
-        return result;
-      }
-      const pickupAdministrativeLocation = requireAdministrativeResolution(pickupAdministrativeResolution, "Pickup");
-      const destinationAdministrativeLocation = requireAdministrativeResolution(destinationAdministrativeResolution, "Destination");
-      async function assertSenderGeography(assertion, resolved, label) {
-        if (!assertion.stateId && !assertion.lgaId) return;
-        if (!assertion.stateId || !assertion.lgaId) {
-          throw new ValidationError("Provide both State and LGA references for " + label.toLowerCase() + ".", [
-            { path: label.toLowerCase() + ".stateId", message: "Select both a State and an LGA." },
-          ]);
-        }
-        const lga = await db.findActiveLgaInState(assertion);
-        if (!lga) {
-          throw new ValidationError("The selected " + label + " LGA does not belong to the selected active Nigerian State.", [{ path: label.toLowerCase() + ".lgaId", message: "Select an LGA belonging to the selected State." }]);
-        }
-        if (resolved.stateId !== assertion.stateId || resolved.lgaId !== assertion.lgaId) {
-          throw new ConflictError(
-            "The " + label.toLowerCase() + " coordinates resolve to a different administrative State or LGA than the one selected.",
-            "SENDER_GEOGRAPHY_MISMATCH",
-          );
-        }
-        return resolved;
-      }
-      await Promise.all([
-        assertSenderGeography({ stateId: input.pickupStateId, lgaId: input.pickupLgaId }, pickupAdministrativeLocation, "Pickup"),
-        assertSenderGeography({ stateId: input.destinationStateId, lgaId: input.destinationLgaId }, destinationAdministrativeLocation, "Destination"),
-      ]);
+      } = await assessParcelBookingLocations({ db, input, now });
       const pickupServiceZoneId = pickupZone.id;
       const destinationServiceZoneId = destinationZone.id;
       const pricingRules = await db.findApplicablePricingRules(pickupServiceZoneId, now);

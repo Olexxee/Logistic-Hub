@@ -18,6 +18,8 @@
     "postinstall": "npm run db:generate",
     "db:seed:nigeria": "node scripts/seed-nigeria-geography.js",
     "db:bootstrap:staging-admin": "node scripts/bootstrap-staging-admin.js",
+    "db:diagnose:staging-connection": "node scripts/staging-db-connection-check.js",
+    "db:diagnose:staging-prisma": "node scripts/staging-shared-prisma-check.js",
     "db:seed:staging-admin": "node scripts/seed-additional-staging-admin.js",
     "db:verify:nigeria": "node scripts/verify-nigeria-geography.js",
     "db:download:nigeria-boundaries": "node scripts/download-nigeria-boundaries.js",
@@ -60,7 +62,11 @@
     "db:attest:nigeria-osgof": "node scripts/attest-nigeria-osgof-reference.js",
     "test:nigeria-osgof-reference-intake": "node --test test/nigeria-osgof-reference-intake.test.js",
     "db:diagnose:nigeria-polygon-boundaries": "node scripts/diagnose-nigeria-polygon-boundaries.js",
-    "test:nigeria-polygon-boundary-diagnostics": "node --test test/nigeria-polygon-boundary-diagnostics.test.js"
+    "test:nigeria-polygon-boundary-diagnostics": "node --test test/nigeria-polygon-boundary-diagnostics.test.js",
+    "db:localize:nigeria-priority-state-boundaries": "node scripts/localize-nigeria-priority-state-boundaries.js",
+    "test:nigeria-polygon-boundary-localization": "node --test test/nigeria-polygon-boundary-localization.test.js",
+    "db:overlay:nigeria-state-boundaries": "node scripts/overlay-nigeria-state-boundaries.js",
+    "test:nigeria-state-polygon-overlay": "node --test test/nigeria-state-polygon-overlay.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
@@ -70,7 +76,8 @@
     "pino-http": "10.5.0",
     "helmet": "8.1.0",
     "zod": "3.25.76",
-    "cloudinary": "2.11.0"
+    "cloudinary": "2.11.0",
+    "polygon-clipping": "0.15.7"
   },
   "devDependencies": {
     "prisma": "6.19.0",

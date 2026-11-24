@@ -765,7 +765,7 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
           packages: [{
             packageId: "recovery-package-1",
             packageSequence: 1,
-            packageCategory: "GENERAL",
+            packageCategory: "other",
             weightGrams: 500,
             rule: {
               id: "final-mile-payout-rule",

@@ -90,4 +90,26 @@ export const createParcelBookingSchema = z.object({
   }
 });
 
+export const assessParcelBookingLocationsSchema = z.object({
+  pickup: coordinatesSchema,
+  destination: coordinatesSchema,
+  pickupStateId: z.string().trim().min(1).max(128).optional(),
+  pickupLgaId: z.string().trim().min(1).max(128).optional(),
+  destinationStateId: z.string().trim().min(1).max(128).optional(),
+  destinationLgaId: z.string().trim().min(1).max(128).optional(),
+}).strict().superRefine((input, ctx) => {
+  for (const [stateField, lgaField] of [
+    ["pickupStateId", "pickupLgaId"],
+    ["destinationStateId", "destinationLgaId"],
+  ]) {
+    if (Boolean(input[stateField]) !== Boolean(input[lgaField])) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide both State and LGA reference IDs together.",
+        path: [stateField],
+      });
+    }
+  }
+});
+
 export const idempotencyKeySchema = z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/);
