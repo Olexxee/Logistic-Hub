@@ -197,9 +197,10 @@ test("accepts an unchanged operational quote and flags each leg for execution re
   assert.ok(calls.deliveryLegCreate.every(leg => leg.metadata.requiresOperationalReview === true));
   assert.ok(calls.deliveryLegCreate.every(leg => leg.metadata.executionReadiness === "NOT_ASSESSED"));
   assert.equal(calls.bookingEvents.length, 1);
-  assert.equal(accepted.booking.pricingSnapshot.executionReadiness.status, "NOT_ASSESSED");
-  assert.equal(Object.hasOwn(accepted.booking.pricingSnapshot, "driverPayoutMinor"), false);
-  assert.equal(Object.hasOwn(accepted.booking.pricingSnapshot, "partnerExecutionCostMinor"), false);
+  const persistedPricingSnapshot = calls.bookingUpdate[0].data.pricingSnapshot;
+  assert.equal(persistedPricingSnapshot.executionReadiness.status, "NOT_ASSESSED");
+  assert.equal(Object.hasOwn(persistedPricingSnapshot, "driverPayoutMinor"), false);
+  assert.equal(Object.hasOwn(persistedPricingSnapshot, "partnerExecutionCostMinor"), false);
 });
 
 test("rejects acceptance when an operational tariff changes after quote issuance", async () => {
