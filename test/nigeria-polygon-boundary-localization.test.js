@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildNigeriaPolygonBoundaryLocalization } from "../src/modules/geography/nigeria-polygon-boundary-localization.js";
+import {
+  ALL_NIGERIA_STATES,
+  buildNigeriaPolygonBoundaryLocalization,
+  summarizeNigeriaPolygonBoundaryLocalization,
+} from "../src/modules/geography/nigeria-polygon-boundary-localization.js";
 
 const PRIORITY=["Adamawa","Gombe","Kebbi","Sokoto","Zamfara"];
 const polygon=(x0,y0,x1,y1,properties,id)=>({
@@ -102,7 +106,34 @@ test("does not classify a near-parallel boundary offset by more than the colline
   const source=topology.possibleInternalEdges.filter(edge=>edge.featureIds.includes("offset-a"));
   assert.equal(source.some(edge=>edge.coincidentOtherLgaBoundarySegments.some(match=>match.featureId==="offset-b")),false);
 });
-\ntest("keeps localization diagnostic-only and preserves source-independence caveats",()=>{
+\n
+test("creates a compact all-State summary without dropping review counts or safety flags",()=>{
+  const full=buildNigeriaPolygonBoundaryLocalization(fixtures());
+  const summary=summarizeNigeriaPolygonBoundaryLocalization(full);
+  assert.equal(summary.reportType,"NIGERIA_ALL_STATE_BOUNDARY_LOCALIZATION_SUMMARY");
+  assert.equal(summary.schemaVersion,1);
+  assert.equal(summary.stateInventory.length,37);
+  assert.equal(new Set(summary.stateInventory).size,37);
+  assert.equal(summary.counts.states,5);
+  const fullItem=full.items[0];
+  const compactItem=summary.items[0];
+  assert.equal(
+    compactItem.comparisons.grid3VsOCHA.sourceToTarget.sectionCount,
+    fullItem.comparisons.grid3VsOCHA.sourceToTarget.sections.length,
+  );
+  assert.equal("sections" in compactItem.comparisons.grid3VsOCHA.sourceToTarget,false);
+  assert.equal("externalBoundaryCandidates" in compactItem.osgofTopology,false);
+  assert.equal(compactItem.osgofTopology.possibleInternalEdges.length,fullItem.osgofTopology.possibleInternalEdges.length);
+  assert.equal(summary.safety.databaseMutationPerformed,false);
+  assert.equal(summary.safety.stateDecisionsChanged,false);
+  assert.equal(summary.safety.lgaDecisionsChanged,false);
+  assert.equal(summary.safety.mappingsApproved,false);
+});
+test("rejects summarization of an unrelated or malformed report",()=>{
+  assert.throws(()=>summarizeNigeriaPolygonBoundaryLocalization({reportType:"OTHER",items:[]}),/valid Nigeria polygon-boundary localization report/);
+});
+
+test("keeps localization diagnostic-only and preserves source-independence caveats",()=>{
   const report=buildNigeriaPolygonBoundaryLocalization(fixtures());
   assert.equal(report.schemaVersion,2);
   assert.equal(report.outcome,"DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW");
