@@ -111,7 +111,7 @@ function classifyOsgofEdges(boundary) {
       const match=candidate.provenance?.[0];
       if(!match)continue;
       const provenance={featureId:match.featureId,ringIndex:match.ringIndex,segmentIndex:match.segmentIndex};
-      if(overlap.overlapMeters>0.5){
+      if(overlap.overlapMeters>0.5&&overlap.maximumLineOffsetMeters<=0.05){
         if(!boundaryMatches.some(x=>x.featureId===match.featureId&&x.ringIndex===match.ringIndex&&x.segmentIndex===match.segmentIndex)){
           boundaryMatches.push({...provenance,maximumLineOffsetMeters:overlap.maximumLineOffsetMeters,overlapMeters:overlap.overlapMeters});
         }
