@@ -127,7 +127,8 @@ function classifyOsgofEdges(boundary) {
       midpoint:[Number((midpoint[0]/X*180/Math.PI).toFixed(6)),Number((Math.asin(Math.max(-1,Math.min(1,midpoint[1]/Y)))*180/Math.PI).toFixed(6))],
       lengthMeters:Math.hypot(edge.b[0]-edge.a[0],edge.b[1]-edge.a[1]),
       containingOtherLgaFeatureIds:containing,
-      coincidentOtherLgaBoundarySegments:boundaryMatches,\n      endpointOnlyOtherLgaBoundarySegments:endpointContacts,
+      coincidentOtherLgaBoundarySegments:boundaryMatches,
+      endpointOnlyOtherLgaBoundarySegments:endpointContacts,
     };
     if(containing.length||boundaryMatches.length)possibleInternal.push(record);else externalCandidates.push(record);
   }
