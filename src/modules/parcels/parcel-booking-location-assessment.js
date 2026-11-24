@@ -120,5 +120,7 @@ export async function assessParcelBookingLocations({ db, input, now }) {
     destinationZone,
     pickupAdministrativeLocation,
     destinationAdministrativeLocation,
+    snapshot,
+    expectedCanonicalSnapshotKey,
   };
 }
