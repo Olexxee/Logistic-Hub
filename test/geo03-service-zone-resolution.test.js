@@ -205,3 +205,100 @@ test("sender LGA must be an active Nigerian LGA belonging to the submitted State
   };
   await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-invalid-lga", input }), error => error.code === "VALIDATION_ERROR");
 });
+
+
+test("address assessment reuses verified administrative and active service-zone resolution without creating a booking", async () => {
+  const zones = [
+    zone("pickup-zone"),
+    zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }),
+  ];
+  const service = createParcelBookingsService({
+    clock: () => new Date("2026-11-24T12:00:00.000Z"),
+    repository: {
+      findServiceableParcelZones: async () => zones,
+      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
+      findActiveLgaInState: async ({ stateId, lgaId }) => ({ id: lgaId, stateId }),
+      createWithEvent: async () => { throw new Error("Assessment must not create a booking"); },
+      findApplicablePricingRules: async () => { throw new Error("Assessment must not evaluate pricing"); },
+    },
+  });
+
+  const result = await service.assessLocations({
+    input: {
+      pickup: point(3.5, 6.5),
+      destination: point(5.5, 6.5),
+      pickupStateId: "state-a",
+      pickupLgaId: "lga-a",
+      destinationStateId: "state-b",
+      destinationLgaId: "lga-b",
+    },
+  });
+
+  assert.deepEqual(result, {
+    assessmentOnly: true,
+    serviceable: true,
+    assessedAt: "2026-11-24T12:00:00.000Z",
+    pickup: { stateId: "state-a", lgaId: "lga-a", serviceZoneId: "pickup-zone" },
+    destination: { stateId: "state-b", lgaId: "lga-b", serviceZoneId: "destination-zone" },
+  });
+});
+
+test("address assessment rejects coordinates outside active parcel service zones", async () => {
+  const service = createParcelBookingsService({
+    repository: {
+      findServiceableParcelZones: async () => [zone("pickup-zone")],
+      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
+    },
+  });
+
+  await assert.rejects(
+    () => service.assessLocations({
+      input: { pickup: point(3.5, 6.5), destination: point(8, 8) },
+    }),
+    error => error.code === "SERVICE_ZONE_NOT_FOUND",
+  );
+});
+
+test("address assessment rejects State/LGA assertions that disagree with verified coordinate resolution", async () => {
+  const service = createParcelBookingsService({
+    repository: {
+      findServiceableParcelZones: async () => [
+        zone("pickup-zone"),
+        zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }),
+      ],
+      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
+      findActiveLgaInState: async ({ stateId, lgaId }) => ({ id: lgaId, stateId }),
+    },
+  });
+
+  await assert.rejects(
+    () => service.assessLocations({
+      input: {
+        pickup: point(3.5, 6.5),
+        destination: point(5.5, 6.5),
+        pickupStateId: "state-b",
+        pickupLgaId: "lga-b",
+      },
+    }),
+    error => error.code === "SENDER_GEOGRAPHY_MISMATCH",
+  );
+});
+
+test("address assessment fails closed when verified Nigerian boundary data is unavailable", async () => {
+  const service = createParcelBookingsService({
+    repository: {
+      findServiceableParcelZones: async () => [
+        zone("pickup-zone"),
+        zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }),
+      ],
+      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => null,
+    },
+  });
+
+  await assert.rejects(
+    () => service.assessLocations({
+      input: { pickup: point(3.5, 6.5), destination: point(5.5, 6.5) },
+    }),
+    error => error.code === "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
+  );
+});
