@@ -61,9 +61,14 @@ test("flags unmatched OSGOF edges whose midpoint lies inside another LGA polygon
 
 test("detects unmatched edges coincident with differently segmented neighbouring LGA boundaries",()=>{
   const input=fixtures();
+  input.osgof.features=input.osgof.features.filter(f=>f.properties.adm1nm!=="Adamawa");
   input.osgof.features.push({
-    type:"Feature",id:"adjacent-lga",properties:{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-adjacent"},
-    geometry:{type:"Polygon",coordinates:[[[1,0],[2,0],[2,1],[1,1],[1,0.4],[1,0]]]},
+    type:"Feature",id:"adamawa-west",properties:{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-west"},
+    geometry:{type:"Polygon",coordinates:[[[0,0],[0.5,0],[0.5,1],[0,1],[0,0]]]},
+  });
+  input.osgof.features.push({
+    type:"Feature",id:"adjacent-lga",properties:{adm1nm:"Adamawa",adm1cd:"NGA0",adm2cd:"LGA-east"},
+    geometry:{type:"Polygon",coordinates:[[[0.5,0],[1,0],[1,1],[0.5,1],[0.5,0.4],[0.5,0]]]},
   });
   const report=buildNigeriaPolygonBoundaryLocalization(input);
   const topology=report.items.find(x=>x.state==="Adamawa").osgofTopology;
