@@ -33,6 +33,7 @@ test("committed OCHA COD-AB files match the repository integrity manifest", asyn
   assert.equal(lgas.features.length, 774);
   assert.ok(states.features.every(feature => feature.properties?.adm1_name && feature.properties?.adm1_pcode));
   assert.ok(lgas.features.every(feature => feature.properties?.adm2_name && feature.properties?.adm2_pcode && feature.properties?.adm1_name && feature.properties?.adm1_pcode));
+  assert.ok([...states.features, ...lgas.features].every(feature => ["Polygon", "MultiPolygon"].includes(feature.geometry?.type)));
 
   const stateByCode = new Map(states.features.map(feature => [feature.properties.adm1_pcode, feature.properties]));
   assert.equal(stateByCode.size, 37);
