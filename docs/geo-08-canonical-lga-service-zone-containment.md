@@ -20,7 +20,7 @@ A state-wide parcel zone may remain the operational fallback. It is not a substi
 
 - `ADMIN_BOUNDARY_VERIFICATION_REQUIRED`: no verified administrative dataset is available.
 - `APPROVED_IDENTITY_MAPPINGS_REQUIRED` and related resolver reasons: the dataset cannot be reconciled to the current canonical geography snapshot.
-- `SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL_LGA`: admin activation rejects a polygon not fully contained by its mapped canonical LGA.
+- `SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL`: admin activation rejects a polygon not fully contained by its mapped canonical LGA.
 - `SERVICE_ZONE_LGA_BOUNDARY_MISMATCH`: booking assessment rejects a legacy active zone whose full polygon is not contained by the resolved canonical LGA.
 - `CANONICAL_LGA_BOUNDARY_UNAVAILABLE` / `SERVICE_ZONE_LGA_BOUNDARY_MISMATCH`: readiness blockers.
 
