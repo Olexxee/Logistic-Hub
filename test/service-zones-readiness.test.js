@@ -40,7 +40,25 @@ function zone(id, options = {}) {
 function serviceFor(zones, globalPricingRules = []) {
   return createServiceZonesAdminService({
     clock: () => now,
-    prismaClient: { serviceZone: { findMany: async () => zones }, pricingRule: { findMany: async () => globalPricingRules } },
+    prismaClient: {
+      serviceZone: { findMany: async () => zones },
+      pricingRule: { findMany: async () => globalPricingRules },
+      administrativeBoundaryDataset: { findFirst: async () => ({
+        id: "verified-dataset", sourceVersion: "grid3-test-v1", verificationStatus: "VERIFIED",
+        verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
+      }) },
+      administrativeBoundaryFeature: { findMany: async ({ where }) => [
+        { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]} },
+        { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]} },
+      ] },
+      administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
+        { id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+      ] },
+      administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [
+        { id: "lga-map", datasetId: where.datasetId, featureId: "lga-feature", stateId: "state-1", lgaId: "lga-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+      ] },
+      state: { findMany: async () => [{ id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", isActive: true, country: { code: "NG" }, lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }] }] },
+    },
   });
 }
 
