@@ -168,6 +168,26 @@ test("parcel activation rejects an LGA zone that protrudes outside its state-wid
       availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] }] });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP", statusCode: 409 });
 });
+test("activation refuses to overlap a legacy active LGA zone outside its canonical boundary", async () => {
+  const f = fixture({
+    zoneActive: false,
+    lgaId: null,
+    boundaryGeoJson: square,
+    canonicalLgaBoundary: { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] },
+    overlappingZones: [{
+      id: "legacy-lga-zone", stateId: "state-1", lgaId: "lga-1", code: "LEGACY-LGA",
+      boundaryGeoJson: square,
+      state: { isActive: true, country: { isActive: true } },
+      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
+    }],
+  });
+  await assert.rejects(
+    f.service.setActive("zone-1", true, "admin-1"),
+    { code: "ACTIVE_ZONE_CANONICAL_LGA_INVALID", statusCode: 409 },
+  );
+  assert.equal(f.updateCalls, 0);
+});
+
 test("activation fails closed when verified canonical administrative boundaries are unavailable", async () => {
   const f = fixture({ zoneActive: false, lgaId: "lga-1", verifiedDataset: false });
   await assert.rejects(
