@@ -28,8 +28,8 @@ export function createHubPointsRouter({ prismaClient = prisma, authMiddleware = 
       message: "One or more fields are invalid.",
       details: parsed.error.issues.map(issue => ({ path: issue.path.join("."), message: issue.message })),
     } });
-    req[source] = parsed.data;
     if (source === "query") req.validatedQuery = parsed.data;
+    else req[source] = parsed.data;
     return next();
   };
 
