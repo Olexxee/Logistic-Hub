@@ -109,6 +109,7 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     pricingConfiguredAtZoneLevel: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.some(rule => rule.serviceZoneId === zone.id),
     corridorTariffRequiredForActivation: false,
     overlappingZoneIds: [],
+    ...(serviceType === "PARCEL_DELIVERY" && zone.lgaId ? { canonicalLgaContainment: "VALID", overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE" } : {}),
   };
 }
 
