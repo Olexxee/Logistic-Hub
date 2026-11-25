@@ -628,6 +628,17 @@ The HAT per-leg resolver is implemented in `src/modules/execution-readiness`. It
 - Do not run end-to-end acceptance against production using real tariff, payment or shipment mutations. Restore staging database reachability and deploy successfully before using staging for destructive or state-changing acceptance.
 
 
+
+### GEO-08 — Canonical LGA containment
+
+- LGA-specific parcel service-zone polygons are now checked against the full canonical LGA geometry from the latest verified administrative-boundary dataset.
+- Admin activation and readiness fail closed when canonical LGA containment cannot be proven; route-pricing coverage eligibility also respects this gate.
+- Parcel booking assessment repeats full-polygon containment so legacy active zones cannot serve coordinates from a polygon that spills outside its mapped LGA.
+- State-wide parcel zones remain operational fallbacks only; they do not replace canonical administrative boundaries.
+- Regression tests cover activation, readiness and booking-time rejection of protruding LGA polygons.
+- **Release gate remains open:** CI must execute successfully. Prior GitHub Actions attempts failed before runner allocation, so no test result has yet been established.
+- See [GEO-08 canonical LGA containment](docs/geo-08-canonical-lga-service-zone-containment.md).
+
 ## Session checkpoint — 24 November 2026
 
 ### Booking address assessment
