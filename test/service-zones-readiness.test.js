@@ -37,7 +37,7 @@ function zone(id, options = {}) {
   };
 }
 
-function serviceFor(zones, globalPricingRules = []) {
+function serviceFor(zones, globalPricingRules = [], canonicalLgaBoundary = {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]}) {
   return createServiceZonesAdminService({
     clock: () => now,
     prismaClient: {
@@ -48,8 +48,8 @@ function serviceFor(zones, globalPricingRules = []) {
         verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
       }) },
       administrativeBoundaryFeature: { findMany: async ({ where }) => [
-        { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]} },
-        { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]} },
+        { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalLgaBoundary },
+        { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: canonicalLgaBoundary },
       ] },
       administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
         { id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
@@ -97,6 +97,15 @@ test("readiness allows a contained LGA parcel zone and state-wide fallback", asy
   assert.equal(result.overlapWarnings.length, 0);
   assert.equal(result.summary.bookingReadyZones, 2);
 });
+test("readiness blocks an LGA zone whose full polygon crosses the canonical LGA boundary", async () => {
+  const canonical = { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] };
+  const result = await serviceFor([zone("protruding-zone")], [], canonical).listReadiness();
+  assert.equal(result.zones[0].canonicalLgaContainment.status, "OUTSIDE_CANONICAL_LGA");
+  assert.equal(result.zones[0].blockers.includes("SERVICE_ZONE_LGA_BOUNDARY_MISMATCH"), true);
+  assert.equal(result.zones[0].bookingReady, false);
+  assert.equal(result.zones[0].zoneActivationReady, false);
+});
+
 test("readiness treats overlap as a warning when one zone has no effective service availability", async () => {
   const result = await serviceFor([zone("zone-a"), zone("zone-b", { boundaryGeoJson: squareOverlap, availability: false })]).listReadiness();
   assert.equal(result.overlapWarnings[0].severity, "WARNING");
