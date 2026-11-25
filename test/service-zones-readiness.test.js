@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServiceZonesAdminService } from "../src/modules/geography/service-zones.admin.service.js";
-import { serviceZoneBoundariesOverlap } from "../src/modules/geography/geojson-boundary.js";
+import { serviceZoneBoundariesOverlap, serviceZoneBoundaryContainsValidated } from "../src/modules/geography/geojson-boundary.js";
 
 const now = new Date("2026-11-09T12:00:00.000Z");
 const squareA = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
@@ -22,6 +22,28 @@ test("boundary overlap detection respects a containing polygon hole", () => {
   ] };
   const insideHole = { type: "Polygon", coordinates: [[[4.5, 7.5], [5.5, 7.5], [5.5, 8.5], [4.5, 8.5], [4.5, 7.5]]] };
   assert.equal(serviceZoneBoundariesOverlap(withHole, insideHole), false);
+});
+
+test("canonical containment respects concavity, holes and MultiPolygon components", () => {
+  const concave = { type: "Polygon", coordinates: [[[3, 6], [5, 6], [5, 7], [4, 7], [4, 8], [3, 8], [3, 6]]] };
+  const insideConcaveArm = { type: "Polygon", coordinates: [[[3.2, 7.2], [3.8, 7.2], [3.8, 7.8], [3.2, 7.8], [3.2, 7.2]]] };
+  const inConcaveNotch = { type: "Polygon", coordinates: [[[4.2, 7.2], [4.8, 7.2], [4.8, 7.8], [4.2, 7.8], [4.2, 7.2]]] };
+  assert.equal(serviceZoneBoundaryContainsValidated(concave, insideConcaveArm), true);
+  assert.equal(serviceZoneBoundaryContainsValidated(concave, inConcaveNotch), false);
+
+  const withHole = { type: "Polygon", coordinates: [
+    [[3, 6], [7, 6], [7, 10], [3, 10], [3, 6]],
+    [[4, 7], [6, 7], [6, 9], [4, 9], [4, 7]],
+  ] };
+  const insideHole = { type: "Polygon", coordinates: [[[4.5, 7.5], [5.5, 7.5], [5.5, 8.5], [4.5, 8.5], [4.5, 7.5]]] };
+  assert.equal(serviceZoneBoundaryContainsValidated(withHole, insideHole), false);
+
+  const multi = { type: "MultiPolygon", coordinates: [
+    [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]],
+    [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]],
+  ] };
+  const inSecondComponent = { type: "Polygon", coordinates: [[[5.2, 6.2], [5.8, 6.2], [5.8, 6.8], [5.2, 6.8], [5.2, 6.2]]] };
+  assert.equal(serviceZoneBoundaryContainsValidated(multi, inSecondComponent), true);
 });
 
 function zone(id, options = {}) {
