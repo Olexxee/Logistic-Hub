@@ -7,6 +7,12 @@ on:
       - "scripts/download-ocha-nigeria-cod-ab.js"
       - "test/ocha-nigeria-cod-ab-download.test.js"
       - "test/ocha-nigeria-cod-ab-reference-integrity.test.js"
+      - "src/modules/geography/nigeria-polygon-boundary-localization.js"
+      - "src/modules/geography/nigeria-state-polygon-overlay.js"
+      - "scripts/localize-nigeria-priority-state-boundaries.js"
+      - "scripts/overlay-nigeria-state-boundaries.js"
+      - "test/nigeria-polygon-boundary-localization.test.js"
+      - "test/nigeria-state-polygon-overlay.test.js"
       - "docs/ocha-nigeria-cod-ab-acquisition.md"
       - "package.json"
       - "package-lock.json"
@@ -35,3 +41,20 @@ jobs:
         run: npm run test:nigeria-ocha-cod-ab-download
       - name: Verify committed OCHA files against pinned manifest
         run: npm run test:nigeria-ocha-cod-ab-reference
+      - name: Test sampled boundary discrepancy localization
+        run: npm run test:nigeria-polygon-boundary-localization
+      - name: Test full State polygon overlays
+        run: npm run test:nigeria-state-polygon-overlay
+      - name: Generate all-State polygon overlay review evidence
+        run: node scripts/overlay-nigeria-state-boundaries.js --output=nigeria-all-state-polygon-overlay.json
+      - name: Localize priority State boundary discrepancies
+        run: node scripts/localize-nigeria-priority-state-boundaries.js --states=Delta,Rivers,Adamawa,Sokoto,Zamfara --threshold=1000 --output=nigeria-priority-state-boundary-localization.json
+      - name: Upload polygon review evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: nigeria-state-boundary-review-evidence
+          path: |
+            nigeria-all-state-polygon-overlay.json
+            nigeria-priority-state-boundary-localization.json
+          if-no-files-found: error
+          retention-days: 14
