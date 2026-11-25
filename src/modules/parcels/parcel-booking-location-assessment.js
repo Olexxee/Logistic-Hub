@@ -4,7 +4,7 @@ import {
   prepareNigeriaAdministrativeBoundaries,
   resolveNigeriaAdministrativePoint,
 } from "../geography/nigeria-administrative-coordinate-resolution.js";
-import { nigeriaCanonicalGeographySnapshotDigest } from "../geography/nigeria-boundary-attestation.js";
+import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 
 /**
  * Resolves both booking endpoints using the same authoritative checks used by
@@ -46,9 +46,10 @@ export async function assessParcelBookingLocations({ db, input, now }) {
       "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
     );
   }
-  const expectedCanonicalSnapshotKey = nigeriaCanonicalGeographySnapshotDigest({
-    canonicalStates: snapshot.canonicalStates,
-  });
+  // Must match the canonical snapshot key used by the identity-mapping and
+  // attestation workflows. Operational isActive flags are not identity keys.
+  const expectedCanonicalSnapshotKey =
+    `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
   const preparedAdministrativeBoundaries = prepareNigeriaAdministrativeBoundaries({
     ...snapshot,
     expectedCanonicalSnapshotKey,
