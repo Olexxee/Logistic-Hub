@@ -4,7 +4,7 @@ import { createServiceZonesAdminService } from "../src/modules/geography/service
 
 const now = new Date("2026-10-31T12:00:00.000Z");
 const square = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
-const canonicalLgaBoundary = {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]};
+const worldBoundary = {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]};
 const overlappingSquare = { type: "Polygon", coordinates: [[[3.5, 6.5], [4.5, 6.5], [4.5, 7.5], [3.5, 7.5], [3.5, 6.5]]] };
 
 function fixture({
@@ -15,7 +15,7 @@ function fixture({
   boundaryGeoJson = square,
   pricingRules = [{ id: "pricing-1", serviceZoneId: "zone-1" }],
   overlappingZones = [],
-  canonicalLgaBoundary = canonicalLgaBoundary,
+  canonicalLgaBoundary = worldBoundary,
 } = {}) {
   const zone = {
     id: "zone-1", stateId: "state-1", lgaId, code: "ZONE1", name: "Central Zone", isActive: zoneActive,
