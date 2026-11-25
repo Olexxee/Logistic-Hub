@@ -12,7 +12,8 @@ A state-wide parcel zone may remain the operational fallback. It is not a substi
 - Activation fails closed when the dataset is missing, unverified, has incomplete or stale canonical identity mappings, or does not contain the mapped LGA.
 - Full polygon containment is evaluated with polygon-clipping area difference. This covers concave polygons, holes and MultiPolygon components rather than relying on vertices or sample points.
 - Readiness exposes `canonicalLgaContainment` and blocks LGA zones that are unavailable or outside their canonical LGA.
-- Route-pricing coverage eligibility is false when canonical LGA containment is not valid.
+- Route-pricing coverage eligibility and draft route-option eligibility are false when canonical LGA containment is not valid.
+- Activating a zone also checks overlapping active LGA parcel zones. A legacy active LGA zone that fails canonical containment blocks the new activation until corrected or deactivated.
 - Parcel booking assessment repeats the whole-polygon containment check against the same verified snapshot, in addition to resolving the pickup and destination coordinates to canonical State/LGA identities. This protects against legacy active zones that predate the activation gate.
 - State-wide zones without an LGA assignment are not subjected to LGA polygon containment, but still require valid operational boundaries and the existing State/overlap checks.
 
