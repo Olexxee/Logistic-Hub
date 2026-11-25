@@ -37,6 +37,21 @@ function assertPolygonGeometry(feature) {
 test("committed OCHA COD-AB files match the repository integrity manifest", async () => {
   const manifest = JSON.parse(await readFile(resolve(directory, "manifest.json"), "utf8"));
   assert.equal(manifest.repositoryIntegrity.fileBytesVerified, true);
+  assert.deepEqual(manifest.repositoryIntegrity.structuralChecks, {
+    stateCount: 37,
+    uniqueStateNames: true,
+    uniqueStatePCodes: true,
+    singleCountryPCode: "NG",
+    lgaCount: 774,
+    uniqueLgaPCodes: true,
+    allLgaParentPCodesResolve: true,
+    allLgaParentNamesMatch: true,
+    allLgaCountryPCodesMatch: true,
+    polygonAndMultiPolygonOnly: true,
+    wgs84CoordinateRangesValid: true,
+    allRingsClosed: true,
+    allRingsNonZeroArea: true,
+  });
   assert.ok([true, false].includes(manifest.repositoryIntegrity.historicalAcquisitionManifestPresent));
   assert.ok([true, "NOT_VERIFIABLE_FROM_COMMITTED_ARTIFACTS"].includes(manifest.repositoryIntegrity.twoCompleteContentCapturesMatch));
 
