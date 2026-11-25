@@ -1,6 +1,8 @@
 import { createServiceZonesAdminRepository } from "./service-zones.admin.repository.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
 import { validateServiceZoneBoundary, serviceZoneBoundariesOverlapValidated, serviceZoneBoundaryContainsValidated } from "./geojson-boundary.js";
+import { prepareNigeriaAdministrativeBoundaries } from "./nigeria-administrative-coordinate-resolution.js";
+import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
@@ -35,11 +37,45 @@ function isPermittedNestedParcelOverlap(first, second, serviceType) {
     serviceZoneBoundaryContainsValidated(statewide.boundaryGeoJson, specific.boundaryGeoJson));
 }
 
+async function loadCanonicalAdministrativeBoundaries(repository) {
+  const snapshot = await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
+  if (!snapshot) return { status: "unavailable", reason: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED" };
+  return prepareNigeriaAdministrativeBoundaries({
+    ...snapshot,
+    expectedCanonicalSnapshotKey: `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`,
+  });
+}
+
+function canonicalLgaContainment(zone, prepared) {
+  if (!zone.lgaId) return { valid: true, status: "NOT_APPLICABLE" };
+  if (prepared?.status !== "ready") {
+    return { valid: false, status: "UNAVAILABLE", reason: prepared?.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE" };
+  }
+  const canonicalLga = prepared.lgas.find(item => item.lgaId === zone.lgaId);
+  if (!canonicalLga || canonicalLga.stateId !== zone.stateId) {
+    return { valid: false, status: "MAPPING_MISMATCH", reason: "CANONICAL_LGA_MAPPING_MISMATCH" };
+  }
+  const contained = serviceZoneBoundaryContainsValidated(canonicalLga.geometry, zone.boundaryGeoJson);
+  return {
+    valid: contained,
+    status: contained ? "VALID" : "OUTSIDE_CANONICAL_LGA",
+    reason: contained ? null : "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL",
+  };
+}
+
 async function assertServiceActivationReady({ repository, zone, serviceType, now, availabilityOverride }) {
   const boundary = validateServiceZoneBoundary(zone.boundaryGeoJson);
   if (!boundary.valid) {
     throw conflict(zone.boundaryGeoJson == null ? "BOUNDARY_MISSING" : "BOUNDARY_INVALID",
       zone.boundaryGeoJson == null ? "A valid service-zone boundary must be saved before activation." : "The service-zone boundary is invalid: " + boundary.issues.join(" "));
+  }
+  if (serviceType === "PARCEL_DELIVERY" && zone.lgaId) {
+    const canonical = canonicalLgaContainment(zone, await loadCanonicalAdministrativeBoundaries(repository));
+    if (!canonical.valid) {
+      throw conflict(canonical.reason, canonical.status === "UNAVAILABLE"
+        ? "Verified canonical administrative boundaries are required before activating an LGA parcel zone."
+        : "The entire parcel service-zone boundary must lie inside its mapped canonical LGA boundary.");
+    }
   }
   const availability = availabilityOverride ?? zone.availability.find(item => item.serviceType === serviceType);
   if (!availabilityIsEffective(availability, now)) {
@@ -116,6 +152,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         read.listReadiness({ serviceType, now }),
         read.listGlobalPricingRules({ serviceType, now }),
       ]);
+      const canonicalBoundaries = serviceType === "PARCEL_DELIVERY" && zones.some(zone => zone.lgaId)
+        ? await loadCanonicalAdministrativeBoundaries(read)
+        : null;
       const assessed = zones.map(zone => {
         let boundary;
         if (zone.boundaryGeoJson == null) boundary = { status: "MISSING", issues: ["A service-zone boundary has not been configured."] };
@@ -133,6 +172,14 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         if (!geographyActive) blockers.push("GEOGRAPHY_INACTIVE");
         if (boundary.status === "MISSING") blockers.push("BOUNDARY_MISSING");
         if (boundary.status === "INVALID") blockers.push("BOUNDARY_INVALID");
+        const canonicalContainment = serviceType === "PARCEL_DELIVERY" && zone.lgaId
+          ? canonicalLgaContainment(zone, canonicalBoundaries)
+          : { valid: true, status: "NOT_APPLICABLE" };
+        if (!canonicalContainment.valid) {
+          blockers.push(canonicalContainment.status === "UNAVAILABLE"
+            ? "CANONICAL_LGA_BOUNDARY_UNAVAILABLE"
+            : "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH");
+        }
         if (!availabilityEffective) blockers.push("SERVICE_AVAILABILITY_INACTIVE");
         if (serviceType !== "PARCEL_DELIVERY" && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
         return {
@@ -140,6 +187,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           state: { id: zone.state.id, code: zone.state.code, name: zone.state.name },
           lga: zone.lga ? { id: zone.lga.id, code: zone.lga.code, name: zone.lga.name } : null,
           isActive: zone.isActive, geographyActive, boundary,
+          canonicalLgaContainment: canonicalContainment,
           availability: availability ? { isEnabled: availability.isEnabled, startsAt: availability.startsAt, endsAt: availability.endsAt, effective: availabilityEffective } : null,
           pricingConfigured, enabledDriverCoverageCount,
           bookingReady: blockers.length === 0,
