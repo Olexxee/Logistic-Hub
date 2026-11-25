@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 const directory = resolve(process.cwd(), "data/reference/nigeria/ocha-cod-ab");
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const normalize = value => String(value ?? "").normalize("NFKD")
-  .replace(/[\\u0300-\\u036f]/g, "").trim().toLowerCase().replace(/\\s+/g, " ");
+  .replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
 
 test("committed OCHA COD-AB files match the repository integrity manifest", async () => {
   const manifest = JSON.parse(await readFile(resolve(directory, "manifest.json"), "utf8"));
