@@ -1,5 +1,6 @@
 import { ConflictError, ValidationError } from "../../shared/http/app-error.js";
 import { prepareServiceZoneBoundaries, resolveServiceZoneForPoint } from "../geography/service-zone-resolution.js";
+import { serviceZoneBoundaryContainsValidated } from "../geography/geojson-boundary.js";
 import {
   prepareNigeriaAdministrativeBoundaries,
   resolveNigeriaAdministrativePoint,
@@ -87,6 +88,16 @@ export async function assessParcelBookingLocations({ db, input, now }) {
     }
     if (zone.lga?.id && zone.lga.id !== resolved.lgaId) {
       throw new ConflictError("The " + label.toLowerCase() + " service zone is assigned to a different LGA than the coordinate.", "SERVICE_ZONE_LGA_MISMATCH");
+    }
+    if (zone.lga?.id) {
+      const canonicalLga = preparedAdministrativeBoundaries.lgas.find(item => item.lgaId === zone.lga.id);
+      if (!canonicalLga || canonicalLga.stateId !== zone.state?.id ||
+          !serviceZoneBoundaryContainsValidated(canonicalLga.geometry, zone.boundaryGeoJson)) {
+        throw new ConflictError(
+          "The " + label.toLowerCase() + " parcel service-zone boundary is not fully contained by its verified canonical LGA boundary.",
+          "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH",
+        );
+      }
     }
   }
   assertZoneAdministrativeConsistency(pickupZone, pickupAdministrativeLocation, "Pickup");
