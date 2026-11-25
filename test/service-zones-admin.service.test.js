@@ -16,6 +16,7 @@ function fixture({
   pricingRules = [{ id: "pricing-1", serviceZoneId: "zone-1" }],
   overlappingZones = [],
   canonicalLgaBoundary = worldBoundary,
+  verifiedDataset = true,
 } = {}) {
   const zone = {
     id: "zone-1", stateId: "state-1", lgaId, code: "ZONE1", name: "Central Zone", isActive: zoneActive,
@@ -43,10 +44,10 @@ function fixture({
         return upsertedAvailability;
       },
     },
-    administrativeBoundaryDataset: { findFirst: async () => ({
+    administrativeBoundaryDataset: { findFirst: async () => verifiedDataset ? ({
       id: "verified-dataset", sourceVersion: "grid3-test-v1", verificationStatus: "VERIFIED",
       verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
-    }) },
+    }) : null },
     administrativeBoundaryFeature: { findMany: async ({ where }) => [
       { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalLgaBoundary },
       { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: canonicalLgaBoundary },
@@ -167,6 +168,16 @@ test("parcel activation rejects an LGA zone that protrudes outside its state-wid
       availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] }] });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP", statusCode: 409 });
 });
+test("activation fails closed when verified canonical administrative boundaries are unavailable", async () => {
+  const f = fixture({ zoneActive: false, lgaId: "lga-1", verifiedDataset: false });
+  await assert.rejects(
+    f.service.setActive("zone-1", true, "admin-1"),
+    { code: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED", statusCode: 409 },
+  );
+  assert.equal(f.updateCalls, 0);
+  assert.equal(f.auditEvents.length, 0);
+});
+
 test("activation rejects an LGA parcel zone that crosses its canonical administrative LGA boundary", async () => {
   const f = fixture({
     zoneActive: false,
