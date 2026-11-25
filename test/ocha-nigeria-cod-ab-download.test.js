@@ -39,6 +39,38 @@ test("OCHA layer metadata requires polygon geometry and all identity fields", ()
   assert.throws(() => buildOchaLayerSnapshot({ ...metadata, fields: metadata.fields.slice(0, 2) }, stateSource), /required field/);
 });
 
+test("published COD-AB *_name fields are accepted without rewriting source properties", () => {
+  const publishedStateSource = {
+    ...stateSource,
+    requiredFields: ["adm1_en", "adm1_pcode", "adm0_pcode"],
+  };
+  const publishedMetadata = {
+    ...metadata,
+    fields: [
+      { name: "fid", type: "esriFieldTypeOID" },
+      { name: "adm1_name", type: "esriFieldTypeString" },
+      { name: "adm1_pcode", type: "esriFieldTypeString" },
+      { name: "adm0_pcode", type: "esriFieldTypeString" },
+    ],
+  };
+  const snapshot = buildOchaLayerSnapshot(publishedMetadata, publishedStateSource);
+  assert.equal(snapshot.resolvedFields.adm1_en, "adm1_name");
+
+  const state = feature({ fid: 1, adm1_name: "Osun", adm1_pcode: "NG030", adm0_pcode: "NG" });
+  const stateIndex = buildOchaStateIndex([state], publishedStateSource, "fid");
+  assert.equal(stateIndex.get("NG030").name, "Osun");
+
+  const publishedLgaSource = {
+    ...lgaSource,
+    requiredFields: ["adm2_en", "adm2_pcode", "adm1_en", "adm1_pcode", "adm0_pcode"],
+  };
+  const lga = feature({
+    fid: 9, adm2_name: "Ife Central", adm2_pcode: "NG030001",
+    adm1_name: "Osun", adm1_pcode: "NG030", adm0_pcode: "NG",
+  });
+  assert.equal(validateOchaFeatures([lga], publishedLgaSource, "fid", ["9"], stateIndex).size, 1);
+});
+
 test("State features require unique non-empty P-codes and polygon geometry", () => {
   const valid = feature({ fid: 1, adm1_en: "Osun", adm1_pcode: "NG030", adm0_pcode: "NG" });
   assert.equal(validateOchaFeatures([valid], stateSource, "fid", ["1"]).size, 1);
