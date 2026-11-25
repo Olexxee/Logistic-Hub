@@ -4,6 +4,7 @@ import { createServiceZonesAdminService } from "../src/modules/geography/service
 
 const now = new Date("2026-10-31T12:00:00.000Z");
 const square = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
+const canonicalLgaBoundary = {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]};
 const overlappingSquare = { type: "Polygon", coordinates: [[[3.5, 6.5], [4.5, 6.5], [4.5, 7.5], [3.5, 7.5], [3.5, 6.5]]] };
 
 function fixture({
@@ -14,6 +15,7 @@ function fixture({
   boundaryGeoJson = square,
   pricingRules = [{ id: "pricing-1", serviceZoneId: "zone-1" }],
   overlappingZones = [],
+  canonicalLgaBoundary = ${JSON.stringify(world)},
 } = {}) {
   const zone = {
     id: "zone-1", stateId: "state-1", lgaId, code: "ZONE1", name: "Central Zone", isActive: zoneActive,
@@ -46,8 +48,8 @@ function fixture({
       verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
     }) },
     administrativeBoundaryFeature: { findMany: async ({ where }) => [
-      { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]} },
-      { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]} },
+      { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalLgaBoundary },
+      { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: canonicalLgaBoundary },
     ] },
     administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
       { id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
@@ -165,6 +167,21 @@ test("parcel activation rejects an LGA zone that protrudes outside its state-wid
       availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] }] });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP", statusCode: 409 });
 });
+test("activation rejects an LGA parcel zone that crosses its canonical administrative LGA boundary", async () => {
+  const f = fixture({
+    zoneActive: false,
+    lgaId: "lga-1",
+    boundaryGeoJson: square,
+    canonicalLgaBoundary: { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] },
+  });
+  await assert.rejects(
+    f.service.setActive("zone-1", true, "admin-1"),
+    { code: "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL_LGA", statusCode: 409 },
+  );
+  assert.equal(f.updateCalls, 0);
+  assert.equal(f.auditEvents.length, 0);
+});
+
 test("successful activation records the service-specific readiness snapshot", async () => {
   const f = fixture({ zoneActive: false });
   const result = await f.service.setActive("zone-1", true, "admin-1");
