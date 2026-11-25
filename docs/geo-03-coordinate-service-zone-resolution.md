@@ -47,7 +47,7 @@ Required before operational rollout:
 - Run staging booking tests with a valid boundary and a mismatched client hint.
 - Confirm the customer frontend handles the new conflict codes and does not present a client-selected zone as authoritative.
 
-## Known limits / follow-up
+## GEO-08 implementation boundary\n\nThe current implementation enforces point-level State/LGA consistency during booking assessment and permits nested operational zones only when the LGA zone is contained by its state-wide operational fallback. Whole-polygon containment against the verified canonical LGA feature remains a required follow-up before declaring the hierarchy fully audited. Do not treat operational polygon nesting as proof of canonical LGA containment.\n\n## Known limits / follow-up
 
 - The first implementation evaluates candidate boundaries in application memory and validates each candidate geometry once per booking request. This is appropriate as a controlled initial implementation, not a claim of unlimited spatial-query scale. Record zone count, boundary vertex count and resolution latency in staging before broad rollout.
 - Cross-record overlaps are detected at request time through multiple matches rather than prevented during Admin boundary updates. A future Admin-side overlap audit should identify conflicting zone pairs before activation.

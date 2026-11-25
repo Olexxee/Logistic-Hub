@@ -200,24 +200,39 @@ test("sender State and LGA assertions must match coordinate-resolved geography",
   assert.equal(result.booking.pickupServiceZoneId, "pickup-zone");
 });
 
-test("sender geography rejects State mismatch and explicit ServiceZone LGA mismatch", async () => {
+test("sender State/LGA assertions are still checked against canonical coordinate identity", async () => {
   const base = {
     findByIdempotencyKey: async () => null,
-    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-actual" }, lga: { id: "lga-actual" } }],
+    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: { id: "lga-a" } }],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findActiveLgaInState: async assertion => ({ id: assertion.lgaId, stateId: assertion.stateId }),
     findApplicablePricingRules: async () => [],
   };
   const service = createParcelBookingsService({ repository: base });
   const makeInput = (stateId, lgaId) => ({
-    pickupStateId: stateId, pickupLgaId: lgaId,
-    destinationStateId: stateId, destinationLgaId: lgaId,
+    pickupStateId: stateId, pickupLgaId: lgaId, destinationStateId: stateId, destinationLgaId: lgaId,
     pickupAddress: "Test address", pickup: { latitude: 6.5, longitude: 3.5 },
     destinationAddress: "Test address", destination: { latitude: 6.5, longitude: 3.5 },
     recipientName: "Recipient", recipientPhone: "+2348000000000", parcelCategory: "documents", parcelSize: "small",
   });
-  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-state-mismatch", input: makeInput("state-forged", "lga-actual") }), error => error.code === "SENDER_GEOGRAPHY_MISMATCH");
-  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-lga-mismatch", input: makeInput("state-actual", "lga-other") }), error => error.code === "SENDER_GEOGRAPHY_MISMATCH");
+  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-state-mismatch", input: makeInput("state-forged", "lga-a") }), error => error.code === "SENDER_GEOGRAPHY_MISMATCH");
+  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-lga-mismatch", input: makeInput("state-a", "lga-other") }), error => error.code === "SENDER_GEOGRAPHY_MISMATCH");
+});
+
+test("LGA-specific service zone must agree with the verified coordinate LGA", async () => {
+  const service = createParcelBookingsService({ repository: {
+    findByIdempotencyKey: async () => null,
+    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: { id: "lga-other" } }],
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
+    findApplicablePricingRules: async () => [],
+  } });
+  const input = {
+    pickupAddress: "Test address", pickup: { latitude: 6.5, longitude: 3.5 },
+    destinationAddress: "Test address", destination: { latitude: 6.5, longitude: 3.5 },
+    recipientName: "Recipient", recipientPhone: "+2348000000000", parcelCategory: "documents", parcelSize: "small",
+  };
+  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-zone-lga-mismatch", input }),
+    error => error.code === "SERVICE_ZONE_LGA_MISMATCH");
 });
 
 test("sender LGA must be an active Nigerian LGA belonging to the submitted State", async () => {

@@ -34,7 +34,7 @@ Give Admin a read-only operational audit before enabling parcel service in a zon
 - Polygon holes are respected for containment checks.
 - The readiness endpoint is a diagnostic preflight. GEO-03 booking-time resolution remains authoritative and independently fails closed on multiple matching zones.
 
-## Environment
+## GEO-08 nested parcel-zone rule\n\nFor `PARCEL_DELIVERY`, a same-State LGA-specific zone may overlap its state-wide fallback only when its full operational polygon is contained by the state-wide polygon. LGA-specific wins at booking resolution; same-level, cross-State and protruding overlaps remain blocking. The canonical LGA reference polygon is still required for whole-polygon geographic attestation and is not inferred from the ServiceZone relation.\n\n## Environment
 
 No new environment variable or package is introduced in GEO-04. The Maps browser key and backend Maps provider keys remain as documented in GEO-02/GEO-03. A regression test now compares every runtime key in `src/config/env.js` against backend `.env.example` so future configuration changes cannot silently omit required entries.
 
