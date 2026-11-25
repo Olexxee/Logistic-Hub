@@ -34,7 +34,6 @@ export function nigeriaCanonicalGeographySnapshotDigest({ canonicalStates = [] }
     countryCode: state.country?.code ?? null,
     code: state.code,
     name: state.name,
-    isActive: state.isActive,
     lgas: (state.lgas ?? []).map(lga => ({
       id: lga.id,
       stateId: lga.stateId,
@@ -136,8 +135,8 @@ export function buildNigeriaBoundaryAttestationReport({
   if (lgas.length !== expected.lgas) findings.push({ code: "LGA_FEATURE_COUNT_MISMATCH", expected: expected.lgas, actual: lgas.length });
   if (canonicalStates.length !== expected.states) findings.push({ code: "CANONICAL_STATE_COUNT_MISMATCH", expected: expected.states, actual: canonicalStates.length });
   if (canonicalLgas.length !== expected.lgas) findings.push({ code: "CANONICAL_LGA_COUNT_MISMATCH", expected: expected.lgas, actual: canonicalLgas.length });
-  const inactiveStates = canonicalStates.filter(state => state.isActive !== true);
-  if (inactiveStates.length) findings.push({ code: "CANONICAL_STATES_NOT_ALL_ACTIVE", stateIds: inactiveStates.map(state => state.id) });
+  // Administrative identity integrity is independent of operational activation.
+  // Service availability is enforced by service-zone configuration, not this attestation.
 
   const stateMappingReport = buildNigeriaBoundaryIdentityMappingReport({
     dataset, features: rows, stateMappings, lgaMappings, canonicalStates, canonicalLgas,
