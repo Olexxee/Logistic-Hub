@@ -154,3 +154,23 @@ test("canonical geography snapshot digest changes when canonical identity data c
     original,
   );
 });
+
+test("inactive canonical States do not block administrative boundary attestation", () => {
+  const input = fixture();
+  input.canonicalStates[0].isActive = false;
+  const report = buildNigeriaBoundaryAttestationReport(input);
+  assert.equal(report.outcome, "READY_FOR_HUMAN_ATTESTATION");
+  assert.equal(report.findings.length, 0);
+});
+
+test("canonical geography identity digest is independent of operational State activation", () => {
+  const canonicalStates = [{
+    id: "state-1", countryId: "country-ng", country: { code: "NG" },
+    code: "NG-OS", name: "Osun", isActive: true,
+    lgas: [{ id: "lga-1", stateId: "state-1", code: "NG001001", name: "Ife Central" }],
+  }];
+  const original = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  const deactivated = structuredClone(canonicalStates);
+  deactivated[0].isActive = false;
+  assert.equal(nigeriaCanonicalGeographySnapshotDigest({ canonicalStates: deactivated }), original);
+});
