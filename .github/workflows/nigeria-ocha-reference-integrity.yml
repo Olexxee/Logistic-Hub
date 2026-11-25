@@ -1,0 +1,37 @@
+name: Nigeria OCHA COD-AB reference integrity
+
+on:
+  pull_request:
+    paths:
+      - "data/reference/nigeria/ocha-cod-ab/**"
+      - "scripts/download-ocha-nigeria-cod-ab.js"
+      - "test/ocha-nigeria-cod-ab-download.test.js"
+      - "test/ocha-nigeria-cod-ab-reference-integrity.test.js"
+      - "docs/ocha-nigeria-cod-ab-acquisition.md"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/nigeria-ocha-reference-integrity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-ocha-reference:
+    name: Verify committed OCHA COD-AB source integrity and schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Test OCHA acquisition schema compatibility
+        run: npm run test:nigeria-ocha-cod-ab-download
+      - name: Verify committed OCHA files against pinned manifest
+        run: npm run test:nigeria-ocha-cod-ab-reference
