@@ -17,6 +17,23 @@ export function stableStringify(value) {
   return JSON.stringify(value);
 }
 const sha256 = value => createHash("sha256").update(value).digest("hex");
+
+// The committed COD-AB snapshot uses *_name fields. Some ArcGIS revisions
+// expose equivalent *_en fields; accept either without rewriting source data.
+const FIELD_ALIASES = Object.freeze({
+  adm1_en: ["adm1_en", "adm1_name"],
+  adm2_en: ["adm2_en", "adm2_name"],
+});
+function resolveFieldName(field, availableFields) {
+  return (FIELD_ALIASES[field] ?? [field]).find(candidate => availableFields.has(candidate.toLowerCase())) ?? null;
+}
+function readSourceProperty(properties, field) {
+  for (const candidate of FIELD_ALIASES[field] ?? [field]) {
+    const value = properties?.[candidate];
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
+}
 const normalizeIds = (ids, key) => {
   if (!Array.isArray(ids) || !ids.length) throw new Error(`${key}: empty or invalid ObjectID inventory.`);
   const values = ids.map(String);
@@ -31,7 +48,10 @@ export function buildOchaLayerSnapshot(metadata, source) {
   if (!objectIdField) throw new Error(`${source.key}: OCHA layer has no ObjectID field.`);
   if (metadata.geometryType !== "esriGeometryPolygon") throw new Error(`${source.key}: expected polygon geometry.`);
   const fields = new Set((metadata.fields ?? []).map(field => field.name?.toLowerCase()));
-  for (const field of source.requiredFields) if (!fields.has(field.toLowerCase())) throw new Error(`${source.key}: required field ${field} is missing.`);
+  const resolvedFields = Object.fromEntries(source.requiredFields.map(field => [field, resolveFieldName(field, fields)]));
+  for (const [field, resolved] of Object.entries(resolvedFields)) {
+    if (!resolved) throw new Error(source.key + ": required field " + field + " (or its documented alias) is missing.");
+  }
   const snapshot = {
     id: metadata.id ?? source.layerId,
     name: metadata.name ?? null,
@@ -39,6 +59,7 @@ export function buildOchaLayerSnapshot(metadata, source) {
     objectIdField,
     spatialReference: metadata.spatialReference ?? null,
     fields: metadata.fields ?? [],
+    resolvedFields,
     maxRecordCount: metadata.maxRecordCount ?? null,
     advancedQueryCapabilities: metadata.advancedQueryCapabilities ?? null,
   };
@@ -54,8 +75,8 @@ export function validateOchaFeatures(features, source, objectIdField, expectedId
   const codes = new Set();
   for (const feature of features) {
     const properties = feature.properties ?? {};
-    const name = properties[source.nameField];
-    const code = properties[source.codeField];
+    const name = readSourceProperty(properties, source.nameField);
+    const code = readSourceProperty(properties, source.codeField);
     const parentCode = properties[source.parentCodeField];
     if (typeof name !== "string" || !name.trim()) throw new Error(`${source.key}: feature has no administrative name.`);
     if (typeof code !== "string" || !code.trim() || codes.has(code)) throw new Error(`${source.key}: missing or duplicate P-code ${code ?? ""}.`);
@@ -67,7 +88,7 @@ export function validateOchaFeatures(features, source, objectIdField, expectedId
     if (source.key === "lgas" && knownStates instanceof Map) {
       const parent = knownStates.get(parentCode);
       const parentName = String(parent?.name ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-      const featureParentName = String(properties.adm1_en ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      const featureParentName = String(readSourceProperty(properties, "adm1_en") ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
       if (!parentName || parentName !== featureParentName) {
         throw new Error(`lgas: feature ${code} ADM1 name does not match parent P-code ${parentCode}.`);
       }
@@ -91,8 +112,8 @@ export function buildOchaStateIndex(features, source, objectIdField) {
   const countryCodes = new Set();
   for (const feature of features) {
     const properties = feature.properties ?? {};
-    const code = properties[source.codeField];
-    const name = properties[source.nameField];
+    const code = readSourceProperty(properties, source.codeField);
+    const name = readSourceProperty(properties, source.nameField);
     const countryCode = properties[source.parentCodeField];
     if (typeof code !== "string" || !code.trim() || index.has(code)) {
       throw new Error(`states: missing or duplicate State P-code ${code ?? ""}.`);
