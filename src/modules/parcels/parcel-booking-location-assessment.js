@@ -81,6 +81,17 @@ export async function assessParcelBookingLocations({ db, input, now }) {
   const pickupAdministrativeLocation = requireAdministrativeResolution(pickupAdministrativeResolution, "Pickup");
   const destinationAdministrativeLocation = requireAdministrativeResolution(destinationAdministrativeResolution, "Destination");
 
+  function assertZoneAdministrativeConsistency(zone, resolved, label) {
+    if (zone.state?.id && zone.state.id !== resolved.stateId) {
+      throw new ConflictError("The " + label.toLowerCase() + " service zone belongs to a different administrative State than the coordinate.", "SERVICE_ZONE_GEOGRAPHY_MISMATCH");
+    }
+    if (zone.lga?.id && zone.lga.id !== resolved.lgaId) {
+      throw new ConflictError("The " + label.toLowerCase() + " service zone is assigned to a different LGA than the coordinate.", "SERVICE_ZONE_LGA_MISMATCH");
+    }
+  }
+  assertZoneAdministrativeConsistency(pickupZone, pickupAdministrativeLocation, "Pickup");
+  assertZoneAdministrativeConsistency(destinationZone, destinationAdministrativeLocation, "Destination");
+
   async function assertSenderGeography(assertion, resolved, label) {
     if (!assertion.stateId && !assertion.lgaId) return;
     if (!assertion.stateId || !assertion.lgaId) {

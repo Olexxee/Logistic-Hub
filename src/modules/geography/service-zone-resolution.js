@@ -20,7 +20,8 @@ export function prepareServiceZoneBoundaries(zones) {
 
 /**
  * Resolve a WGS84 coordinate against prepared active, currently serviceable
- * zones. Edges are inclusive; multiple matches are never resolved by ordering.
+ * zones. LGA-specific zones override state-wide zones within the same State.
+ * Same-level and cross-State ambiguity remains fail-closed.
  */
 export function resolveServiceZoneForPoint(prepared, coordinates) {
   if (prepared.status !== "ready") return prepared;
@@ -35,8 +36,14 @@ export function resolveServiceZoneForPoint(prepared, coordinates) {
   }
 
   if (matches.length === 0) return { status: "not-found" };
-  if (matches.length > 1) {
-    return { status: "ambiguous", zoneIds: matches.map(({ zone }) => zone.id) };
-  }
-  return { status: "resolved", zone: matches[0].zone, classification: matches[0].classification };
+  if (matches.length === 1) return { status: "resolved", zone: matches[0].zone, classification: matches[0].classification };
+  const stateIds = new Set(matches.map(({ zone }) => zone.state?.id ?? zone.stateId ?? null));
+  if (stateIds.size !== 1 || stateIds.has(null)) return { status: "ambiguous", zoneIds: matches.map(({ zone }) => zone.id) };
+  const specific = matches.filter(({ zone }) => Boolean(zone.lga?.id ?? zone.lgaId));
+  const preferred = specific.length ? specific : matches;
+  if (preferred.length > 1) return { status: "ambiguous", zoneIds: preferred.map(({ zone }) => zone.id) };
+  const selected = preferred[0];
+  return { status: "resolved", zone: selected.zone, classification: selected.classification,
+    resolution: specific.length ? "LGA_SPECIFIC" : "STATE_WIDE",
+    supersededZoneIds: matches.filter(match => match !== selected).map(({ zone }) => zone.id) };
 }

@@ -130,6 +130,26 @@ test("activation rejects overlap with an active zone offering the same service",
   assert.equal(f.auditEvents.length, 0);
 });
 
+test("parcel activation permits a contained LGA zone inside a same-State state-wide zone", async () => {
+  const outer = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
+  const inner = { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] };
+  const f = fixture({ zoneActive: false, lgaId: "lga-1", boundaryGeoJson: inner,
+    overlappingZones: [{ id: "state-wide", stateId: "state-1", lgaId: null, code: "STATE", boundaryGeoJson: outer,
+      state: { isActive: true, country: { isActive: true } },
+      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] }] });
+  const result = await f.service.setActive("zone-1", true, "admin-1");
+  assert.equal(result.isActive, true);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].overlapPolicy, "LGA_SPECIFIC_OVERRIDES_STATE_WIDE");
+});
+test("parcel activation rejects an LGA zone that protrudes outside its state-wide fallback", async () => {
+  const outer = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
+  const outside = { type: "Polygon", coordinates: [[[3.5, 6.5], [4.5, 6.5], [4.5, 7.5], [3.5, 7.5], [3.5, 6.5]]] };
+  const f = fixture({ zoneActive: false, lgaId: "lga-1", boundaryGeoJson: outside,
+    overlappingZones: [{ id: "state-wide", stateId: "state-1", lgaId: null, code: "STATE", boundaryGeoJson: outer,
+      state: { isActive: true, country: { isActive: true } },
+      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] }] });
+  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP", statusCode: 409 });
+});
 test("successful activation records the service-specific readiness snapshot", async () => {
   const f = fixture({ zoneActive: false });
   const result = await f.service.setActive("zone-1", true, "admin-1");

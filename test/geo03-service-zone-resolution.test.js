@@ -6,7 +6,7 @@ import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geograph
 
 const exterior = [[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]];
 const hole = [[3.4, 6.4], [3.6, 6.4], [3.6, 6.6], [3.4, 6.6], [3.4, 6.4]];
-const zone = (id, boundaryGeoJson = { type: "Polygon", coordinates: [exterior] }) => ({ id, boundaryGeoJson });
+const zone = (id, boundaryGeoJson = { type: "Polygon", coordinates: [exterior] }, geography = {}) => ({ id, boundaryGeoJson, ...geography });
 
 const point = (longitude, latitude) => ({ longitude, latitude });
 
@@ -74,6 +74,38 @@ test("resolves MultiPolygon components and skips zones without a boundary", () =
   assert.equal(resolveServiceZoneForPoint(prepared, point(8, 8)).status, "not-found");
 });
 
+test("LGA-specific zone takes precedence over a containing state-wide zone", () => {
+  const inner = { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] };
+  const prepared = prepareServiceZoneBoundaries([
+    zone("state-wide", undefined, { state: { id: "state-a" }, lga: null }),
+    zone("lga-specific", inner, { state: { id: "state-a" }, lga: { id: "lga-a" } }),
+  ]);
+  const result = resolveServiceZoneForPoint(prepared, point(3.5, 6.5));
+  assert.equal(result.status, "resolved"); assert.equal(result.zone.id, "lga-specific");
+  assert.equal(result.resolution, "LGA_SPECIFIC"); assert.deepEqual(result.supersededZoneIds, ["state-wide"]);
+});
+test("state-wide zone is fallback outside LGA-specific coverage", () => {
+  const inner = { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] };
+  const prepared = prepareServiceZoneBoundaries([
+    zone("state-wide", undefined, { state: { id: "state-a" }, lga: null }),
+    zone("lga-specific", inner, { state: { id: "state-a" }, lga: { id: "lga-a" } }),
+  ]);
+  const result = resolveServiceZoneForPoint(prepared, point(3.1, 6.5));
+  assert.equal(result.status, "resolved"); assert.equal(result.zone.id, "state-wide");
+  assert.equal(result.resolution, "STATE_WIDE");
+});
+test("same-level and cross-State overlaps remain ambiguous", () => {
+  const same = prepareServiceZoneBoundaries([
+    zone("lga-a", undefined, { state: { id: "state-a" }, lga: { id: "lga-a" } }),
+    zone("lga-b", undefined, { state: { id: "state-a" }, lga: { id: "lga-b" } }),
+  ]);
+  assert.equal(resolveServiceZoneForPoint(same, point(3.5, 6.5)).status, "ambiguous");
+  const cross = prepareServiceZoneBoundaries([
+    zone("state-a", undefined, { state: { id: "state-a" }, lga: null }),
+    zone("state-b", undefined, { state: { id: "state-b" }, lga: null }),
+  ]);
+  assert.equal(resolveServiceZoneForPoint(cross, point(3.5, 6.5)).status, "ambiguous");
+});
 test("fails closed when multiple active zones contain or touch the coordinate", () => {
   const prepared = prepareServiceZoneBoundaries([zone("zone-a"), zone("zone-b")]);
   const result = resolveServiceZoneForPoint(prepared, point(3.5, 6.5));

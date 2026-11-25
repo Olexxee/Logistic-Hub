@@ -27,9 +27,10 @@ test("boundary overlap detection respects a containing polygon hole", () => {
 function zone(id, options = {}) {
   return {
     id, code: id.toUpperCase(), name: id, isActive: options.isActive ?? true,
+    stateId: options.stateId ?? "state-1", lgaId: options.lgaId === undefined ? "lga-1" : options.lgaId,
     boundaryGeoJson: options.boundaryGeoJson === undefined ? squareA : options.boundaryGeoJson,
     state: { id: "state-1", code: "NG-LA", name: "Lagos", isActive: options.geographyActive ?? true, country: { isActive: true } },
-    lga: { id: "lga-1", code: "IKEJA", name: "Ikeja" },
+    lga: options.lgaId === null ? null : { id: options.lgaId ?? "lga-1", code: "IKEJA", name: "Ikeja" },
     availability: options.availability === false ? [] : [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
     coverage: options.coverage === false ? [] : [{ id: "coverage-1" }],
     pricingRules: options.pricing === false ? [] : [{ id: "pricing-1" }],
@@ -68,6 +69,16 @@ test("inactive zone readiness is blocked when it overlaps an active zone offerin
   }]);
 });
 
+test("readiness allows a contained LGA parcel zone and state-wide fallback", async () => {
+  const outer = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
+  const inner = { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] };
+  const result = await serviceFor([
+    zone("state-wide", { lgaId: null, boundaryGeoJson: outer }),
+    zone("lga-specific", { lgaId: "lga-1", boundaryGeoJson: inner }),
+  ]).listReadiness();
+  assert.equal(result.overlapWarnings.length, 0);
+  assert.equal(result.summary.bookingReadyZones, 2);
+});
 test("readiness treats overlap as a warning when one zone has no effective service availability", async () => {
   const result = await serviceFor([zone("zone-a"), zone("zone-b", { boundaryGeoJson: squareOverlap, availability: false })]).listReadiness();
   assert.equal(result.overlapWarnings[0].severity, "WARNING");

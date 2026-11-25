@@ -1,3 +1,5 @@
+import polygonClipping from "polygon-clipping";
+
 const MAX_BOUNDARY_POSITIONS = 500_000;
 const MAX_SEGMENT_CANDIDATES = 5_000_000;
 const EPSILON = 1e-12;
@@ -319,6 +321,16 @@ export function serviceZoneBoundariesOverlapValidated(first, second) {
     }
   }
   return false;
+}
+
+/**
+ * Exact area containment for validated GeoJSON Polygon/MultiPolygon values.
+ */
+export function serviceZoneBoundaryContainsValidated(container, candidate) {
+  const containerMulti = container.type === "Polygon" ? [container.coordinates] : container.coordinates;
+  const candidateMulti = candidate.type === "Polygon" ? [candidate.coordinates] : candidate.coordinates;
+  try { return polygonClipping.difference(candidateMulti, containerMulti).length === 0; }
+  catch { return false; }
 }
 
 export function serviceZoneBoundariesOverlap(first, second) {
