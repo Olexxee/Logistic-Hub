@@ -30,7 +30,22 @@
     "historicalAcquisitionManifestPresent": false,
     "twoCompleteContentCapturesMatch": "NOT_VERIFIABLE_FROM_COMMITTED_ARTIFACTS",
     "metadataAndObjectIdInventoriesRecheckedTwice": "NOT_VERIFIABLE_FROM_COMMITTED_ARTIFACTS",
-    "note": "This manifest pins the repository snapshot only. It does not recreate or claim the missing historical acquisition manifest, prove a transactional OCHA service snapshot, or certify geometry."
+    "note": "This manifest pins the repository snapshot only. It does not recreate or claim the missing historical acquisition manifest, prove a transactional OCHA service snapshot, or certify geometry.",
+    "structuralChecks": {
+      "stateCount": 37,
+      "uniqueStateNames": true,
+      "uniqueStatePCodes": true,
+      "singleCountryPCode": "NG",
+      "lgaCount": 774,
+      "uniqueLgaPCodes": true,
+      "allLgaParentPCodesResolve": true,
+      "allLgaParentNamesMatch": true,
+      "allLgaCountryPCodesMatch": true,
+      "polygonAndMultiPolygonOnly": true,
+      "wgs84CoordinateRangesValid": true,
+      "allRingsClosed": true,
+      "allRingsNonZeroArea": true
+    }
   },
   "files": {
     "states": {
