@@ -9,6 +9,31 @@ const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const normalize = value => String(value ?? "").normalize("NFKD")
   .replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
 
+function assertPolygonGeometry(feature) {
+  const geometry = feature.geometry;
+  assert.ok(geometry && ["Polygon", "MultiPolygon"].includes(geometry.type));
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  assert.ok(Array.isArray(polygons) && polygons.length > 0);
+  for (const polygon of polygons) {
+    assert.ok(Array.isArray(polygon) && polygon.length > 0);
+    for (const ring of polygon) {
+      assert.ok(Array.isArray(ring) && ring.length >= 4);
+      let twiceArea = 0;
+      for (let index = 0; index < ring.length; index += 1) {
+        const point = ring[index];
+        assert.ok(Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]));
+        assert.ok(point[0] >= -180 && point[0] <= 180 && point[1] >= -90 && point[1] <= 90);
+        if (index > 0) {
+          const previous = ring[index - 1];
+          twiceArea += previous[0] * point[1] - point[0] * previous[1];
+        }
+      }
+      assert.deepEqual(ring[0].slice(0, 2), ring.at(-1).slice(0, 2));
+      assert.ok(Math.abs(twiceArea) >= 1e-12);
+    }
+  }
+}
+
 test("committed OCHA COD-AB files match the repository integrity manifest", async () => {
   const manifest = JSON.parse(await readFile(resolve(directory, "manifest.json"), "utf8"));
   assert.equal(manifest.repositoryIntegrity.fileBytesVerified, true);
@@ -34,7 +59,10 @@ test("committed OCHA COD-AB files match the repository integrity manifest", asyn
   assert.ok(states.features.every(feature => feature.properties?.adm1_name && feature.properties?.adm1_pcode));
   assert.ok(lgas.features.every(feature => feature.properties?.adm2_name && feature.properties?.adm2_pcode && feature.properties?.adm1_name && feature.properties?.adm1_pcode));
   assert.ok([...states.features, ...lgas.features].every(feature => ["Polygon", "MultiPolygon"].includes(feature.geometry?.type)));
+  for (const feature of [...states.features, ...lgas.features]) assertPolygonGeometry(feature);
 
+  assert.equal(new Set(states.features.map(feature => normalize(feature.properties.adm1_name))).size, 37);
+  assert.deepEqual(new Set(states.features.map(feature => feature.properties.adm0_pcode)), new Set(["NG"]));
   const stateByCode = new Map(states.features.map(feature => [feature.properties.adm1_pcode, feature.properties]));
   assert.equal(stateByCode.size, 37);
   assert.equal(new Set(lgas.features.map(feature => feature.properties.adm2_pcode)).size, 774);
