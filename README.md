@@ -16,6 +16,7 @@
 - [GEO-03 Coordinate-to-Service-Zone Resolution](docs/geo-03-coordinate-service-zone-resolution.md) — server-authoritative point-in-polygon rules and fail-closed booking resolution.
 - [GEO-04 Service-Zone Readiness Audit](docs/geo-04-service-zone-readiness-audit.md) — Admin preflight for zone boundaries, availability, pricing, configured driver coverage and active overlaps.
 - [GEO-04 Staging Acceptance Record](docs/geo-04-staging-acceptance.md) — deployment evidence, environment blockers, and the controlled read-only data acceptance checklist.
+- [GEO-07 Administrative resolver readiness corrections](docs/geo-07-administrative-resolver-readiness.md) — fixes the canonical snapshot-key mismatch between identity mapping and booking resolution, and separates administrative identity attestation from operational State activation. Automated test coverage has been added; full CI and production booking acceptance remain unverified.
 
 ## Identity and workspace authorization
 
