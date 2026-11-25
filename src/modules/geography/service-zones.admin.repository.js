@@ -9,7 +9,7 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
       where: { state: { country: { code: "NG" } } },
       orderBy: [{ state: { name: "asc" } }, { name: "asc" }],
       select: {
-        id: true, code: true, name: true, isActive: true, boundaryGeoJson: true,
+        id: true, code: true, name: true, isActive: true, stateId: true, lgaId: true, boundaryGeoJson: true,
         state: {
           select: {
             id: true, code: true, name: true, isActive: true,
