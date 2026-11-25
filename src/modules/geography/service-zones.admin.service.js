@@ -123,6 +123,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async listRoutePricingOptions(serviceType = "PARCEL_DELIVERY") {
       const now = clock();
       const zones = await read.listRoutePricingOptions({ serviceType });
+      const canonicalBoundaries = serviceType === "PARCEL_DELIVERY" && zones.some(zone => zone.lgaId)
+        ? await loadCanonicalAdministrativeBoundaries(read)
+        : null;
       return zones.map(zone => {
         const boundary = zone.boundaryGeoJson == null
           ? { status: "MISSING", issues: ["A service-zone boundary has not been configured."] }
@@ -133,6 +136,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const availability = zone.availability[0] ?? null;
         const availabilityEffective = availabilityIsEffective(availability, now);
         const geographyActive = Boolean(zone.state?.isActive && zone.state?.country?.isActive);
+        const canonicalContainment = serviceType === "PARCEL_DELIVERY" && zone.lgaId
+          ? canonicalLgaContainment(zone, canonicalBoundaries)
+          : { valid: true, status: "NOT_APPLICABLE" };
         return {
           id: zone.id,
           code: zone.code,
@@ -141,9 +147,10 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           state: { id: zone.state.id, code: zone.state.code, name: zone.state.name },
           geographyActive,
           boundary,
+          canonicalLgaContainment: canonicalContainment,
           parcelAvailabilityEffective: availabilityEffective,
           draftEligible: boundary.status === "VALID",
-          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && boundary.status === "VALID" && availabilityEffective),
+          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && boundary.status === "VALID" && canonicalContainment.valid && availabilityEffective),
         };
       });
     },
