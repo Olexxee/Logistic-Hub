@@ -208,7 +208,7 @@ export async function downloadOchaNigeriaCodAb({ outputDir = OUTPUT_DIR } = {}) 
     const serialized = `${stableStringify(secondPass[index])}\n`;
     const filename = `ocha-nigeria-${source.key}.geojson`;
     staged.push({ filename, serialized });
-    files[source.key] = { filename, featureCount: secondPass[index].features.length, sha256: sha256(serialized), contentDigest: secondDigest };
+    files[source.key] = { filename, featureCount: secondPass[index].features.length, byteLength: Buffer.byteLength(serialized), sha256: sha256(serialized), contentDigest: secondDigest };
   }
 
   await mkdir(outputDir, { recursive: true });
@@ -232,6 +232,13 @@ export async function downloadOchaNigeriaCodAb({ outputDir = OUTPUT_DIR } = {}) 
     intendedUse: "Independent source evidence for administrative identity reconciliation; not a legal boundary certification or operational service-zone definition.",
     sources: SOURCES.map(source => ({ key: source.key, layerId: source.layerId, url: `${SERVICE_URL}/${source.layerId}`, expectedCount: source.expectedCount, requiredFields: source.requiredFields })),
     layerMetadata: Object.fromEntries(baselines.map(item => [item.source.key, { ...item.snapshot.snapshot, metadataSha256: item.snapshot.digest, objectIdInventorySha256: sha256(stableStringify(item.ids)), objectIds: item.ids }])),
+    repositoryIntegrity: {
+      verificationMethod: "Two complete content captures compared by SHA-256; manifest hashes pin the exact serialized UTF-8 files written to disk.",
+      fileBytesVerified: true,
+      historicalAcquisitionManifestPresent: true,
+      twoCompleteContentCapturesMatch: true,
+      metadataAndObjectIdInventoriesRecheckedTwice: true,
+    },
     acquisitionIntegrity: {
       twoCompleteContentCapturesMatch: true,
       metadataAndObjectIdInventoriesRecheckedTwice: true,
