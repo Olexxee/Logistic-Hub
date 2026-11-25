@@ -15,7 +15,7 @@ function fixture({
   boundaryGeoJson = square,
   pricingRules = [{ id: "pricing-1", serviceZoneId: "zone-1" }],
   overlappingZones = [],
-  canonicalLgaBoundary = ${JSON.stringify(world)},
+  canonicalLgaBoundary = canonicalLgaBoundary,
 } = {}) {
   const zone = {
     id: "zone-1", stateId: "state-1", lgaId, code: "ZONE1", name: "Central Zone", isActive: zoneActive,
