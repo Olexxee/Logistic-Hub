@@ -74,6 +74,14 @@ export function createParcelBookingsController({ service, notifications, quoteSe
       if (!tracking) throw new NotFoundError("The parcel booking was not found.");
       return res.status(200).json({ success: true, data: tracking });
     },
+    getTracking: async (req, res) => {
+      const tracking = await service.getCustomerTracking({
+        bookingId: req.validated.params.bookingId,
+        userId: req.user.id,
+      });
+      if (!tracking) throw new NotFoundError("The parcel booking was not found.");
+      return res.status(200).json({ success: true, data: tracking });
+    },
     listDeliveryLegs: async (req, res) => {
       const legs = await service.listVisibleDeliveryLegs({ bookingId: req.validated.params.bookingId, user: req.user });
       if (!legs) throw new NotFoundError("The parcel booking was not found.");
