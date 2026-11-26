@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { prepareServiceZoneBoundaries, resolveServiceZoneForPoint } from "../src/modules/geography/service-zone-resolution.js";
 import { createParcelBookingsService } from "../src/modules/parcels/parcel-bookings.service.js";
-import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 
 const exterior = [[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]];
 const hole = [[3.4, 6.4], [3.6, 6.4], [3.6, 6.6], [3.4, 6.6], [3.4, 6.4]];
@@ -13,6 +12,7 @@ const point = (longitude, latitude) => ({ longitude, latitude });
 function administrativeSnapshot() {
   const dataset = {
     id: "verified-grid3-dataset",
+    sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
     sourceVersion: "grid3-test-v1",
     verificationStatus: "VERIFIED",
     verificationReportSha256: "a".repeat(64),
@@ -30,7 +30,7 @@ function administrativeSnapshot() {
       lgas: [{ id: "lga-b", stateId: "state-b", code: "ABEOKUTA", name: "Abeokuta" }],
     },
   ];
-  const canonicalSnapshotKey = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  const canonicalSnapshotKey = "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06";
   const polygon = (west, south, east, north) => ({
     type: "Polygon",
     coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
