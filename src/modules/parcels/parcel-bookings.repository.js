@@ -61,20 +61,26 @@ export function createParcelBookingsRepository({ prismaClient }) {
         orderBy: { effectiveFrom: "desc" },
       });
     },
-    createWithEvent(data, { actorUserId, metadata, packages = [] }) {
+    createWithEvent(data, { actorUserId, metadata, packages = [], prepare }) {
       return prismaClient.$transaction(async (tx) => {
+        // The prepare hook revalidates serviceability and pricing using this
+        // transaction's client immediately before the booking is persisted.
+        const prepared = prepare ? await prepare(tx) : null;
+        const finalData = prepared?.data ?? data;
+        const finalMetadata = prepared?.metadata ?? metadata;
+        const finalPackages = prepared?.packages ?? packages;
         const created = await tx.parcelBooking.create({
-          data: { ...data, parcelPackages: { create: packages } },
+          data: { ...finalData, parcelPackages: { create: finalPackages } },
           include: { parcelPackages: { orderBy: { packageSequence: "asc" } } },
         });
         await tx.bookingEvent.create({
           data: {
             parcelBookingId: created.id, actorUserId,
-            eventType: "PARCEL_BOOKING_CREATED", fromStatus: null, toStatus: "DRAFT", metadata,
+            eventType: "PARCEL_BOOKING_CREATED", fromStatus: null, toStatus: "DRAFT", metadata: finalMetadata,
           },
         });
         return created;
-      });
+      }, { isolationLevel: "Serializable" });
     },
     findById(id) {
       return prismaClient.parcelBooking.findUnique({ where: { id }, include: { parcelPackages: { orderBy: { packageSequence: "asc" } } } });
