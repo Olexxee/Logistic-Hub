@@ -84,5 +84,10 @@ test("batch resolution rejects duplicate endpoint keys and invalid coordinates b
     locations: [{ key: "pickup", coordinates: { latitude: 91, longitude: 4 } }],
   });
   assert.equal(invalid.code, "INVALID_INPUT");
+  const unsafeKey = await service.resolveCoordinatesBatch({
+    inputSource: "DEVICE_GPS",
+    locations: [{ key: "__proto__", coordinates: { latitude: 5, longitude: 4 } }],
+  });
+  assert.equal(unsafeKey.code, "INVALID_INPUT");
   assert.equal(reads, 0);
 });
