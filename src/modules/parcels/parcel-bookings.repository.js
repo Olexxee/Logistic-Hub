@@ -85,6 +85,67 @@ export function createParcelBookingsRepository({ prismaClient }) {
     findById(id) {
       return prismaClient.parcelBooking.findUnique({ where: { id }, include: { parcelPackages: { orderBy: { packageSequence: "asc" } } } });
     },
+    findCustomerTrackingByBookingId(parcelBookingId, senderId) {
+      return prismaClient.parcelBooking.findFirst({
+        where: { id: parcelBookingId, senderId },
+        select: {
+          id: true,
+          publicReference: true,
+          status: true,
+          paymentStatus: true,
+          pricingSnapshot: true,
+          createdAt: true,
+          updatedAt: true,
+          events: {
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            take: 100,
+            select: { id: true, eventType: true, fromStatus: true, toStatus: true, createdAt: true },
+          },
+          deliveryLegs: {
+            orderBy: { sequence: "asc" },
+            select: {
+              id: true, sequence: true, type: true, status: true,
+              plannedAt: true, assignedAt: true, pickedUpAt: true,
+              startedAt: true, completedAt: true, updatedAt: true,
+              originServiceZone: { select: { id: true, name: true } },
+              destinationServiceZone: { select: { id: true, name: true } },
+              originHubPoint: { select: { id: true, name: true } },
+              destinationHubPoint: { select: { id: true, name: true } },
+              assignments: {
+                orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+                take: 1,
+                select: { status: true, acceptedAt: true, pickupAt: true, startedAt: true, completedAt: true },
+              },
+              partnerAssignments: {
+                orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+                take: 1,
+                select: {
+                  status: true, assignedAt: true, acceptedAt: true, startedAt: true, completedAt: true,
+                  partner: { select: { displayName: true } },
+                },
+              },
+            },
+          },
+          custodyHandovers: {
+            where: { status: "CONFIRMED", confirmedAt: { not: null } },
+            orderBy: [{ confirmedAt: "asc" }, { id: "asc" }],
+            select: {
+              id: true, deliveryLegId: true, fromPartyType: true, toPartyType: true,
+              confirmedAt: true,
+              hubPoint: { select: { name: true } },
+            },
+          },
+          hubIntakeRecords: {
+            where: { receivedAt: { not: null }, status: "RECEIVED" },
+            orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
+            select: {
+              id: true, deliveryLegId: true, receivedAt: true,
+              hubPoint: { select: { name: true } },
+            },
+          },
+        },
+      });
+    },
     findDeliveryLegsByBookingId(parcelBookingId) {
       return prismaClient.deliveryLeg.findMany({
         where: { parcelBookingId },
