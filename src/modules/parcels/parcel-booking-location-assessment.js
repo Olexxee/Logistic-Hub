@@ -66,7 +66,7 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
       { key: "pickup", coordinates: input.pickup },
       { key: "destination", coordinates: input.destination },
     ],
-    inputSource: "MANUAL_COORDINATES",
+    inputSource: "BOOKING_REQUEST",
     snapshot,
   });
   if (administrativeBatch.status !== "RESOLVED") {
