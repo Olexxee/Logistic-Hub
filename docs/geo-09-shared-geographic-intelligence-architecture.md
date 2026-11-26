@@ -381,8 +381,20 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 **Verification status:** source changes are committed to the GEO-09 branch. Node 22 focused tests, existing parcel assessment tests and the full backend suite remain unexecuted because the local PC is unavailable.
 
+#### GEO-09C2 — Ride coordinate-derived serviceability (implemented in source; verification pending)
+- Added a ride-specific location assessment that resolves pickup and destination coordinates through SGRE, then resolves active zones using only `PASSENGER_RIDE` availability.
+- Ride zones are resolved from server-side point-in-polygon checks with the existing same-State LGA-specific-over-state-wide precedence and fail-closed ambiguity behavior.
+- The ride assessment checks zone State/LGA identity against the SGRE result and validates LGA-specific zone containment against the canonical LGA polygon.
+- Ride pricing still uses the existing `PASSENGER_RIDE` `PricingRule`; its pickup zone is now the server-resolved zone.
+- Removed the requirement for client zone IDs. Legacy IDs remain optional compatibility hints and cause a conflict if they disagree with coordinate resolution; they never determine the persisted zone or pricing selector.
+- Ride booking event metadata now records the administrative dataset/version, canonical snapshot key, resolved State/LGA and server-derived zone IDs.
+- The ride repository delegates verified administrative snapshot loading to the shared geography repository rather than duplicating the Prisma query.
+- Added ride assessment and coordinate-only schema tests. Tests have not been executed locally.
+
+**Verification status:** source integration and regression tests are committed. Node 22 focused tests, existing ride tests (if any), and the full backend suite remain unexecuted because the local PC is unavailable.
+
 #### Remaining GEO-09C work
-- Correct the ride trust boundary: resolve pickup/destination zones server-side from coordinates using `PASSENGER_RIDE` availability; client zone IDs must not determine ride serviceability or pricing.
+- Compare partner quote/discovery callers and hub discovery to identify which should resolve coordinates through SGRE and which already receive trusted internal points. resolve pickup/destination zones server-side from coordinates using `PASSENGER_RIDE` availability; client zone IDs must not determine ride serviceability or pricing.
 - Define a ride-specific serviceability adapter; do not reuse parcel availability or tariff rules.
 - Compare partner quote/discovery callers and hub discovery to identify which should resolve coordinates through SGRE and which already receive trusted internal points.
 - Preserve each domain's existing availability, route and pricing checks.
