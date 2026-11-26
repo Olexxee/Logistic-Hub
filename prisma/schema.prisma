@@ -1425,6 +1425,7 @@ model DriverOffer {
 
   @@index([driverProfileId, status, expiresAt])
   @@index([parcelBookingId, status, expiresAt])
+  @@index([parcelBookingId, assessmentGroupId, status])
   @@index([rideBookingId, status, expiresAt])
   @@index([vehicleId, status])
   @@map("driver_offers")
@@ -2579,6 +2580,7 @@ model ShipmentQuote {
   id                            String              @id @default(cuid())
   parcelBookingId               String
   version                       Int
+  assessmentGroupId             String?
   status                        ShipmentQuoteStatus @default(OFFERED)
   partnerAgreementId            String?
   partnerRateId                 String?
