@@ -20,7 +20,8 @@ test("customer tracking exposes persisted route mode, ordered legs, safe assignm
             originHub: { id: "hub_origin", name: "Ikeja Hub" },
             destinationHub: { id: "hub_destination", name: "Osogbo Hub" },
           },
-          executionReadiness: "PRICED_AWAITING_EXECUTION_REVIEW",
+          executionReadiness: { status: "NOT_ASSESSED", reason: "internal reason must not leak" },
+          source: "PLATFORM_OPERATIONAL_TARIFF",
           secretCommercialData: "must not leak",
         },
         createdAt: now,
@@ -62,7 +63,8 @@ test("customer tracking exposes persisted route mode, ordered legs, safe assignm
 
   assert.deepEqual(received, { bookingId: "booking_1", senderId: "sender_1" });
   assert.equal(result.route.mode, "HUB_ASSISTED");
-  assert.equal(result.route.executionReadiness, "PRICED_AWAITING_EXECUTION_REVIEW");
+  assert.equal(result.route.executionReadiness, "NOT_ASSESSED");
+  assert.equal(result.route.operationalPlanStatus, "PRICED_AWAITING_EXECUTION_REVIEW");
   assert.equal(result.legs[0].partnerAssignment.partnerDisplayName, "Verified Carrier");
   assert.equal(result.legs[0].driverAssignment.status, "CANCELLED");
   assert.equal(result.events.length, 2);
