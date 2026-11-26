@@ -129,6 +129,26 @@ test("returns an explicit ambiguity outcome instead of selecting an overlapping 
   assert.equal(result.code, "ADMIN_LOCATION_AMBIGUOUS");
 });
 
+
+test("fails closed when the boundary dataset has no verified attestation", async () => {
+  const data = snapshot({ dataset: { verificationStatus: "PENDING", verifiedAt: null, verificationReportSha256: null } });
+  const result = await serviceWith(data).resolveCoordinates({
+    coordinates: { latitude: 5, longitude: 4 },
+    inputSource: "MAP_PIN",
+  });
+  assert.equal(result.code, "ADMIN_BOUNDARY_UNAVAILABLE");
+});
+
+test("fails closed when a required administrative geometry is invalid", async () => {
+  const data = snapshot();
+  data.features[1].geometry = { type: "Point", coordinates: [4, 5] };
+  const result = await serviceWith(data).resolveCoordinates({
+    coordinates: { latitude: 5, longitude: 4 },
+    inputSource: "MAP_PIN",
+  });
+  assert.equal(result.code, "ADMIN_GEOMETRY_INVALID");
+});
+
 test("returns not-found for coordinates outside the verified administrative snapshot", async () => {
   const result = await serviceWith(snapshot()).resolveCoordinates({
     coordinates: { latitude: 10, longitude: 10 },
