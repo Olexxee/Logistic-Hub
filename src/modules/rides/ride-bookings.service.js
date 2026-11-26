@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createRideBookingsRepository } from "./ride-bookings.repository.js";
+import { assessRideBookingLocations } from "./ride-booking-location-assessment.js";
+import { createGeographicIntelligenceService } from "../geography/geographic-intelligence.service.js";
 import { ConflictError, ForbiddenError } from "../../shared/http/app-error.js";
 
 function requestHash(input) {
@@ -36,6 +38,7 @@ function serializeRide(ride) {
 
 export function createRideBookingsService({ prismaClient, repository, clock = () => new Date() }) {
   const db = repository ?? createRideBookingsRepository({ prismaClient });
+  const geographicIntelligence = createGeographicIntelligenceService({ repository: db, clock });
 
   async function existingByKey(key, hash, passengerId) {
     const ride = await db.findByIdempotencyKey(key);
@@ -53,17 +56,19 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
       if (existing) return existing;
 
       const now = clock();
-      const zoneIds = [...new Set([input.pickupServiceZoneId, input.destinationServiceZoneId])];
-      const zones = await db.findActiveRideZones(zoneIds, now);
-      if (zones.length !== zoneIds.length) {
-        throw new ConflictError("One or both requested zones are not active for passenger rides.", "SERVICE_ZONE_UNAVAILABLE");
-      }
-
-      const rules = await db.findApplicablePricingRules(input.pickupServiceZoneId, now);
-      const rule = rules.find((item) => item.serviceZoneId === input.pickupServiceZoneId)
+      const assessment = await assessRideBookingLocations({
+        db,
+        input,
+        now,
+        geographicIntelligence,
+      });
+      const pickupServiceZoneId = assessment.pickupZone.id;
+      const destinationServiceZoneId = assessment.destinationZone.id;
+      const rules = await db.findApplicablePricingRules(pickupServiceZoneId, now);
+      const rule = rules.find((item) => item.serviceZoneId === pickupServiceZoneId)
         ?? rules.find((item) => item.serviceZoneId == null);
       if (!rule) {
-        throw new ConflictError("Passenger ride pricing is not configured for the pickup zone.", "PRICING_UNAVAILABLE");
+        throw new ConflictError("Passenger ride pricing is not configured for the resolved pickup zone.", "PRICING_UNAVAILABLE");
       }
 
       const data = {
@@ -71,8 +76,8 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
         idempotencyKey,
         idempotencyPayloadHash: hash,
         passengerId,
-        pickupServiceZoneId: input.pickupServiceZoneId,
-        destinationServiceZoneId: input.destinationServiceZoneId,
+        pickupServiceZoneId,
+        destinationServiceZoneId,
         status: "DRAFT",
         paymentStatus: "INITIALIZED",
         currency: rule.currency,
@@ -100,7 +105,19 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
       try {
         const ride = await db.createWithEvent(data, {
           actorUserId: passengerId,
-          metadata: { publicReference: data.publicReference, pricingRuleId: rule.id },
+          metadata: {
+            publicReference: data.publicReference,
+            pricingRuleId: rule.id,
+            locationResolution: {
+              datasetId: assessment.snapshot.dataset.id,
+              sourceVersion: assessment.snapshot.dataset.sourceVersion,
+              canonicalSnapshotKey: assessment.expectedCanonicalSnapshotKey,
+              pickup: assessment.pickupAdministrativeLocation,
+              destination: assessment.destinationAdministrativeLocation,
+              pickupServiceZoneId,
+              destinationServiceZoneId,
+            },
+          },
         });
         return { ride: serializeRide(ride), replay: false };
       } catch (error) {
