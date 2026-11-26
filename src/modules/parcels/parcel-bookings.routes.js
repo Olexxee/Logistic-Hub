@@ -22,6 +22,7 @@ export function createParcelBookingsRouter({ prismaClient = prisma } = {}) {
   router.post("/:bookingId/quotes/:quoteId/accept", requireAuth, validateCustomerQuoteParams, asyncWrapper(controller.acceptQuote));
   router.post("/:bookingId/quotes/:quoteId/reject", requireAuth, validateCustomerQuoteParams, asyncWrapper(controller.rejectQuote));
   router.get("/:bookingId", requireAuth, validateParcelBookingId, asyncWrapper(controller.get));
+  router.get("/:bookingId/tracking", requireAuth, validateParcelBookingId, asyncWrapper(controller.getTracking));
   router.get("/:bookingId/delivery-legs", requireAuth, validateParcelBookingId, asyncWrapper(controller.listDeliveryLegs));
   return router;
 }

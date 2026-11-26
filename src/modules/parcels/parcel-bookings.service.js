@@ -94,6 +94,141 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
     return { booking: serializeBooking(existing), replay: true };
   }
   return {
+    async getCustomerTracking({ bookingId, userId }) {
+      const booking = await db.findCustomerTrackingByBookingId(bookingId, userId);
+      if (!booking) return null;
+
+      const snapshot = booking.pricingSnapshot && typeof booking.pricingSnapshot === "object"
+        ? booking.pricingSnapshot : {};
+      const routeSnapshot = snapshot.routeSnapshot && typeof snapshot.routeSnapshot === "object"
+        ? snapshot.routeSnapshot : {};
+      const routeMode = ["LOCAL_DIRECT", "END_TO_END", "HUB_ASSISTED"].includes(routeSnapshot.routeMode)
+        ? routeSnapshot.routeMode : null;
+      const reportedReadiness = snapshot.executionReadiness?.status ?? snapshot.executionReadiness;
+      const executionReadiness = routeMode === "HUB_ASSISTED"
+        ? (["NOT_ASSESSED", "ELIGIBLE", "BLOCKED", "UNKNOWN"].includes(reportedReadiness)
+          ? reportedReadiness : "UNKNOWN")
+        : routeMode ? "NOT_REPORTED" : "UNKNOWN";
+      const operationalPlanStatus = routeMode === "HUB_ASSISTED"
+        && snapshot.source === "PLATFORM_OPERATIONAL_TARIFF"
+        ? "PRICED_AWAITING_EXECUTION_REVIEW"
+        : routeMode === "HUB_ASSISTED" ? "UNKNOWN" : "NOT_APPLICABLE";
+      const customerHub = hub => hub && typeof hub === "object" && hub.id && hub.name
+        ? { id: hub.id, name: hub.name } : null;
+
+      const legs = booking.deliveryLegs.map(leg => {
+        const driver = leg.assignments?.[0] ?? null;
+        const partner = leg.partnerAssignments?.[0] ?? null;
+        return {
+          id: leg.id,
+          sequence: leg.sequence,
+          type: leg.type,
+          status: leg.status,
+          origin: {
+            serviceZone: leg.originServiceZone,
+            hub: leg.originHubPoint ? { id: leg.originHubPoint.id, name: leg.originHubPoint.name } : null,
+          },
+          destination: {
+            serviceZone: leg.destinationServiceZone,
+            hub: leg.destinationHubPoint ? { id: leg.destinationHubPoint.id, name: leg.destinationHubPoint.name } : null,
+          },
+          timestamps: {
+            plannedAt: leg.plannedAt,
+            assignedAt: leg.assignedAt,
+            pickedUpAt: leg.pickedUpAt,
+            startedAt: leg.startedAt,
+            completedAt: leg.completedAt,
+            updatedAt: leg.updatedAt,
+          },
+          driverAssignment: driver ? {
+            status: driver.status,
+            acceptedAt: driver.acceptedAt,
+            pickupAt: driver.pickupAt,
+            startedAt: driver.startedAt,
+            completedAt: driver.completedAt,
+          } : null,
+          partnerAssignment: partner ? {
+            status: partner.status,
+            partnerDisplayName: partner.partner?.displayName ?? null,
+            assignedAt: partner.assignedAt,
+            acceptedAt: partner.acceptedAt,
+            startedAt: partner.startedAt,
+            completedAt: partner.completedAt,
+          } : null,
+        };
+      });
+
+      const statusMessages = {
+        DRAFT: "Shipment draft created",
+        AWAITING_PARTNER_ASSIGNMENT: "Shipment is awaiting execution assignment",
+        AWAITING_CUSTOMER_ACCEPTANCE: "Shipment is awaiting your acceptance",
+        AWAITING_PAYMENT: "Shipment is awaiting payment",
+        PAYMENT_PENDING: "Shipment payment is processing",
+        DRIVER_ASSIGNED: "A driver has been assigned",
+        PICKUP_VERIFICATION_PENDING: "Pickup verification is pending",
+        PICKED_UP: "Shipment picked up",
+        IN_TRANSIT: "Shipment in transit",
+        DELIVERY_VERIFICATION_PENDING: "Delivery verification is pending",
+        CANCELLATION_PENDING: "Shipment cancellation is being reviewed",
+        COMPLETED: "Shipment completed",
+        CANCELLED: "Shipment cancelled",
+        FAILED: "Shipment could not be completed",
+      };
+      const events = booking.events
+        .filter(event => Object.hasOwn(statusMessages, event.toStatus))
+        .map(event => ({
+          id: event.id,
+          type: "BOOKING_STATUS",
+          status: event.toStatus,
+          message: statusMessages[event.toStatus],
+          occurredAt: event.createdAt,
+        }))
+        .reverse();
+
+      const custodyEvents = [
+        ...booking.hubIntakeRecords.map(record => ({
+          id: `intake:${record.id}`,
+          deliveryLegId: record.deliveryLegId,
+          type: "HUB_RECEIVED",
+          status: "CONFIRMED",
+          occurredAt: record.receivedAt,
+          locationName: record.hubPoint.name,
+          message: `Shipment received at ${record.hubPoint.name}`,
+        })),
+        ...booking.custodyHandovers.map(handover => ({
+          id: `handover:${handover.id}`,
+          deliveryLegId: handover.deliveryLegId,
+          type: "CUSTODY_TRANSFER_CONFIRMED",
+          status: "CONFIRMED",
+          occurredAt: handover.confirmedAt,
+          locationName: handover.hubPoint?.name ?? null,
+          message: handover.hubPoint?.name
+            ? `Custody transfer confirmed at ${handover.hubPoint.name}`
+            : "Custody transfer confirmed",
+        })),
+      ].sort((left, right) => new Date(left.occurredAt) - new Date(right.occurredAt));
+
+      return {
+        booking: {
+          id: booking.id,
+          publicReference: booking.publicReference,
+          status: booking.status,
+          paymentStatus: booking.paymentStatus,
+          createdAt: booking.createdAt,
+          updatedAt: booking.updatedAt,
+        },
+        route: {
+          mode: routeMode,
+          executionReadiness,
+          operationalPlanStatus,
+          originHub: customerHub(routeSnapshot.originHub),
+          destinationHub: customerHub(routeSnapshot.destinationHub),
+        },
+        legs,
+        events,
+        custodyEvents,
+      };
+    },
     async assessLocations({ input }) {
       const now = clock();
       const {
