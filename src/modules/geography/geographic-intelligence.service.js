@@ -25,7 +25,10 @@ function mapPreparationFailure(reason) {
     return "ADMIN_BOUNDARY_UNAVAILABLE";
   }
   if (reason === "APPROVED_IDENTITY_MAPPINGS_REQUIRED" ||
-      reason === "CANONICAL_SNAPSHOT_KEY_REQUIRED") {
+      reason === "CANONICAL_SNAPSHOT_KEY_REQUIRED" ||
+      reason?.includes("MAPPING") ||
+      reason?.includes("PARENT_STATE") ||
+      reason?.includes("SOURCE_CODE_MISSING")) {
     return "ADMIN_MAPPING_UNVERIFIED";
   }
   if (reason?.includes("GEOMETRY") || reason?.includes("BOUNDARY_INVALID")) {
