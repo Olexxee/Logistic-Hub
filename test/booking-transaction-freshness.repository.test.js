@@ -78,3 +78,29 @@ test("ride booking preparation runs on the transaction client at serializable is
   assert.equal(fixture.calls.event.metadata.source, "fresh");
   assert.equal(result.id, "created-booking");
 });
+
+for (const [label, modelName, makeRepository] of [
+  ["parcel", "parcelBooking", createParcelBookingsRepository],
+  ["ride", "rideBooking", createRideBookingsRepository],
+]) {
+  test(`${label} booking does not write a booking or event when preparation fails`, async () => {
+    const fixture = transactionClient(modelName);
+    const repository = makeRepository({ prismaClient: fixture.prismaClient });
+    const assessmentError = new Error("location assessment failed");
+
+    await assert.rejects(
+      repository.createWithEvent(null, {
+        actorUserId: "actor-1",
+        prepare: async tx => {
+          assert.equal(tx, fixture.tx);
+          throw assessmentError;
+        },
+      }),
+      error => error === assessmentError,
+    );
+
+    assert.equal(fixture.calls.booking, null);
+    assert.equal(fixture.calls.event, null);
+    assert.deepEqual(fixture.calls.options, { isolationLevel: "Serializable" });
+  });
+}
