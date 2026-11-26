@@ -24,24 +24,24 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
   });
   const administrativeFeatures = [
     { id: "state_feature_a", datasetId: administrativeDataset.id, level: "STATE", sourceCode: "STATE_A", parentSourceCode: null,
-      geometry: polygon(2.9, 5.9, 3.7, 7.1) },
+      geometry: polygon(2.9, 5.9, sameState ? 4.3 : 3.7, sameState ? 8.1 : 7.1) },
     { id: "lga_feature_a", datasetId: administrativeDataset.id, level: "LGA", sourceCode: "LGA_A", parentSourceCode: "STATE_A",
       geometry: polygon(3.0, 6.0, 3.6, 7.0) },
-    { id: "state_feature_b", datasetId: administrativeDataset.id, level: "STATE", sourceCode: "STATE_B", parentSourceCode: null,
-      geometry: polygon(3.6, 6.9, 4.3, 8.1) },
-    { id: "lga_feature_b", datasetId: administrativeDataset.id, level: "LGA", sourceCode: "LGA_B", parentSourceCode: "STATE_B",
+    ...(!sameState ? [{ id: "state_feature_b", datasetId: administrativeDataset.id, level: "STATE", sourceCode: "STATE_B", parentSourceCode: null,
+      geometry: polygon(3.6, 6.9, 4.3, 8.1) }] : []),
+    { id: "lga_feature_b", datasetId: administrativeDataset.id, level: "LGA", sourceCode: "LGA_B", parentSourceCode: sameState ? "STATE_A" : "STATE_B",
       geometry: polygon(3.7, 7.0, 4.2, 8.0) },
   ];
   const administrativeStateMappings = [
     { id: "state_mapping_a", datasetId: administrativeDataset.id, featureId: "state_feature_a", stateId: "state_a",
       reviewStatus: "APPROVED", canonicalSnapshotKey },
-    { id: "state_mapping_b", datasetId: administrativeDataset.id, featureId: "state_feature_b", stateId: "state_b",
-      reviewStatus: "APPROVED", canonicalSnapshotKey },
+    ...(!sameState ? [{ id: "state_mapping_b", datasetId: administrativeDataset.id, featureId: "state_feature_b", stateId: "state_b",
+      reviewStatus: "APPROVED", canonicalSnapshotKey }] : []),
   ];
   const administrativeLgaMappings = [
     { id: "lga_mapping_a", datasetId: administrativeDataset.id, featureId: "lga_feature_a", stateId: "state_a", lgaId: "lga_a",
       reviewStatus: "APPROVED", canonicalSnapshotKey },
-    { id: "lga_mapping_b", datasetId: administrativeDataset.id, featureId: "lga_feature_b", stateId: "state_b", lgaId: "lga_b",
+    { id: "lga_mapping_b", datasetId: administrativeDataset.id, featureId: "lga_feature_b", stateId: sameState ? "state_a" : "state_b", lgaId: "lga_b",
       reviewStatus: "APPROVED", canonicalSnapshotKey },
   ];
   const rateCard = {
