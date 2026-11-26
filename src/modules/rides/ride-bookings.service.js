@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createRideBookingsRepository } from "./ride-bookings.repository.js";
 import { assessRideBookingLocations } from "./ride-booking-location-assessment.js";
-import { createGeographicIntelligenceService } from "../geography/geographic-intelligence.service.js";
 import { ConflictError, ForbiddenError } from "../../shared/http/app-error.js";
 
 function requestHash(input) {
@@ -9,36 +8,6 @@ function requestHash(input) {
 }
 function publicReference() {
   return `LH-RID-${randomBytes(6).toString("hex").toUpperCase()}`;
-}
-function assertFreshBookingAssessment(previous, current, previousRule, currentRule) {
-  const evidence = assessment => ({
-    pickupZoneId: assessment.pickupZone.id,
-    destinationZoneId: assessment.destinationZone.id,
-    pickupStateId: assessment.pickupAdministrativeLocation.stateId,
-    pickupLgaId: assessment.pickupAdministrativeLocation.lgaId,
-    destinationStateId: assessment.destinationAdministrativeLocation.stateId,
-    destinationLgaId: assessment.destinationAdministrativeLocation.lgaId,
-    datasetId: assessment.snapshot.dataset.id,
-    sourceVersion: assessment.snapshot.dataset.sourceVersion,
-    verificationReportSha256: assessment.snapshot.dataset.verificationReportSha256,
-    pickupStateFeatureId: assessment.pickupAdministrativeLocation.stateFeatureId,
-    pickupLgaFeatureId: assessment.pickupAdministrativeLocation.lgaFeatureId,
-    destinationStateFeatureId: assessment.destinationAdministrativeLocation.stateFeatureId,
-    destinationLgaFeatureId: assessment.destinationAdministrativeLocation.lgaFeatureId,
-    canonicalSnapshotKey: assessment.expectedCanonicalSnapshotKey,
-  });
-  const pricing = rule => rule ? {
-    id: rule.id, version: rule.version, currency: rule.currency,
-    fixedConnectionFeeMinor: rule.fixedConnectionFeeMinor.toString(),
-    minimumDriverFareMinor: rule.minimumDriverFareMinor.toString(),
-  } : null;
-  if (JSON.stringify({ ...evidence(previous), pricing: pricing(previousRule) }) !==
-      JSON.stringify({ ...evidence(current), pricing: pricing(currentRule) })) {
-    throw new ConflictError(
-      "Ride serviceability or pricing changed while the booking was being created. Refresh the quote and try again.",
-      "BOOKING_ASSESSMENT_STALE",
-    );
-  }
 }
 function serializeRide(ride) {
   return {
@@ -68,7 +37,6 @@ function serializeRide(ride) {
 
 export function createRideBookingsService({ prismaClient, repository, clock = () => new Date() }) {
   const db = repository ?? createRideBookingsRepository({ prismaClient });
-  const geographicIntelligence = createGeographicIntelligenceService({ repository: db, clock });
 
   async function existingByKey(key, hash, passengerId) {
     const ride = await db.findByIdempotencyKey(key);
@@ -85,83 +53,71 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
       const existing = await existingByKey(idempotencyKey, hash, passengerId);
       if (existing) return existing;
 
-      const now = clock();
-      const assessment = await assessRideBookingLocations({
-        db,
-        input,
-        now,
-        geographicIntelligence,
-      });
-      const pickupServiceZoneId = assessment.pickupZone.id;
-      const destinationServiceZoneId = assessment.destinationZone.id;
-      const rules = await db.findApplicablePricingRules(pickupServiceZoneId, now);
-      const rule = rules.find((item) => item.serviceZoneId === pickupServiceZoneId)
-        ?? rules.find((item) => item.serviceZoneId == null);
-      if (!rule) {
-        throw new ConflictError("Passenger ride pricing is not configured for the resolved pickup zone.", "PRICING_UNAVAILABLE");
-      }
-
-      const data = {
-        publicReference: publicReference(),
-        idempotencyKey,
-        idempotencyPayloadHash: hash,
-        passengerId,
-        pickupServiceZoneId,
-        destinationServiceZoneId,
-        status: "DRAFT",
-        paymentStatus: "INITIALIZED",
-        currency: rule.currency,
-        pickupAddress: input.pickupAddress,
-        pickupLatitude: input.pickup.latitude,
-        pickupLongitude: input.pickup.longitude,
-        destinationAddress: input.destinationAddress,
-        destinationLatitude: input.destination.latitude,
-        destinationLongitude: input.destination.longitude,
-        vehicleType: input.vehicleType,
-        driverFareMinor: null,
-        connectionFeeMinor: rule.fixedConnectionFeeMinor,
-        customerPayableMinor: null,
-        pricingSnapshot: {
-          pricingRuleId: rule.id,
-          version: rule.version,
-          serviceType: "PASSENGER_RIDE",
-          currency: rule.currency,
-          fixedConnectionFeeMinor: rule.fixedConnectionFeeMinor.toString(),
-          minimumDriverFareMinor: rule.minimumDriverFareMinor.toString(),
-          calculation: "The driver fare is proposed separately and must be accepted by the passenger before payment.",
-        },
-      };
-
+      const reference = publicReference();
       try {
-        const ride = await db.createWithEvent(data, {
+        const ride = await db.createWithEvent(null, {
           actorUserId: passengerId,
           prepare: async (tx) => {
+            // Resolve geography, active ride zones and pricing from the
+            // transaction snapshot that will also persist this booking.
             const transactionDb = createRideBookingsRepository({ prismaClient: tx });
             const transactionNow = clock();
-            const freshAssessment = await assessRideBookingLocations({
+            const assessment = await assessRideBookingLocations({
               db: transactionDb, input, now: transactionNow,
             });
-            const freshRules = await transactionDb.findApplicablePricingRules(freshAssessment.pickupZone.id, transactionNow);
-            const freshRule = freshRules.find(item => item.serviceZoneId === freshAssessment.pickupZone.id)
-              ?? freshRules.find(item => item.serviceZoneId == null);
-            assertFreshBookingAssessment(assessment, freshAssessment, rule, freshRule);
-            if (!freshRule) {
-              throw new ConflictError("Passenger ride pricing is no longer configured for the resolved pickup zone.", "PRICING_UNAVAILABLE");
+            const pickupServiceZoneId = assessment.pickupZone.id;
+            const destinationServiceZoneId = assessment.destinationZone.id;
+            const rules = await transactionDb.findApplicablePricingRules(pickupServiceZoneId, transactionNow);
+            const rule = rules.find(item => item.serviceZoneId === pickupServiceZoneId)
+              ?? rules.find(item => item.serviceZoneId == null);
+            if (!rule) {
+              throw new ConflictError("Passenger ride pricing is not configured for the resolved pickup zone.", "PRICING_UNAVAILABLE");
             }
-            return {};
-          },
-          metadata: {
-            publicReference: data.publicReference,
-            pricingRuleId: rule.id,
-            locationResolution: {
-              datasetId: assessment.snapshot.dataset.id,
-              sourceVersion: assessment.snapshot.dataset.sourceVersion,
-              canonicalSnapshotKey: assessment.expectedCanonicalSnapshotKey,
-              pickup: assessment.pickupAdministrativeLocation,
-              destination: assessment.destinationAdministrativeLocation,
+
+            const data = {
+              publicReference: reference,
+              idempotencyKey,
+              idempotencyPayloadHash: hash,
+              passengerId,
               pickupServiceZoneId,
               destinationServiceZoneId,
-            },
+              status: "DRAFT",
+              paymentStatus: "INITIALIZED",
+              currency: rule.currency,
+              pickupAddress: input.pickupAddress,
+              pickupLatitude: input.pickup.latitude,
+              pickupLongitude: input.pickup.longitude,
+              destinationAddress: input.destinationAddress,
+              destinationLatitude: input.destination.latitude,
+              destinationLongitude: input.destination.longitude,
+              vehicleType: input.vehicleType,
+              driverFareMinor: null,
+              connectionFeeMinor: rule.fixedConnectionFeeMinor,
+              customerPayableMinor: null,
+              pricingSnapshot: {
+                pricingRuleId: rule.id,
+                version: rule.version,
+                serviceType: "PASSENGER_RIDE",
+                currency: rule.currency,
+                fixedConnectionFeeMinor: rule.fixedConnectionFeeMinor.toString(),
+                minimumDriverFareMinor: rule.minimumDriverFareMinor.toString(),
+                calculation: "The driver fare is proposed separately and must be accepted by the passenger before payment.",
+              },
+            };
+            const metadata = {
+              publicReference: reference,
+              pricingRuleId: rule.id,
+              locationResolution: {
+                datasetId: assessment.snapshot.dataset.id,
+                sourceVersion: assessment.snapshot.dataset.sourceVersion,
+                canonicalSnapshotKey: assessment.expectedCanonicalSnapshotKey,
+                pickup: assessment.pickupAdministrativeLocation,
+                destination: assessment.destinationAdministrativeLocation,
+                pickupServiceZoneId,
+                destinationServiceZoneId,
+              },
+            };
+            return { data, metadata };
           },
         });
         return { ride: serializeRide(ride), replay: false };
@@ -179,7 +135,6 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
         throw error;
       }
     },
-
     async getVisibleRide({ rideBookingId, user }) {
       const ride = await db.findById(rideBookingId);
       if (!ride) return null;
