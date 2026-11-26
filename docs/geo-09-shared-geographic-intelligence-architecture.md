@@ -370,13 +370,28 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 **Exit gate:** run the focused geographic resolver and existing parcel location-assessment tests, then the full backend suite. Confirm the parcel repository refactor is behavior-preserving.
 
 ### GEO-09C — Consumer integration audit and adapter
-- Integrate the shared resolver into parcel assessment without changing parcel serviceability semantics.
+
+#### GEO-09C1 — Parcel shared-resolver integration (implemented in source; verification pending)
+- Added `resolveCoordinatesBatch` to the shared geographic-intelligence service. It validates all named endpoints before reading geography, loads or accepts one verified snapshot, prepares it once per batch, and resolves each endpoint against that same evidence set.
+- Kept `resolveCoordinates` as a single-point compatibility wrapper over the batch contract.
+- Parcel booking assessment now resolves pickup and destination administrative identity through the shared engine using the same snapshot it uses for parcel-specific canonical-LGA containment checks.
+- Parcel-specific active-zone resolution, optional zone-hint mismatch checks, State/LGA consistency, full-polygon LGA containment and sender State/LGA assertions remain owned by the parcel assessment.
+- No parcel availability, quote, tariff or booking behavior was intentionally changed.
+- Added batch tests for one-snapshot reuse, independent endpoint IDs, duplicate keys and invalid coordinates. Tests have not been executed locally.
+
+**Verification status:** source changes are committed to the GEO-09 branch. Node 22 focused tests, existing parcel assessment tests and the full backend suite remain unexecuted because the local PC is unavailable.
+
+#### Remaining GEO-09C work
+- Correct the ride trust boundary: resolve pickup/destination zones server-side from coordinates using `PASSENGER_RIDE` availability; client zone IDs must not determine ride serviceability or pricing.
+- Define a ride-specific serviceability adapter; do not reuse parcel availability or tariff rules.
+- Compare partner quote/discovery callers and hub discovery to identify which should resolve coordinates through SGRE and which already receive trusted internal points.
+- Preserve each domain's existing availability, route and pricing checks.
 - Correct the ride trust boundary: resolve pickup/destination zones server-side from coordinates using `PASSENGER_RIDE` availability; client-supplied zone IDs must not determine ride serviceability or pricing.
 - Define a ride-specific serviceability adapter; do not reuse parcel availability or tariff rules.
 - Compare partner quote/discovery callers and hub discovery to identify which should resolve coordinates through SGRE and which already receive trusted internal points.
 - Preserve each domain's existing availability, route and pricing checks.
 
-**Exit gate:** parcel and ride location identity are consistent; their serviceability decisions remain distinct.
+**Exit gate:** parcel and ride location identity are consistent; their serviceability decisions remain distinct. Runtime acceptance requires focused Node 22 tests and the full backend suite.
 
 ### GEO-09D — Address and Maps enrichment
 - Add server-side reverse geocoding only after provider policy, country scope, result schema and failure semantics are specified.
@@ -433,4 +448,4 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 ---
 
-**Next implementation slice:** verify GEO-09B tests under the project's Node 22 runtime. After that, GEO-09C integrates the shared resolver into parcel and ride-specific serviceability adapters without merging their business rules.
+**Next implementation slice:** implement GEO-09C2 ride-specific coordinate-to-zone assessment. Keep legacy client zone IDs optional only as temporary mismatch hints; derive and persist the actual zones from coordinates. Then run focused Node 22 resolver, parcel and ride tests before the full backend suite.
