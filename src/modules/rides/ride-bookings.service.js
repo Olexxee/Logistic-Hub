@@ -10,6 +10,31 @@ function requestHash(input) {
 function publicReference() {
   return `LH-RID-${randomBytes(6).toString("hex").toUpperCase()}`;
 }
+function assertFreshBookingAssessment(previous, current, previousRule, currentRule) {
+  const evidence = assessment => ({
+    pickupZoneId: assessment.pickupZone.id,
+    destinationZoneId: assessment.destinationZone.id,
+    pickupStateId: assessment.pickupAdministrativeLocation.stateId,
+    pickupLgaId: assessment.pickupAdministrativeLocation.lgaId,
+    destinationStateId: assessment.destinationAdministrativeLocation.stateId,
+    destinationLgaId: assessment.destinationAdministrativeLocation.lgaId,
+    datasetId: assessment.snapshot.dataset.id,
+    sourceVersion: assessment.snapshot.dataset.sourceVersion,
+    canonicalSnapshotKey: assessment.expectedCanonicalSnapshotKey,
+  });
+  const pricing = rule => rule ? {
+    id: rule.id, version: rule.version, currency: rule.currency,
+    fixedConnectionFeeMinor: rule.fixedConnectionFeeMinor.toString(),
+    minimumDriverFareMinor: rule.minimumDriverFareMinor.toString(),
+  } : null;
+  if (JSON.stringify({ ...evidence(previous), pricing: pricing(previousRule) }) !==
+      JSON.stringify({ ...evidence(current), pricing: pricing(currentRule) })) {
+    throw new ConflictError(
+      "Ride serviceability or pricing changed while the booking was being created. Refresh the quote and try again.",
+      "BOOKING_ASSESSMENT_STALE",
+    );
+  }
+}
 function serializeRide(ride) {
   return {
     id: ride.id,
@@ -105,6 +130,21 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
       try {
         const ride = await db.createWithEvent(data, {
           actorUserId: passengerId,
+          prepare: async (tx) => {
+            const transactionDb = createRideBookingsRepository({ prismaClient: tx });
+            const transactionNow = clock();
+            const freshAssessment = await assessRideBookingLocations({
+              db: transactionDb, input, now: transactionNow,
+            });
+            const freshRules = await transactionDb.findApplicablePricingRules(freshAssessment.pickupZone.id, transactionNow);
+            const freshRule = freshRules.find(item => item.serviceZoneId === freshAssessment.pickupZone.id)
+              ?? freshRules.find(item => item.serviceZoneId == null);
+            assertFreshBookingAssessment(assessment, freshAssessment, rule, freshRule);
+            if (!freshRule) {
+              throw new ConflictError("Passenger ride pricing is no longer configured for the resolved pickup zone.", "PRICING_UNAVAILABLE");
+            }
+            return {};
+          },
           metadata: {
             publicReference: data.publicReference,
             pricingRuleId: rule.id,
