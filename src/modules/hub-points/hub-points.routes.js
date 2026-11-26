@@ -55,7 +55,12 @@ export function createHubPointsRouter({ prismaClient = prisma, authMiddleware = 
     const result = await service.listDiscoverable(req.validatedQuery);
     return res.status(200).json({
       success: true,
-      data: { items: result.data, nextCursor: result.nextCursor },
+      data: {
+        items: result.data,
+        nextCursor: result.nextCursor,
+        searchMode: req.validatedQuery.mode
+          ?? (req.validatedQuery.latitude === undefined ? "DIRECTORY" : "NEARBY"),
+      },
     });
   }));
 
