@@ -10,6 +10,40 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
   };
   const availability = { enabled: operationalAvailability };
   const parcelServiceability = { enabled: parcelServiceabilityEnabled };
+  const canonicalSnapshotKey = "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06";
+  const administrativeDataset = {
+    id: "admin_dataset_1",
+    sourceVersion: "2026.06",
+    verificationStatus: "VERIFIED",
+    verifiedAt: new Date("2026-11-01T00:00:00Z"),
+    verificationReportSha256: "a".repeat(64),
+  };
+  const polygon = (west, south, east, north) => ({
+    type: "Polygon",
+    coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+  });
+  const administrativeFeatures = [
+    { id: "state_feature_a", datasetId: administrativeDataset.id, level: "STATE", sourceCode: "STATE_A", parentSourceCode: null,
+      geometry: polygon(2.9, 5.9, 3.7, 7.1) },
+    { id: "lga_feature_a", datasetId: administrativeDataset.id, level: "LGA", sourceCode: "LGA_A", parentSourceCode: "STATE_A",
+      geometry: polygon(3.0, 6.0, 3.6, 7.0) },
+    { id: "state_feature_b", datasetId: administrativeDataset.id, level: "STATE", sourceCode: "STATE_B", parentSourceCode: null,
+      geometry: polygon(3.6, 6.9, 4.3, 8.1) },
+    { id: "lga_feature_b", datasetId: administrativeDataset.id, level: "LGA", sourceCode: "LGA_B", parentSourceCode: "STATE_B",
+      geometry: polygon(3.7, 7.0, 4.2, 8.0) },
+  ];
+  const administrativeStateMappings = [
+    { id: "state_mapping_a", datasetId: administrativeDataset.id, featureId: "state_feature_a", stateId: "state_a",
+      reviewStatus: "APPROVED", canonicalSnapshotKey },
+    { id: "state_mapping_b", datasetId: administrativeDataset.id, featureId: "state_feature_b", stateId: "state_b",
+      reviewStatus: "APPROVED", canonicalSnapshotKey },
+  ];
+  const administrativeLgaMappings = [
+    { id: "lga_mapping_a", datasetId: administrativeDataset.id, featureId: "lga_feature_a", stateId: "state_a", lgaId: "lga_a",
+      reviewStatus: "APPROVED", canonicalSnapshotKey },
+    { id: "lga_mapping_b", datasetId: administrativeDataset.id, featureId: "lga_feature_b", stateId: "state_b", lgaId: "lga_b",
+      reviewStatus: "APPROVED", canonicalSnapshotKey },
+  ];
   const rateCard = {
     id: "card_1", version: 3, agreementId: "partner_agreement_1", status: "ACTIVE", currency: "NGN",
     agreement: { id: "partner_agreement_1", partner: { id: "partner_1", displayName: "Contracted carrier" } },
@@ -38,12 +72,17 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
       create: async ({ data }) => { state.idempotency.push(data); return data; },
     },
     integrationBillingAgreement: { findFirst: async () => agreement },
+    administrativeBoundaryDataset: { findFirst: async () => administrativeDataset },
+    administrativeBoundaryFeature: { findMany: async () => administrativeFeatures },
+    administrativeBoundaryStateMapping: { findMany: async () => administrativeStateMappings },
+    administrativeBoundaryLgaMapping: { findMany: async () => administrativeLgaMappings },
     serviceZone: { findMany: async ({ where }) => {
       const zones = [
-        { id: "zone_a", code: "A", name: "Zone A", stateId: "state_a", isActive: true,
-          boundaryGeoJson: { type: "Polygon", coordinates: [[[3.0, 6.0], [3.6, 6.0], [3.6, 7.0], [3.0, 7.0], [3.0, 6.0]]] } },
-        { id: "zone_b", code: "B", name: "Zone B", stateId: sameState ? "state_a" : "state_b", isActive: true,
-          boundaryGeoJson: { type: "Polygon", coordinates: [[[3.7, 7.0], [4.2, 7.0], [4.2, 8.0], [3.7, 8.0], [3.7, 7.0]]] } },
+        { id: "zone_a", code: "A", name: "Zone A", stateId: "state_a", state: { id: "state_a", code: "NG-A", name: "State A" }, lga: null, isActive: true,
+          boundaryGeoJson: polygon(3.0, 6.0, 3.6, 7.0) },
+        { id: "zone_b", code: "B", name: "Zone B", stateId: sameState ? "state_a" : "state_b",
+          state: { id: sameState ? "state_a" : "state_b", code: sameState ? "NG-A" : "NG-B", name: sameState ? "State A" : "State B" }, lga: null, isActive: true,
+          boundaryGeoJson: polygon(3.7, 7.0, 4.2, 8.0) },
       ];
       if (where.availability && !parcelServiceability.enabled) return [];
       return zones.filter(z => !where.id?.in || where.id.in.includes(z.id));
