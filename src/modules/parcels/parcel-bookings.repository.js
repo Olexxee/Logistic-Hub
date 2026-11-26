@@ -99,7 +99,7 @@ export function createParcelBookingsRepository({ prismaClient }) {
           events: {
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             take: 100,
-            select: { id: true, eventType: true, fromStatus: true, toStatus: true, createdAt: true },
+            select: { id: true, toStatus: true, createdAt: true },
           },
           deliveryLegs: {
             orderBy: { sequence: "asc" },
