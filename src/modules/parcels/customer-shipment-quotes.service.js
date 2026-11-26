@@ -100,6 +100,12 @@ export function customerQuoteView(quote) {
     parcelBookingId: quote.parcelBookingId,
     version: quote.version,
     assessmentGroupId: quote.assessmentGroupId ?? null,
+    routeMode: quote.inputSnapshot?.routeSnapshot?.routeMode ?? null,
+    optionTitle: ({
+      LOCAL_DIRECT: "Direct delivery",
+      END_TO_END: "Partner-assisted delivery",
+      HUB_ASSISTED: "Hub-assisted delivery",
+    })[quote.inputSnapshot?.routeSnapshot?.routeMode] ?? "Delivery option",
     status: quote.status,
     currency: quote.currency,
     transportChargeMinor: quote.transportChargeMinor.toString(),
@@ -411,6 +417,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         return {
           assessment: {
             status: "QUOTED",
+            source: candidates[0].source,
             routeMode: route.routeMode,
             packageCount: packages.length,
             optionCount: options.length,
