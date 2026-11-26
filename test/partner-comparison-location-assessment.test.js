@@ -37,12 +37,10 @@ function fixture({ zoneStateId = "state-1" } = {}) {
       findFirst: async args => { calls.dataset = args; return dataset; },
     },
     administrativeBoundaryFeature: {
-      findMany: async args => {
-        const level = args.where.level;
-        return level === "STATE"
-          ? [{ id: "state-feature", datasetId: dataset.id, level: "STATE", sourceCode: "01", geometry: polygon(3, 4, 5, 6) }]
-          : [{ id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceCode: "001", parentSourceCode: "01", geometry: polygon(3.5, 4.5, 4.5, 5.5) }];
-      },
+      findMany: async () => [
+        { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceCode: "01", geometry: polygon(3, 4, 5, 6) },
+        { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceCode: "001", parentSourceCode: "01", geometry: polygon(3.5, 4.5, 4.5, 5.5) },
+      ],
     },
     administrativeBoundaryStateMapping: {
       findMany: async () => [{
