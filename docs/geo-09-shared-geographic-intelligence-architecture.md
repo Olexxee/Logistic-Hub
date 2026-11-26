@@ -400,10 +400,13 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 - A client-supplied service-zone filter in `SERVICEABLE` mode is only a consistency assertion; a mismatch fails. It cannot select the zone.
 - The API response now identifies `DIRECTORY`, `NEARBY` or `SERVICEABLE` search mode. Existing nearby semantics and response item structure are preserved.
 - Booking and ride request payloads do not identify whether coordinates originated from GPS, saved addresses, Places or map pins. Consumer adapters therefore record `BOOKING_REQUEST` provenance rather than falsely labelling every coordinate as manual entry. More precise provenance must come from a trusted upstream selection flow, not a client assertion.
-- **Transactional freshness remains an explicit release gate:** parcel and ride assessments currently read active zones, boundary evidence and pricing before their separate booking-creation transaction. Revalidate selected service-zone availability and applicable pricing inside the booking transaction (or persist an equivalent immutable assessment under serializable isolation).
+- **Transactional freshness implementation added (verification pending):** parcel and ride booking repositories now execute booking creation and its event in a PostgreSQL Serializable transaction. Each booking service supplies a transaction preparation hook that rebuilds the repository over the transaction client, re-runs coordinate-derived service-zone and verified administrative-boundary assessment, and re-reads the currently applicable pricing rule immediately before persistence.
+- The in-transaction result is compared with the preflight assessment across pickup/destination zones, canonical State/LGA identity, boundary dataset/version/verification hash and feature mappings, plus pricing rule ID/version/currency/fee values. Any material change aborts with `BOOKING_ASSESSMENT_STALE`; a Prisma serialization conflict (`P2034`) is mapped to retryable `BOOKING_ASSESSMENT_CONFLICT`. The booking is not silently persisted using stale geography or pricing.
+- Parcel draft creation retains its existing optional legacy zone pricing semantics; the transaction rechecks whether the same legacy rule remains applicable. Route-aware parcel tariff quoting remains a separate assessment and is not represented as a booking-time price guarantee.
+- Added repository contract tests proving the prepare hook receives the transaction client, prepared data/metadata are persisted, and Serializable isolation is requested. These tests and the broader service integration tests still require execution under Node 22.
 
 **Remaining GEO-09 work**
-- Close the parcel and ride booking read-to-write freshness window.
+- Execute and review the new parcel/ride transaction freshness tests; verify Prisma Serializable conflict behavior against PostgreSQL.
 - Audit any remaining consumers that accept coordinates or zone IDs without canonical identity and domain-specific validation.
 - Run Node 22 focused tests and the full backend suite; added tests are not yet executed.
 
@@ -437,4 +440,4 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 ---
 
-**Next implementation slice:** close parcel and ride booking transactional freshness, then run focused Node 22 resolver, parcel, ride, partner-comparison and hub-discovery tests before the full backend suite. The latest GitHub Actions validation run for this branch failed before runner allocation (`runner_id: 0`, zero steps), so no tests have executed yet.
+**Next implementation slice:** run focused Node 22 resolver, parcel, ride, booking-transaction, partner-comparison and hub-discovery tests before the full backend suite. The latest GitHub Actions validation run for this branch failed before runner allocation (`runner_id: 0`, zero steps), so no tests have executed yet.
