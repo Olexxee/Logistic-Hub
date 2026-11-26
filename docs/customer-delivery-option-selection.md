@@ -7,17 +7,18 @@ DO-01 is partially implemented on this branch. A single END_TO_END assessment ca
 ### Implemented in this slice
 - Added nullable `ShipmentQuote.assessmentGroupId` and a supporting index.
 - Each quote assessment gets one opaque group ID; each candidate remains an independently addressable quote ID.
-- Existing offered quotes from prior assessments are superseded before the new sibling set is written.
+- Existing offered quotes are superseded immediately after the booking is conditionally locked for reassessment, including when the new assessment is unavailable or produces no candidates. The transition and assessment persistence share one serializable transaction.
 - Every eligible partner rate-card candidate is persisted with a unique booking-scoped quote version.
 - The quote response includes `assessmentGroupId` and `options[]`; `quote` remains as a temporary first-option compatibility alias.
 - Customer quote views expose safe route mode and option title, not partner identity or internal snapshots.
 - Acceptance revalidation locates the exact selected partner candidate instead of blindly revalidating the cheapest candidate, then supersedes its unselected siblings in the same transaction.
+- An assessment with no eligible candidates is persisted as `UNAVAILABLE` with reason `NO_ELIGIBLE_OPTIONS`; it returns an empty `options` array and no quote.
 - Added a focused persistence test for a two-candidate partner assessment.
 
 ### Not yet implemented
 - Enumerating multiple route topologies in one assessment.
 - Customer selection UX and an explicit selected-option request contract beyond the existing quote ID acceptance route.
-- Full end-to-end acceptance tests for selecting a non-first sibling and concurrent acceptance races.
+- Concurrent acceptance race coverage and full API-level tests.
 
 ## Current backend behaviour (audited on 2026-11-26)
 
@@ -95,7 +96,8 @@ Customers select a delivery option, not individual legs, hubs, partner assignmen
 - [x] Keep sibling options offered together and supersede older assessment groups.
 - [x] Revalidate the exact selected partner candidate during acceptance.
 - [x] Add a focused test for persistence of two candidates in one group.
-- [ ] Add service-level tests for no candidate, ownership, sibling supersession, and acceptance of a non-first candidate.
+- [x] Add service-level tests for no eligible rates, empty candidate sets, and acceptance/supersession of a non-first candidate.
+- [ ] Add ownership and concurrent acceptance race coverage.
 - [ ] Run focused and full backend tests locally.
 
 ### DO-02 — Route topology enumeration and explicit option selection
