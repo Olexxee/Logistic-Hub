@@ -33,7 +33,6 @@ function snapshot(overrides = {}) {
       stateId: "state-canonical", lgaId: "lga-canonical",
       reviewStatus: "APPROVED", canonicalSnapshotKey: key,
     }],
-    ...overrides,
   };
 }
 
