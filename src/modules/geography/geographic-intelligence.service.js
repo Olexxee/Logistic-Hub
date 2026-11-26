@@ -110,7 +110,7 @@ export function createGeographicIntelligenceService({
       return failure("INVALID_INPUT", "LOCATION_INPUT_SOURCE_INVALID");
     }
     if (!Array.isArray(locations) || locations.length === 0 ||
-        locations.some(location => typeof location?.key !== "string" || !location.key)) {
+        locations.some(location => typeof location?.key !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(location.key))) {
       return failure("INVALID_INPUT", "LOCATION_BATCH_INVALID");
     }
     const keys = locations.map(location => location.key);
