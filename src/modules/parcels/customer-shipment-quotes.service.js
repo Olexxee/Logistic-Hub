@@ -213,6 +213,15 @@ export function createCustomerShipmentQuotesService({
         });
         if (lock.count !== 1) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
 
+        // A fresh assessment invalidates every outstanding option, even when
+        // the new assessment cannot produce a selectable quote. This is inside
+        // the same serializable transaction, so a failed assessment rolls back
+        // the supersession together with the booking assessment update.
+        await tx.shipmentQuote.updateMany({
+          where: { parcelBookingId: booking.id, status: "OFFERED" },
+          data: { status: "SUPERSEDED" },
+        });
+
         const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
         let assessment;
@@ -360,7 +369,19 @@ export function createCustomerShipmentQuotesService({
         }
 
         if (!candidates.length && candidate) candidates = [candidate];
-        if (!candidates.length) return conflict("QUOTE_OPTIONS_EMPTY", "No eligible delivery options were produced.");
+        if (!candidates.length) {
+          assessment = {
+            status: "UNAVAILABLE",
+            routeMode: route.routeMode,
+            packageCount: packages.length,
+            reason: "NO_ELIGIBLE_OPTIONS",
+            routeSnapshot,
+            assessedAt: now.toISOString(),
+          };
+          const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+          if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+          return { assessment, assessmentGroupId, options: [], quote: null };
+        }
 
         const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
         if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
@@ -370,11 +391,6 @@ export function createCustomerShipmentQuotesService({
           orderBy: { version: "desc" },
           select: { version: true },
         });
-        await tx.shipmentQuote.updateMany({
-          where: { parcelBookingId: booking.id, status: "OFFERED" },
-          data: { status: "SUPERSEDED" },
-        });
-
         const options = [];
         let nextVersion = (previous?.version ?? 0) + 1;
         for (const optionCandidate of candidates) {
