@@ -5,6 +5,46 @@ import { assessParcelBookingLocations } from "./parcel-booking-location-assessme
 
 function requestHash(input) { return createHash("sha256").update(JSON.stringify(input)).digest("hex"); }
 function publicReference() { return `LH-PCL-${randomBytes(6).toString("hex").toUpperCase()}`; }
+function assertFreshBookingAssessment(previous, current, previousRule, currentRule) {
+  const previousEvidence = {
+    pickupZoneId: previous.pickupZone.id,
+    destinationZoneId: previous.destinationZone.id,
+    pickupStateId: previous.pickupAdministrativeLocation.stateId,
+    pickupLgaId: previous.pickupAdministrativeLocation.lgaId,
+    destinationStateId: previous.destinationAdministrativeLocation.stateId,
+    destinationLgaId: previous.destinationAdministrativeLocation.lgaId,
+    datasetId: previous.snapshot.dataset.id,
+    sourceVersion: previous.snapshot.dataset.sourceVersion,
+    canonicalSnapshotKey: previous.expectedCanonicalSnapshotKey,
+    pricingRule: previousRule ? {
+      id: previousRule.id, version: previousRule.version, currency: previousRule.currency,
+      fixedConnectionFeeMinor: previousRule.fixedConnectionFeeMinor.toString(),
+      minimumDriverFareMinor: previousRule.minimumDriverFareMinor.toString(),
+    } : null,
+  };
+  const currentEvidence = {
+    pickupZoneId: current.pickupZone.id,
+    destinationZoneId: current.destinationZone.id,
+    pickupStateId: current.pickupAdministrativeLocation.stateId,
+    pickupLgaId: current.pickupAdministrativeLocation.lgaId,
+    destinationStateId: current.destinationAdministrativeLocation.stateId,
+    destinationLgaId: current.destinationAdministrativeLocation.lgaId,
+    datasetId: current.snapshot.dataset.id,
+    sourceVersion: current.snapshot.dataset.sourceVersion,
+    canonicalSnapshotKey: current.expectedCanonicalSnapshotKey,
+    pricingRule: currentRule ? {
+      id: currentRule.id, version: currentRule.version, currency: currentRule.currency,
+      fixedConnectionFeeMinor: currentRule.fixedConnectionFeeMinor.toString(),
+      minimumDriverFareMinor: currentRule.minimumDriverFareMinor.toString(),
+    } : null,
+  };
+  if (JSON.stringify(previousEvidence) !== JSON.stringify(currentEvidence)) {
+    throw new ConflictError(
+      "Serviceability or pricing changed while the parcel booking was being created. Refresh the quote and try again.",
+      "BOOKING_ASSESSMENT_STALE",
+    );
+  }
+}
 function serializeDeliveryLeg(leg) {
   const assignment = leg.assignments?.[0] ?? null;
   return {
@@ -207,6 +247,23 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
       try {
         const booking = await db.createWithEvent(bookingData, {
           actorUserId: senderId,
+          prepare: async (tx) => {
+            const transactionDb = createParcelBookingsRepository({ prismaClient: tx });
+            const transactionNow = clock();
+            const freshAssessment = await assessParcelBookingLocations({
+              db: transactionDb, input, now: transactionNow,
+            });
+            const freshRules = await transactionDb.findApplicablePricingRules(freshAssessment.pickupZone.id, transactionNow);
+            const freshRule = freshRules.find(rule => rule.serviceZoneId === freshAssessment.pickupZone.id)
+              ?? freshRules.find(rule => rule.serviceZoneId == null);
+            assertFreshBookingAssessment(
+              { pickupZone, destinationZone, pickupAdministrativeLocation, destinationAdministrativeLocation, snapshot, expectedCanonicalSnapshotKey },
+              freshAssessment,
+              pricingRule,
+              freshRule,
+            );
+            return {};
+          },
           metadata: { publicReference: bookingData.publicReference, pricingRuleId: pricingRule?.id ?? null, packageCount: packages.length, senderGeographyAssertions: { pickup: input.pickupStateId && input.pickupLgaId ? { stateId: input.pickupStateId, lgaId: input.pickupLgaId } : null, destination: input.destinationStateId && input.destinationLgaId ? { stateId: input.destinationStateId, lgaId: input.destinationLgaId } : null }, administrativeLocationResolution: { datasetId: snapshot.dataset.id, sourceVersion: snapshot.dataset.sourceVersion, canonicalSnapshotKey: expectedCanonicalSnapshotKey, pickup: { stateId: pickupAdministrativeLocation.stateId, lgaId: pickupAdministrativeLocation.lgaId, stateFeatureId: pickupAdministrativeLocation.stateFeatureId, lgaFeatureId: pickupAdministrativeLocation.lgaFeatureId }, destination: { stateId: destinationAdministrativeLocation.stateId, lgaId: destinationAdministrativeLocation.lgaId, stateFeatureId: destinationAdministrativeLocation.stateFeatureId, lgaFeatureId: destinationAdministrativeLocation.lgaFeatureId } } },
           packages,
         });
