@@ -79,6 +79,27 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredS
     },
     parcelBooking: booking,
   };
+  const canonicalSnapshotKey = "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06";
+  const stateA = { type: "Polygon", coordinates: [[[4.0, 7.2], [4.25, 7.2], [4.25, 7.45], [4.0, 7.45], [4.0, 7.2]]] };
+  const stateB = { type: "Polygon", coordinates: [[[4.25, 7.45], [4.5, 7.45], [4.5, 7.7], [4.25, 7.7], [4.25, 7.45]]] };
+  const localState = { type: "Polygon", coordinates: [[[4.0, 7.2], [4.5, 7.2], [4.5, 7.7], [4.0, 7.7], [4.0, 7.2]]] };
+  const split = currentRouteMode !== "LOCAL_DIRECT";
+  const administrativeFeatures = split ? [
+    { id: "state-a-feature", datasetId: "verified-dataset", level: "STATE", sourceCode: "STATE-A", geometry: stateA },
+    { id: "state-b-feature", datasetId: "verified-dataset", level: "STATE", sourceCode: "STATE-B", geometry: stateB },
+    { id: "lga-a-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-A", parentSourceCode: "STATE-A", geometry: stateA },
+    { id: "lga-b-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-B", parentSourceCode: "STATE-B", geometry: stateB },
+  ] : [
+    { id: "state-a-feature", datasetId: "verified-dataset", level: "STATE", sourceCode: "STATE-A", geometry: localState },
+    { id: "lga-a-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-A", parentSourceCode: "STATE-A", geometry: localState },
+  ];
+  const administrativeMappings = split ? {
+    states: [{ featureId: "state-a-feature", stateId: "state-a" }, { featureId: "state-b-feature", stateId: "state-b" }],
+    lgas: [{ featureId: "lga-a-feature", stateId: "state-a", lgaId: "lga-a" }, { featureId: "lga-b-feature", stateId: "state-b", lgaId: "lga-b" }],
+  } : {
+    states: [{ featureId: "state-a-feature", stateId: "state-a" }],
+    lgas: [{ featureId: "lga-a-feature", stateId: "state-a", lgaId: "lga-a" }],
+  };
   const calls = { quoteUpdates: [], bookingUpdates: [], legCreates: [] };
   const tx = {
     shipmentQuote: {
@@ -88,7 +109,21 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredS
     parcelBooking: {
       updateMany: async args => { calls.bookingUpdates.push(args); return { count: 1 }; },
     },
-    serviceZone: { findMany: async () => zones },
+    serviceZone: { findMany: async () => zones.map(zone => ({ ...zone, state: { id: zone.stateId }, lga: null })) },
+    administrativeBoundaryDataset: { findFirst: async () => ({
+      id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+      sourceVersion: "2026.06", verificationStatus: "VERIFIED",
+      verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
+    }) },
+    administrativeBoundaryFeature: { findMany: async () => administrativeFeatures },
+    administrativeBoundaryStateMapping: { findMany: async ({ where }) => administrativeMappings.states.map((row, index) => ({
+      id: `state-map-${index}`, datasetId: where.datasetId, ...row,
+      reviewStatus: "APPROVED", canonicalSnapshotKey,
+    })) },
+    administrativeBoundaryLgaMapping: { findMany: async ({ where }) => administrativeMappings.lgas.map((row, index) => ({
+      id: `lga-map-${index}`, datasetId: where.datasetId, ...row,
+      reviewStatus: "APPROVED", canonicalSnapshotKey,
+    })) },
     hubPoint: { findMany: async () => [] },
     platformRouteAvailability: { findFirst: async () => null },
     platformRouteRate: { findMany: async () => [] },
