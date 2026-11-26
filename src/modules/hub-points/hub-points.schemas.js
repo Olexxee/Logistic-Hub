@@ -9,6 +9,7 @@ const hubPointQueryFields = {
   latitude: z.coerce.number().finite().min(-90).max(90).optional(),
   longitude: z.coerce.number().finite().min(-180).max(180).optional(),
   radiusMeters: z.coerce.number().int().min(1).max(50000).optional(),
+  mode: z.enum(["NEARBY", "SERVICEABLE"]).optional(),
   cursor: z.string().trim().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 };
@@ -23,6 +24,20 @@ export const listHubPointsQuerySchema = hubPointQueryObject.superRefine((query, 
       code: "custom",
       message: "Latitude and longitude must be supplied together.",
       path: [hasLatitude ? "longitude" : "latitude"],
+    });
+  }
+  if (query.mode === "SERVICEABLE" && !(hasLatitude && hasLongitude)) {
+    context.addIssue({
+      code: "custom",
+      message: "Address-specific hub eligibility requires both latitude and longitude.",
+      path: ["latitude"],
+    });
+  }
+  if (query.mode === "SERVICEABLE" && query.countryCode !== "NG") {
+    context.addIssue({
+      code: "custom",
+      message: "Address-specific hub eligibility is currently supported only for Nigeria.",
+      path: ["countryCode"],
     });
   }
   if (query.radiusMeters !== undefined && !(hasLatitude && hasLongitude)) {
