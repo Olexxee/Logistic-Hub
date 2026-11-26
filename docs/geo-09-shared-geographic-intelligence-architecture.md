@@ -339,7 +339,7 @@ Source audit on backend `main` confirms:
 - Maps currently supports autocomplete, place details, forward geocoding and route computation; reverse geocoding was not found.
 - Public geography routes list canonical States and LGAs; no general coordinate-to-administrative resolver endpoint was found.
 - Hub discovery proximity and partner rate assessment exist as domain capabilities, but proximity is not eligibility and rate assessment is not generic location resolution.
-- Ride booking location assessment must be traced end-to-end before defining the exact integration point. Do not assume parcel semantics can be copied to rides.
+- Ride booking currently accepts client-supplied pickup/destination ServiceZone IDs alongside coordinates and address strings. Its service validates that those IDs refer to active zones with `PASSENGER_RIDE` availability, then prices from the pickup zone; it does not resolve the supplied coordinates to canonical State/LGA or independently derive the ride ServiceZone IDs. This is a confirmed contract gap, not merely an unverified possibility. Ride integration must derive zones server-side from the coordinates through a ride-specific serviceability assessment; client zone IDs should be removed or treated only as non-authoritative hints during a separately versioned compatibility transition. Do not copy parcel serviceability semantics blindly.
 - Existing saved customer addresses are the preferred first persistence candidate; do not add a second customer location table without a proven gap.
 
 This is a source audit, not a runtime/deployed API verification. Deployed Render commit parity and end-to-end frontend behavior remain unverified.
@@ -365,7 +365,8 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 ### GEO-09C — Consumer integration audit and adapter
 - Integrate the shared resolver into parcel assessment without changing parcel serviceability semantics.
-- Trace ride booking end-to-end and define a separate ride-specific adapter.
+- Correct the ride trust boundary: resolve pickup/destination zones server-side from coordinates using `PASSENGER_RIDE` availability; client-supplied zone IDs must not determine ride serviceability or pricing.
+- Define a ride-specific serviceability adapter; do not reuse parcel availability or tariff rules.
 - Compare partner quote/discovery callers and hub discovery to identify which should resolve coordinates through SGRE and which already receive trusted internal points.
 - Preserve each domain's existing availability, route and pricing checks.
 
