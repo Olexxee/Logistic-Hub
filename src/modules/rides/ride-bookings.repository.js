@@ -48,9 +48,14 @@ export function createRideBookingsRepository({ prismaClient }) {
         orderBy: { effectiveFrom: "desc" },
       });
     },
-    createWithEvent(data, { actorUserId, metadata }) {
+    createWithEvent(data, { actorUserId, metadata, prepare }) {
       return prismaClient.$transaction(async (tx) => {
-        const created = await tx.rideBooking.create({ data });
+        // Revalidate serviceability and pricing inside the same serializable
+        // transaction that persists the ride and its creation event.
+        const prepared = prepare ? await prepare(tx) : null;
+        const finalData = prepared?.data ?? data;
+        const finalMetadata = prepared?.metadata ?? metadata;
+        const created = await tx.rideBooking.create({ data: finalData });
         await tx.bookingEvent.create({
           data: {
             rideBookingId: created.id,
@@ -58,11 +63,11 @@ export function createRideBookingsRepository({ prismaClient }) {
             eventType: "RIDE_BOOKING_CREATED",
             fromStatus: null,
             toStatus: "DRAFT",
-            metadata,
+            metadata: finalMetadata,
           },
         });
         return created;
-      });
+      }, { isolationLevel: "Serializable" });
     },
     findById(id) {
       return prismaClient.rideBooking.findUnique({ where: { id } });
