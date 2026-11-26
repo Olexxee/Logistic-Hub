@@ -1,6 +1,6 @@
 # GEO-09 — Shared Geographic Intelligence Architecture
 
-**Status:** GEO-09A architecture documented; GEO-09B internal resolver implementation added on the feature branch. Local/runtime verification remains outstanding.
+**Status:** GEO-09A architecture and GEO-09B/C source implementation are committed on the feature branch. One focused test has been reported passing by the user; the added failure-path tests and broader runtime/PostgreSQL verification remain outstanding.
 **Branch:** `feat/shared-geographic-intelligence`
 **Scope:** Establish one reusable, server-authoritative location-resolution capability and the contracts consumed by address, serviceability, hub, partner, route, pricing, booking and dispatch workflows.
 **Change class:** Architecture and API contract documentation only. This slice does not change runtime behavior, database schema, booking decisions, tariffs, service activation or production data.
@@ -403,10 +403,12 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 - **Transactional freshness implementation added (verification pending):** parcel and ride booking repositories now execute authoritative location assessment, service-zone resolution, applicable pricing selection, booking persistence and booking-event creation inside one PostgreSQL Serializable transaction. The transaction preparation hook builds a repository over the transaction client; it is the only source of the location and pricing facts written to the booking. This avoids both a read-to-write freshness gap and a duplicate full boundary-resolution pass.
 - A booking cannot persist based on a pre-transaction serviceability or pricing result. Prisma serialization conflicts (`P2034`) are mapped to retryable `BOOKING_ASSESSMENT_CONFLICT`; serviceability and pricing failures abort before the booking or event is written.
 - Parcel draft creation retains its existing optional legacy zone pricing semantics. Route-aware parcel tariff quoting remains a separate assessment and is not represented as a booking-time price guarantee.
-- Added repository contract tests proving the prepare hook receives the transaction client, prepared data/metadata are persisted, and Serializable isolation is requested. These tests and the broader service integration tests still require execution under Node 22.
+- Added repository contract tests proving the prepare hook receives the transaction client, prepared data/metadata are persisted, and Serializable isolation is requested. Added parcel and ride failure-path tests proving a rejected prepare callback reaches neither booking nor event create. These tests still require execution under Node 22; the failure-path unit tests do not substitute for PostgreSQL rollback verification.
 
 **Remaining GEO-09 work**
-- Execute and review the new parcel/ride transaction freshness tests; verify Prisma Serializable conflict behavior against PostgreSQL.
+- Execute and review the repository transaction tests, including the newly added parcel/ride prepare-failure cases.
+- Add service-level tests proving all authoritative parcel/ride reads use the transaction client and that idempotency races return one persisted booking plus a replay.
+- Verify actual rollback and Prisma Serializable conflict behavior against PostgreSQL.
 - Audit any remaining consumers that accept coordinates or zone IDs without canonical identity and domain-specific validation.
 - Run Node 22 focused tests and the full backend suite; added tests are not yet executed.
 
@@ -440,4 +442,4 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 ---
 
-**Next implementation slice:** run focused Node 22 resolver, parcel, ride, booking-transaction, partner-comparison and hub-discovery tests before the full backend suite. The latest GitHub Actions validation run for this branch failed before runner allocation (`runner_id: 0`, zero steps), so no tests have executed yet.
+**Next implementation slice:** run focused Node 22 resolver, parcel, ride, booking-transaction, partner-comparison and hub-discovery tests before the full backend suite. The user reports that the first test passed; the remaining focused tests and full suite have no confirmed result. The latest GitHub Actions validation run failed before exposing any job steps (empty step list), so it provides no test verdict.
