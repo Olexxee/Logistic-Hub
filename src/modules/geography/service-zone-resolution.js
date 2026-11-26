@@ -36,7 +36,16 @@ export function resolveServiceZoneForPoint(prepared, coordinates) {
   }
 
   if (matches.length === 0) return { status: "not-found" };
-  if (matches.length === 1) return { status: "resolved", zone: matches[0].zone, classification: matches[0].classification };
+  if (matches.length === 1) {
+    const selected = matches[0];
+    return {
+      status: "resolved",
+      zone: selected.zone,
+      classification: selected.classification,
+      resolution: selected.zone.lga?.id ?? selected.zone.lgaId ? "LGA_SPECIFIC" : "STATE_WIDE",
+      supersededZoneIds: [],
+    };
+  }
   const stateIds = new Set(matches.map(({ zone }) => zone.state?.id ?? zone.stateId ?? null));
   if (stateIds.size !== 1 || stateIds.has(null)) return { status: "ambiguous", zoneIds: matches.map(({ zone }) => zone.id) };
   const specific = matches.filter(({ zone }) => Boolean(zone.lga?.id ?? zone.lgaId));
