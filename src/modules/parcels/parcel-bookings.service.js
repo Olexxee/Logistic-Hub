@@ -160,6 +160,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
 
       const statusMessages = {
         DRAFT: "Shipment draft created",
+        MATCHING: "We are finding an available delivery provider",
         AWAITING_PARTNER_ASSIGNMENT: "Shipment is awaiting execution assignment",
         AWAITING_CUSTOMER_ACCEPTANCE: "Shipment is awaiting your acceptance",
         AWAITING_PAYMENT: "Shipment is awaiting payment",

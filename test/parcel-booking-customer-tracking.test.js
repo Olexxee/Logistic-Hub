@@ -29,6 +29,7 @@ test("customer tracking exposes persisted route mode, ordered legs, safe assignm
         events: [
           { id: "event_1", eventType: "PARCEL_BOOKING_CREATED", toStatus: "DRAFT", createdAt: now },
           { id: "event_2", eventType: "INTERNAL_RISK_REVIEW", toStatus: "INTERNAL_REVIEW", createdAt: now },
+          { id: "event_matching", eventType: "BOOKING_MATCHING_STARTED", toStatus: "MATCHING", createdAt: now },
           { id: "event_3", eventType: "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED", toStatus: "AWAITING_PARTNER_ASSIGNMENT", createdAt: now },
         ],
         deliveryLegs: [{
@@ -67,7 +68,8 @@ test("customer tracking exposes persisted route mode, ordered legs, safe assignm
   assert.equal(result.route.operationalPlanStatus, "PRICED_AWAITING_EXECUTION_REVIEW");
   assert.equal(result.legs[0].partnerAssignment.partnerDisplayName, "Verified Carrier");
   assert.equal(result.legs[0].driverAssignment.status, "CANCELLED");
-  assert.equal(result.events.length, 2);
+  assert.equal(result.events.length, 3);
+  assert.equal(result.events.some(event => event.status === "MATCHING" && event.message === "We are finding an available delivery provider"), true);
   assert.equal(result.events.some(event => event.status === "INTERNAL_REVIEW"), false);
   assert.equal(result.events[0].type, "BOOKING_STATUS");
   assert.equal(result.custodyEvents.length, 2);
