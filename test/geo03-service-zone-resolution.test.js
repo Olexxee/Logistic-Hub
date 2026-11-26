@@ -283,8 +283,8 @@ test("sender LGA must be an active Nigerian LGA belonging to the submitted State
 
 test("address assessment reuses verified administrative and active service-zone resolution without creating a booking", async () => {
   const zones = [
-    zone("pickup-zone"),
-    zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }),
+    { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" } },
+    { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: null },
   ];
   const service = createParcelBookingsService({
     clock: () => new Date("2026-11-24T12:00:00.000Z"),
@@ -337,8 +337,8 @@ test("address assessment rejects State/LGA assertions that disagree with verifie
   const service = createParcelBookingsService({
     repository: {
       findServiceableParcelZones: async () => [
-        zone("pickup-zone"),
-        zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }),
+        { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" } },
+        { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: null },
       ],
       findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
       findActiveLgaInState: async ({ stateId, lgaId }) => ({ id: lgaId, stateId }),
