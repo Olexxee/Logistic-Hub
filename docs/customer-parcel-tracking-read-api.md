@@ -16,7 +16,8 @@ Standard envelope: `{ success: true, data }`.
 
 - `booking`: booking ID, public reference, booking status, payment status and timestamps.
 - `route.mode`: read from the persisted accepted quote route snapshot. Only `LOCAL_DIRECT`, `END_TO_END` and `HUB_ASSISTED` are accepted. Missing/unknown route mode is `null`; it is never inferred from the number of legs.
-- `route.executionReadiness`: for hub-assisted plans, the persisted readiness value is whitelisted; absent value defaults to `PRICED_AWAITING_EXECUTION_REVIEW`. Other route modes report `NOT_REPORTED`, not a fabricated ready state. A draft with no accepted route reports `UNKNOWN`.
+- `route.executionReadiness`: for hub-assisted plans, the persisted `pricingSnapshot.executionReadiness.status` is projected through a small allowlist (for example `NOT_ASSESSED`). Other route modes report `NOT_REPORTED`; a draft with no accepted route reports `UNKNOWN`. The internal readiness reason is never exposed.
+- `route.operationalPlanStatus`: for a persisted `HUB_ASSISTED` quote whose pricing source is `PLATFORM_OPERATIONAL_TARIFF`, report `PRICED_AWAITING_EXECUTION_REVIEW`. This is distinct from execution readiness and does not mean a hub has accepted custody or confirmed capacity.
 - `legs`: ordered by sequence, with zone/hub labels, leg timestamps, latest driver assignment status and latest partner assignment status/public display name.
 - `events`: a capped (100) booking status timeline built from whitelisted status transitions. Internal event metadata and raw event names are not returned.
 - `custodyEvents`: confirmed custody handovers and received hub intake records only, sorted chronologically. Rejection reasons, evidence, verification hashes and actor identities are not returned.
