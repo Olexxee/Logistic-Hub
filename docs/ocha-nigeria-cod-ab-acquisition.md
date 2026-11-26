@@ -38,3 +38,24 @@ The service does not expose an edit-tracking timestamp. Two matching full captur
 OCHA P-codes remain OCHA source identifiers. The downloader does not assume equivalence with GRID3 statecode / lgacode, nor with Logistic Hub canonical State/LGA IDs. Names are retained as review labels, not used to create identity mappings.
 
 The files are local reference artifacts only. This command does not import data, create or approve crosswalk mappings, attest a boundary dataset, change canonical geography, modify ServiceZones, or change booking behavior.
+
+## Committed reference snapshot integrity (2026-11-25)
+
+The repository contains the two acquired GeoJSON files under `data/reference/nigeria/ocha-cod-ab/`. Their exact committed UTF-8 bytes are pinned in `manifest.json`:
+
+- States: 37 features; SHA-256 `e6fe01536b567cf94ae381860b4a6cc6f955f498f27f4293ecec1fc3b19c6a70`.
+- LGAs: 774 features; SHA-256 `f7f7150dca85ac2011d8cf290f16fa3250caf04a99af8dfc9ce20a22dea7aa3c`.
+
+The committed source schema uses `adm1_name` and `adm2_name`, not `adm1_en` / `adm2_en`. The downloader now accepts both documented field-name variants while preserving the original source properties. Parent State name validation uses the same alias resolution as the State inventory.
+
+**Integrity limitation:** the historical acquisition manifest was not committed alongside these GeoJSON files. The new manifest therefore records a hash of the exact repository snapshot and explicitly marks the historical two-capture comparison and metadata/ObjectID rechecks as unverifiable from the committed artifacts. It does not claim to recreate the historical acquisition proof or certify boundary geometry.
+
+Run:
+
+```bash
+npm run test:nigeria-ocha-cod-ab-download
+npm run test:nigeria-ocha-cod-ab-reference
+```
+
+The reference-integrity test checks the exact file hashes, byte lengths, 37/774 feature counts, source schema, unique P-codes, and every LGA's parent State and country P-code. These checks establish repository artifact integrity and administrative hierarchy consistency only; they do not establish legal boundary authority or geometry equivalence.
+
