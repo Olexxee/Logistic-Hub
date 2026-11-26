@@ -16,6 +16,11 @@ test("ride booking schema accepts valid route and vehicle details", () => {
   assert.equal(createRideBookingSchema.safeParse(valid).success, true);
 });
 
+test("ride booking schema accepts coordinate-only locations without client zone IDs", () => {
+  const { pickupServiceZoneId, destinationServiceZoneId, ...coordinateOnly } = valid;
+  assert.equal(createRideBookingSchema.safeParse(coordinateOnly).success, true);
+});
+
 test("ride booking schema rejects out-of-range coordinates and unknown fields", () => {
   assert.equal(createRideBookingSchema.safeParse({ ...valid, pickup: { latitude: 91, longitude: 3.39 } }).success, false);
   assert.equal(createRideBookingSchema.safeParse({ ...valid, admin: true }).success, false);
