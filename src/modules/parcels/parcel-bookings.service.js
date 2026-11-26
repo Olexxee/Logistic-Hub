@@ -15,6 +15,11 @@ function assertFreshBookingAssessment(previous, current, previousRule, currentRu
     destinationLgaId: previous.destinationAdministrativeLocation.lgaId,
     datasetId: previous.snapshot.dataset.id,
     sourceVersion: previous.snapshot.dataset.sourceVersion,
+    verificationReportSha256: previous.snapshot.dataset.verificationReportSha256,
+    pickupStateFeatureId: previous.pickupAdministrativeLocation.stateFeatureId,
+    pickupLgaFeatureId: previous.pickupAdministrativeLocation.lgaFeatureId,
+    destinationStateFeatureId: previous.destinationAdministrativeLocation.stateFeatureId,
+    destinationLgaFeatureId: previous.destinationAdministrativeLocation.lgaFeatureId,
     canonicalSnapshotKey: previous.expectedCanonicalSnapshotKey,
     pricingRule: previousRule ? {
       id: previousRule.id, version: previousRule.version, currency: previousRule.currency,
@@ -31,6 +36,11 @@ function assertFreshBookingAssessment(previous, current, previousRule, currentRu
     destinationLgaId: current.destinationAdministrativeLocation.lgaId,
     datasetId: current.snapshot.dataset.id,
     sourceVersion: current.snapshot.dataset.sourceVersion,
+    verificationReportSha256: current.snapshot.dataset.verificationReportSha256,
+    pickupStateFeatureId: current.pickupAdministrativeLocation.stateFeatureId,
+    pickupLgaFeatureId: current.pickupAdministrativeLocation.lgaFeatureId,
+    destinationStateFeatureId: current.destinationAdministrativeLocation.stateFeatureId,
+    destinationLgaFeatureId: current.destinationAdministrativeLocation.lgaFeatureId,
     canonicalSnapshotKey: current.expectedCanonicalSnapshotKey,
     pricingRule: currentRule ? {
       id: currentRule.id, version: currentRule.version, currency: currentRule.currency,
@@ -269,6 +279,12 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         });
         return { booking: serializeBooking(booking), replay: false };
       } catch (error) {
+        if (error.code === "P2034") {
+          throw new ConflictError(
+            "Booking validation conflicted with a concurrent serviceability or pricing update. Retry the booking request.",
+            "BOOKING_ASSESSMENT_CONFLICT",
+          );
+        }
         if (error.code === "P2002") {
           const replay = await findExistingByIdempotencyKey(idempotencyKey, hash, senderId);
           if (replay) return replay;
