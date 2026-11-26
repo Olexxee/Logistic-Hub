@@ -213,3 +213,116 @@ test("persists an unavailable assessment when a quoted assessment returns no can
   assert.equal(quoteUpdates.length, 1);
   assert.equal(bookingUpdates[1].data.pricingSnapshot.latestQuoteAssessment.reason, "NO_ELIGIBLE_OPTIONS");
 });
+
+
+test("accepts and revalidates the selected non-first partner option", async () => {
+  const now = new Date("2026-11-26T13:10:00.000Z");
+  const booking = {
+    id: "booking-select-second", senderId: "sender-1", status: "DRAFT", currency: "NGN",
+    publicReference: "LH-SECOND", paymentStatus: "PENDING",
+    pickupServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+    pickupLatitude: 7.4, pickupLongitude: 4.2,
+    destinationLatitude: 7.5, destinationLongitude: 4.3,
+    pricingSnapshot: null,
+    parcelPackages: [{
+      id: "pkg-1", packageSequence: 1, externalPackageRef: "box-1",
+      packageCategory: "DOCUMENT", weightGrams: 500,
+      lengthMm: null, widthMm: null, heightMm: null,
+    }],
+  };
+  const route = {
+    routeMode: "END_TO_END",
+    origin: { serviceZoneId: "zone-a", latitude: 7.4, longitude: 4.2 },
+    destination: { serviceZoneId: "zone-b", latitude: 7.5, longitude: 4.3 },
+    originHub: null, destinationHub: null,
+    legs: [{
+      sequence: 1, type: "INTERSTATE_TRANSPORT",
+      originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+      originHubPointId: null, destinationHubPointId: null,
+      originLatitude: 7.4, originLongitude: 4.2,
+      destinationLatitude: 7.5, destinationLongitude: 4.3,
+    }],
+  };
+  const candidates = [
+    {
+      rateCardId: "card-a", agreementId: "agreement-a", partnerId: "partner-a",
+      partnerRateId: "rate-a", rateCardVersion: 2,
+      transportChargeMinor: 1000n, platformChargeMinor: 200n, totalCustomerChargeMinor: 1200n,
+      packageRateSnapshot: [{ packageSequence: 1, rateId: "rate-a", rateVersion: 1 }],
+    },
+    {
+      rateCardId: "card-b", agreementId: "agreement-b", partnerId: "partner-b",
+      partnerRateId: "rate-b", rateCardVersion: 3,
+      transportChargeMinor: 1500n, platformChargeMinor: 200n, totalCustomerChargeMinor: 1700n,
+      packageRateSnapshot: [{ packageSequence: 1, rateId: "rate-b", rateVersion: 3 }],
+    },
+  ];
+  const selected = candidates[1];
+  const routeSnapshot = {
+    routeMode: route.routeMode, origin: route.origin, destination: route.destination,
+    originHub: null, destinationHub: null,
+    legs: route.legs.map(leg => ({
+      sequence: leg.sequence, type: leg.type,
+      originServiceZoneId: leg.originServiceZoneId,
+      destinationServiceZoneId: leg.destinationServiceZoneId,
+      originHubPointId: null, destinationHubPointId: null,
+      origin: { latitude: 7.4, longitude: 4.2 },
+      destination: { latitude: 7.5, longitude: 4.3 },
+    })),
+    routePlanVersion: 1,
+  };
+  const quote = {
+    id: "quote-second", parcelBookingId: booking.id, version: 6, assessmentGroupId: "group-1",
+    status: "OFFERED", currency: "NGN",
+    transportChargeMinor: selected.transportChargeMinor,
+    collectionChargeMinor: 0n, hubHandlingChargeMinor: 0n,
+    destinationDeliveryChargeMinor: 0n, platformChargeMinor: selected.platformChargeMinor,
+    otherChargesMinor: 0n, totalCustomerChargeMinor: selected.totalCustomerChargeMinor,
+    chargeBreakdown: {}, expiresAt: new Date(now.getTime() + 60_000), offeredAt: now,
+    acceptedAt: null, partnerAgreementId: selected.agreementId, partnerRateId: selected.partnerRateId,
+    inputSnapshot: {
+      source: "PARTNER_RATE_CARD", routeSnapshot,
+      partnerId: selected.partnerId, partnerRateCardId: selected.rateCardId,
+      partnerRateCardVersion: selected.rateCardVersion,
+      partnerRateSnapshots: selected.packageRateSnapshot,
+      pricingRuleId: "rule-1", pricingRuleVersion: 4,
+    },
+    parcelBooking: booking,
+  };
+  const quoteUpdates = [];
+  const bookingUpdates = [];
+  const tx = {
+    shipmentQuote: {
+      findFirst: async () => quote,
+      updateMany: async args => { quoteUpdates.push(args); return { count: 1 }; },
+    },
+    parcelBooking: { updateMany: async args => { bookingUpdates.push(args); return { count: 1 }; } },
+    bookingEvent: { create: async () => ({}) },
+  };
+  const service = createCustomerShipmentQuotesService({
+    prismaClient: { $transaction: async work => work(tx) },
+    clock: () => now,
+    resolveZones: async () => ({ pickupServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b" }),
+    resolveRoute: async () => route,
+    assessPartnerRates: async () => ({
+      status: "QUOTED", pricingRuleId: "rule-1", pricingRuleVersion: 4, options: candidates,
+    }),
+    createPlan: async () => ({ routeMode: "END_TO_END", originHub: null, destinationHub: null, legs: [{
+      id: "leg-1", sequence: 1, type: "INTERSTATE_TRANSPORT", status: "READY_FOR_ASSIGNMENT",
+      originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+    }] }),
+  });
+
+  const result = await service.acceptQuote({ bookingId: booking.id, quoteId: quote.id, userId: booking.senderId });
+
+  assert.equal(result.quote.id, "quote-second");
+  assert.equal(result.quote.status, "ACCEPTED");
+  assert.equal(result.booking.customerPayableMinor, "1700");
+  assert.equal(quoteUpdates.length, 2);
+  assert.deepEqual(quoteUpdates[0].where, { id: quote.id, status: "OFFERED", expiresAt: { gt: now } });
+  assert.deepEqual(quoteUpdates[1].where, {
+    parcelBookingId: booking.id, assessmentGroupId: "group-1", id: { not: quote.id }, status: "OFFERED",
+  });
+  assert.equal(quoteUpdates[1].data.status, "SUPERSEDED");
+  assert.equal(bookingUpdates.length, 1);
+});
