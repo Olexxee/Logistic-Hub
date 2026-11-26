@@ -20,6 +20,11 @@ function assertFreshBookingAssessment(previous, current, previousRule, currentRu
     destinationLgaId: assessment.destinationAdministrativeLocation.lgaId,
     datasetId: assessment.snapshot.dataset.id,
     sourceVersion: assessment.snapshot.dataset.sourceVersion,
+    verificationReportSha256: assessment.snapshot.dataset.verificationReportSha256,
+    pickupStateFeatureId: assessment.pickupAdministrativeLocation.stateFeatureId,
+    pickupLgaFeatureId: assessment.pickupAdministrativeLocation.lgaFeatureId,
+    destinationStateFeatureId: assessment.destinationAdministrativeLocation.stateFeatureId,
+    destinationLgaFeatureId: assessment.destinationAdministrativeLocation.lgaFeatureId,
     canonicalSnapshotKey: assessment.expectedCanonicalSnapshotKey,
   });
   const pricing = rule => rule ? {
@@ -161,6 +166,12 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
         });
         return { ride: serializeRide(ride), replay: false };
       } catch (error) {
+        if (error.code === "P2034") {
+          throw new ConflictError(
+            "Booking validation conflicted with a concurrent serviceability or pricing update. Retry the booking request.",
+            "BOOKING_ASSESSMENT_CONFLICT",
+          );
+        }
         if (error.code === "P2002") {
           const retry = await existingByKey(idempotencyKey, hash, passengerId);
           if (retry) return retry;
