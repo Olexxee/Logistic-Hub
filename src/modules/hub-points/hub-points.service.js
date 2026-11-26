@@ -81,7 +81,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
             ...(query.stateCode ? { code: query.stateCode } : {}),
           },
           availability: { some: activeParcelAvailability(now) },
-          ...(resolvedServiceZoneId ? { id: resolvedServiceZoneId } : {}),
+          ...(query.serviceZoneId ? { id: query.serviceZoneId } : {}),
           ...(query.lgaName ? { lga: { is: { name: { equals: query.lgaName, mode: "insensitive" } } } } : {}),
         },
         ...(query.q ? {
