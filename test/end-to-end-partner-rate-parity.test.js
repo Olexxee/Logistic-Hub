@@ -8,11 +8,11 @@ const client = { id: "client-1", code: "market_iq", scopes: ["quotes:write", "qu
 
 const zones = [
   {
-    id: "zone-a", code: "A", name: "Zone A", stateId: "state-a", isActive: true,
+    id: "zone-a", code: "A", name: "Zone A", stateId: "state-a", state: { id: "state-a" }, lga: null, isActive: true,
     boundaryGeoJson: { type: "Polygon", coordinates: [[[4.1, 7.3], [4.25, 7.3], [4.25, 7.45], [4.1, 7.45], [4.1, 7.3]]] },
   },
   {
-    id: "zone-b", code: "B", name: "Zone B", stateId: "state-b", isActive: true,
+    id: "zone-b", code: "B", name: "Zone B", stateId: "state-b", state: { id: "state-b" }, lga: null, isActive: true,
     boundaryGeoJson: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.4, 7.45], [4.4, 7.6], [4.25, 7.6], [4.25, 7.45]]] },
   },
 ];
@@ -104,6 +104,29 @@ function createSharedTx({ rates = createRates(), pricingRules = [{
         return zones;
       },
     },
+    administrativeBoundaryDataset: { findFirst: async () => ({
+      id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+      sourceVersion: "2026.06", verificationStatus: "VERIFIED",
+      verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
+    }) },
+    administrativeBoundaryFeature: { findMany: async ({ where }) => [
+      { id: "state-a-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-A",
+        geometry: { type: "Polygon", coordinates: [[[4.0, 7.2], [4.25, 7.2], [4.25, 7.45], [4.0, 7.45], [4.0, 7.2]]] } },
+      { id: "state-b-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-B",
+        geometry: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.5, 7.45], [4.5, 7.7], [4.25, 7.7], [4.25, 7.45]]] } },
+      { id: "lga-a-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-A", parentSourceCode: "STATE-A",
+        geometry: { type: "Polygon", coordinates: [[[4.0, 7.2], [4.25, 7.2], [4.25, 7.45], [4.0, 7.45], [4.0, 7.2]]] } },
+      { id: "lga-b-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-B", parentSourceCode: "STATE-B",
+        geometry: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.5, 7.45], [4.5, 7.7], [4.25, 7.7], [4.25, 7.45]]] } },
+    ] },
+    administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
+      { id: "state-map-a", datasetId: where.datasetId, featureId: "state-a-feature", stateId: "state-a", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+      { id: "state-map-b", datasetId: where.datasetId, featureId: "state-b-feature", stateId: "state-b", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+    ] },
+    administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [
+      { id: "lga-map-a", datasetId: where.datasetId, featureId: "lga-a-feature", stateId: "state-a", lgaId: "lga-a", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+      { id: "lga-map-b", datasetId: where.datasetId, featureId: "lga-b-feature", stateId: "state-b", lgaId: "lga-b", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+    ] },
     hubPoint: { findMany: async () => [] },
     pricingRule: { findMany: async () => pricingRules },
     partnerRate: { findMany: async () => rates },

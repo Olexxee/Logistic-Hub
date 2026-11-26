@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createParcelBookingsService } from "../src/modules/parcels/parcel-bookings.service.js";
-import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 
 const polygon = (west, south, east, north) => ({
   type: "Polygon",
@@ -27,7 +26,7 @@ const canonicalStates = [{
 }];
 
 function verifiedSnapshot() {
-  const expectedCanonicalSnapshotKey = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  const expectedCanonicalSnapshotKey = "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06";
   const dataset = {
     id: "grid3-dataset",
     sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",

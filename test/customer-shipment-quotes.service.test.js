@@ -39,13 +39,32 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
       findMany: async ({ where } = {}) => {
         if (where?.availability && !parcelServiceability) return [];
         return [
-          { id: "zone-a", code: "A", name: "Zone A", stateId: "state-1",
+          { id: "zone-a", code: "A", name: "Zone A", stateId: "state-1", state: { id: "state-1" }, lga: null,
             boundaryGeoJson: { type: "Polygon", coordinates: [[[4.1, 7.3], [4.25, 7.3], [4.25, 7.45], [4.1, 7.45], [4.1, 7.3]]] } },
-          { id: "zone-b", code: "B", name: "Zone B", stateId: "state-1",
+          { id: "zone-b", code: "B", name: "Zone B", stateId: "state-1", state: { id: "state-1" }, lga: null,
             boundaryGeoJson: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.4, 7.45], [4.4, 7.6], [4.25, 7.6], [4.25, 7.45]]] } },
         ].filter(zone => !where?.id?.in || where.id.in.includes(zone.id));
       },
     },
+    administrativeBoundaryDataset: { findFirst: async () => ({
+      id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+      sourceVersion: "2026.06", verificationStatus: "VERIFIED",
+      verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
+    }) },
+    administrativeBoundaryFeature: { findMany: async ({ where }) => [
+      { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1",
+        geometry: { type: "Polygon", coordinates: [[[4, 7], [5, 7], [5, 8], [4, 8], [4, 7]]] } },
+      { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1",
+        geometry: { type: "Polygon", coordinates: [[[4, 7], [5, 7], [5, 8], [4, 8], [4, 7]]] } },
+    ] },
+    administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
+      { id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1",
+        reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+    ] },
+    administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [
+      { id: "lga-map", datasetId: where.datasetId, featureId: "lga-feature", stateId: "state-1", lgaId: "lga-1",
+        reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+    ] },
     platformRouteAvailability: {
       findFirst: async () => availability ? { id: "availability-1" } : null,
     },

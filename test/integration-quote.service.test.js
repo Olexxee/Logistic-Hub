@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createIntegrationQuoteService } from "../src/modules/integrations/integration-quote.service.js";
 
-function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState = false, platformAvailability = null, platformRates = [], operationalAvailability = false, operationalTariffs = [], parcelServiceabilityEnabled = true } = {}) {
+function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState = false, platformAvailability = null, platformRates = [], operationalAvailability = false, operationalTariffs = [], parcelServiceabilityEnabled = true, administrativeDatasetAvailable = true, administrativeVerificationStatus = "VERIFIED", pickupZoneStateId = "state_a", pickupZoneLgaId = null, pickupZoneBoundary = null } = {}) {
   const state = { idempotency: [], sessions: [], packages: [], options: [], externalRefs: [] };
   const agreement = {
     id: "billing_1", reference: "marketplace-default", version: 1, status: "ACTIVE",
@@ -10,6 +10,41 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
   };
   const availability = { enabled: operationalAvailability };
   const parcelServiceability = { enabled: parcelServiceabilityEnabled };
+  const canonicalSnapshotKey = "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06";
+  const administrativeDataset = {
+    id: "admin_dataset_1",
+    sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+    sourceVersion: "2026.06",
+    verificationStatus: administrativeVerificationStatus,
+    verifiedAt: new Date("2026-11-01T00:00:00Z"),
+    verificationReportSha256: "a".repeat(64),
+  };
+  const polygon = (west, south, east, north) => ({
+    type: "Polygon",
+    coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+  });
+  const administrativeFeatures = [
+    { id: "state_feature_a", datasetId: administrativeDataset.id, level: "STATE", sourceCode: "STATE_A", parentSourceCode: null,
+      geometry: polygon(2.9, 5.9, sameState ? 4.3 : 3.7, sameState ? 8.1 : 7.1) },
+    { id: "lga_feature_a", datasetId: administrativeDataset.id, level: "LGA", sourceCode: "LGA_A", parentSourceCode: "STATE_A",
+      geometry: polygon(3.0, 6.0, 3.6, 7.0) },
+    ...(!sameState ? [{ id: "state_feature_b", datasetId: administrativeDataset.id, level: "STATE", sourceCode: "STATE_B", parentSourceCode: null,
+      geometry: polygon(3.6, 6.9, 4.3, 8.1) }] : []),
+    { id: "lga_feature_b", datasetId: administrativeDataset.id, level: "LGA", sourceCode: "LGA_B", parentSourceCode: sameState ? "STATE_A" : "STATE_B",
+      geometry: polygon(3.7, 7.0, 4.2, 8.0) },
+  ];
+  const administrativeStateMappings = [
+    { id: "state_mapping_a", datasetId: administrativeDataset.id, featureId: "state_feature_a", stateId: "state_a",
+      reviewStatus: "APPROVED", canonicalSnapshotKey },
+    ...(!sameState ? [{ id: "state_mapping_b", datasetId: administrativeDataset.id, featureId: "state_feature_b", stateId: "state_b",
+      reviewStatus: "APPROVED", canonicalSnapshotKey }] : []),
+  ];
+  const administrativeLgaMappings = [
+    { id: "lga_mapping_a", datasetId: administrativeDataset.id, featureId: "lga_feature_a", stateId: "state_a", lgaId: "lga_a",
+      reviewStatus: "APPROVED", canonicalSnapshotKey },
+    { id: "lga_mapping_b", datasetId: administrativeDataset.id, featureId: "lga_feature_b", stateId: sameState ? "state_a" : "state_b", lgaId: "lga_b",
+      reviewStatus: "APPROVED", canonicalSnapshotKey },
+  ];
   const rateCard = {
     id: "card_1", version: 3, agreementId: "partner_agreement_1", status: "ACTIVE", currency: "NGN",
     agreement: { id: "partner_agreement_1", partner: { id: "partner_1", displayName: "Contracted carrier" } },
@@ -30,6 +65,14 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     { id: "rate_carton_alt", rateCardId: "card_2", parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 4500n, estimatedTransitMinutes: 200, rateCard: alternateRateCard },
   );
+  const serviceZones = [
+    { id: "zone_a", code: "A", name: "Zone A", stateId: pickupZoneStateId, state: { id: pickupZoneStateId, code: "NG-A", name: "State A" },
+      lga: pickupZoneLgaId ? { id: pickupZoneLgaId, code: pickupZoneLgaId.toUpperCase(), name: pickupZoneLgaId } : null, isActive: true,
+      boundaryGeoJson: pickupZoneBoundary ?? polygon(3.0, 6.0, 3.6, 7.0) },
+    { id: "zone_b", code: "B", name: "Zone B", stateId: sameState ? "state_a" : "state_b",
+      state: { id: sameState ? "state_a" : "state_b", code: sameState ? "NG-A" : "NG-B", name: sameState ? "State A" : "State B" }, lga: null, isActive: true,
+      boundaryGeoJson: polygon(3.7, 7.0, 4.2, 8.0) },
+  ];
   const tx = {
     integrationIdempotencyRecord: {
       findUnique: async ({ where }) => state.idempotency.find(r => r.clientId === where.clientId_operation_idempotencyKey.clientId
@@ -38,15 +81,18 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
       create: async ({ data }) => { state.idempotency.push(data); return data; },
     },
     integrationBillingAgreement: { findFirst: async () => agreement },
+    administrativeBoundaryDataset: { findFirst: async ({ where }) => administrativeDatasetAvailable
+      && administrativeDataset.sourceKey === where.sourceKey
+      && administrativeDataset.verificationStatus === where.verificationStatus
+      && administrativeDataset.verifiedAt
+      && administrativeDataset.verificationReportSha256
+      ? administrativeDataset : null },
+    administrativeBoundaryFeature: { findMany: async () => administrativeFeatures },
+    administrativeBoundaryStateMapping: { findMany: async () => administrativeStateMappings },
+    administrativeBoundaryLgaMapping: { findMany: async () => administrativeLgaMappings },
     serviceZone: { findMany: async ({ where }) => {
-      const zones = [
-        { id: "zone_a", code: "A", name: "Zone A", stateId: "state_a", isActive: true,
-          boundaryGeoJson: { type: "Polygon", coordinates: [[[3.0, 6.0], [3.6, 6.0], [3.6, 7.0], [3.0, 7.0], [3.0, 6.0]]] } },
-        { id: "zone_b", code: "B", name: "Zone B", stateId: sameState ? "state_a" : "state_b", isActive: true,
-          boundaryGeoJson: { type: "Polygon", coordinates: [[[3.7, 7.0], [4.2, 7.0], [4.2, 8.0], [3.7, 8.0], [3.7, 7.0]]] } },
-      ];
       if (where.availability && !parcelServiceability.enabled) return [];
-      return zones.filter(z => !where.id?.in || where.id.in.includes(z.id));
+      return serviceZones.filter(z => !where.id?.in || where.id.in.includes(z.id));
     } },
     hubPoint: { findMany: async () => hubs },
     platformRouteAvailability: { findFirst: async () => platformAvailability },
@@ -117,7 +163,7 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     integrationExternalReference: { create: async ({ data }) => { state.externalRefs.push(data); return data; } },
   };
   const prismaClient = { ...tx, $transaction: work => work(tx) };
-  return { prismaClient, state, agreement, hubs, operationalTariffs, availability, parcelServiceability, rates };
+  return { prismaClient, state, agreement, hubs, operationalTariffs, availability, parcelServiceability, rates, serviceZones };
 }
 
 const client = { id: "client_1", code: "market_iq", scopes: ["quotes:write", "quotes:read"] };
@@ -478,6 +524,77 @@ test("hub-assisted integration acceptance replay does not select or write twice"
   assert.equal(state.idempotency.filter(record => record.operation === `integration.quote.accept:${quote.body.quoteSession.id}`).length, 1);
 });
 
+
+
+test("parcel quote resolution rejects a service zone assigned to a different canonical State", async () => {
+  const { prismaClient } = mockPrisma({ pickupZoneStateId: "state_b" });
+  const service = createIntegrationQuoteService({ prismaClient });
+  await assert.rejects(
+    service.createQuote({ client, idempotencyKey: "quote-canonical-state-mismatch", input: baseInput }),
+    error => error.code === "SERVICE_ZONE_GEOGRAPHY_MISMATCH",
+  );
+});
+
+test("parcel quote resolution rejects an LGA-specific zone assigned to a different canonical LGA", async () => {
+  const { prismaClient } = mockPrisma({ pickupZoneLgaId: "lga_b" });
+  const service = createIntegrationQuoteService({ prismaClient });
+  await assert.rejects(
+    service.createQuote({ client, idempotencyKey: "quote-canonical-lga-mismatch", input: baseInput }),
+    error => error.code === "SERVICE_ZONE_LGA_MISMATCH",
+  );
+});
+
+test("parcel quote resolution rejects an LGA service-zone polygon extending beyond its canonical LGA", async () => {
+  const polygon = (west, south, east, north) => ({
+    type: "Polygon",
+    coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+  });
+  const { prismaClient } = mockPrisma({
+    pickupZoneLgaId: "lga_a",
+    pickupZoneBoundary: polygon(2.95, 5.95, 3.61, 7.05),
+  });
+  const service = createIntegrationQuoteService({ prismaClient });
+  await assert.rejects(
+    service.createQuote({ client, idempotencyKey: "quote-canonical-lga-boundary-mismatch", input: baseInput }),
+    error => error.code === "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH",
+  );
+});
+
+test("parcel quote resolution fails closed when no verified GRID3 administrative dataset exists", async () => {
+  const { prismaClient } = mockPrisma({ administrativeDatasetAvailable: false });
+  const service = createIntegrationQuoteService({ prismaClient });
+  await assert.rejects(
+    service.createQuote({ client, idempotencyKey: "quote-admin-dataset-missing", input: baseInput }),
+    error => error.code === "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
+  );
+});
+
+test("parcel quote resolution fails closed when the administrative dataset is not VERIFIED", async () => {
+  const { prismaClient } = mockPrisma({ administrativeVerificationStatus: "PENDING" });
+  const service = createIntegrationQuoteService({ prismaClient });
+  await assert.rejects(
+    service.createQuote({ client, idempotencyKey: "quote-admin-dataset-pending", input: baseInput }),
+    error => error.code === "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
+  );
+});
+
+test("integration quote acceptance revalidates canonical State identity after quote issuance", async () => {
+  const { prismaClient, state, serviceZones } = mockPrisma();
+  const service = createIntegrationQuoteService({ prismaClient });
+  const quote = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-state-revalidation",
+    input: { ...baseInput, externalReference: "order-canonical-state-revalidation" },
+  });
+  serviceZones.find(zone => zone.id === "zone_a").state.id = "state_b";
+  await assert.rejects(
+    service.acceptOption({
+      client, quoteSessionId: quote.body.quoteSession.id, optionId: state.options[0].id,
+      idempotencyKey: "quote-canonical-state-revalidation-accept",
+    }),
+    error => error.code === "SERVICE_ZONE_GEOGRAPHY_MISMATCH",
+  );
+  assert.equal(state.sessions[0].status, "QUOTED");
+});
 
 test("integration quote resolves service zones from coordinates and rejects mismatched client hints", async () => {
   const { prismaClient } = mockPrisma();
