@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import { createServiceZonesAdminController } from "./service-zones.admin.controller.js";
+import { createServiceZonesDiagnosticsController } from "./service-zones.diagnostics.controller.js";
 import { ZodError } from "zod";
 import { prisma } from "../../db/prisma.js";
 import { createServiceZonesService } from "./service-zones.service.js";
@@ -10,10 +11,12 @@ export function createServiceZonesRouter({ prismaClient = prisma, authMiddleware
   const router = Router();
   const service = createServiceZonesService({ prismaClient });
   const admin = createServiceZonesAdminController({ prismaClient });
+  const diagnostics = createServiceZonesDiagnosticsController({ prismaClient });
   const requireAdmin = roleMiddleware("ADMIN");
 
   router.get("/admin/route-pricing-options", authMiddleware, requireAdmin, admin.routePricingOptions);
   router.get("/admin/readiness", authMiddleware, requireAdmin, admin.readiness);
+  router.get("/admin/diagnostics/canonical-boundaries", authMiddleware, requireAdmin, diagnostics.canonicalBoundaries);
   router.get("/admin", authMiddleware, requireAdmin, admin.list);
   router.post("/admin", authMiddleware, requireAdmin, admin.create);
   router.patch("/admin/:serviceZoneId", authMiddleware, requireAdmin, admin.update);
