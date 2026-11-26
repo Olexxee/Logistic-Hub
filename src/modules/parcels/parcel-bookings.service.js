@@ -5,56 +5,6 @@ import { assessParcelBookingLocations } from "./parcel-booking-location-assessme
 
 function requestHash(input) { return createHash("sha256").update(JSON.stringify(input)).digest("hex"); }
 function publicReference() { return `LH-PCL-${randomBytes(6).toString("hex").toUpperCase()}`; }
-function assertFreshBookingAssessment(previous, current, previousRule, currentRule) {
-  const previousEvidence = {
-    pickupZoneId: previous.pickupZone.id,
-    destinationZoneId: previous.destinationZone.id,
-    pickupStateId: previous.pickupAdministrativeLocation.stateId,
-    pickupLgaId: previous.pickupAdministrativeLocation.lgaId,
-    destinationStateId: previous.destinationAdministrativeLocation.stateId,
-    destinationLgaId: previous.destinationAdministrativeLocation.lgaId,
-    datasetId: previous.snapshot.dataset.id,
-    sourceVersion: previous.snapshot.dataset.sourceVersion,
-    verificationReportSha256: previous.snapshot.dataset.verificationReportSha256,
-    pickupStateFeatureId: previous.pickupAdministrativeLocation.stateFeatureId,
-    pickupLgaFeatureId: previous.pickupAdministrativeLocation.lgaFeatureId,
-    destinationStateFeatureId: previous.destinationAdministrativeLocation.stateFeatureId,
-    destinationLgaFeatureId: previous.destinationAdministrativeLocation.lgaFeatureId,
-    canonicalSnapshotKey: previous.expectedCanonicalSnapshotKey,
-    pricingRule: previousRule ? {
-      id: previousRule.id, version: previousRule.version, currency: previousRule.currency,
-      fixedConnectionFeeMinor: previousRule.fixedConnectionFeeMinor.toString(),
-      minimumDriverFareMinor: previousRule.minimumDriverFareMinor.toString(),
-    } : null,
-  };
-  const currentEvidence = {
-    pickupZoneId: current.pickupZone.id,
-    destinationZoneId: current.destinationZone.id,
-    pickupStateId: current.pickupAdministrativeLocation.stateId,
-    pickupLgaId: current.pickupAdministrativeLocation.lgaId,
-    destinationStateId: current.destinationAdministrativeLocation.stateId,
-    destinationLgaId: current.destinationAdministrativeLocation.lgaId,
-    datasetId: current.snapshot.dataset.id,
-    sourceVersion: current.snapshot.dataset.sourceVersion,
-    verificationReportSha256: current.snapshot.dataset.verificationReportSha256,
-    pickupStateFeatureId: current.pickupAdministrativeLocation.stateFeatureId,
-    pickupLgaFeatureId: current.pickupAdministrativeLocation.lgaFeatureId,
-    destinationStateFeatureId: current.destinationAdministrativeLocation.stateFeatureId,
-    destinationLgaFeatureId: current.destinationAdministrativeLocation.lgaFeatureId,
-    canonicalSnapshotKey: current.expectedCanonicalSnapshotKey,
-    pricingRule: currentRule ? {
-      id: currentRule.id, version: currentRule.version, currency: currentRule.currency,
-      fixedConnectionFeeMinor: currentRule.fixedConnectionFeeMinor.toString(),
-      minimumDriverFareMinor: currentRule.minimumDriverFareMinor.toString(),
-    } : null,
-  };
-  if (JSON.stringify(previousEvidence) !== JSON.stringify(currentEvidence)) {
-    throw new ConflictError(
-      "Serviceability or pricing changed while the parcel booking was being created. Refresh the quote and try again.",
-      "BOOKING_ASSESSMENT_STALE",
-    );
-  }
-}
 function serializeDeliveryLeg(leg) {
   const assignment = leg.assignments?.[0] ?? null;
   return {
@@ -172,22 +122,6 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
       const hash = requestHash(input);
       const existing = await findExistingByIdempotencyKey(idempotencyKey, hash, senderId);
       if (existing) return existing;
-      const now = clock();
-      const {
-        pickupZone,
-        destinationZone,
-        pickupAdministrativeLocation,
-        destinationAdministrativeLocation,
-        snapshot,
-        expectedCanonicalSnapshotKey,
-      } = await assessParcelBookingLocations({ db, input, now });
-      const pickupServiceZoneId = pickupZone.id;
-      const destinationServiceZoneId = destinationZone.id;
-      const pricingRules = await db.findApplicablePricingRules(pickupServiceZoneId, now);
-      const pricingRule = pricingRules.find((rule) => rule.serviceZoneId === pickupServiceZoneId)
-        ?? pricingRules.find((rule) => rule.serviceZoneId == null);
-      // Draft creation records shipment facts. Route-aware pricing is assessed
-      // separately; the legacy zone rule is optional and is not a customer tariff.
 
       const packages = (input.packages ?? [{
         packageCategory: input.parcelCategory,
@@ -210,72 +144,108 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         assessmentStatus: pkg.weightGrams == null ? "REQUIRES_MEASUREMENT" : "DECLARED",
         assessmentSource: "CUSTOMER_DECLARED",
       }));
-      const bookingData = {
-        publicReference: publicReference(),
-        idempotencyKey,
-        idempotencyPayloadHash: hash,
-        senderId,
-        pickupServiceZoneId,
-        destinationServiceZoneId,
-        status: "DRAFT",
-        paymentStatus: "INITIALIZED",
-        currency: pricingRule?.currency ?? "NGN",
-        pickupAddress: input.pickupAddress,
-        pickupLatitude: input.pickup.latitude,
-        pickupLongitude: input.pickup.longitude,
-        pickupInstructions: input.pickupInstructions,
-        destinationAddress: input.destinationAddress,
-        destinationInstructions: input.destinationInstructions,
-        destinationLatitude: input.destination.latitude,
-        destinationLongitude: input.destination.longitude,
-        recipientName: input.recipientName,
-        recipientPhone: input.recipientPhone,
-        parcelCategory: input.packages ? null : input.parcelCategory,
-        parcelDescription: input.packages ? null : input.parcelDescription,
-        parcelSize: input.packages ? null : input.parcelSize,
-        declaredValueMinor: input.declaredValueMinor == null ? undefined : BigInt(input.declaredValueMinor),
-        handlingInstructions: input.handlingInstructions,
-        driverFareMinor: null,
-        connectionFeeMinor: pricingRule?.fixedConnectionFeeMinor ?? 0n,
-        otherChargesMinor: 0n,
-        customerPayableMinor: null,
-        pricingRuleId: pricingRule?.id ?? null,
-        pricingSnapshot: pricingRule ? {
-          pricingRuleId: pricingRule.id,
-          version: pricingRule.version,
-          serviceType: "PARCEL_DELIVERY",
-          currency: pricingRule.currency,
-          fixedConnectionFeeMinor: pricingRule.fixedConnectionFeeMinor.toString(),
-          minimumDriverFareMinor: pricingRule.minimumDriverFareMinor.toString(),
-          calculation: "Legacy negotiated-fare pricing snapshot. New route quotes are assessed separately.",
-        } : {
-          status: "AWAITING_ROUTE_QUOTE",
-          source: "NO_LEGACY_ZONE_RULE",
-          currency: "NGN",
-        },
-      };
+      const reference = publicReference();
+
       try {
-        const booking = await db.createWithEvent(bookingData, {
+        const booking = await db.createWithEvent(null, {
           actorUserId: senderId,
           prepare: async (tx) => {
+            // All authoritative reads and the write share one Serializable
+            // transaction. No pre-transaction location/pricing result is used.
             const transactionDb = createParcelBookingsRepository({ prismaClient: tx });
             const transactionNow = clock();
-            const freshAssessment = await assessParcelBookingLocations({
+            const {
+              pickupZone,
+              destinationZone,
+              pickupAdministrativeLocation,
+              destinationAdministrativeLocation,
+              snapshot,
+              expectedCanonicalSnapshotKey,
+            } = await assessParcelBookingLocations({
               db: transactionDb, input, now: transactionNow,
             });
-            const freshRules = await transactionDb.findApplicablePricingRules(freshAssessment.pickupZone.id, transactionNow);
-            const freshRule = freshRules.find(rule => rule.serviceZoneId === freshAssessment.pickupZone.id)
-              ?? freshRules.find(rule => rule.serviceZoneId == null);
-            assertFreshBookingAssessment(
-              { pickupZone, destinationZone, pickupAdministrativeLocation, destinationAdministrativeLocation, snapshot, expectedCanonicalSnapshotKey },
-              freshAssessment,
-              pricingRule,
-              freshRule,
-            );
-            return {};
+            const pickupServiceZoneId = pickupZone.id;
+            const destinationServiceZoneId = destinationZone.id;
+            const pricingRules = await transactionDb.findApplicablePricingRules(pickupServiceZoneId, transactionNow);
+            const pricingRule = pricingRules.find(rule => rule.serviceZoneId === pickupServiceZoneId)
+              ?? pricingRules.find(rule => rule.serviceZoneId == null);
+
+            // Draft creation records shipment facts. Route-aware pricing is
+            // assessed separately; the legacy zone rule is optional.
+            const data = {
+              publicReference: reference,
+              idempotencyKey,
+              idempotencyPayloadHash: hash,
+              senderId,
+              pickupServiceZoneId,
+              destinationServiceZoneId,
+              status: "DRAFT",
+              paymentStatus: "INITIALIZED",
+              currency: pricingRule?.currency ?? "NGN",
+              pickupAddress: input.pickupAddress,
+              pickupLatitude: input.pickup.latitude,
+              pickupLongitude: input.pickup.longitude,
+              pickupInstructions: input.pickupInstructions,
+              destinationAddress: input.destinationAddress,
+              destinationInstructions: input.destinationInstructions,
+              destinationLatitude: input.destination.latitude,
+              destinationLongitude: input.destination.longitude,
+              recipientName: input.recipientName,
+              recipientPhone: input.recipientPhone,
+              parcelCategory: input.packages ? null : input.parcelCategory,
+              parcelDescription: input.packages ? null : input.parcelDescription,
+              parcelSize: input.packages ? null : input.parcelSize,
+              declaredValueMinor: input.declaredValueMinor == null ? undefined : BigInt(input.declaredValueMinor),
+              handlingInstructions: input.handlingInstructions,
+              driverFareMinor: null,
+              connectionFeeMinor: pricingRule?.fixedConnectionFeeMinor ?? 0n,
+              otherChargesMinor: 0n,
+              customerPayableMinor: null,
+              pricingRuleId: pricingRule?.id ?? null,
+              pricingSnapshot: pricingRule ? {
+                pricingRuleId: pricingRule.id,
+                version: pricingRule.version,
+                serviceType: "PARCEL_DELIVERY",
+                currency: pricingRule.currency,
+                fixedConnectionFeeMinor: pricingRule.fixedConnectionFeeMinor.toString(),
+                minimumDriverFareMinor: pricingRule.minimumDriverFareMinor.toString(),
+                calculation: "Legacy negotiated-fare pricing snapshot. New route quotes are assessed separately.",
+              } : {
+                status: "AWAITING_ROUTE_QUOTE",
+                source: "NO_LEGACY_ZONE_RULE",
+                currency: "NGN",
+              },
+            };
+            const metadata = {
+              publicReference: reference,
+              pricingRuleId: pricingRule?.id ?? null,
+              packageCount: packages.length,
+              senderGeographyAssertions: {
+                pickup: input.pickupStateId && input.pickupLgaId
+                  ? { stateId: input.pickupStateId, lgaId: input.pickupLgaId } : null,
+                destination: input.destinationStateId && input.destinationLgaId
+                  ? { stateId: input.destinationStateId, lgaId: input.destinationLgaId } : null,
+              },
+              administrativeLocationResolution: {
+                datasetId: snapshot.dataset.id,
+                sourceVersion: snapshot.dataset.sourceVersion,
+                canonicalSnapshotKey: expectedCanonicalSnapshotKey,
+                pickup: {
+                  stateId: pickupAdministrativeLocation.stateId,
+                  lgaId: pickupAdministrativeLocation.lgaId,
+                  stateFeatureId: pickupAdministrativeLocation.stateFeatureId,
+                  lgaFeatureId: pickupAdministrativeLocation.lgaFeatureId,
+                },
+                destination: {
+                  stateId: destinationAdministrativeLocation.stateId,
+                  lgaId: destinationAdministrativeLocation.lgaId,
+                  stateFeatureId: destinationAdministrativeLocation.stateFeatureId,
+                  lgaFeatureId: destinationAdministrativeLocation.lgaFeatureId,
+                },
+              },
+            };
+            return { data, metadata, packages };
           },
-          metadata: { publicReference: bookingData.publicReference, pricingRuleId: pricingRule?.id ?? null, packageCount: packages.length, senderGeographyAssertions: { pickup: input.pickupStateId && input.pickupLgaId ? { stateId: input.pickupStateId, lgaId: input.pickupLgaId } : null, destination: input.destinationStateId && input.destinationLgaId ? { stateId: input.destinationStateId, lgaId: input.destinationLgaId } : null }, administrativeLocationResolution: { datasetId: snapshot.dataset.id, sourceVersion: snapshot.dataset.sourceVersion, canonicalSnapshotKey: expectedCanonicalSnapshotKey, pickup: { stateId: pickupAdministrativeLocation.stateId, lgaId: pickupAdministrativeLocation.lgaId, stateFeatureId: pickupAdministrativeLocation.stateFeatureId, lgaFeatureId: pickupAdministrativeLocation.lgaFeatureId }, destination: { stateId: destinationAdministrativeLocation.stateId, lgaId: destinationAdministrativeLocation.lgaId, stateFeatureId: destinationAdministrativeLocation.stateFeatureId, lgaFeatureId: destinationAdministrativeLocation.lgaFeatureId } } },
-          packages,
         });
         return { booking: serializeBooking(booking), replay: false };
       } catch (error) {
