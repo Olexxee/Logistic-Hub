@@ -80,12 +80,31 @@ function makeHarness({ missingScope = null } = {}) {
     },
     serviceZone: {
       findMany: async () => [
-        { id: "zone-a", code: "A", name: "Zone A", stateId: "state-a",
+        { id: "zone-a", code: "A", name: "Zone A", stateId: "state-a", state: { id: "state-a" }, lga: null,
           boundaryGeoJson: { type: "Polygon", coordinates: [[[4.0, 7.3], [4.25, 7.3], [4.25, 7.45], [4.0, 7.45], [4.0, 7.3]]] } },
-        { id: "zone-b", code: "B", name: "Zone B", stateId: "state-b",
+        { id: "zone-b", code: "B", name: "Zone B", stateId: "state-b", state: { id: "state-b" }, lga: null,
           boundaryGeoJson: { type: "Polygon", coordinates: [[[4.26, 7.46], [4.5, 7.46], [4.5, 7.7], [4.26, 7.7], [4.26, 7.46]]] } },
       ],
     },
+    administrativeBoundaryDataset: { findFirst: async () => ({
+      id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+      sourceVersion: "2026.06", verificationStatus: "VERIFIED",
+      verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
+    }) },
+    administrativeBoundaryFeature: { findMany: async ({ where }) => [
+      { id: "state-feature-a", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-A", geometry: { type: "Polygon", coordinates: [[[4.0, 7.3], [4.25, 7.3], [4.25, 7.45], [4.0, 7.45], [4.0, 7.3]]] } },
+      { id: "state-feature-b", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-B", geometry: { type: "Polygon", coordinates: [[[4.26, 7.46], [4.5, 7.46], [4.5, 7.7], [4.26, 7.7], [4.26, 7.46]]] } },
+      { id: "lga-feature-a", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-A", parentSourceCode: "STATE-A", geometry: { type: "Polygon", coordinates: [[[4.0, 7.3], [4.25, 7.3], [4.25, 7.45], [4.0, 7.45], [4.0, 7.3]]] } },
+      { id: "lga-feature-b", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-B", parentSourceCode: "STATE-B", geometry: { type: "Polygon", coordinates: [[[4.26, 7.46], [4.5, 7.46], [4.5, 7.7], [4.26, 7.7], [4.26, 7.46]]] } },
+    ] },
+    administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
+      { id: "state-map-a", datasetId: where.datasetId, featureId: "state-feature-a", stateId: "state-a", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+      { id: "state-map-b", datasetId: where.datasetId, featureId: "state-feature-b", stateId: "state-b", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+    ] },
+    administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [
+      { id: "lga-map-a", datasetId: where.datasetId, featureId: "lga-feature-a", stateId: "state-a", lgaId: "lga-a", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+      { id: "lga-map-b", datasetId: where.datasetId, featureId: "lga-feature-b", stateId: "state-b", lgaId: "lga-b", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+    ] },
     hubPoint: { findMany: async () => hubRecords },
     platformOperationalTariffAvailability: {
       findFirst: async ({ where }) => missingScope === where.scope
