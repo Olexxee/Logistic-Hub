@@ -140,9 +140,10 @@ test("address-specific hub discovery resolves the parcel zone before ranking eli
     serviceZone: { findMany: async args => { zoneQuery = args; return [zone]; } },
     administrativeBoundaryDataset: { findFirst: async () => dataset },
     administrativeBoundaryFeature: {
-      findMany: async args => args.where.level === "STATE"
-        ? [{ id: "state-feature", datasetId: dataset.id, level: "STATE", sourceCode: "01", geometry: polygon(3, 4, 5, 6) }]
-        : [{ id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceCode: "001", parentSourceCode: "01", geometry: polygon(3.5, 4.5, 4.5, 5.5) }],
+      findMany: async () => [
+        { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceCode: "01", geometry: polygon(3, 4, 5, 6) },
+        { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceCode: "001", parentSourceCode: "01", geometry: polygon(3.5, 4.5, 4.5, 5.5) },
+      ],
     },
     administrativeBoundaryStateMapping: {
       findMany: async () => [{
@@ -207,9 +208,10 @@ test("address-specific hub discovery rejects a client zone filter that conflicts
     }] },
     administrativeBoundaryDataset: { findFirst: async () => dataset },
     administrativeBoundaryFeature: {
-      findMany: async args => args.where.level === "STATE"
-        ? [{ id: "state-feature", datasetId: dataset.id, level: "STATE", sourceCode: "01", geometry: polygon(3, 4, 5, 6) }]
-        : [{ id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceCode: "001", parentSourceCode: "01", geometry: polygon(3.5, 4.5, 4.5, 5.5) }],
+      findMany: async () => [
+        { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceCode: "01", geometry: polygon(3, 4, 5, 6) },
+        { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceCode: "001", parentSourceCode: "01", geometry: polygon(3.5, 4.5, 4.5, 5.5) },
+      ],
     },
     administrativeBoundaryStateMapping: {
       findMany: async () => [{
