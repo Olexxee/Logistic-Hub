@@ -12,7 +12,6 @@ const INPUT_SOURCES = new Set([
   "MAP_PIN",
   "MANUAL_COORDINATES",
 ]);
-
 const EXPECTED_CANONICAL_SNAPSHOT_KEY =
   `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
 
@@ -38,6 +37,59 @@ function mapPreparationFailure(reason) {
   return "ADMIN_BOUNDARY_UNAVAILABLE";
 }
 
+function validateLocation(location) {
+  const latitude = location?.coordinates?.latitude;
+  const longitude = location?.coordinates?.longitude;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return failure("INVALID_INPUT", "WGS84_COORDINATE_INVALID");
+  }
+  return null;
+}
+
+function resolvePreparedPoint({ prepared, snapshot, coordinates, inputSource, clock, idFactory }) {
+  const resolved = resolveNigeriaAdministrativePoint(prepared, coordinates);
+  if (resolved.status !== "resolved") {
+    const code = resolved.reason === "ADMINISTRATIVE_BOUNDARY_OVERLAP"
+      ? "ADMIN_LOCATION_AMBIGUOUS"
+      : resolved.reason === "WGS84_COORDINATE_INVALID"
+        ? "INVALID_INPUT"
+        : "ADMIN_LOCATION_NOT_FOUND";
+    return failure(code, resolved.reason ?? "ADMINISTRATIVE_POINT_UNRESOLVED", {
+      datasetId: prepared.datasetId,
+    });
+  }
+
+  return {
+    status: "RESOLVED",
+    point: {
+      resolutionId: idFactory(),
+      coordinates: {
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+        crs: "EPSG:4326",
+      },
+      administrative: {
+        countryCode: "NG",
+        stateId: resolved.stateId,
+        lgaId: resolved.lgaId,
+        status: "VERIFIED",
+      },
+      provenance: {
+        inputSource,
+        datasetId: resolved.datasetId,
+        datasetVersion: resolved.sourceVersion ?? null,
+        verificationReportSha256: snapshot.dataset.verificationReportSha256,
+        canonicalSnapshotKey: resolved.canonicalSnapshotKey,
+        stateFeatureId: resolved.stateFeatureId,
+        lgaFeatureId: resolved.lgaFeatureId,
+        resolutionMethod: "VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT",
+      },
+      resolvedAt: clock().toISOString(),
+    },
+  };
+}
+
 /**
  * Internal application service for resolving WGS84 points to verified
  * canonical Nigerian administrative identities. It deliberately knows
@@ -52,76 +104,79 @@ export function createGeographicIntelligenceService({
     throw new Error("A geographic intelligence repository is required.");
   }
 
-  return {
-    async resolveCoordinates({ coordinates, inputSource } = {}) {
-      if (!INPUT_SOURCES.has(inputSource)) {
-        return failure("INVALID_INPUT", "LOCATION_INPUT_SOURCE_INVALID");
-      }
+  async function resolveCoordinatesBatch({ locations, inputSource, snapshot: suppliedSnapshot } = {}) {
+    if (!INPUT_SOURCES.has(inputSource)) {
+      return failure("INVALID_INPUT", "LOCATION_INPUT_SOURCE_INVALID");
+    }
+    if (!Array.isArray(locations) || locations.length === 0 ||
+        locations.some(location => typeof location?.key !== "string" || !location.key)) {
+      return failure("INVALID_INPUT", "LOCATION_BATCH_INVALID");
+    }
+    const keys = locations.map(location => location.key);
+    if (new Set(keys).size !== keys.length) {
+      return failure("INVALID_INPUT", "LOCATION_BATCH_KEYS_MUST_BE_UNIQUE");
+    }
 
-      const latitude = coordinates?.latitude;
-      const longitude = coordinates?.longitude;
-      if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-          latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
-        return failure("INVALID_INPUT", "WGS84_COORDINATE_INVALID");
-      }
+    const invalidLocation = locations.map(location => ({
+      key: location.key,
+      result: validateLocation(location),
+    })).find(item => item.result);
+    if (invalidLocation) {
+      return failure("INVALID_INPUT", invalidLocation.result.reason, { key: invalidLocation.key });
+    }
 
-      const snapshot = await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
-      if (!snapshot) {
-        return failure("ADMIN_BOUNDARY_UNAVAILABLE", "VERIFIED_ADMINISTRATIVE_SNAPSHOT_NOT_FOUND");
-      }
+    const snapshot = suppliedSnapshot ?? await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
+    if (!snapshot) {
+      return failure("ADMIN_BOUNDARY_UNAVAILABLE", "VERIFIED_ADMINISTRATIVE_SNAPSHOT_NOT_FOUND");
+    }
 
-      const prepared = prepareNigeriaAdministrativeBoundaries({
-        ...snapshot,
-        expectedCanonicalSnapshotKey: EXPECTED_CANONICAL_SNAPSHOT_KEY,
+    const prepared = prepareNigeriaAdministrativeBoundaries({
+      ...snapshot,
+      expectedCanonicalSnapshotKey: EXPECTED_CANONICAL_SNAPSHOT_KEY,
+    });
+    if (prepared.status !== "ready") {
+      return failure(
+        mapPreparationFailure(prepared.reason),
+        prepared.reason ?? "ADMIN_BOUNDARY_PREPARATION_FAILED",
+        { datasetId: snapshot.dataset?.id ?? null },
+      );
+    }
+
+    const points = {};
+    const failures = [];
+    for (const location of locations) {
+      const result = resolvePreparedPoint({
+        prepared,
+        snapshot,
+        coordinates: location.coordinates,
+        inputSource,
+        clock,
+        idFactory,
       });
-      if (prepared.status !== "ready") {
-        return failure(
-          mapPreparationFailure(prepared.reason),
-          prepared.reason ?? "ADMIN_BOUNDARY_PREPARATION_FAILED",
-          { datasetId: snapshot.dataset?.id ?? null },
-        );
-      }
+      if (result.status === "RESOLVED") points[location.key] = result.point;
+      else failures.push({ key: location.key, code: result.code, reason: result.reason });
+    }
+    if (failures.length) {
+      return { status: "UNRESOLVED", failures };
+    }
+    return { status: "RESOLVED", points };
+  }
 
-      const resolved = resolveNigeriaAdministrativePoint(prepared, { latitude, longitude });
-      if (resolved.status !== "resolved") {
-        const code = resolved.reason === "ADMINISTRATIVE_BOUNDARY_OVERLAP"
-          ? "ADMIN_LOCATION_AMBIGUOUS"
-          : resolved.reason === "WGS84_COORDINATE_INVALID"
-            ? "INVALID_INPUT"
-            : "ADMIN_LOCATION_NOT_FOUND";
-        return failure(code, resolved.reason ?? "ADMINISTRATIVE_POINT_UNRESOLVED", {
-          datasetId: prepared.datasetId,
-        });
+  return {
+    resolveCoordinatesBatch,
+    async resolveCoordinates({ coordinates, inputSource } = {}) {
+      const result = await resolveCoordinatesBatch({
+        locations: [{ key: "point", coordinates }],
+        inputSource,
+      });
+      if (result.status !== "RESOLVED") {
+        if (result.failures?.length) {
+          const first = result.failures[0];
+          return failure(first.code, first.reason, { key: first.key });
+        }
+        return result;
       }
-
-      return {
-        status: "RESOLVED",
-        point: {
-          resolutionId: idFactory(),
-          coordinates: {
-            latitude,
-            longitude,
-            crs: "EPSG:4326",
-          },
-          administrative: {
-            countryCode: "NG",
-            stateId: resolved.stateId,
-            lgaId: resolved.lgaId,
-            status: "VERIFIED",
-          },
-          provenance: {
-            inputSource,
-            datasetId: resolved.datasetId,
-            datasetVersion: resolved.sourceVersion ?? null,
-            verificationReportSha256: snapshot.dataset.verificationReportSha256,
-            canonicalSnapshotKey: resolved.canonicalSnapshotKey,
-            stateFeatureId: resolved.stateFeatureId,
-            lgaFeatureId: resolved.lgaFeatureId,
-            resolutionMethod: "VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT",
-          },
-          resolvedAt: clock().toISOString(),
-        },
-      };
+      return { status: "RESOLVED", point: result.points.point };
     },
   };
 }
