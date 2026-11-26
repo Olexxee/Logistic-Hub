@@ -393,8 +393,17 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 **Verification status:** source integration and regression tests are committed. Node 22 focused tests, existing ride tests (if any), and the full backend suite remain unexecuted because the local PC is unavailable.
 
-#### Remaining GEO-09C work
-- Compare partner quote/discovery callers and hub discovery to identify which should resolve coordinates through SGRE and which already receive trusted internal points. resolve pickup/destination zones server-side from coordinates using `PASSENGER_RIDE` availability; client zone IDs must not determine ride serviceability or pricing.
+#### GEO-09C3 — Partner and hub consumer audit (source audit complete; integration pending)
+- Customer partner price comparison currently resolves parcel ServiceZones directly through `resolveParcelServiceZonesByCoordinates`, then calls the directed route planner and shared end-to-end partner-rate assessor. This preserves parcel availability and partner tariff rules, but bypasses SGRE canonical State/LGA resolution and the parcel zone-to-administration consistency checks. The correct integration is to reuse the parcel location assessment before route and partner-rate assessment; do not make the partner-rate assessor resolve geography itself.
+- Customer hub discovery currently supports radius-based Haversine ranking of active, publicly discoverable parcel hubs. The nearby query checks public-service eligibility, active partner status and active parcel availability, but it does not resolve the search coordinate to a canonical State/LGA or prove that a returned hub's service zone contains that point. Therefore, its result means **nearby discoverable hubs**, not **hubs eligible to serve this address**.
+- Hub discovery also accepts optional State/LGA/service-zone filters. These are directory filters, not proof that the coordinate is inside that operational zone. Do not silently reinterpret them as serviceability.
+- Keep the two hub use cases distinct: proximity discovery may rank nearby hubs; address-specific serviceable-hub discovery must first resolve the point and then apply explicit hub public-service/capability and service-zone eligibility rules.
+- Booking and ride request payloads do not identify whether coordinates originated from GPS, saved addresses, Places or map pins. The consumer adapters therefore record `BOOKING_REQUEST` provenance rather than falsely labelling every coordinate as manual entry. More precise provenance must come from a trusted upstream selection flow, not a client assertion.
+
+**Next integration work**
+- Route partner price comparison through the parcel location assessment so it receives canonical administrative validation and the same parcel zone checks as booking.
+- Define an explicit address-specific hub discovery contract; preserve the existing nearby directory semantics and label them accurately.
+- Identify any remaining consumers that accept coordinates or zone IDs without canonical identity and domain-specific validation. resolve pickup/destination zones server-side from coordinates using `PASSENGER_RIDE` availability; client zone IDs must not determine ride serviceability or pricing.
 - Define a ride-specific serviceability adapter; do not reuse parcel availability or tariff rules.
 - Compare partner quote/discovery callers and hub discovery to identify which should resolve coordinates through SGRE and which already receive trusted internal points.
 - Preserve each domain's existing availability, route and pricing checks.
@@ -460,4 +469,4 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 ---
 
-**Next implementation slice:** implement GEO-09C2 ride-specific coordinate-to-zone assessment. Keep legacy client zone IDs optional only as temporary mismatch hints; derive and persist the actual zones from coordinates. Then run focused Node 22 resolver, parcel and ride tests before the full backend suite.
+**Next implementation slice:** integrate partner price comparison with the parcel location assessment, then design address-specific hub discovery separately from proximity-only hub search. Run focused Node 22 resolver, parcel, ride and partner tests before the full backend suite.
