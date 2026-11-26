@@ -1,6 +1,6 @@
 # GEO-09 — Shared Geographic Intelligence Architecture
 
-**Status:** Phase 01 architecture contract documented; implementation not yet started.
+**Status:** GEO-09A architecture documented; GEO-09B internal resolver implementation added on the feature branch. Local/runtime verification remains outstanding.
 **Branch:** `feat/shared-geographic-intelligence`
 **Scope:** Establish one reusable, server-authoritative location-resolution capability and the contracts consumed by address, serviceability, hub, partner, route, pricing, booking and dispatch workflows.
 **Change class:** Architecture and API contract documentation only. This slice does not change runtime behavior, database schema, booking decisions, tariffs, service activation or production data.
@@ -353,15 +353,20 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 **Exit gate:** architecture reviewed; exact resolver repository dependencies and caller integration points identified.
 
-### GEO-09B — Internal resolution service
-- Add a small internal service/factory in the existing geography domain unless code ownership analysis proves a separate module is necessary.
-- Reuse the approved administrative resolver and snapshot repository.
-- Define schemas/result contracts and stable error mapping.
-- Keep address-provider enrichment optional and separate from administrative certainty.
-- Add unit tests for invalid coordinates, verified resolution, unsupported geography, missing/unverified snapshot, incomplete mappings, invalid geometry and ambiguity.
-- No database migration and no public route in this slice.
+### GEO-09B — Internal resolution service (implemented in source; verification pending)
+- Added `src/modules/geography/geographic-intelligence.service.js` as an internal application service.
+- Added `src/modules/geography/geographic-intelligence.repository.js` as the shared Prisma snapshot reader.
+- Refactored the parcel repository to delegate verified administrative snapshot loading to the shared repository, avoiding a second copy of the database query.
+- Reused `prepareNigeriaAdministrativeBoundaries` and `resolveNigeriaAdministrativePoint` without copying polygon or mapping logic.
+- The service accepts validated WGS84 coordinates and a controlled input-source label, then returns either a `RESOLVED` point with dataset/mapping provenance or a structured `UNRESOLVED` outcome.
+- The v1 service is coordinate-based. Saved-address ownership lookup and Places/address resolution remain adapter responsibilities and are not implemented here.
+- Address metadata is intentionally absent from the result until Maps enrichment is separately implemented. A readable address is not required for verified administrative identity.
+- Added unit tests for verified resolution, invalid coordinates, invalid source, missing snapshot, incomplete mappings, overlap ambiguity and out-of-snapshot points.
+- No database migration, public route, service-zone decision, hub/partner lookup or pricing behavior was added.
 
-**Exit gate:** resolver has deterministic tests and no parcel service-zone dependency.
+**Verification status:** GitHub source changes and tests are committed; the test suite has not been executed in a local Node 22 runtime. Do not treat source-added tests as passing until executed.
+
+**Exit gate:** run the focused geographic resolver and existing parcel location-assessment tests, then the full backend suite. Confirm the parcel repository refactor is behavior-preserving.
 
 ### GEO-09C — Consumer integration audit and adapter
 - Integrate the shared resolver into parcel assessment without changing parcel serviceability semantics.
@@ -427,4 +432,4 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 ---
 
-**Next implementation slice:** GEO-09B — internal resolution service, after the remaining repository/dependency and ride-caller audit is complete.
+**Next implementation slice:** verify GEO-09B tests under the project's Node 22 runtime. After that, GEO-09C integrates the shared resolver into parcel and ride-specific serviceability adapters without merging their business rules.
