@@ -127,3 +127,89 @@ test("persists every eligible partner rate-card option in one assessment group",
   assert.deepEqual(quoteUpdates[0].where, { parcelBookingId: booking.id, status: "OFFERED" });
   assert.equal(bookingUpdates.length, 2);
 });
+
+
+test("supersedes prior offers when a fresh partner assessment has no eligible rates", async () => {
+  const now = new Date("2026-11-26T13:00:00.000Z");
+  const booking = {
+    id: "booking-no-rates", senderId: "sender-1", status: "DRAFT", currency: "NGN",
+    pickupServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+    pickupLatitude: 7.4, pickupLongitude: 4.2,
+    destinationLatitude: 7.5, destinationLongitude: 4.3,
+    parcelPackages: [{ id: "pkg-1", packageSequence: 1, packageCategory: "DOCUMENT", weightGrams: 100 }],
+  };
+  const quoteUpdates = [];
+  const bookingUpdates = [];
+  const tx = {
+    parcelBooking: {
+      findUnique: async () => booking,
+      updateMany: async args => { bookingUpdates.push(args); return { count: 1 }; },
+    },
+    shipmentQuote: {
+      updateMany: async args => { quoteUpdates.push(args); return { count: 1 }; },
+    },
+  };
+  const service = createCustomerShipmentQuotesService({
+    prismaClient: { $transaction: async work => work(tx) },
+    clock: () => now,
+    resolveZones: async () => ({ pickupServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b" }),
+    resolveRoute: async () => ({
+      routeMode: "END_TO_END",
+      origin: { serviceZoneId: "zone-a" }, destination: { serviceZoneId: "zone-b" },
+      originHub: null, destinationHub: null, legs: [],
+    }),
+    assessPartnerRates: async () => ({ status: "UNAVAILABLE", reason: "NO_ACTIVE_PARTNER_RATE" }),
+  });
+
+  const result = await service.createQuote({ bookingId: booking.id, userId: booking.senderId });
+
+  assert.equal(result.assessment.status, "UNAVAILABLE");
+  assert.equal(result.quote, null);
+  assert.deepEqual(quoteUpdates, [{
+    where: { parcelBookingId: booking.id, status: "OFFERED" },
+    data: { status: "SUPERSEDED" },
+  }]);
+  assert.equal(bookingUpdates.length, 2);
+  assert.equal(bookingUpdates[1].data.pricingSnapshot.latestQuoteAssessment.status, "UNAVAILABLE");
+});
+
+test("persists an unavailable assessment when a quoted assessment returns no candidates", async () => {
+  const now = new Date("2026-11-26T13:05:00.000Z");
+  const booking = {
+    id: "booking-empty-options", senderId: "sender-1", status: "DRAFT", currency: "NGN",
+    pickupServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+    pickupLatitude: 7.4, pickupLongitude: 4.2,
+    destinationLatitude: 7.5, destinationLongitude: 4.3,
+    parcelPackages: [{ id: "pkg-1", packageSequence: 1, packageCategory: "DOCUMENT", weightGrams: 100 }],
+  };
+  const quoteUpdates = [];
+  const bookingUpdates = [];
+  const tx = {
+    parcelBooking: {
+      findUnique: async () => booking,
+      updateMany: async args => { bookingUpdates.push(args); return { count: 1 }; },
+    },
+    shipmentQuote: { updateMany: async args => { quoteUpdates.push(args); return { count: 1 }; } },
+  };
+  const service = createCustomerShipmentQuotesService({
+    prismaClient: { $transaction: async work => work(tx) },
+    clock: () => now,
+    resolveZones: async () => ({ pickupServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b" }),
+    resolveRoute: async () => ({
+      routeMode: "END_TO_END",
+      origin: { serviceZoneId: "zone-a" }, destination: { serviceZoneId: "zone-b" },
+      originHub: null, destinationHub: null, legs: [],
+    }),
+    assessPartnerRates: async () => ({ status: "QUOTED", options: [] }),
+  });
+
+  const result = await service.createQuote({ bookingId: booking.id, userId: booking.senderId });
+
+  assert.equal(result.assessment.status, "UNAVAILABLE");
+  assert.equal(result.assessment.reason, "NO_ELIGIBLE_OPTIONS");
+  assert.deepEqual(result.options, []);
+  assert.equal(result.quote, null);
+  assert.equal(result.assessmentGroupId.length > 0, true);
+  assert.equal(quoteUpdates.length, 1);
+  assert.equal(bookingUpdates[1].data.pricingSnapshot.latestQuoteAssessment.reason, "NO_ELIGIBLE_OPTIONS");
+});
