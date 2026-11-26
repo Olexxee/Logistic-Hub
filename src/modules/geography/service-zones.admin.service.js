@@ -51,9 +51,17 @@ function canonicalLgaContainment(zone, prepared) {
   if (prepared?.status !== "ready") {
     return { valid: false, status: "UNAVAILABLE", reason: prepared?.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE" };
   }
+  const zoneBoundary = validateServiceZoneBoundary(zone.boundaryGeoJson);
+  if (!zoneBoundary.valid) {
+    return { valid: false, status: "ZONE_BOUNDARY_INVALID", reason: "SERVICE_ZONE_BOUNDARY_INVALID" };
+  }
   const canonicalLga = prepared.lgas.find(item => item.lgaId === zone.lgaId);
   if (!canonicalLga || canonicalLga.stateId !== zone.stateId) {
     return { valid: false, status: "MAPPING_MISMATCH", reason: "CANONICAL_LGA_MAPPING_MISMATCH" };
+  }
+  const canonicalBoundary = validateServiceZoneBoundary(canonicalLga.geometry);
+  if (!canonicalBoundary.valid) {
+    return { valid: false, status: "CANONICAL_BOUNDARY_INVALID", reason: "CANONICAL_LGA_BOUNDARY_INVALID" };
   }
   const contained = serviceZoneBoundaryContainsValidated(canonicalLga.geometry, zone.boundaryGeoJson);
   return {
