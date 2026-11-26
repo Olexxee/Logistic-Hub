@@ -1,3 +1,5 @@
+import { createGeographicIntelligenceRepository } from "../geography/geographic-intelligence.repository.js";
+
 const activeParcelAvailability = (now) => ({
   serviceType: "PARCEL_DELIVERY",
   isEnabled: true,
@@ -9,6 +11,7 @@ const activeParcelAvailability = (now) => ({
 
 export function createParcelBookingsRepository({ prismaClient }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
+  const geographicRepository = createGeographicIntelligenceRepository({ prismaClient });
   return {
     findByIdempotencyKey(key) {
       return prismaClient.parcelBooking.findUnique({ where: { idempotencyKey: key }, include: { parcelPackages: { orderBy: { packageSequence: "asc" } } } });
@@ -27,50 +30,8 @@ export function createParcelBookingsRepository({ prismaClient }) {
         },
       });
     },
-    async findVerifiedNigeriaAdministrativeBoundarySnapshot() {
-      const dataset = await prismaClient.administrativeBoundaryDataset.findFirst({
-        where: {
-          sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
-          verificationStatus: "VERIFIED",
-          verifiedAt: { not: null },
-          verificationReportSha256: { not: null },
-        },
-        orderBy: [{ verifiedAt: "desc" }, { createdAt: "desc" }],
-      });
-      if (!dataset) return null;
-      const [features, stateMappings, lgaMappings, canonicalStates] = await Promise.all([
-        prismaClient.administrativeBoundaryFeature.findMany({
-          where: { datasetId: dataset.id },
-          select: {
-            id: true, datasetId: true, level: true, sourceFeatureId: true,
-            sourceCode: true, parentSourceCode: true, geometry: true,
-          },
-        }),
-        prismaClient.administrativeBoundaryStateMapping.findMany({
-          where: { datasetId: dataset.id },
-          select: {
-            id: true, datasetId: true, featureId: true, stateId: true,
-            reviewStatus: true, canonicalSnapshotKey: true,
-          },
-        }),
-        prismaClient.administrativeBoundaryLgaMapping.findMany({
-          where: { datasetId: dataset.id },
-          select: {
-            id: true, datasetId: true, featureId: true, stateId: true, lgaId: true,
-            reviewStatus: true, canonicalSnapshotKey: true,
-          },
-        }),
-        prismaClient.state.findMany({
-          where: { country: { code: "NG" } },
-          select: {
-            id: true, countryId: true, code: true, name: true, isActive: true,
-            country: { select: { code: true } },
-            lgas: { select: { id: true, stateId: true, code: true, name: true } },
-          },
-          orderBy: { id: "asc" },
-        }),
-      ]);
-      return { dataset, features, stateMappings, lgaMappings, canonicalStates };
+    findVerifiedNigeriaAdministrativeBoundarySnapshot() {
+      return geographicRepository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
     },
     findActiveLgaInState({ stateId, lgaId }) {
       return prismaClient.lGA.findFirst({
