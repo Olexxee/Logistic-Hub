@@ -28,7 +28,8 @@ function mapPreparationFailure(reason) {
       reason === "CANONICAL_SNAPSHOT_KEY_REQUIRED" ||
       reason?.includes("MAPPING") ||
       reason?.includes("PARENT_STATE") ||
-      reason?.includes("SOURCE_CODE_MISSING")) {
+      reason?.includes("SOURCE_CODE_MISSING") ||
+      reason?.includes("CONTRADICTS_STATE")) {
     return "ADMIN_MAPPING_UNVERIFIED";
   }
   if (reason?.includes("GEOMETRY") || reason?.includes("BOUNDARY_INVALID")) {
@@ -52,7 +53,7 @@ export function createGeographicIntelligenceService({
   }
 
   return {
-    async resolveCoordinates({ coordinates, inputSource }) {
+    async resolveCoordinates({ coordinates, inputSource } = {}) {
       if (!INPUT_SOURCES.has(inputSource)) {
         return failure("INVALID_INPUT", "LOCATION_INPUT_SOURCE_INVALID");
       }
