@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js";
 import { createMultiLegPlan } from "../delivery-legs/delivery-plan.service.js";
 import { ConflictError } from "../../shared/http/app-error.js";
@@ -98,6 +99,13 @@ export function customerQuoteView(quote) {
     id: quote.id,
     parcelBookingId: quote.parcelBookingId,
     version: quote.version,
+    assessmentGroupId: quote.assessmentGroupId ?? null,
+    routeMode: quote.inputSnapshot?.routeSnapshot?.routeMode ?? null,
+    optionTitle: ({
+      LOCAL_DIRECT: "Direct delivery",
+      END_TO_END: "Partner-assisted delivery",
+      HUB_ASSISTED: "Hub-assisted delivery",
+    })[quote.inputSnapshot?.routeSnapshot?.routeMode] ?? "Delivery option",
     status: quote.status,
     currency: quote.currency,
     transportChargeMinor: quote.transportChargeMinor.toString(),
@@ -165,13 +173,20 @@ async function persistLatestCustomerAssessment(tx, booking, userId, assessment, 
   return changed.count === 1;
 }
 
-export function createCustomerShipmentQuotesService({ prismaClient, clock = () => new Date() }) {
+export function createCustomerShipmentQuotesService({
+  prismaClient,
+  clock = () => new Date(),
+  resolveZones = resolveParcelServiceZonesByCoordinates,
+  resolveRoute = resolveDeliveryRoute,
+  assessPartnerRates = assessEndToEndPartnerRates,
+}) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
   return {
     async createQuote({ bookingId, userId, expiresInMinutes = 15 }) {
       const now = clock();
       const expiresAt = new Date(now.getTime() + expiresInMinutes * 60_000);
+      const assessmentGroupId = randomUUID();
       return serializable(prismaClient, async tx => {
         const booking = await tx.parcelBooking.findUnique({
           where: { id: bookingId },
@@ -184,7 +199,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         const packages = packageFacts(booking);
         if (!packages.length) return conflict("PACKAGE_FACTS_REQUIRED", "Package facts are required before a delivery quote can be assessed.");
 
-        const resolvedZones = await resolveParcelServiceZonesByCoordinates(tx, {
+        const resolvedZones = await resolveZones(tx, {
           pickup: { latitude: Number(booking.pickupLatitude), longitude: Number(booking.pickupLongitude) },
           destination: { latitude: Number(booking.destinationLatitude), longitude: Number(booking.destinationLongitude) },
           pickupZoneHint: booking.pickupServiceZoneId,
@@ -198,10 +213,11 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         });
         if (lock.count !== 1) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
 
-        const route = await resolveDeliveryRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
+        const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
         let assessment;
         let candidate;
+        let candidates = [];
         if (route.routeMode === "HUB_ASSISTED") {
           const operational = await assessPlatformOperationalTariffs({
             tx, route, packages, currency: booking.currency, now, handlingOperations: [],
@@ -287,7 +303,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             },
           };
         } else {
-          const result = await assessEndToEndPartnerRates({
+          const result = await assessPartnerRates({
             tx,
             originServiceZoneId: booking.pickupServiceZoneId,
             destinationServiceZoneId: booking.destinationServiceZoneId,
@@ -308,8 +324,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
             return { assessment, quote: null };
           }
-          const selected = result.options[0];
-          candidate = {
+          candidates = result.options.map(selected => ({
             source: "PARTNER_RATE_CARD",
             partnerAgreementId: selected.agreementId,
             partnerRateId: selected.partnerRateId,
@@ -332,7 +347,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
               pricingRuleId: result.pricingRuleId,
               pricingRuleVersion: result.pricingRuleVersion,
             },
-          };
+          }));
           assessment = {
             status: "DECLARED",
             source: "PARTNER_RATE_CARD",
@@ -343,6 +358,9 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             assessedAt: now.toISOString(),
           };
         }
+
+        if (!candidates.length && candidate) candidates = [candidate];
+        if (!candidates.length) return conflict("QUOTE_OPTIONS_EMPTY", "No eligible delivery options were produced.");
 
         const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
         if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
@@ -357,54 +375,64 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           data: { status: "SUPERSEDED" },
         });
 
-        const transport = candidate.transportChargeMinor;
-        const platform = candidate.platformChargeMinor;
-        const total = candidate.totalCustomerChargeMinor;
-        const quote = await tx.shipmentQuote.create({
-          data: {
-            parcelBookingId: booking.id,
-            version: (previous?.version ?? 0) + 1,
-            status: "OFFERED",
-            partnerAgreementId: candidate.partnerAgreementId,
-            partnerRateId: candidate.partnerRateId,
-            currency: candidate.currency,
-            transportChargeMinor: transport,
-            collectionChargeMinor: 0n,
-            hubHandlingChargeMinor: 0n,
-            destinationDeliveryChargeMinor: 0n,
-            platformChargeMinor: platform,
-            otherChargesMinor: 0n,
-            totalCustomerChargeMinor: total,
-            chargeBreakdown: {
-              transportChargeMinor: transport.toString(),
-              collectionChargeMinor: "0",
-              hubHandlingChargeMinor: "0",
-              destinationDeliveryChargeMinor: "0",
-              platformChargeMinor: platform.toString(),
-              otherChargesMinor: "0",
-              estimatedTransitMinutes: candidate.estimatedTransitMinutes,
-              ...(candidate.source === "PLATFORM_OPERATIONAL_TARIFF"
-                ? { operationalLegCharges: customerOperationalLegBreakdown(candidate.packageRateSnapshot) }
-                : {}),
+        const options = [];
+        let nextVersion = (previous?.version ?? 0) + 1;
+        for (const optionCandidate of candidates) {
+          const transport = optionCandidate.transportChargeMinor;
+          const platform = optionCandidate.platformChargeMinor;
+          const total = optionCandidate.totalCustomerChargeMinor;
+          const quote = await tx.shipmentQuote.create({
+            data: {
+              parcelBookingId: booking.id,
+              version: nextVersion++,
+              assessmentGroupId,
+              status: "OFFERED",
+              partnerAgreementId: optionCandidate.partnerAgreementId,
+              partnerRateId: optionCandidate.partnerRateId,
+              currency: optionCandidate.currency,
+              transportChargeMinor: transport,
+              collectionChargeMinor: 0n,
+              hubHandlingChargeMinor: 0n,
+              destinationDeliveryChargeMinor: 0n,
+              platformChargeMinor: platform,
+              otherChargesMinor: 0n,
+              totalCustomerChargeMinor: total,
+              chargeBreakdown: {
+                transportChargeMinor: transport.toString(),
+                collectionChargeMinor: "0",
+                hubHandlingChargeMinor: "0",
+                destinationDeliveryChargeMinor: "0",
+                platformChargeMinor: platform.toString(),
+                otherChargesMinor: "0",
+                estimatedTransitMinutes: optionCandidate.estimatedTransitMinutes,
+                ...(optionCandidate.source === "PLATFORM_OPERATIONAL_TARIFF"
+                  ? { operationalLegCharges: customerOperationalLegBreakdown(optionCandidate.packageRateSnapshot) }
+                  : {}),
+              },
+              inputSnapshot: {
+                ...optionCandidate.inputSnapshot,
+                routeSnapshot: optionCandidate.routeSnapshot,
+                assessmentSnapshot: assessment,
+                assessmentGroupId,
+              },
+              expiresAt,
             },
-            inputSnapshot: {
-              ...candidate.inputSnapshot,
-              routeSnapshot,
-              assessmentSnapshot: assessment,
-            },
-            expiresAt,
-          },
-        });
+          });
+          options.push(customerQuoteView(quote));
+        }
         return {
           assessment: {
             status: "QUOTED",
-            source: candidate.source,
+            source: candidates[0].source,
             routeMode: route.routeMode,
             packageCount: packages.length,
-            estimatedTransitMinutes: candidate.estimatedTransitMinutes,
+            optionCount: options.length,
             assessedAt: now.toISOString(),
           },
-          quote: customerQuoteView(quote),
+          assessmentGroupId,
+          options,
+          // Compatibility alias for clients that still consume a single quote.
+          quote: options[0] ?? null,
         };
       });
     },
@@ -480,14 +508,14 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           return conflict("QUOTE_NOT_ACTIVE", "This quote is no longer active. Request a fresh quote.");
         }
         const packages = packageFacts(booking);
-        const resolvedZones = await resolveParcelServiceZonesByCoordinates(tx, {
+        const resolvedZones = await resolveZones(tx, {
           pickup: { latitude: Number(booking.pickupLatitude), longitude: Number(booking.pickupLongitude) },
           destination: { latitude: Number(booking.destinationLatitude), longitude: Number(booking.destinationLongitude) },
           pickupZoneHint: booking.pickupServiceZoneId,
           destinationZoneHint: booking.destinationServiceZoneId,
           now,
         });
-        const route = await resolveDeliveryRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
+        const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
 
         // A quote is consent to one exact execution topology, not merely a price.
@@ -542,7 +570,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           if (route.routeMode !== "END_TO_END") {
             return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route is no longer an end-to-end contracted partner route. Request a fresh quote.");
           }
-          const result = await assessEndToEndPartnerRates({
+          const result = await assessPartnerRates({
             tx,
             originServiceZoneId: booking.pickupServiceZoneId,
             destinationServiceZoneId: booking.destinationServiceZoneId,
@@ -550,7 +578,10 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             currency: booking.currency,
             now,
           });
-          const option = result.options?.[0];
+          const option = result.options?.find(candidate =>
+            candidate.agreementId === quote.partnerAgreementId
+            && candidate.partnerRateId === quote.partnerRateId
+            && candidate.rateCardId === quote.inputSnapshot.partnerRateCardId);
           if (result.status !== "QUOTED" || !option
             || option.agreementId !== quote.partnerAgreementId
             || option.partnerId !== quote.inputSnapshot.partnerId
@@ -569,6 +600,17 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         } else return conflict("UNSUPPORTED_QUOTE_SOURCE", "The quote has an unsupported pricing source.");
         const claimed = await tx.shipmentQuote.updateMany({ where: { id: quote.id, status: "OFFERED", expiresAt: { gt: now } }, data: { status: "ACCEPTED", acceptedAt: now, acceptedByUserId: userId } });
         if (claimed.count !== 1) return conflict("QUOTE_NOT_ACTIVE", "The quote has already been accepted or expired.");
+        if (quote.assessmentGroupId) {
+          await tx.shipmentQuote.updateMany({
+            where: {
+              parcelBookingId: booking.id,
+              assessmentGroupId: quote.assessmentGroupId,
+              id: { not: quote.id },
+              status: "OFFERED",
+            },
+            data: { status: "SUPERSEDED" },
+          });
+        }
         const source = quote.inputSnapshot.source;
         const pricingSnapshot = {
           source, quoteId: quote.id, currency: quote.currency,
