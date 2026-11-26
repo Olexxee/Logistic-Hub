@@ -437,4 +437,4 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 ---
 
-**Next implementation slice:** integrate partner price comparison with the parcel location assessment, then design address-specific hub discovery separately from proximity-only hub search. Run focused Node 22 resolver, parcel, ride and partner tests before the full backend suite.
+**Next implementation slice:** close parcel and ride booking transactional freshness, then run focused Node 22 resolver, parcel, ride, partner-comparison and hub-discovery tests before the full backend suite. The latest GitHub Actions validation run for this branch failed before runner allocation (`runner_id: 0`, zero steps), so no tests have executed yet.
