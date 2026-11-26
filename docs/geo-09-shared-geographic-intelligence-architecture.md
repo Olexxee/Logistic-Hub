@@ -214,6 +214,7 @@ The internal result should be discriminated and machine-readable. Proposed outco
 | `ADMIN_MAPPING_UNVERIFIED` | Required source-to-canonical mappings are incomplete/unapproved | Fail closed; require data governance action |
 | `ADMIN_GEOMETRY_INVALID` | Required boundary geometry/hierarchy cannot be trusted | Fail closed; require data correction |
 | `ADMIN_LOCATION_AMBIGUOUS` | Point matches multiple incompatible canonical administrative areas | Fail closed; never pick arbitrarily |
+| `ADMIN_LOCATION_NOT_FOUND` | Point is not contained by exactly one State and one LGA in the verified snapshot | Fail closed; do not infer country support or operational coverage |
 | `ADDRESS_UNRESOLVED` | Optional human-readable address lookup failed | Preserve valid coordinate/admin resolution; request manual label only if workflow requires it |
 
 Use existing HTTP error envelope and stable application error codes. Do not conflate provider outage with out-of-service-area. A provider outage that prevents address discovery is not evidence that the point is outside service coverage.
