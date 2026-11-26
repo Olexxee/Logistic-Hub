@@ -207,7 +207,7 @@ test("activation rejects an LGA parcel zone that crosses its canonical administr
   });
   await assert.rejects(
     f.service.setActive("zone-1", true, "admin-1"),
-    { code: "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL_LGA", statusCode: 409 },
+    { code: "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL", statusCode: 409 },
   );
   assert.equal(f.updateCalls, 0);
   assert.equal(f.auditEvents.length, 0);
