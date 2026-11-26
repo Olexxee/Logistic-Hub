@@ -393,52 +393,19 @@ This is a source audit, not a runtime/deployed API verification. Deployed Render
 
 **Verification status:** source integration and regression tests are committed. Node 22 focused tests, existing ride tests (if any), and the full backend suite remain unexecuted because the local PC is unavailable.
 
-#### GEO-09C3 — Partner and hub consumer audit (source audit complete; integration pending)
-- Customer partner price comparison currently resolves parcel ServiceZones directly through `resolveParcelServiceZonesByCoordinates`, then calls the directed route planner and shared end-to-end partner-rate assessor. This preserves parcel availability and partner tariff rules, but bypasses SGRE canonical State/LGA resolution and the parcel zone-to-administration consistency checks. The correct integration is to reuse the parcel location assessment before route and partner-rate assessment; do not make the partner-rate assessor resolve geography itself.
-- Customer hub discovery currently supports radius-based Haversine ranking of active, publicly discoverable parcel hubs. The nearby query checks public-service eligibility, active partner status and active parcel availability, but it does not resolve the search coordinate to a canonical State/LGA or prove that a returned hub's service zone contains that point. Therefore, its result means **nearby discoverable hubs**, not **hubs eligible to serve this address**.
-- Hub discovery also accepts optional State/LGA/service-zone filters. These are directory filters, not proof that the coordinate is inside that operational zone. Do not silently reinterpret them as serviceability.
-- Keep the two hub use cases distinct: proximity discovery may rank nearby hubs; address-specific serviceable-hub discovery must first resolve the point and then apply explicit hub public-service/capability and service-zone eligibility rules.
-- Booking and ride request payloads do not identify whether coordinates originated from GPS, saved addresses, Places or map pins. The consumer adapters therefore record `BOOKING_REQUEST` provenance rather than falsely labelling every coordinate as manual entry. More precise provenance must come from a trusted upstream selection flow, not a client assertion.
-- **Transactional freshness remains an explicit release gate:** parcel and ride assessments currently read active zones, boundary evidence and pricing before their separate booking-creation transaction. The new resolver does not close this pre-existing time-of-check/time-of-use window. Before treating either flow as fully hardened, revalidate the selected zone's current service availability and applicable pricing inside the booking transaction (or persist an immutable assessment under an equivalent serializable transaction).
+#### GEO-09C3 — Partner and hub consumers (source integration complete; verification pending)
+- Customer partner price comparison now routes pickup/destination through the shared parcel location assessment before directed route planning and end-to-end partner-rate assessment. The adapter reuses the caller's Serializable transaction and the shared verified-boundary repository. Partner-rate assessment remains geography-agnostic and retains its existing directed corridor, agreement, rate-card, package and pricing checks.
+- Hub discovery now has two explicit modes. Existing directory and `NEARBY` behavior remains proximity discovery: public-service eligibility, active partner status, active parcel availability, Haversine radius and distance ranking. It does not claim that proximity alone makes a hub eligible for an address.
+- New `SERVICEABLE` mode requires Nigerian coordinates, resolves the point through the shared parcel location assessment, and filters to hubs whose active parcel service zone is the server-resolved zone. It still applies public-service capability/availability, active verified partner checks, and radius ranking. Its meaning is **eligible public parcel hubs within the search radius for the resolved address**, not a guarantee of capacity, opening-hours availability, booking acceptance or final fulfilment.
+- A client-supplied service-zone filter in `SERVICEABLE` mode is only a consistency assertion; a mismatch fails. It cannot select the zone.
+- The API response now identifies `DIRECTORY`, `NEARBY` or `SERVICEABLE` search mode. Existing nearby semantics and response item structure are preserved.
+- Booking and ride request payloads do not identify whether coordinates originated from GPS, saved addresses, Places or map pins. Consumer adapters therefore record `BOOKING_REQUEST` provenance rather than falsely labelling every coordinate as manual entry. More precise provenance must come from a trusted upstream selection flow, not a client assertion.
+- **Transactional freshness remains an explicit release gate:** parcel and ride assessments currently read active zones, boundary evidence and pricing before their separate booking-creation transaction. Revalidate selected service-zone availability and applicable pricing inside the booking transaction (or persist an equivalent immutable assessment under serializable isolation).
 
-**Next integration work**
-- Route partner price comparison through the parcel location assessment so it receives canonical administrative validation and the same parcel zone checks as booking.
-- Define an explicit address-specific hub discovery contract; preserve the existing nearby directory semantics and label them accurately.
-- Identify any remaining consumers that accept coordinates or zone IDs without canonical identity and domain-specific validation. resolve pickup/destination zones server-side from coordinates using `PASSENGER_RIDE` availability; client zone IDs must not determine ride serviceability or pricing.
-- Define a ride-specific serviceability adapter; do not reuse parcel availability or tariff rules.
-- Compare partner quote/discovery callers and hub discovery to identify which should resolve coordinates through SGRE and which already receive trusted internal points.
-- Preserve each domain's existing availability, route and pricing checks.
-- Correct the ride trust boundary: resolve pickup/destination zones server-side from coordinates using `PASSENGER_RIDE` availability; client-supplied zone IDs must not determine ride serviceability or pricing.
-- Define a ride-specific serviceability adapter; do not reuse parcel availability or tariff rules.
-- Compare partner quote/discovery callers and hub discovery to identify which should resolve coordinates through SGRE and which already receive trusted internal points.
-- Preserve each domain's existing availability, route and pricing checks.
-
-**Exit gate:** parcel and ride location identity are consistent; their serviceability decisions remain distinct. Runtime acceptance requires focused Node 22 tests and the full backend suite.
-
-### GEO-09D — Address and Maps enrichment
-- Add server-side reverse geocoding only after provider policy, country scope, result schema and failure semantics are specified.
-- Reuse saved customer addresses; do not introduce duplicate persistence.
-- Add frontend-facing address selection/assessment contract only where the current APIs cannot support the flow.
-
-**Exit gate:** saved address, Places search and device location can produce a confirmed selected point without exposing provider credentials.
-
-### GEO-09E — Hub, partner, route and pricing consumers
-- Add explicit resolved-point adapters to each domain.
-- Keep hub distance ranking separate from operational eligibility.
-- Keep partner agreement/capability checks separate from geographic resolution.
-- Keep directed route and tariff engines separate.
-- Record evidence/version snapshots where quote or booking lifecycles require them.
-
-**Exit gate:** every consumer has an explicit input contract and does not infer serviceability from location resolution.
-
-### GEO-09F — Frontend rollout and acceptance
-- Build shared location selection and role assignment components.
-- Integrate customer addresses, parcel pickup/drop-off and ride pickup/destination.
-- Add hub/partner discovery only against their verified backend contracts.
-- Test permission denial, GPS unavailable, address lookup outage, ambiguous boundaries, unsupported geography, out-of-zone points, stale quotes and edited saved addresses.
-- Verify responsive/mobile, keyboard and screen-reader behavior.
-
-**Exit gate:** user enters/selects a location once per intended role; all downstream decisions remain fresh and server-authoritative.
+**Remaining GEO-09 work**
+- Close the parcel and ride booking read-to-write freshness window.
+- Audit any remaining consumers that accept coordinates or zone IDs without canonical identity and domain-specific validation.
+- Run Node 22 focused tests and the full backend suite; added tests are not yet executed.
 
 ## 11. Non-goals and prohibited shortcuts
 
