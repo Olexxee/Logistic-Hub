@@ -6,8 +6,10 @@ const coordinatesSchema = z.object({
 }).strict();
 
 export const createRideBookingSchema = z.object({
-  pickupServiceZoneId: z.string().trim().min(1).max(128),
-  destinationServiceZoneId: z.string().trim().min(1).max(128),
+  // Optional compatibility hints only. The server always resolves the actual
+  // service zones from the submitted coordinates.
+  pickupServiceZoneId: z.string().trim().min(1).max(128).optional(),
+  destinationServiceZoneId: z.string().trim().min(1).max(128).optional(),
   pickupAddress: z.string().trim().min(3).max(500),
   pickup: coordinatesSchema,
   destinationAddress: z.string().trim().min(3).max(500),
