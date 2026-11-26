@@ -130,8 +130,7 @@ export function createParcelBookingsRepository({ prismaClient }) {
             where: { status: "CONFIRMED", confirmedAt: { not: null } },
             orderBy: [{ confirmedAt: "asc" }, { id: "asc" }],
             select: {
-              id: true, deliveryLegId: true, fromPartyType: true, toPartyType: true,
-              confirmedAt: true,
+              id: true, deliveryLegId: true, confirmedAt: true,
               hubPoint: { select: { name: true } },
             },
           },
