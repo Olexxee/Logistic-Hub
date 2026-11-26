@@ -173,7 +173,13 @@ async function persistLatestCustomerAssessment(tx, booking, userId, assessment, 
   return changed.count === 1;
 }
 
-export function createCustomerShipmentQuotesService({ prismaClient, clock = () => new Date() }) {
+export function createCustomerShipmentQuotesService({
+  prismaClient,
+  clock = () => new Date(),
+  resolveZones = resolveParcelServiceZonesByCoordinates,
+  resolveRoute = resolveDeliveryRoute,
+  assessPartnerRates = assessEndToEndPartnerRates,
+}) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
   return {
@@ -193,7 +199,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         const packages = packageFacts(booking);
         if (!packages.length) return conflict("PACKAGE_FACTS_REQUIRED", "Package facts are required before a delivery quote can be assessed.");
 
-        const resolvedZones = await resolveParcelServiceZonesByCoordinates(tx, {
+        const resolvedZones = await resolveZones(tx, {
           pickup: { latitude: Number(booking.pickupLatitude), longitude: Number(booking.pickupLongitude) },
           destination: { latitude: Number(booking.destinationLatitude), longitude: Number(booking.destinationLongitude) },
           pickupZoneHint: booking.pickupServiceZoneId,
@@ -207,7 +213,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
         });
         if (lock.count !== 1) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
 
-        const route = await resolveDeliveryRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
+        const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
         let assessment;
         let candidate;
@@ -297,7 +303,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
             },
           };
         } else {
-          const result = await assessEndToEndPartnerRates({
+          const result = await assessPartnerRates({
             tx,
             originServiceZoneId: booking.pickupServiceZoneId,
             destinationServiceZoneId: booking.destinationServiceZoneId,
@@ -502,14 +508,14 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           return conflict("QUOTE_NOT_ACTIVE", "This quote is no longer active. Request a fresh quote.");
         }
         const packages = packageFacts(booking);
-        const resolvedZones = await resolveParcelServiceZonesByCoordinates(tx, {
+        const resolvedZones = await resolveZones(tx, {
           pickup: { latitude: Number(booking.pickupLatitude), longitude: Number(booking.pickupLongitude) },
           destination: { latitude: Number(booking.destinationLatitude), longitude: Number(booking.destinationLongitude) },
           pickupZoneHint: booking.pickupServiceZoneId,
           destinationZoneHint: booking.destinationServiceZoneId,
           now,
         });
-        const route = await resolveDeliveryRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
+        const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
 
         // A quote is consent to one exact execution topology, not merely a price.
@@ -564,7 +570,7 @@ export function createCustomerShipmentQuotesService({ prismaClient, clock = () =
           if (route.routeMode !== "END_TO_END") {
             return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route is no longer an end-to-end contracted partner route. Request a fresh quote.");
           }
-          const result = await assessEndToEndPartnerRates({
+          const result = await assessPartnerRates({
             tx,
             originServiceZoneId: booking.pickupServiceZoneId,
             destinationServiceZoneId: booking.destinationServiceZoneId,
