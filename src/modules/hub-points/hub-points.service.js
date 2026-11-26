@@ -1,3 +1,7 @@
+import { assessParcelBookingLocations } from "../parcels/parcel-booking-location-assessment.js";
+import { createParcelLocationAssessmentRepository } from "../parcels/parcel-location-assessment.repository.js";
+import { ConflictError } from "../../shared/http/app-error.js";
+
 const activeParcelAvailability = (now) => ({
   serviceType: "PARCEL_DELIVERY",
   isEnabled: true,
@@ -105,6 +109,28 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
     // Customer-facing directory. Public eligibility is intentionally stricter.
     async listDiscoverable(query) {
       const now = clock();
+      let resolvedServiceZoneId = query.serviceZoneId;
+      if (query.mode === "SERVICEABLE") {
+        const assessment = await prismaClient.$transaction(async tx => {
+          const db = createParcelLocationAssessmentRepository({ tx });
+          return assessParcelBookingLocations({
+            db,
+            input: {
+              pickup: { latitude: query.latitude, longitude: query.longitude },
+              destination: { latitude: query.latitude, longitude: query.longitude },
+            },
+            now,
+          });
+        }, { isolationLevel: "Serializable" });
+        const actualZoneId = assessment.pickupZone.id;
+        if (resolvedServiceZoneId && resolvedServiceZoneId !== actualZoneId) {
+          throw new ConflictError(
+            "The supplied service-zone filter does not match the zone resolved for this address.",
+            "SERVICE_ZONE_RESOLUTION_MISMATCH",
+          );
+        }
+        resolvedServiceZoneId = actualZoneId;
+      }
       const where = {
         status: "ACTIVE",
         publicServices: {
@@ -129,7 +155,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
             ...(query.stateCode ? { code: query.stateCode } : {}),
           },
           availability: { some: activeParcelAvailability(now) },
-          ...(query.serviceZoneId ? { id: query.serviceZoneId } : {}),
+          ...(resolvedServiceZoneId ? { id: resolvedServiceZoneId } : {}),
           ...(query.lgaName ? { lga: { is: { name: { equals: query.lgaName, mode: "insensitive" } } } } : {}),
         },
         AND: [
@@ -188,7 +214,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
         Prisma.sql`${distanceExpression} <= ${radiusMeters}`,
       ];
       if (query.stateCode) filters.push(Prisma.sql`st.code = ${query.stateCode}`);
-      if (query.serviceZoneId) filters.push(Prisma.sql`sz.id = ${query.serviceZoneId}`);
+      if (resolvedServiceZoneId) filters.push(Prisma.sql`sz.id = ${resolvedServiceZoneId}`);
       if (query.lgaName) filters.push(Prisma.sql`LOWER(l.name) = LOWER(${query.lgaName})`);
       if (query.q) {
         const pattern = `%${query.q}%`;
@@ -201,7 +227,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
         radiusMeters,
         countryCode: query.countryCode,
         stateCode: query.stateCode ?? null,
-        serviceZoneId: query.serviceZoneId ?? null,
+        serviceZoneId: resolvedServiceZoneId ?? null,
         lgaName: query.lgaName ?? null,
         q: query.q ?? null,
       });

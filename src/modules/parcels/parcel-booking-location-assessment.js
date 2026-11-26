@@ -3,16 +3,16 @@ import { prepareServiceZoneBoundaries, resolveServiceZoneForPoint } from "../geo
 import { serviceZoneBoundaryContainsValidated } from "../geography/geojson-boundary.js";
 import {
   prepareNigeriaAdministrativeBoundaries,
-  resolveNigeriaAdministrativePoint,
 } from "../geography/nigeria-administrative-coordinate-resolution.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
+import { createGeographicIntelligenceService } from "../geography/geographic-intelligence.service.js";
 
 /**
- * Resolves both booking endpoints using the same authoritative checks used by
- * draft creation. This is intentionally read-only: it creates no booking,
- * quote, capacity reservation, or pricing promise.
+ * Resolves both booking endpoints using the shared canonical geography engine
+ * and parcel-specific active-zone checks. This is read-only: it creates no
+ * booking, quote, capacity reservation, or pricing promise.
  */
-export async function assessParcelBookingLocations({ db, input, now }) {
+export async function assessParcelBookingLocations({ db, input, now, geographicIntelligence } = {}) {
   const serviceableZones = await db.findServiceableParcelZones(now);
   const preparedZones = prepareServiceZoneBoundaries(serviceableZones);
   const pickupResolution = resolveServiceZoneForPoint(preparedZones, input.pickup);
@@ -47,8 +47,6 @@ export async function assessParcelBookingLocations({ db, input, now }) {
       "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
     );
   }
-  // Must match the canonical snapshot key used by the identity-mapping and
-  // attestation workflows. Operational isActive flags are not identity keys.
   const expectedCanonicalSnapshotKey =
     `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
   const preparedAdministrativeBoundaries = prepareNigeriaAdministrativeBoundaries({
@@ -62,25 +60,36 @@ export async function assessParcelBookingLocations({ db, input, now }) {
     );
   }
 
-  const pickupAdministrativeResolution = resolveNigeriaAdministrativePoint(
-    preparedAdministrativeBoundaries,
-    input.pickup,
-  );
-  const destinationAdministrativeResolution = resolveNigeriaAdministrativePoint(
-    preparedAdministrativeBoundaries,
-    input.destination,
-  );
-  function requireAdministrativeResolution(result, label) {
-    if (result.status !== "resolved") {
-      throw new ConflictError(
-        "The " + label.toLowerCase() + " coordinates could not be resolved to one verified Nigerian State and LGA.",
-        result.reason ?? "ADMIN_BOUNDARY_POINT_UNRESOLVED",
-      );
-    }
-    return result;
+  const intelligence = geographicIntelligence ?? createGeographicIntelligenceService({ repository: db });
+  const administrativeBatch = await intelligence.resolveCoordinatesBatch({
+    locations: [
+      { key: "pickup", coordinates: input.pickup },
+      { key: "destination", coordinates: input.destination },
+    ],
+    inputSource: "BOOKING_REQUEST",
+    snapshot,
+  });
+  if (administrativeBatch.status !== "RESOLVED") {
+    const firstFailure = administrativeBatch.failures?.[0] ?? administrativeBatch;
+    throw new ConflictError(
+      "The booking coordinates could not be resolved to one verified Nigerian State and LGA.",
+      firstFailure.code ?? "ADMIN_BOUNDARY_POINT_UNRESOLVED",
+    );
   }
-  const pickupAdministrativeLocation = requireAdministrativeResolution(pickupAdministrativeResolution, "Pickup");
-  const destinationAdministrativeLocation = requireAdministrativeResolution(destinationAdministrativeResolution, "Destination");
+
+  function administrativeLocation(point) {
+    return {
+      stateId: point.administrative.stateId,
+      lgaId: point.administrative.lgaId,
+      stateFeatureId: point.provenance.stateFeatureId,
+      lgaFeatureId: point.provenance.lgaFeatureId,
+      datasetId: point.provenance.datasetId,
+      sourceVersion: point.provenance.datasetVersion,
+      canonicalSnapshotKey: point.provenance.canonicalSnapshotKey,
+    };
+  }
+  const pickupAdministrativeLocation = administrativeLocation(administrativeBatch.points.pickup);
+  const destinationAdministrativeLocation = administrativeLocation(administrativeBatch.points.destination);
 
   function assertZoneAdministrativeConsistency(zone, resolved, label) {
     if (zone.state?.id && zone.state.id !== resolved.stateId) {

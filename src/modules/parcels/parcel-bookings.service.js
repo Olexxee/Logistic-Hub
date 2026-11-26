@@ -122,22 +122,6 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
       const hash = requestHash(input);
       const existing = await findExistingByIdempotencyKey(idempotencyKey, hash, senderId);
       if (existing) return existing;
-      const now = clock();
-      const {
-        pickupZone,
-        destinationZone,
-        pickupAdministrativeLocation,
-        destinationAdministrativeLocation,
-        snapshot,
-        expectedCanonicalSnapshotKey,
-      } = await assessParcelBookingLocations({ db, input, now });
-      const pickupServiceZoneId = pickupZone.id;
-      const destinationServiceZoneId = destinationZone.id;
-      const pricingRules = await db.findApplicablePricingRules(pickupServiceZoneId, now);
-      const pricingRule = pricingRules.find((rule) => rule.serviceZoneId === pickupServiceZoneId)
-        ?? pricingRules.find((rule) => rule.serviceZoneId == null);
-      // Draft creation records shipment facts. Route-aware pricing is assessed
-      // separately; the legacy zone rule is optional and is not a customer tariff.
 
       const packages = (input.packages ?? [{
         packageCategory: input.parcelCategory,
@@ -160,58 +144,117 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         assessmentStatus: pkg.weightGrams == null ? "REQUIRES_MEASUREMENT" : "DECLARED",
         assessmentSource: "CUSTOMER_DECLARED",
       }));
-      const bookingData = {
-        publicReference: publicReference(),
-        idempotencyKey,
-        idempotencyPayloadHash: hash,
-        senderId,
-        pickupServiceZoneId,
-        destinationServiceZoneId,
-        status: "DRAFT",
-        paymentStatus: "INITIALIZED",
-        currency: pricingRule?.currency ?? "NGN",
-        pickupAddress: input.pickupAddress,
-        pickupLatitude: input.pickup.latitude,
-        pickupLongitude: input.pickup.longitude,
-        pickupInstructions: input.pickupInstructions,
-        destinationAddress: input.destinationAddress,
-        destinationInstructions: input.destinationInstructions,
-        destinationLatitude: input.destination.latitude,
-        destinationLongitude: input.destination.longitude,
-        recipientName: input.recipientName,
-        recipientPhone: input.recipientPhone,
-        parcelCategory: input.packages ? null : input.parcelCategory,
-        parcelDescription: input.packages ? null : input.parcelDescription,
-        parcelSize: input.packages ? null : input.parcelSize,
-        declaredValueMinor: input.declaredValueMinor == null ? undefined : BigInt(input.declaredValueMinor),
-        handlingInstructions: input.handlingInstructions,
-        driverFareMinor: null,
-        connectionFeeMinor: pricingRule?.fixedConnectionFeeMinor ?? 0n,
-        otherChargesMinor: 0n,
-        customerPayableMinor: null,
-        pricingRuleId: pricingRule?.id ?? null,
-        pricingSnapshot: pricingRule ? {
-          pricingRuleId: pricingRule.id,
-          version: pricingRule.version,
-          serviceType: "PARCEL_DELIVERY",
-          currency: pricingRule.currency,
-          fixedConnectionFeeMinor: pricingRule.fixedConnectionFeeMinor.toString(),
-          minimumDriverFareMinor: pricingRule.minimumDriverFareMinor.toString(),
-          calculation: "Legacy negotiated-fare pricing snapshot. New route quotes are assessed separately.",
-        } : {
-          status: "AWAITING_ROUTE_QUOTE",
-          source: "NO_LEGACY_ZONE_RULE",
-          currency: "NGN",
-        },
-      };
+      const reference = publicReference();
+
       try {
-        const booking = await db.createWithEvent(bookingData, {
+        const booking = await db.createWithEvent(null, {
           actorUserId: senderId,
-          metadata: { publicReference: bookingData.publicReference, pricingRuleId: pricingRule?.id ?? null, packageCount: packages.length, senderGeographyAssertions: { pickup: input.pickupStateId && input.pickupLgaId ? { stateId: input.pickupStateId, lgaId: input.pickupLgaId } : null, destination: input.destinationStateId && input.destinationLgaId ? { stateId: input.destinationStateId, lgaId: input.destinationLgaId } : null }, administrativeLocationResolution: { datasetId: snapshot.dataset.id, sourceVersion: snapshot.dataset.sourceVersion, canonicalSnapshotKey: expectedCanonicalSnapshotKey, pickup: { stateId: pickupAdministrativeLocation.stateId, lgaId: pickupAdministrativeLocation.lgaId, stateFeatureId: pickupAdministrativeLocation.stateFeatureId, lgaFeatureId: pickupAdministrativeLocation.lgaFeatureId }, destination: { stateId: destinationAdministrativeLocation.stateId, lgaId: destinationAdministrativeLocation.lgaId, stateFeatureId: destinationAdministrativeLocation.stateFeatureId, lgaFeatureId: destinationAdministrativeLocation.lgaFeatureId } } },
-          packages,
+          prepare: async (tx) => {
+            // All authoritative reads and the write share one Serializable
+            // transaction. No pre-transaction location/pricing result is used.
+            const transactionDb = createParcelBookingsRepository({ prismaClient: tx });
+            const transactionNow = clock();
+            const {
+              pickupZone,
+              destinationZone,
+              pickupAdministrativeLocation,
+              destinationAdministrativeLocation,
+              snapshot,
+              expectedCanonicalSnapshotKey,
+            } = await assessParcelBookingLocations({
+              db: transactionDb, input, now: transactionNow,
+            });
+            const pickupServiceZoneId = pickupZone.id;
+            const destinationServiceZoneId = destinationZone.id;
+            const pricingRules = await transactionDb.findApplicablePricingRules(pickupServiceZoneId, transactionNow);
+            const pricingRule = pricingRules.find(rule => rule.serviceZoneId === pickupServiceZoneId)
+              ?? pricingRules.find(rule => rule.serviceZoneId == null);
+
+            // Draft creation records shipment facts. Route-aware pricing is
+            // assessed separately; the legacy zone rule is optional.
+            const data = {
+              publicReference: reference,
+              idempotencyKey,
+              idempotencyPayloadHash: hash,
+              senderId,
+              pickupServiceZoneId,
+              destinationServiceZoneId,
+              status: "DRAFT",
+              paymentStatus: "INITIALIZED",
+              currency: pricingRule?.currency ?? "NGN",
+              pickupAddress: input.pickupAddress,
+              pickupLatitude: input.pickup.latitude,
+              pickupLongitude: input.pickup.longitude,
+              pickupInstructions: input.pickupInstructions,
+              destinationAddress: input.destinationAddress,
+              destinationInstructions: input.destinationInstructions,
+              destinationLatitude: input.destination.latitude,
+              destinationLongitude: input.destination.longitude,
+              recipientName: input.recipientName,
+              recipientPhone: input.recipientPhone,
+              parcelCategory: input.packages ? null : input.parcelCategory,
+              parcelDescription: input.packages ? null : input.parcelDescription,
+              parcelSize: input.packages ? null : input.parcelSize,
+              declaredValueMinor: input.declaredValueMinor == null ? undefined : BigInt(input.declaredValueMinor),
+              handlingInstructions: input.handlingInstructions,
+              driverFareMinor: null,
+              connectionFeeMinor: pricingRule?.fixedConnectionFeeMinor ?? 0n,
+              otherChargesMinor: 0n,
+              customerPayableMinor: null,
+              pricingRuleId: pricingRule?.id ?? null,
+              pricingSnapshot: pricingRule ? {
+                pricingRuleId: pricingRule.id,
+                version: pricingRule.version,
+                serviceType: "PARCEL_DELIVERY",
+                currency: pricingRule.currency,
+                fixedConnectionFeeMinor: pricingRule.fixedConnectionFeeMinor.toString(),
+                minimumDriverFareMinor: pricingRule.minimumDriverFareMinor.toString(),
+                calculation: "Legacy negotiated-fare pricing snapshot. New route quotes are assessed separately.",
+              } : {
+                status: "AWAITING_ROUTE_QUOTE",
+                source: "NO_LEGACY_ZONE_RULE",
+                currency: "NGN",
+              },
+            };
+            const metadata = {
+              publicReference: reference,
+              pricingRuleId: pricingRule?.id ?? null,
+              packageCount: packages.length,
+              senderGeographyAssertions: {
+                pickup: input.pickupStateId && input.pickupLgaId
+                  ? { stateId: input.pickupStateId, lgaId: input.pickupLgaId } : null,
+                destination: input.destinationStateId && input.destinationLgaId
+                  ? { stateId: input.destinationStateId, lgaId: input.destinationLgaId } : null,
+              },
+              administrativeLocationResolution: {
+                datasetId: snapshot.dataset.id,
+                sourceVersion: snapshot.dataset.sourceVersion,
+                canonicalSnapshotKey: expectedCanonicalSnapshotKey,
+                pickup: {
+                  stateId: pickupAdministrativeLocation.stateId,
+                  lgaId: pickupAdministrativeLocation.lgaId,
+                  stateFeatureId: pickupAdministrativeLocation.stateFeatureId,
+                  lgaFeatureId: pickupAdministrativeLocation.lgaFeatureId,
+                },
+                destination: {
+                  stateId: destinationAdministrativeLocation.stateId,
+                  lgaId: destinationAdministrativeLocation.lgaId,
+                  stateFeatureId: destinationAdministrativeLocation.stateFeatureId,
+                  lgaFeatureId: destinationAdministrativeLocation.lgaFeatureId,
+                },
+              },
+            };
+            return { data, metadata, packages };
+          },
         });
         return { booking: serializeBooking(booking), replay: false };
       } catch (error) {
+        if (error.code === "P2034") {
+          throw new ConflictError(
+            "Booking validation conflicted with a concurrent serviceability or pricing update. Retry the booking request.",
+            "BOOKING_ASSESSMENT_CONFLICT",
+          );
+        }
         if (error.code === "P2002") {
           const replay = await findExistingByIdempotencyKey(idempotencyKey, hash, senderId);
           if (replay) return replay;

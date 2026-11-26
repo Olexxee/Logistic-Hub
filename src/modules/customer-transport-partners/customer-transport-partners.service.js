@@ -1,4 +1,4 @@
-import { resolveParcelServiceZonesByCoordinates } from "../geography/parcel-service-zone-resolution.js";
+import { assessPartnerComparisonLocations } from "./partner-comparison-location-assessment.js";
 import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js";
 import { assessEndToEndPartnerRates } from "../partner-pricing/end-to-end-partner-rate-assessment.service.js";
 
@@ -92,9 +92,11 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
     async comparePrices(input) {
       const now = clock();
       return prismaClient.$transaction(async tx => {
-        const zones = await resolveParcelServiceZonesByCoordinates(tx, {
-          pickup: input.pickup, destination: input.destination, now,
-        });
+        const locations = await assessPartnerComparisonLocations({ tx, input, now });
+        const zones = {
+          pickupServiceZoneId: locations.pickupZone.id,
+          destinationServiceZoneId: locations.destinationZone.id,
+        };
         const packages = input.packages.map((pkg, index) => ({
           id: `comparison-package-${index + 1}`,
           packageSequence: index + 1,

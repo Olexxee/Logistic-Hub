@@ -32,3 +32,14 @@ test("public parcel service configuration requires explicit customer actions", (
   assert.equal(hubPublicServiceAdminSchema.safeParse({ ...valid, unavailableFrom: "2026-11-18T10:00:00.000Z", unavailableUntil: "2026-11-18T09:00:00.000Z" }).success, false);
   assert.equal(hubPublicServiceAdminSchema.safeParse({ isDiscoverable: false, acceptsDropOff: false, supportsCollection: false }).success, true);
 });
+
+
+test("address-specific hub eligibility requires Nigeria coordinates", () => {
+  assert.equal(listHubPointsQuerySchema.safeParse({ mode: "SERVICEABLE" }).success, false);
+  assert.equal(listHubPointsQuerySchema.safeParse({
+    mode: "SERVICEABLE", latitude: "6.5", longitude: "3.3", countryCode: "NG",
+  }).success, true);
+  assert.equal(listHubPointsQuerySchema.safeParse({
+    mode: "SERVICEABLE", latitude: "6.5", longitude: "3.3", countryCode: "GH",
+  }).success, false);
+});

@@ -109,3 +109,134 @@ test("nearby discovery ranks and paginates in PostgreSQL with a distance-bound c
     id: "hub-near",
   });
 });
+
+
+test("address-specific hub discovery resolves the parcel zone before ranking eligible hubs", async () => {
+  const { NIGERIA_GEOGRAPHY_SOURCE } = await import("../seed/nigeria-geography.js");
+  const polygon = (west, south, east, north) => ({
+    type: "Polygon",
+    coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+  });
+  const dataset = {
+    id: "dataset-hub-address",
+    sourceVersion: "grid3-hub-address",
+    verificationStatus: "VERIFIED",
+    verificationReportSha256: "e".repeat(64),
+    verifiedAt: new Date("2026-11-21T00:00:00.000Z"),
+  };
+  const key = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
+  const zone = {
+    id: "resolved-parcel-zone",
+    code: "ZONE-1",
+    name: "Zone 1",
+    boundaryGeoJson: polygon(3.6, 4.6, 4.4, 5.4),
+    state: { id: "state-1", code: "NG-XX", name: "Test State", country: { code: "NG" } },
+    lga: { id: "lga-1", code: "LGA-1", name: "Test LGA" },
+  };
+  let transactionOptions;
+  let zoneQuery;
+  let rankedQuery;
+  const tx = {
+    serviceZone: { findMany: async args => { zoneQuery = args; return [zone]; } },
+    administrativeBoundaryDataset: { findFirst: async () => dataset },
+    administrativeBoundaryFeature: {
+      findMany: async () => [
+        { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceCode: "01", geometry: polygon(3, 4, 5, 6) },
+        { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceCode: "001", parentSourceCode: "01", geometry: polygon(3.5, 4.5, 4.5, 5.5) },
+      ],
+    },
+    administrativeBoundaryStateMapping: {
+      findMany: async () => [{
+        id: "state-map", datasetId: dataset.id, featureId: "state-feature",
+        stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: key,
+      }],
+    },
+    administrativeBoundaryLgaMapping: {
+      findMany: async () => [{
+        id: "lga-map", datasetId: dataset.id, featureId: "lga-feature",
+        stateId: "state-1", lgaId: "lga-1", reviewStatus: "APPROVED", canonicalSnapshotKey: key,
+      }],
+    },
+    state: { findMany: async () => [] },
+  };
+  const prismaClient = {
+    $transaction: async (callback, options) => {
+      transactionOptions = options;
+      return callback(tx);
+    },
+    $queryRaw: async query => { rankedQuery = query; return []; },
+  };
+  const service = createHubPointsService({
+    prismaClient,
+    clock: () => new Date("2026-11-26T12:00:00.000Z"),
+  });
+  const result = await service.listDiscoverable({
+    countryCode: "NG",
+    latitude: 5,
+    longitude: 4,
+    mode: "SERVICEABLE",
+    radiusMeters: 8000,
+    limit: 10,
+  });
+
+  assert.equal(transactionOptions.isolationLevel, "Serializable");
+  assert.equal(zoneQuery.where.availability.some.serviceType, "PARCEL_DELIVERY");
+  assert.match(rankedQuery.sql, /sz\.id =/);
+  assert.ok(rankedQuery.values.includes("resolved-parcel-zone"));
+  assert.deepEqual(result, { data: [], nextCursor: null });
+});
+
+test("address-specific hub discovery rejects a client zone filter that conflicts with resolved coordinates", async () => {
+  const { NIGERIA_GEOGRAPHY_SOURCE } = await import("../seed/nigeria-geography.js");
+  const polygon = (west, south, east, north) => ({
+    type: "Polygon",
+    coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+  });
+  const dataset = {
+    id: "dataset-hub-mismatch",
+    sourceVersion: "grid3-hub-mismatch",
+    verificationStatus: "VERIFIED",
+    verificationReportSha256: "f".repeat(64),
+    verifiedAt: new Date("2026-11-21T00:00:00.000Z"),
+  };
+  const key = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
+  const tx = {
+    serviceZone: { findMany: async () => [{
+      id: "resolved-zone", code: "ZONE", name: "Zone",
+      boundaryGeoJson: polygon(3.6, 4.6, 4.4, 5.4),
+      state: { id: "state-1" }, lga: { id: "lga-1" },
+    }] },
+    administrativeBoundaryDataset: { findFirst: async () => dataset },
+    administrativeBoundaryFeature: {
+      findMany: async () => [
+        { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceCode: "01", geometry: polygon(3, 4, 5, 6) },
+        { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceCode: "001", parentSourceCode: "01", geometry: polygon(3.5, 4.5, 4.5, 5.5) },
+      ],
+    },
+    administrativeBoundaryStateMapping: {
+      findMany: async () => [{
+        id: "state-map", datasetId: dataset.id, featureId: "state-feature",
+        stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: key,
+      }],
+    },
+    administrativeBoundaryLgaMapping: {
+      findMany: async () => [{
+        id: "lga-map", datasetId: dataset.id, featureId: "lga-feature",
+        stateId: "state-1", lgaId: "lga-1", reviewStatus: "APPROVED", canonicalSnapshotKey: key,
+      }],
+    },
+    state: { findMany: async () => [] },
+  };
+  const service = createHubPointsService({
+    prismaClient: { $transaction: async callback => callback(tx) },
+    clock: () => new Date("2026-11-26T12:00:00.000Z"),
+  });
+
+  await assert.rejects(
+    () => service.listDiscoverable({
+      countryCode: "NG", latitude: 5, longitude: 4,
+      mode: "SERVICEABLE", serviceZoneId: "client-guessed-zone",
+    }),
+    error => error.code === "SERVICE_ZONE_RESOLUTION_MISMATCH",
+  );
+});
