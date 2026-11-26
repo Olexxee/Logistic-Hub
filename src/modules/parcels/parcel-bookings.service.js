@@ -104,11 +104,15 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         ? snapshot.routeSnapshot : {};
       const routeMode = ["LOCAL_DIRECT", "END_TO_END", "HUB_ASSISTED"].includes(routeSnapshot.routeMode)
         ? routeSnapshot.routeMode : null;
-      const reportedReadiness = snapshot.executionReadiness;
+      const reportedReadiness = snapshot.executionReadiness?.status ?? snapshot.executionReadiness;
       const executionReadiness = routeMode === "HUB_ASSISTED"
-        ? (["READY", "PRICED_AWAITING_EXECUTION_REVIEW", "BLOCKED", "UNKNOWN"].includes(reportedReadiness)
-          ? reportedReadiness : "PRICED_AWAITING_EXECUTION_REVIEW")
+        ? (["NOT_ASSESSED", "ELIGIBLE", "BLOCKED", "UNKNOWN"].includes(reportedReadiness)
+          ? reportedReadiness : "UNKNOWN")
         : routeMode ? "NOT_REPORTED" : "UNKNOWN";
+      const operationalPlanStatus = routeMode === "HUB_ASSISTED"
+        && snapshot.source === "PLATFORM_OPERATIONAL_TARIFF"
+        ? "PRICED_AWAITING_EXECUTION_REVIEW"
+        : routeMode === "HUB_ASSISTED" ? "UNKNOWN" : "NOT_APPLICABLE";
       const customerHub = hub => hub && typeof hub === "object" && hub.id && hub.name
         ? { id: hub.id, name: hub.name } : null;
 
@@ -216,6 +220,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         route: {
           mode: routeMode,
           executionReadiness,
+          operationalPlanStatus,
           originHub: customerHub(routeSnapshot.originHub),
           destinationHub: customerHub(routeSnapshot.destinationHub),
         },
