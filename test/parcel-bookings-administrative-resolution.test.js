@@ -81,7 +81,7 @@ function bookingInput() {
 }
 
 function baseRepository(snapshot) {
-  return {
+  const repository = {
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{
       id: "service-zone",
@@ -99,6 +99,7 @@ function baseRepository(snapshot) {
       throw new Error("Reached createWithEvent");
     },
   };
+  return repository;
 }
 
 test("booking refuses selected State/LGA assertions until a verified boundary dataset exists", async () => {
