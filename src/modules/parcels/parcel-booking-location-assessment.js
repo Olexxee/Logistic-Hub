@@ -91,6 +91,24 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
   const pickupAdministrativeLocation = administrativeLocation(administrativeBatch.points.pickup);
   const destinationAdministrativeLocation = administrativeLocation(administrativeBatch.points.destination);
 
+  function assertServiceZoneAdministrativeIdentity(zone, resolved, label) {
+    if (zone.state?.id !== resolved.stateId) {
+      throw new ConflictError(
+        `The ${label.toLowerCase()} parcel service zone does not belong to the State resolved from its coordinates.`,
+        "SERVICE_ZONE_GEOGRAPHY_MISMATCH",
+      );
+    }
+    if (zone.lga?.id && zone.lga.id !== resolved.lgaId) {
+      throw new ConflictError(
+        `The ${label.toLowerCase()} parcel service zone does not belong to the LGA resolved from its coordinates.`,
+        "SERVICE_ZONE_LGA_MISMATCH",
+      );
+    }
+  }
+
+  assertServiceZoneAdministrativeIdentity(pickupZone, pickupAdministrativeLocation, "Pickup");
+  assertServiceZoneAdministrativeIdentity(destinationZone, destinationAdministrativeLocation, "Destination");
+
   async function assertSenderGeography(assertion, resolved, label) {
     if (!assertion.stateId && !assertion.lgaId) return;
     if (!assertion.stateId || !assertion.lgaId) {
