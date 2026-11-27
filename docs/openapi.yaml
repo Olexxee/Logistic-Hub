@@ -1648,12 +1648,8 @@ paths:
                   success: { const: true }
                   data:
                     type: object
-                    required: [items, nextCursor, searchMode]
+                    required: [items, nextCursor]
                     properties:
-                      searchMode:
-                        type: string
-                        enum: [DIRECTORY, NEARBY, SERVICEABLE]
-                        description: Effective discovery mode selected for this response.
                       items:
                         type: array
                         items:
@@ -1742,8 +1738,12 @@ paths:
                   success: { const: true }
                   data:
                     type: object
-                    required: [items, nextCursor]
+                    required: [items, nextCursor, searchMode]
                     properties:
+                      searchMode:
+                        type: string
+                        enum: [DIRECTORY, NEARBY, SERVICEABLE]
+                        description: Effective discovery mode selected for this response.
                       items:
                         type: array
                         items:
