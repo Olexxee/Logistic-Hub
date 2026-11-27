@@ -1,0 +1,353 @@
+# ADM-01 — Admin authorization foundation design
+
+**Workstream:** Admin Operations rebuild  
+**Phase:** ADM-01 — authorization architecture and migration design  
+**Status:** Design proposal for review; no application code or database schema changed  
+**Source reviewed:** backend `main` on 27 November 2026, including Prisma identity/session models, auth middleware, login/refresh flow, workspace resolver, Admin user routes/service, audit model and the current Admin route inventory.
+
+## 1. Decision baseline
+
+The approved product model is:
+
+- `ADMIN` remains the ordinary platform-administrator account role.
+- An `ADMIN` receives one or more explicit permission bundles. An ADMIN with no active bundle has no Admin capabilities (default deny).
+- `PLATFORM_OWNER` is a separate elevated account role, not a bundle and not an implicit super-admin.
+- `PLATFORM_OWNER` is limited to administrator-governance functions: granting/revoking ADMIN bundles, controlled Owner transfer/recovery, and reviewing administrator-access audit history.
+- A PLATFORM_OWNER account does not receive operational, financial, support, network or security/integration permissions by virtue of Owner status. If the person also performs operational duties, use a separate ADMIN account with explicitly assigned bundles.
+- Owner status does not override action-specific maker-checker, resource ownership, lifecycle, evidence, reason or audit requirements.
+
+This preserves the distinction between identity (who the account is), capability (what it may do), and workflow authorization (whether this specific action is valid now).
+
+## 2. Source findings that shape the design
+
+### 2.1 Current identity and session model
+
+- Prisma `User.role` is a single `UserRole` enum. Current values include CUSTOMER, DRIVER, HUB_OPERATOR, PARTNER_OPERATOR, SUPPORT and ADMIN. There is no PLATFORM_OWNER value or Admin permission-assignment model.
+- `AuthSession` is persisted and every access token contains a session ID. `requireAuth` verifies the token, reloads the current User row from the database, and checks that the session is still active.
+- `requireAuth` selects the current database role and places it on `req.user` / `req.auth`. `requireRole` checks that database-loaded role, not the role claim embedded in the JWT. The JWT role claim is still required syntactically by token verification, but it is not the authorization source.
+- Access tokens last 15 minutes; refresh rotates the persisted session token and reloads the current user.
+- Therefore, the existing architecture can apply permission changes immediately on subsequent requests by loading current assignments from the database in the authorization middleware. No JWT permission claims or token refresh are required for authorization correctness. The frontend may need to refresh its displayed access profile, but that is not a security boundary.
+- Do not cache permission assignments in process memory in the first release. If caching is introduced later, it needs explicit versioning/invalidation and a documented maximum revocation delay.
+- `workspace-resolver.service.js` has an explicit role-to-workspace map and currently does not recognize PLATFORM_OWNER. The new role must be mapped to the Admin governance workspace (or equivalent restricted Admin shell) while its backend route access remains Owner-only.
+- Existing ADMIN routes use exact `requireRole("ADMIN")` guards. They are not granular today.
+- `admin-users.service.js` currently protects ADMIN accounts from status changes and session revocation, but does not yet know about PLATFORM_OWNER. That protection must cover both privileged account roles, and authority changes must use a separate governance workflow.
+- `OperationalAuditEvent.actorUserId` is nullable, so a controlled out-of-band first-Owner bootstrap can leave a durable audit record even though there is no pre-existing Owner actor. It must identify the bootstrap method and target without recording secrets.
+
+### 2.2 Consequences
+
+1. Role and bundle changes can take effect at the next API request because authorization reloads current database state.
+2. A signed JWT role claim must never be trusted for permission decisions.
+3. Existing ADMIN-only route guards must be migrated deliberately; a new permission middleware that is not applied to every relevant route creates a false sense of security.
+4. Frontend route guards and hidden navigation are presentation only. Backend enforcement is authoritative.
+5. Owner must be included in the workspace resolver and frontend role routing, but must not be admitted to ordinary ADMIN endpoints unless an explicit, separately justified policy says so.
+
+## 3. Proposed persistence model
+
+### 3.1 User role
+
+Add `PLATFORM_OWNER` to the existing `UserRole` enum. Keep it distinct from `ADMIN`; do not encode Owner as a boolean or as an ordinary permission bundle.
+
+### 3.2 Current ADMIN bundle assignments
+
+Add a normalized `AdminPermissionAssignment` model with:
+
+| Field | Purpose |
+|---|---|
+| `id` | Stable assignment record ID |
+| `userId` | ADMIN receiving the bundle |
+| `bundle` | Typed bundle enum |
+| `grantedByUserId` | PLATFORM_OWNER who granted it |
+| `reason` | Mandatory grant/revocation rationale |
+| `grantedAt` | Grant timestamp |
+| `revokedAt` | Null while active; timestamp after revocation |
+| `updatedAt` | Last assignment-state update |
+
+Use a unique constraint on `(userId, bundle)` for one current assignment row per bundle and preserve each grant/revoke/regrant transition in immutable audit events. A regrant updates the current assignment row and appends a new audit event; it must not erase the prior audit history. Only ADMIN accounts may hold these assignments. PLATFORM_OWNER receives governance access through its account role, not by assigning itself an ADMIN bundle.
+
+The initial bundle enum is:
+
+- `NETWORK_ADMINISTRATION`
+- `OPERATIONS_CONTROL`
+- `FINANCE`
+- `SUPPORT`
+- `SECURITY_INTEGRATIONS`
+- `AUDIT_READ`
+
+The bundle-to-permission mapping is a version-controlled backend policy constant, not editable database JSON and not client input. This prevents administrators from inventing or broadening capabilities through arbitrary permission strings.
+
+### 3.3 Audit requirements
+
+Use the existing transactional `OperationalAuditEvent` mechanism for assignment and Owner lifecycle changes, with a dedicated entity type such as `ADMIN_ACCESS`. Every event must capture:
+
+- actor user ID (nullable only for the one-time bootstrap event);
+- target user ID as entity ID;
+- action (bundle granted/revoked, Owner bootstrapped/transferred/recovered);
+- mandatory reason;
+- before/after role and bundle state;
+- request ID and relevant authentication context in metadata;
+- timestamp.
+
+Do not log passwords, tokens, credential secrets, session token hashes or other authentication secrets. Access-governance audit events are append-only from application workflows; no update/delete endpoint is exposed.
+
+## 4. Permission vocabulary and bundle mapping
+
+Permission keys are stable backend identifiers. The initial mapping below is the design baseline; each mounted route and service mutation must be mapped to one or more of these keys before implementation.
+
+### Network Administration
+
+- `admin.network.hubs.read`
+- `admin.network.hubs.manage`
+- `admin.network.hub_applications.review`
+- `admin.network.partners.read`
+- `admin.network.partners.manage`
+- `admin.network.memberships.manage`
+- `admin.network.commercial.manage`
+- `admin.network.beneficiary_identity.manage`
+- `admin.coverage.geography.read`
+- `admin.coverage.geography.manage`
+- `admin.coverage.zones.read`
+- `admin.coverage.zones.manage`
+- `admin.pricing.route.manage`
+- `admin.pricing.operational.manage`
+
+### Operations Control
+
+- `admin.operations.overview.read`
+- `admin.operations.cases.read`
+- `admin.operations.cases.manage`
+- `admin.fulfilment.bookings.read`
+- `admin.fulfilment.quotes.read`
+- `admin.fulfilment.quote_author`
+- `admin.fulfilment.assignment_intervene`
+- `admin.fulfilment.execution_readiness`
+- `admin.recovery.read`
+- `admin.recovery.manage`
+- `admin.drivers.read`
+- `admin.drivers.verify`
+- `admin.drivers.status_manage`
+- `admin.drivers.coverage_manage`
+- `admin.drivers.evidence_read`
+
+### Finance
+
+- `admin.finance.refunds.read`
+- `admin.finance.refunds.review`
+- `admin.finance.reconciliation.read`
+- `admin.finance.payables.read`
+- `admin.finance.payables.approve`
+- `admin.finance.settlements.read`
+- `admin.finance.settlements.approve`
+- `admin.finance.settlements.reconcile`
+- `admin.finance.manual_payout.read`
+- `admin.finance.manual_payout.record`
+- `admin.finance.payout_rules.manage`
+
+The Finance bundle does not itself waive maker-checker. At minimum, a creator cannot approve their own payable adjustment, settlement batch or other controlled financial instruction. Before any high-risk approval endpoint is enabled under the new model, define whether create/approve/reconcile must be performed by distinct people and which operations require step-up authentication and evidence. Recording an externally completed payout must remain explicitly distinct from initiating a bank transfer.
+
+### Support
+
+- `admin.support.tickets.read`
+- `admin.support.tickets.manage`
+- `admin.support.customer_account.assist`
+
+Support must not inherit finance, driver private-evidence, integration-credential, network-configuration or administrator-governance permissions.
+
+### Security & Integrations
+
+- `admin.people.read`
+- `admin.people.account_status`
+- `admin.people.session_revoke`
+- `admin.integrations.clients.read`
+- `admin.integrations.credentials.manage`
+- `admin.security.access_review`
+
+Private driver evidence should remain separately permissioned and audited; it must not be implied by general driver-directory access.
+
+### Audit Read
+
+- `admin.audit.read`
+
+This bundle grants read-only audit access. It confers no mutation capability.
+
+### Platform Owner-only governance capabilities
+
+These are not assignable bundle permissions:
+
+- `platform.admin_access.read`
+- `platform.admin_access.grant`
+- `platform.admin_access.revoke`
+- `platform.owner.transfer`
+- `platform.owner.recovery`
+
+They are available only when the current database-loaded account role is PLATFORM_OWNER and the action-specific governance checks pass.
+
+## 5. Route enforcement architecture
+
+### 5.1 Middleware contract
+
+Introduce a backend authorization layer with these responsibilities:
+
+1. `requireAuth` continues to establish a current, active, email-verified user and active persisted session.
+2. A permission resolver loads the current active bundle assignments for ADMIN accounts from the database on each request and expands them through the server-owned bundle map.
+3. `requireAdminPermission(...keys)` applies default-deny and returns the existing standard 403 response when the authenticated ADMIN lacks the required key.
+4. `requirePlatformOwner` allows only the current database-loaded PLATFORM_OWNER role; it does not accept ADMIN or a client-supplied claim.
+5. Governance routes use `requireAuth` + `requirePlatformOwner` and validate reason, target, before/after state and step-up requirements.
+6. Domain service methods continue to enforce resource ownership, state-machine preconditions, and separation-of-duties rules. Middleware is not a replacement for service-level checks.
+
+For multi-key routes, define whether the guard means ALL or ANY explicitly. Default to ALL for a list of required capabilities; avoid ambiguous variadic semantics. Prefer one required permission per route where practical.
+
+### 5.2 Route-family migration map
+
+| Route family | Initial permission mapping |
+|---|---|
+| Admin users directory | `admin.people.read` |
+| User account status | `admin.people.account_status` |
+| User session revocation | `admin.people.session_revoke` |
+| Admin audit events | `admin.audit.read` |
+| Integration client/credential routes | `admin.integrations.clients.read` / `admin.integrations.credentials.manage` |
+| Hub applications | `admin.network.hub_applications.review` |
+| Hub records and lifecycle | `admin.network.hubs.read` / `admin.network.hubs.manage` |
+| Hub/partner memberships | `admin.network.memberships.manage` |
+| Partner records and commercial terms | `admin.network.partners.read`, `admin.network.partners.manage`, `admin.network.commercial.manage` |
+| Partner beneficiary identity | `admin.network.beneficiary_identity.manage` |
+| Geography reference data | `admin.coverage.geography.read` / `admin.coverage.geography.manage` |
+| Service zones and readiness | `admin.coverage.zones.read` / `admin.coverage.zones.manage` |
+| Platform route/operational tariffs | `admin.pricing.route.manage` / `admin.pricing.operational.manage` |
+| Driver payout-rule configuration | `admin.finance.payout_rules.manage` |
+| Driver/vehicle directory | `admin.drivers.read` |
+| Driver/vehicle verification | `admin.drivers.verify` |
+| Driver status and coverage | `admin.drivers.status_manage` / `admin.drivers.coverage_manage` |
+| Private driver documents/evidence | `admin.drivers.evidence_read` |
+| Operations overview | `admin.operations.overview.read` |
+| Operational case queue/mutations | `admin.operations.cases.read` / `admin.operations.cases.manage` |
+| Booking and quote registers | `admin.fulfilment.bookings.read` / `admin.fulfilment.quotes.read` |
+| Operational quote authoring | `admin.fulfilment.quote_author` |
+| Partner assignment and driver matching | `admin.fulfilment.assignment_intervene` |
+| Execution readiness/snapshot selection | `admin.fulfilment.execution_readiness` |
+| Safety holds and recovery mutations | `admin.recovery.read` / `admin.recovery.manage` |
+| Finance refunds | `admin.finance.refunds.read` / `admin.finance.refunds.review` |
+| Finance reconciliation | `admin.finance.reconciliation.read` |
+| Partner payables and adjustments | `admin.finance.payables.read` / `admin.finance.payables.approve` |
+| Settlement batches | `admin.finance.settlements.read` / `admin.finance.settlements.approve` / `admin.finance.settlements.reconcile` |
+| Manual operational payout records | `admin.finance.manual_payout.read` / `admin.finance.manual_payout.record` |
+| Support tickets | `admin.support.tickets.read` / `admin.support.tickets.manage` |
+| Owner access governance | PLATFORM_OWNER-only governance capabilities |
+
+This table is a family-level mapping, not a claim that every nested route has been enumerated. ADM-01 implementation must produce a complete mounted-method/path inventory, including public/shared routes and service-level scopes, before changing guards.
+
+### 5.3 No accidental privilege through shared routes
+
+Some route families are mounted under shared prefixes and contain mixed audiences. For example, booking lists are role-aware and support routes permit SUPPORT. Do not add a broad Admin permission guard to a shared router prefix if it would break customer, driver, partner, hub or support access. Apply guards to the exact Admin route or retain the existing identity/membership boundary for non-Admin routes.
+
+## 6. PLATFORM_OWNER bootstrap, transfer and recovery
+
+### 6.1 First Owner bootstrap
+
+There must be no public HTTP endpoint, ordinary Admin screen action or self-service request that creates the first Owner.
+
+Proposed controlled bootstrap:
+1. Create and verify a dedicated account through the normal account process.
+2. An authorized deployment/database operator runs a one-time backend CLI command with the explicit target user ID and an exact typed confirmation value. Do not put credentials or tokens in command-line arguments or logs.
+3. The command fails unless the target account exists, is ACTIVE, has verified email and a usable authentication credential.
+4. In a serializable transaction, acquire a PostgreSQL advisory lock for the Owner bootstrap operation, verify that no PLATFORM_OWNER exists, promote the target account, revoke all its existing sessions, and append a bootstrap audit event with nullable actor and explicit bootstrap metadata.
+5. The command prints only the target account identifier and completion state, never secrets.
+6. The Owner signs in again and completes step-up/MFA enrollment before any governance mutation is enabled.
+
+This is a proposed controlled procedure; the exact operational identity of the bootstrap operator and evidence-retention policy must be agreed before implementation. If the platform cannot establish reliable step-up authentication/MFA, Owner governance mutations must remain disabled rather than pretending password re-entry alone is equivalent.
+
+### 6.2 Owner transfer and revocation
+
+- No Owner may grant Owner status to themselves.
+- A transfer must be initiated by an existing Owner and confirmed by a different existing Owner (two-person control).
+- Transfer must be atomic: new Owner becomes active before old Owner loses Owner status, and the transaction must prevent a zero-Owner intermediate/final state.
+- For a one-Owner deployment, use the controlled out-of-band recovery procedure; do not weaken normal transfer to permit self-promotion.
+- Owner revocation requires a second Owner or controlled out-of-band recovery.
+- Last-Owner protection must be enforced in the database transaction, not only in the UI.
+- All Owner grants, transfers, revocations and recovery events are immutable and reasoned.
+
+### 6.3 Step-up authentication prerequisite
+
+The current authentication system has password login, persisted refresh sessions and 15-minute access tokens, but the reviewed source does not establish MFA or a reusable step-up verification contract for sensitive Owner mutations. Owner mutations must not ship until step-up is implemented and tested. The design must specify factor enrollment, challenge binding to the exact action/target, short expiry, one-time consumption, replay prevention, and audit behavior.
+
+## 7. Migration and rollout sequence
+
+Do not deploy a partially migrated permission model while leaving legacy ADMIN-only routes reachable as an authorization bypass.
+
+1. **ADM-01A — route and policy inventory:** enumerate every mounted Admin HTTP method/path, middleware order, controller, service authorization, mutation audit and tests. Mark mixed-audience routes separately.
+2. **ADM-01B — schema and auth foundation:** add PLATFORM_OWNER role, normalized ADMIN bundle assignments, current-permission resolver, permission middleware, Owner-only middleware and workspace mapping. Add tests for fresh database and migration from current production schema.
+3. **ADM-01C — governance/bootstrap:** implement one-time bootstrap CLI, Owner access management, step-up authentication, transfer/recovery and audit tests. No public endpoint can create the first Owner.
+4. **ADM-01D — route cutover:** replace every legacy ADMIN-only guard with explicit permission/Owner guard in one controlled migration. No legacy fallback based solely on role remains for migrated Admin routes.
+5. **ADM-01E — explicit initial grants:** generate a dry-run report of all active ADMIN accounts and proposed bundle assignments. Obtain human approval for each assignment; do not automatically give all existing Admins all bundles. Apply approved grants transactionally and audit them.
+6. **ADM-01F — frontend access contract:** expose current account role and effective capabilities for navigation rendering only; backend remains authoritative. PLATFORM_OWNER receives a governance-only Admin workspace.
+7. **ADM-01G — adversarial verification:** prove denial for missing bundles, cross-domain access, stale sessions, revoked assignments, disabled accounts, role changes, Owner self-escalation, last-Owner removal, replayed step-up challenges and maker-checker violations.
+
+The rollout must be staged so that schema compatibility and deployment ordering are tested. A temporary legacy bypass is not acceptable. If approved initial grants are not ready at cutover, postpone the cutover rather than preserving unrestricted ADMIN access.
+
+## 8. Required test matrix
+
+### Authentication and freshness
+- Current DB role, not JWT role claim, controls authorization.
+- Grant and revoke bundle; next API request reflects the change without requiring token refresh.
+- Revoke all sessions; old access token is rejected.
+- Suspended/closed/unverified user cannot use Admin or Owner routes.
+- PLATFORM_OWNER workspace resolves to governance-only workspace; unsupported role paths fail closed.
+
+### Permission enforcement
+- ADMIN with no assignments is denied all Admin domain routes.
+- Each bundle grants only its mapped domain; all other domains return 403.
+- Multi-bundle account receives only the union of assigned bundle capabilities.
+- SUPPORT cannot reach Admin finance, security, private evidence or network mutation endpoints.
+- Shared customer/driver/partner/hub routes retain their existing membership/ownership semantics.
+- Frontend-hidden controls are not relied upon; direct HTTP calls are tested.
+
+### Governance and Owner safety
+- ADMIN cannot grant/revoke bundles or create/change Owner status.
+- Owner cannot grant permissions to itself or self-escalate through role/bundle endpoints.
+- Owner governance requires fresh step-up bound to exact action and target.
+- One-time bootstrap fails when an Owner already exists, target is inactive/unverified, confirmation is missing, or transaction races.
+- Two concurrent bootstrap attempts cannot create multiple Owners.
+- Transfer is atomic and cannot leave zero Owners.
+- Last-Owner removal is rejected in normal HTTP flows.
+- Recovery is available only through controlled out-of-band procedure.
+- Every governance mutation creates a durable audit event; failed attempts are logged without secrets.
+
+### Existing privileged workflow invariants
+- Financial maker-checker and reconciliation boundaries remain enforced in service transactions.
+- Manual payout recording remains a record of an externally completed transfer, not a provider transfer.
+- Recovery/custody state-machine and evidence requirements remain unchanged.
+- Integration secrets remain one-time display and hash-only persistence.
+- Existing Admin account protections are expanded to include PLATFORM_OWNER and cannot be bypassed through ordinary account status/session endpoints.
+
+## 9. Open decisions before implementation
+
+The following must be resolved before ADM-01B/C:
+
+1. **Step-up factor:** choose a reliable MFA method supported by the current product and deployment. Do not ship Owner mutation endpoints without it.
+2. **Owner cardinality:** recommend at least two active Owners for normal operations, with out-of-band recovery for the single-Owner bootstrap period.
+3. **Bundle assignment policy:** confirm whether every bundle can be combined freely or whether Finance/Security require additional eligibility/approval conditions.
+4. **Financial maker-checker matrix:** define which create/approve/reconcile pairs require different actors and which actions require step-up.
+5. **Initial administrator mapping:** produce and approve a per-account bundle assignment list before route cutover.
+
+## 10. ADM-01 exit criteria
+
+- [x] Existing User role, session, auth middleware, JWT, refresh and workspace behavior inspected.
+- [x] Current audit model inspected for governance event feasibility.
+- [x] Approved identity/bundle/Owner separation translated into a backend architecture.
+- [x] Permission vocabulary and route-family mapping proposed.
+- [x] Bootstrap, transfer, recovery, rollout and test gates documented.
+- [ ] Complete mounted method/path inventory and service-level authorization map.
+- [ ] Step-up factor selected and threat model approved.
+- [ ] Financial maker-checker matrix approved.
+- [ ] Owner cardinality and initial ADMIN bundle assignments approved.
+- [ ] ADM-01B implementation plan and schema migration reviewed.
+
+## 11. Explicit non-changes
+
+This phase changes documentation only. It does not:
+- modify Prisma schema or create a migration;
+- add PLATFORM_OWNER to the runtime enum;
+- create permission tables or middleware;
+- grant/revoke any user's access;
+- alter any existing route guard;
+- deploy or change Render configuration;
+- merge any PR.
