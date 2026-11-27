@@ -10659,7 +10659,7 @@ components:
           oneOf:
             - $ref: '#/components/schemas/CustomerQuoteAssessmentResource'
             - type: 'null'
-  CustomerQuoteAssessmentResource:
+    CustomerQuoteAssessmentResource:
       type: object
       required: [status, assessedAt]
       properties:
