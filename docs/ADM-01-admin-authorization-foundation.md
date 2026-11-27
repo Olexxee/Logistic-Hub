@@ -712,16 +712,42 @@ Audit scope for this pass: current `main` source for route → controller → se
 4. The generic custody workflow correctly preserves physical two-party receipt/handover. Admin must not be allowed to fabricate physical confirmation or bypass hub operator receipt.
 5. The custody service test file is substantial (over 1,300 lines) and covers party ownership, self-confirmation, package attribution, recovery eligibility, hub receipt, continuation, selected executor matching and safety-hold preservation. Mounted-app authorization and adversarial concurrency tests still need explicit confirmation.
 
-#### 14.6 Manual driver settlement — preserve as a separate operational financial action
+#### 14.6 Manual driver settlement and operational-trip endpoints — contract mismatch discovered
 
-The previously audited manual settlement path records an externally completed driver payout; it does not call a payment provider or initiate a bank transfer. It marks the payout paid, stores the external payment reference, posts the corresponding ledger journal and writes an audit event in a database transaction. It must not be conflated with partner settlement-batch reconciliation or the dormant legacy Finance payout methods.
+A cross-repository trace invalidates the earlier claim that the manual settlement service/repository/transaction path had been verified on current backend `main`.
 
-Policy gates:
-- Give this action its own narrow permission, not generic booking mutation or general Finance read access.
-- Require an external payment reference and a mandatory reason/evidence record.
-- Decide maker-checker or a documented low-value exception; no independent approver was established in the prior source audit.
-- Add mounted-route and service tests for authorization, replay/conflict, ledger balancing, audit atomicity and duplicate external references.
-- UI wording must say “Record externally completed payout”, never “Pay driver” or “Initiate transfer”.
+**Frontend contract**
+- The older Admin frontend calls:
+  - `GET /admin/parcel-bookings/:bookingId/operational-plan`
+  - `GET /admin/parcel-bookings/:bookingId/operational-quotes`
+  - `POST /admin/parcel-bookings/:bookingId/operational-quotes`
+  - `PATCH /admin/delivery-legs/:legId/platform-managed-status`
+  - `GET /admin/delivery-legs/:legId/manual-settlement`
+  - `POST /admin/delivery-legs/:legId/manual-settlement/settle`
+- These are present in `src/features/admin/api/admin-operations.api.ts`; the Admin operational-trip panel consumes the manual-settlement reads and mutations.
+
+**OpenAPI contract**
+- `docs/openapi.yaml` declares the corresponding operations with `x-implementation-status: implemented`.
+- The manual-settlement POST requires `paymentReference` and `reason`, and its description correctly says it records an external transfer rather than initiating a bank payment.
+
+**Mounted backend reality**
+- `src/app.js` mounts the current backend routers, including delivery-leg dispatch, partner pricing, execution readiness, operations control, custody, finance and partner execution.
+- The relevant mounted route modules were inspected: `delivery-leg-dispatch.routes.js`, `partner-pricing.routes.js`, `partner-pricing.admin.routes.js`, `execution-readiness.routes.js`, `operations-control.routes.js`, `custody.routes.js`, `partner-execution.routes.js`, `finance.routes.js`, and the parcel-booking routes.
+- No mounted Express declaration was found for the six frontend/OpenAPI operations above. The mounted delivery-leg dispatch router exposes matching, offers and fare actions; it does not expose platform-managed status or manual settlement. The partner-pricing router exposes partner quotes, not Admin operational trip quotes.
+- The Finance service still contains legacy `listPayouts`/`confirmPayout` methods and the repository has corresponding persistence methods, but the mounted Finance router does not expose them. They are not a substitute for the Admin manual settlement contract.
+- Therefore no current-main controller/service/repository transaction path can be attributed to the six operational-trip endpoints. Do not describe their persistence, ledger posting, audit atomicity, replay behavior or maker-checker controls as verified.
+
+**Validator blind spot**
+- `scripts/validate-route-contract.js` computes mounted Express operations and checks that each is documented. It does not check the reverse direction (OpenAPI operations with no mounted Express route).
+- `scripts/validate-openapi.js` validates OpenAPI structure, operation IDs, implementation-status values and selected idempotency requirements; it does not establish that an operation is mounted.
+- Consequently `npm run api:validate` can pass while these OpenAPI-only operations are marked `implemented`. The route parity test is one-directional, not a complete contract parity proof.
+
+**Severity and required disposition**
+1. P1: treat the operational-trip plan/quote, platform-managed status and manual-settlement endpoints as undocumented implementation gaps on current `main`, despite their OpenAPI status and frontend calls. Confirm the exact intended implementation branch/commit before any implementation or authorization design assumes these endpoints exist.
+2. Add reverse OpenAPI-to-mounted-route validation. Every operation marked `implemented` must resolve to exactly one mounted method/path (with explicit exceptions for separately mounted support OpenAPI); planned operations must be clearly marked and must not be called by the production frontend.
+3. Add mounted-app HTTP tests for all six operations, including ADMIN denial for non-Admin roles, correct object/booking scope, state preconditions, reason/reference validation, idempotent replay and audit/ledger atomicity where applicable.
+4. Only after the implementation is located or restored should its service/repository/transaction and maker-checker policy be audited. Until then, do not assign it a permission bundle or claim it is a working Admin capability.
+5. Keep the product language precise: if/when implemented, the action should be “Record externally completed payout”, not “Pay driver” or “Initiate transfer”.
 
 #### 14.7 Cross-service policy decisions and priorities
 
@@ -744,7 +770,7 @@ Policy gates:
 2. Expand integration Admin tests to scope/status/revoke/audit and concurrent agreement versioning.
 3. Add mounted-app authorization tests for all mixed-audience support/custody/integration paths.
 4. Add service tests for reason enforcement and support assignee eligibility.
-5. Verify the manual settlement route and its exact test coverage in the final route-to-service-to-test inventory.
+5. Locate or restore the missing operational-trip/status/manual-settlement backend endpoints; then audit their service/repository/transaction and add mounted HTTP tests.
 
 #### 14.8 ADM-01A service-audit exit status update
 
