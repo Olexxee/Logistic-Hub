@@ -35,7 +35,7 @@ test("hub discovery validates query parameters without mutating Express 5 req.qu
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       success: true,
-      data: { items: [], nextCursor: null },
+      data: { items: [], nextCursor: null, searchMode: "DIRECTORY" },
     });
   });
 });

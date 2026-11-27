@@ -53,8 +53,9 @@ test("published COD-AB *_name fields are accepted without rewriting source prope
       { name: "adm0_pcode", type: "esriFieldTypeString" },
     ],
   };
-  const snapshot = buildOchaLayerSnapshot(publishedMetadata, publishedStateSource);
-  assert.equal(snapshot.resolvedFields.adm1_en, "adm1_name");
+  const layerSnapshot = buildOchaLayerSnapshot(publishedMetadata, publishedStateSource);
+  assert.equal(layerSnapshot.snapshot.resolvedFields.adm1_en, "adm1_name");
+  assert.ok(layerSnapshot.snapshot.fields.some(field => field.name === "adm1_name"));
 
   const state = feature({ fid: 1, adm1_name: "Osun", adm1_pcode: "NG030", adm0_pcode: "NG" });
   const stateIndex = buildOchaStateIndex([state], publishedStateSource, "fid");
