@@ -62,12 +62,12 @@ export function createParcelBookingsController({ service, notifications, quoteSe
       return res.status(result.replay ? 200 : 201).json({ success: true, data: result.booking });
     },
     getByIdempotencyKey: async (req, res) => {
+      res.set("Cache-Control", "no-store");
       const booking = await service.getByIdempotencyKey({
         idempotencyKey: req.validated.idempotencyKey,
         senderId: req.user.id,
       });
       if (!booking) throw new NotFoundError("The parcel booking was not found.");
-      res.set("Cache-Control", "no-store");
       return res.status(200).json({ success: true, data: booking });
     },
     get: async (req, res) => {
