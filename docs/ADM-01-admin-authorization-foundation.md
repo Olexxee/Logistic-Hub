@@ -451,3 +451,142 @@ The first pass has inspected the main Admin router families and the following se
 - [ ] Complete OpenAPI-to-mounted-route reconciliation.
 - [ ] Approve finance maker-checker matrix and sensitive-evidence access policy.
 
+
+
+## 13. ADM-01A — platform pricing, service-zone boundary and canonical LGA service audit
+
+**Scope:** traced the platform route-pricing service/controller/validators, service-zone Admin service/repository/controller/validators, geography Admin service/repository, canonical Nigeria boundary preparation and point resolution, parcel booking location assessment, and the directly relevant tests on backend `main`. No application source, schema, test or runtime behavior was changed.
+
+### 13.1 Trust and authority boundaries
+
+The code has three distinct geographic concepts and should preserve that separation:
+
+1. **Canonical administrative geography:** verified source polygons plus explicitly approved GRID3-to-canonical State/LGA identity mappings. It resolves coordinates to canonical State/LGA IDs. It does not decide whether Logistic Hub serves that point.
+2. **Operational service-zone geometry:** an Admin-maintained Polygon/MultiPolygon used to determine service coverage. A valid service zone is not itself a canonical LGA boundary.
+3. **Directed platform route configuration:** explicit origin-zone → destination-zone availability and versioned parcel tariffs. It is not implied by either endpoint being serviceable.
+
+Parcel booking correctly composes the three: resolve both coordinates against currently serviceable parcel zones; resolve both coordinates independently against the verified canonical administrative snapshot; compare the selected service-zone State/LGA identity and any LGA-specific polygon containment against the canonical result; then persist server-resolved zone IDs inside the Serializable booking transaction. Client-supplied zone IDs and State/LGA IDs are assertions to verify, not authoritative routing instructions.
+
+### 13.2 Canonical LGA resolver — verified controls and gaps
+
+**Verified controls**
+- The resolver accepts only a dataset with `verificationStatus=VERIFIED`, `verifiedAt`, and a non-empty verification report hash.
+- Every source State/LGA feature must have exactly one approved mapping for the expected canonical snapshot key.
+- Duplicate source-feature mappings and duplicate canonical targets are rejected.
+- LGA source parent State is resolved by source code and must have exactly one matching State feature; its approved mapped State must equal the LGA mapping's State.
+- State and LGA polygon geometry is structurally validated before use.
+- Coordinate resolution is fail-closed when no State/LGA match exists, multiple polygons match, or the resolved LGA and State disagree. Boundary points are included in polygon classification, so shared edges can become ambiguous rather than being assigned by feature order.
+- Geographic intelligence remains deliberately independent of ServiceZone, hub, partner, route and pricing decisions.
+
+**Confirmed hardening gap — canonical target membership is not revalidated by the runtime resolver.** The repository loads `canonicalStates` and each State's `lgas`; `prepareNigeriaAdministrativeBoundaries()` receives this data but does not use it. It validates mapping cardinality, review status, snapshot key and source parentage, but does not independently assert that each mapped `stateId` exists in the supplied canonical State snapshot or that each `lgaId` exists and belongs to the mapped State. The separate read-only identity-mapping report does check these target identities, but the runtime resolver should not rely solely on an earlier report remaining correct forever. Add direct runtime assertions and tests for unknown State IDs, unknown LGA IDs, and LGA IDs whose canonical parent State differs. Fail closed before coordinate resolution.
+
+**Verification-attestation boundary:** the resolver trusts the dataset-level VERIFIED status and report hash plus approved mapping rows. Audit the exact dataset-verification workflow that sets VERIFIED and prove that the attestation includes the same identity-mapping report and canonical snapshot key currently consumed by the resolver. A geometry-only attestation must not be enough to authorize booking resolution.
+
+### 13.3 Service-zone Admin lifecycle
+
+| Operation | Current service behavior | Authorization implication |
+|---|---|---|
+| Create | Requires active parent State/country, validates LGA belongs to State, forces zone inactive; direct active creation rejected | network.zones.create |
+| Update metadata | Validates LGA belongs to zone State; blocks LGA reassignment while active hubs exist; records before/after audit | split metadata update from boundary and LGA reassignment capabilities |
+| Update boundary on active zone | Re-runs activation-readiness checks for every enabled service before persisting; boundary change and audit share a Serializable transaction | network.zones.boundary_manage; potentially high-impact change |
+| Activate | Requires active State/country, at least one enabled service, valid boundary, effective availability, applicable pricing, canonical LGA containment and overlap policy | network.zones.activate |
+| Deactivate | Blocks while active hubs remain; records audit | network.zones.deactivate |
+| Enable availability on active zone | Re-runs readiness checks before upsert; audit captures before/after and config-change flag | network.zones.availability_manage |
+| Disable/schedule parcel availability | Blocks while active hubs remain if the resulting availability is not effective | network.zones.availability_manage |
+
+All mutations use Serializable transactions, retry P2034 serialization conflicts up to two times, and write the operational audit event within the same transaction. The Admin schemas do not currently require a human reason for geography hierarchy or service-zone create/update/status/availability actions. This is a policy gap: boundary, LGA association, activation and corridor availability changes should carry a mandatory reason; ordinary label-only edits can be considered separately.
+
+**Confirmed service-zone LGA reassignment gap.** `update()` validates that a non-null new LGA belongs to the zone's State and prevents reassignment while active hubs exist. However, when an already-active zone's `lgaId` changes without `boundaryGeoJson` also changing, the service does not call `assertServiceActivationReady()`. It therefore does not re-check the existing polygon against the newly selected canonical LGA boundary. The same gap applies when converting an active state-wide zone into an LGA-specific zone. Booking-time checks will fail closed for points served by a mismatched zone, but the Admin mutation can leave an active, apparently configured zone unusable. Re-run readiness for every currently enabled service whenever `lgaId` changes on an active zone; add tests for reassignment to another LGA and null-to-LGA conversion, including no mutation/audit on rejection.
+
+**Readiness inconsistency to correct:** `assertServiceActivationReady()` ignores an overlapping active candidate when its stored boundary is invalid (`continue` after validation failure). Booking-time `prepareServiceZoneBoundaries()`, by contrast, fails the entire parcel-zone resolution if any currently serviceable zone has an invalid boundary. This means Admin readiness can permit activation while booking subsequently fails closed because of another invalid active zone. The readiness path should explicitly report/block on invalid active candidate boundaries rather than silently skipping them. Add a regression test where an active serviceable candidate has malformed saved geometry.
+
+**Availability window semantics differ:** service-zone Admin readiness treats `endsAt === now` as effective (`>=`), while platform route availability and booking-side active parcel availability use an exclusive end (`>` in route pricing and `gte` in parcel repository query). Choose one consistent half-open interval convention, preferably `[startsAt, endsAt)`, and align all repositories/services/tests. The parcel repository's `endsAt: { gte: now }` currently conflicts with the route-pricing service's `endsAt > now` and the expected exclusive expiry.
+
+### 13.4 Platform route pricing — service trace
+
+- All routes currently sit behind router-wide `requireAuth + requireRole("ADMIN")`; read and write actions are not separated.
+- Rate creation makes a DRAFT version after checking both endpoint records exist and have structurally valid saved boundaries. It does not require endpoints to be active/serviceable at draft time, which is acceptable for preparation, provided publish remains the activation gate.
+- Draft updates are full-schema replacement, only DRAFT is editable, and changing route/category/currency identity allocates the next version. Published/retired rates are immutable.
+- Publish requires a supported canonical weight band, valid effective window, effective directed route availability, active endpoint zones and effective service availability, and no overlapping ACTIVE tariff for the same directed route/category/currency/weight/effective period.
+- Retire accepts only ACTIVE rates.
+- Availability enablement requires active endpoint zones, active parent geography, valid boundaries and effective endpoint service availability. It also checks other currently active zones for overlap.
+- Monetary values are converted from validated minor-unit strings to BigInt; audit snapshots serialize money back to strings.
+- Mutations write operational audit events with before/after snapshots and mandatory reason from the validator.
+
+**Confirmed policy mismatch — route availability overlap check rejects the allowed LGA-over-state-wide hierarchy.** Service-zone activation/readiness explicitly permits a parcel LGA-specific zone fully contained inside a same-State state-wide zone, with the LGA zone taking precedence. Platform route `setAvailability()` instead compares each endpoint against every other active serviceable zone and rejects any overlap/touch. It does not load `stateId` or `lgaId`, so it cannot apply the approved nested-zone exception. If a State-wide zone and a valid contained LGA-specific zone are both active, enabling a directed corridor involving either zone can be blocked by the permitted nested zone. Align route-availability validation with the service-zone overlap policy, including canonical containment and same-State checks; add tests for allowed nested LGA overlap, disallowed partial overlap, cross-State overlap and shared-edge touch.
+
+**Route pricing maker-checker is absent.** The rate records include `createdByUserId`, but publish does not reject the creator publishing their own tariff. Availability changes similarly have no second-actor approval. This is not a proven defect until policy is chosen, but it is a high-impact pricing-governance decision. Decide whether tariff creation/update and publication require separate actors, and whether corridor enablement/disablement requires independent approval. Permission bundles alone do not implement maker-checker.
+
+**Route pricing test coverage is thin.** `test/platform-route-pricing.service.test.js` currently tests draft update persistence and refusal to edit an active rate. Validator tests cover core schema constraints. The service's create, setAvailability, publish, retire, overlap detection, endpoint state/availability checks, tariff version races, and audit atomicity are not covered by that service test file. Add isolated service tests plus at least one mounted-route test for each mutation family.
+
+### 13.5 Canonical LGA Admin boundary reference endpoint
+
+The `GET /geography/admin/lgas/:id/reference-boundary` endpoint is a reference overlay, not the canonical runtime resolver. It finds the latest dataset by case-insensitive exact LGA name and parent State name, takes at most two matches, and returns geometry only when exactly one match has `validationStatus=STRUCTURE_VALIDATED`. It does not require the dataset-level VERIFIED attestation or an approved identity mapping. This is acceptable only if the UI and API documentation clearly label the result as a non-authoritative reference suggestion and never treat it as a saved service-zone boundary or proof of coverage.
+
+The Admin LGA CRUD service:
+- requires an active State/country for creation;
+- uppercases optional codes;
+- blocks deletion when service zones reference the LGA;
+- writes before/after audit events for updates and deletes;
+- does not require a reason for create/update/delete;
+- does not currently alter LGA State via the validator, which is good.
+
+The reference-boundary test currently proves exact name/parent matching and ambiguous-match rejection, but not that the returned geometry is non-authoritative, sourced from a VERIFIED dataset, or explicitly prevented from being auto-applied. Add tests and UI contract labeling so the reference endpoint cannot be mistaken for canonical geometry.
+
+### 13.6 Booking-time geographic enforcement
+
+The parcel booking assessment:
+1. Loads active Nigeria parcel zones whose service availability is enabled and effective.
+2. Validates each zone boundary and resolves pickup and destination independently. Any invalid active parcel boundary fails closed; multiple matching zones fail closed except for the same-State LGA-specific-over-state-wide precedence.
+3. Loads the verified canonical administrative snapshot and resolves both coordinates independently.
+4. For LGA-specific zones, proves the full service-zone polygon is contained in the resolved canonical LGA polygon.
+5. Checks service-zone State and optional LGA IDs match the canonical coordinate resolution.
+6. Validates any customer-supplied State/LGA assertions against the coordinate-derived IDs.
+7. Repeats the complete assessment inside the booking repository's Serializable transaction immediately before persistence, so preflight results are not trusted as a booking promise.
+
+This is the correct overall authority order. Keep booking-time checks even after Admin readiness improves; readiness is operational guidance, not a durable authorization token or coverage guarantee.
+
+### 13.7 Test map and missing adversarial cases
+
+| Area | Existing tests inspected | Missing high-value cases |
+|---|---|---|
+| Canonical resolver | `nigeria-administrative-coordinate-resolution.test.js`; `geographic-intelligence.service.test.js`; `geographic-intelligence.batch.test.js` | mapped IDs absent from canonical snapshot; LGA mapped to a different existing State; stale canonical snapshot attestation; dataset VERIFIED but identity report not bound |
+| Identity mapping report | `nigeria-boundary-identity-mapping.test.js` | prove production dataset attestation is bound to report hash/key, not only read-only report output |
+| Boundary geometry | `service-zones-readiness.test.js`; geometry tests | candidate validation budget exceeded during Admin overlap scan; malformed active candidate blocks readiness |
+| Service-zone lifecycle | `service-zones-admin.service.test.js`; `service-zones-readiness.test.js` | active LGA reassignment re-runs canonical containment; reason requirement; malformed overlapping active candidate; transaction audit rollback on failure |
+| Booking geography | `geo03-service-zone-resolution.test.js`; `parcel-booking-location-assessment.test.js`; booking freshness tests | full app integration for stale zone/LGA identity after Admin mutation; invalid zone among multiple active zones; canonical mapping target mismatch |
+| Platform route pricing | `platform-route-pricing.service.test.js`; `platform-route-pricing.validators.test.js`; `platform-route-tariff-assessment.service.test.js` | service tests for create/availability/publish/retire; permitted nested zone overlap; partial/cross-State overlap; creator self-publish; route version concurrency; audit atomicity |
+| Geography Admin | `geography-admin.service.test.js`; `phase-3b-geography-authorization.test.js` | reason/evidence; reference boundary source attestation/labeling; full mounted app authorization matrix per read/write method |
+
+### 13.8 Prioritized findings
+
+**P1 — resolve before the new authorization migration**
+1. Revalidate canonical target State/LGA membership in the runtime resolver, despite the separate mapping report.
+2. Re-run service-zone readiness whenever an active zone's LGA association changes.
+3. Align platform route corridor overlap checks with the explicitly permitted same-State LGA-specific-over-state-wide parcel policy.
+4. Make service-zone readiness fail closed on malformed active serviceable candidate boundaries, matching booking behavior.
+5. Standardize availability end-time semantics across service-zone Admin, route availability and booking repository.
+6. Confirm the verified dataset attestation is cryptographically/operationally tied to the identity-mapping report and canonical snapshot key.
+
+**P2 — authorization and governance policy**
+1. Split geography/service-zone/platform-pricing read and mutation capabilities.
+2. Require reasons for material geography, boundary, LGA association, service activation and route availability mutations.
+3. Decide maker-checker for platform tariff publication and corridor availability.
+4. Label and constrain LGA reference boundary as non-authoritative.
+
+**P3 — test and observability completeness**
+1. Expand platform route service tests to every mutation and failure path.
+2. Add the missing canonical mapping target, LGA reassignment and nested-zone corridor regression tests.
+3. Add mounted Express tests proving unauthorized bundle denial and correct bundle access once the permission middleware exists.
+
+### 13.9 ADM-01A exit status update
+
+- [x] Trace platform route-pricing service, validators, controller and primary test coverage.
+- [x] Trace service-zone Admin lifecycle, repository, validators and readiness tests.
+- [x] Trace canonical State/LGA preparation, identity mapping, point resolution and booking-time composition.
+- [x] Trace geography Admin LGA CRUD and reference-boundary endpoint.
+- [x] Identify concrete service-level consistency gaps and missing adversarial tests.
+- [ ] Verify production dataset attestation binds the identity-mapping report.
+- [ ] Trace remaining Admin services (finance, partner settlement, manual payout, integrations, support and operational recovery) through repositories and tests.
+- [ ] Complete route-to-service-to-test and OpenAPI reconciliation.
+- [ ] Approve maker-checker, mandatory reason and sensitive-evidence policies.
