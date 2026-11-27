@@ -6,7 +6,7 @@ import { createNotificationsService } from "../notifications/notifications.servi
 import { createParcelBookingsService } from "./parcel-bookings.service.js";
 import { createCustomerShipmentQuotesService } from "./customer-shipment-quotes.service.js";
 import { createParcelBookingsController } from "./parcel-bookings.controller.js";
-import { validateAssessParcelBookingLocations, validateCreateParcelBooking, validateListParcelBookings, validateParcelBookingId, validateCustomerQuoteParams, validateCreateCustomerQuote } from "./parcel-bookings.validators.js";
+import { validateAssessParcelBookingLocations, validateCreateParcelBooking, validateListParcelBookings, validateParcelBookingId, validateParcelBookingIdempotencyRecovery, validateCustomerQuoteParams, validateCreateCustomerQuote } from "./parcel-bookings.validators.js";
 
 export function createParcelBookingsRouter({ prismaClient = prisma } = {}) {
   const router = Router();
@@ -15,6 +15,7 @@ export function createParcelBookingsRouter({ prismaClient = prisma } = {}) {
   const quoteService = createCustomerShipmentQuotesService({ prismaClient });
   const controller = createParcelBookingsController({ service, notifications, quoteService });
   router.get("/", requireAuth, validateListParcelBookings, asyncWrapper(controller.list));
+  router.get("/idempotency-recovery", requireAuth, validateParcelBookingIdempotencyRecovery, asyncWrapper(controller.getByIdempotencyKey));
   router.post("/address-assessment", requireAuth, validateAssessParcelBookingLocations, asyncWrapper(controller.assessLocations));
   router.post("/", requireAuth, validateCreateParcelBooking, asyncWrapper(controller.create));
   router.post("/:bookingId/quotes", requireAuth, validateCustomerQuoteParams, validateCreateCustomerQuote, asyncWrapper(controller.createQuote));
