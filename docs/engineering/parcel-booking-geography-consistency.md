@@ -12,8 +12,9 @@ Parcel booking, address assessment, and partner comparison use the shared locati
 2. Resolve the same coordinates independently against the verified administrative boundary snapshot.
 3. Require each selected service zone's State relation to match the canonical State resolved from its coordinate.
 4. If a service zone is LGA-specific, require its LGA relation to match the canonical LGA resolved from its coordinate. A State-wide zone (no LGA relation) remains valid when its State matches.
-5. Validate any customer-supplied State/LGA assertions against the same canonical coordinate result.
-6. Fail closed before booking persistence or partner comparison when any identity differs.
+5. Require the entire geometry of an LGA-specific service zone to be contained by that canonical LGA polygon; checking only the requested point is insufficient. State-wide zones are not subject to this LGA containment rule.
+6. Validate any customer-supplied State/LGA assertions against the same canonical coordinate result.
+7. Fail closed before booking persistence or partner comparison when any identity or boundary relationship differs.
 
 The service-zone polygon determines operational coverage. The verified administrative polygons determine canonical State/LGA identity. Neither source substitutes for the other.
 
@@ -23,6 +24,8 @@ The service-zone polygon determines operational coverage. The verified administr
 - `SERVICE_ZONE_AMBIGUOUS`: coordinate matches multiple active zones.
 - `SERVICE_ZONE_GEOGRAPHY_MISMATCH`: resolved zone State differs from canonical coordinate State.
 - `SERVICE_ZONE_LGA_MISMATCH`: an LGA-specific zone differs from canonical coordinate LGA.
+- `SERVICE_ZONE_LGA_BOUNDARY_MISMATCH`: an LGA-specific zone polygon extends beyond its canonical LGA polygon.
+- `SERVICE_ZONE_LGA_BOUNDARY_UNAVAILABLE`: the canonical LGA polygon required for containment verification cannot be resolved.
 - `SENDER_GEOGRAPHY_MISMATCH`: supplied State/LGA assertion differs from canonical coordinate identity.
 - `ADMIN_BOUNDARY_VERIFICATION_REQUIRED`: verified administrative reference data is unavailable.
 
