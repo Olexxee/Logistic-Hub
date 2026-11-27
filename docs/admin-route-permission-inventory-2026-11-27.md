@@ -126,3 +126,37 @@ ADM-00 can close only after:
 - The final Admin persona/permission matrix is approved.
 - The Command Centre contract reuses existing Operations Overview metrics and identifies any genuinely missing aggregate APIs.
 - The final feature prioritization and ADM-01 design scope are approved.
+
+
+## 7. Approved Admin authority decision — 27 November 2026
+
+The product decision is one ordinary ADMIN identity with backend-enforced permission bundles plus a separate elevated PLATFORM_OWNER account role. PLATFORM_OWNER is not a permission bundle and must not be assignable through the ordinary Admin permission editor.
+
+### Permission bundles
+
+- NETWORK_ADMINISTRATION: hubs/partners, commercial agreements, geography, service zones, readiness and platform pricing configuration.
+- OPERATIONS_CONTROL: booking/fulfilment oversight, operational cases, driver/vehicle administration, assignment interventions, recovery administration and execution-readiness decisions.
+- FINANCE: refund review, payable/settlement approvals, reconciliation, payout-rule governance and recording externally completed manual payouts, each subject to action-specific controls.
+- SUPPORT: support queue management and explicitly permitted customer-account assistance; no implicit finance, private driver evidence, integration credential or platform-configuration access.
+- SECURITY_INTEGRATIONS: administrator/user access controls, session revocation, integration-client/credential administration and security review.
+- AUDIT_READ: read-only audit access, independently grantable and never conferring mutation authority.
+
+An ADMIN may hold multiple bundles. Bundle membership does not override resource ownership, state-machine preconditions, reason/evidence requirements or maker-checker controls.
+
+### PLATFORM_OWNER authority and invariants
+
+PLATFORM_OWNER is a distinct elevated account role with narrowly defined authority to grant/change/revoke ADMIN bundles, manage Owner status through a separately protected governance procedure, manage administrator access recovery, prevent lockout and review administrator-access audit history. It does not automatically bypass finance maker-checker, operational state machines, resource ownership, evidence or audit requirements.
+
+Required invariants:
+1. Backend authorization is authoritative; frontend guards are usability only.
+2. Default deny for every action without its mapped permission.
+3. Permissions are loaded from trusted server-side account state, not client-supplied claims.
+4. An ordinary ADMIN cannot grant permissions, grant Owner status or change their own authority.
+5. Owner changes require fresh authentication/step-up verification, mandatory reason and immutable audit events recording actor, target, before/after state, timestamp and request context.
+6. Prevent last-Owner lockout; define a controlled Owner transfer/recovery protocol.
+7. Owner status does not waive maker-checker or separation-of-duties controls.
+8. Existing ADMIN-only routes remain a migration risk until each is explicitly mapped and tested. Partial middleware adoption is not authorization completion.
+
+### ADM-01 gate
+
+Before implementation, produce a complete route-to-permission matrix for mounted Admin reads and mutations; identify every legacy ADMIN-only route; decide trusted permission persistence and session/token refresh semantics; specify Owner bootstrap, transfer and recovery; and add route-level allow/deny tests. Do not rely on frontend permission hiding.
