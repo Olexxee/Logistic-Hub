@@ -94,7 +94,10 @@ function baseRepository(snapshot) {
     findActiveLgaInState: async () => ({ id: "canonical-lga", stateId: "canonical-state" }),
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => snapshot,
     findApplicablePricingRules: async () => [],
-    createWithEvent: async () => { throw new Error("Reached createWithEvent"); },
+    createWithEvent: async (_data, options) => {
+      await options.prepare(repository);
+      throw new Error("Reached createWithEvent");
+    },
   };
 }
 
