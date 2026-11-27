@@ -1648,8 +1648,12 @@ paths:
                   success: { const: true }
                   data:
                     type: object
-                    required: [items, nextCursor]
+                    required: [items, nextCursor, searchMode]
                     properties:
+                      searchMode:
+                        type: string
+                        enum: [DIRECTORY, NEARBY, SERVICEABLE]
+                        description: Effective discovery mode selected for this response.
                       items:
                         type: array
                         items:
@@ -1704,6 +1708,22 @@ paths:
         - in: query
           name: q
           schema: { type: string, minLength: 1, maxLength: 120 }
+        - in: query
+          name: latitude
+          description: Latitude for nearby or address-specific serviceability search; must be supplied with longitude.
+          schema: { type: number, minimum: -90, maximum: 90 }
+        - in: query
+          name: longitude
+          description: Longitude for nearby or address-specific serviceability search; must be supplied with latitude.
+          schema: { type: number, minimum: -180, maximum: 180 }
+        - in: query
+          name: radiusMeters
+          description: Nearby search radius; requires latitude and longitude.
+          schema: { type: integer, minimum: 1, maximum: 50000, default: 10000 }
+        - in: query
+          name: mode
+          description: SERVICEABLE resolves the supplied coordinates against current parcel coverage; NEARBY performs geographic ranking. When omitted, coordinates imply NEARBY and no coordinates imply DIRECTORY.
+          schema: { type: string, enum: [NEARBY, SERVICEABLE] }
         - in: query
           name: cursor
           schema: { type: string }
