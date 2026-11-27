@@ -425,6 +425,8 @@ The following are present on the baseline branch. Their presence does **not** me
 
 3A.1 is deliberately documentation and regression protection only. It does not introduce granular permissions or change current role access.
 
+**Current Admin rebuild reference (27 November 2026):** [current Admin route and permission inventory](docs/admin-route-permission-inventory-2026-11-27.md). This source-reviewed inventory supersedes the 31 October snapshot for current route discovery, records the Admin user-directory route collision, and identifies high-risk settlement, recovery, credential and audit gaps.
+
 ### 3A — Administrative security and audit foundation
 
 **Purpose:** establish a consistent authorization and audit boundary before expanding administrative powers.
