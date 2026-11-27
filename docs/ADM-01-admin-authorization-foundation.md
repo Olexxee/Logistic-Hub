@@ -480,7 +480,9 @@ Parcel booking correctly composes the three: resolve both coordinates against cu
 
 **Confirmed hardening gap — canonical target membership is not revalidated by the runtime resolver.** The repository loads `canonicalStates` and each State's `lgas`; `prepareNigeriaAdministrativeBoundaries()` receives this data but does not use it. It validates mapping cardinality, review status, snapshot key and source parentage, but does not independently assert that each mapped `stateId` exists in the supplied canonical State snapshot or that each `lgaId` exists and belongs to the mapped State. The separate read-only identity-mapping report does check these target identities, but the runtime resolver should not rely solely on an earlier report remaining correct forever. Add direct runtime assertions and tests for unknown State IDs, unknown LGA IDs, and LGA IDs whose canonical parent State differs. Fail closed before coordinate resolution.
 
-**Verification-attestation boundary:** the resolver trusts the dataset-level VERIFIED status and report hash plus approved mapping rows. Audit the exact dataset-verification workflow that sets VERIFIED and prove that the attestation includes the same identity-mapping report and canonical snapshot key currently consumed by the resolver. A geometry-only attestation must not be enough to authorize booking resolution.
+**Verification-attestation boundary — report composition is correct, but approval has a time-of-check/time-of-use gap.** `scripts/attest-nigeria-boundary-dataset.js` builds the attestation from the exact imported source release, feature rows, approved State/LGA mappings and current canonical State/LGA snapshot. The report includes the identity-mapping findings, a digest of the feature/mapping snapshot, the expected canonical snapshot key, and a digest of canonical geography. The script also rechecks the canonical geography digest in the approval transaction. Therefore this is not merely a geometry-only attestation. However, it does **not** reload and re-hash the feature and mapping rows inside the approval transaction. Its compare-and-set checks only the parent dataset's `updatedAt` and `verificationRevision`; Prisma schema shows child feature/mapping rows have their own `updatedAt`, with no automatic parent dataset revision update. A feature or mapping row changed after `loadContext()` but before the approval transaction could therefore leave the parent dataset checks unchanged and allow a stale report digest to be attested. Fix by recomputing the complete report/dataset digest inside the Serializable approval transaction using transaction-scoped reads, or by locking and verifying every child row's identity/version before the parent compare-and-set. Add a race test proving any feature or mapping change between report generation and approval aborts attestation.
+
+**Runtime freshness gap:** even after a valid attestation, `prepareNigeriaAdministrativeBoundaries()` does not compare the current canonical State/LGA records against the canonical snapshot digest included in the attested report. It also does not revalidate that every mapped target still exists in the loaded canonical snapshot and that each mapped LGA belongs to its mapped State. The schema's LGA mapping foreign key includes `[lgaId, stateId]`, which protects that relationship for the mapping row itself, but the runtime resolver still needs explicit target-membership checks and a freshness policy for canonical geography edits. Decide how canonical name/code/identity changes invalidate or re-attest the dataset; do not silently treat the static seed-version key as proof that the live canonical records have not changed.
 
 ### 13.3 Service-zone Admin lifecycle
 
@@ -561,12 +563,12 @@ This is the correct overall authority order. Keep booking-time checks even after
 ### 13.8 Prioritized findings
 
 **P1 — resolve before the new authorization migration**
-1. Revalidate canonical target State/LGA membership in the runtime resolver, despite the separate mapping report.
+1. Revalidate canonical target State/LGA membership and define runtime canonical-snapshot freshness in the resolver, despite the separate mapping report.
 2. Re-run service-zone readiness whenever an active zone's LGA association changes.
 3. Align platform route corridor overlap checks with the explicitly permitted same-State LGA-specific-over-state-wide parcel policy.
 4. Make service-zone readiness fail closed on malformed active serviceable candidate boundaries, matching booking behavior.
 5. Standardize availability end-time semantics across service-zone Admin, route availability and booking repository.
-6. Confirm the verified dataset attestation is cryptographically/operationally tied to the identity-mapping report and canonical snapshot key.
+6. Close the attestation TOCTOU gap by rechecking feature/mapping digests inside the approval transaction; define runtime invalidation when the canonical snapshot changes.
 
 **P2 — authorization and governance policy**
 1. Split geography/service-zone/platform-pricing read and mutation capabilities.
@@ -586,7 +588,9 @@ This is the correct overall authority order. Keep booking-time checks even after
 - [x] Trace canonical State/LGA preparation, identity mapping, point resolution and booking-time composition.
 - [x] Trace geography Admin LGA CRUD and reference-boundary endpoint.
 - [x] Identify concrete service-level consistency gaps and missing adversarial tests.
-- [ ] Verify production dataset attestation binds the identity-mapping report.
+- [x] Verify the attestation report includes identity-mapping findings and a canonical snapshot digest.
+- [x] Identify the attestation approval TOCTOU gap: child feature/mapping rows are not re-hashed inside the approval transaction and do not automatically bump the parent dataset revision.
+- [ ] Fix and test the attestation TOCTOU gap and runtime canonical-snapshot freshness.
 - [ ] Trace remaining Admin services (finance, partner settlement, manual payout, integrations, support and operational recovery) through repositories and tests.
 - [ ] Complete route-to-service-to-test and OpenAPI reconciliation.
 - [ ] Approve maker-checker, mandatory reason and sensitive-evidence policies.
