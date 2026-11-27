@@ -191,7 +191,10 @@ test("sender State and LGA assertions must match coordinate-resolved geography",
       return { id: assertion.lgaId, stateId: assertion.stateId };
     },
     findApplicablePricingRules: async () => [],
-    createWithEvent: async (data, event) => ({ ...data, id: "booking-geo-assertions", createdAt: new Date(), updatedAt: new Date(), event }),
+    createWithEvent: async (_data, options) => {
+      const prepared = await options.prepare(base);
+      return { ...prepared.data, parcelPackages: prepared.packages, id: "booking-geo-assertions", createdAt: new Date(), updatedAt: new Date() };
+    },
   } });
   const input = {
     pickupStateId: "state-a", pickupLgaId: "lga-a",
