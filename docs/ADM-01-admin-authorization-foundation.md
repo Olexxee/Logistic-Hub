@@ -725,6 +725,7 @@ A cross-repository trace invalidates the earlier claim that the manual settlemen
   - `GET /admin/delivery-legs/:legId/manual-settlement`
   - `POST /admin/delivery-legs/:legId/manual-settlement/settle`
 - These are present in `src/features/admin/api/admin-operations.api.ts`; the Admin operational-trip panel consumes the manual-settlement reads and mutations.
+- The panel deliberately converts a 404 from the manual-settlement GET into `null` and renders no settlement panel. Thus a missing backend route can silently hide the payout controls instead of surfacing an API error; this is a UI masking behavior, not evidence that the endpoint is an expected not-found state.
 
 **OpenAPI contract**
 - `docs/openapi.yaml` declares the corresponding operations with `x-implementation-status: implemented`.
