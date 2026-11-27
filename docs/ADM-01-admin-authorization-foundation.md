@@ -598,3 +598,163 @@ This is the correct overall authority order. Keep booking-time checks even after
 - [ ] Trace remaining Admin services (finance, partner settlement, manual payout, integrations, support and operational recovery) through repositories and tests.
 - [ ] Complete route-to-service-to-test and OpenAPI reconciliation.
 - [ ] Approve maker-checker, mandatory reason and sensitive-evidence policies.
+
+
+### 14. ADM-01A remaining Admin service audit — finance, settlement, support, integrations and custody
+
+Audit scope for this pass: current `main` source for route → controller → service → repository/transaction behavior, with focused review of service tests. Findings below are source-verified; no test suite was executed during this audit.
+
+#### 14.1 Finance and refund lifecycle
+
+**Route and audience**
+- `POST /finance/refund-requests` is authenticated CUSTOMER-only, requires the finance idempotency key, and validates the refund request.
+- Admin refund listing, review, provider reconciliation and ledger reconciliation routes are authenticated ADMIN-only.
+- The older driver-payout list/confirmation methods remain in `finance.service.js`, but no route in the mounted Finance router exposes them. Keep them dormant; do not infer a payout capability from their presence.
+
+**Verified controls**
+- Refund request creation checks that the payment attempt belongs to the caller's parcel sender or ride passenger, requires a succeeded payment, bounds the amount against captured funds and already pending/processing/processed refunds, and persists the request plus audit event inside a Serializable transaction.
+- Idempotency replay requires the same payment attempt, amount, requester and reason. Concurrent serialization conflicts are retried with a bounded limit.
+- Refund review uses a conditional status update, records reviewer identity and writes the audit event in the same transaction. Cancellation-linked rejection also restores the booking state and creates a booking event transactionally.
+- Provider submission is deliberately outside the database transaction. Before the external call, the request is moved to PROCESSING and an attempt token is persisted. Ambiguous network/provider outcomes are marked UNKNOWN and held for reconciliation rather than automatically resubmitted. Provider response recording and audit are transactional.
+- Reconciliation searches Paystack using a local request marker and requires exactly one match; zero matches remain locked and multiple matches require manual investigation.
+
+**Governance gaps**
+1. Refund review does not reject the original refund requester as reviewer. A customer who is also an ADMIN in a test or exceptional account state is not prevented by the service from reviewing their own request. Define and enforce maker-checker for material refunds; at minimum require reviewerId ≠ requestedByUserId.
+2. Refund review schema accepts a review note, but the service does not require a non-empty reason for approve/reject. The audit event's reason can therefore be null.
+3. Refund reconciliation has no explicit second-actor or independent reviewer control. Decide whether provider reconciliation is an operational read/verification permission or a financial mutation permission, and enforce the chosen boundary.
+4. `recordRefundProviderResult` and webhook status updates are separate transaction paths. They are individually transactional, but reconciliation's provider-result persistence and terminal status application are not one transaction. Preserve idempotent retry behavior and test partial completion explicitly.
+5. `confirmPayout` and `listPayouts` in the Finance service are dormant legacy methods; they must not be re-exposed as the new manual-settlement workflow.
+
+#### 14.2 Partner payables and settlement batches
+
+**Route and audience**
+- `GET /partner/payables` is partner-member self-service. The service derives partner IDs from the authenticated user's active memberships and restricts results to active, verified partners.
+- Admin payable listing, payable approval, adjustment creation/approval, batch creation/listing/approval and reconciliation are ADMIN-only.
+- Do not apply a broad Admin guard to the partner self-service route.
+
+**Verified controls**
+- Adjustment creation requires a positive minor-unit amount, a mandatory reason and idempotency key; it records creator identity and an audit event in the same transaction.
+- Adjustment approval rejects self-approval, checks the current payable state and applies the adjustment, payable mutation and audit event in one transaction. Full reversal moves the payable to VOIDED.
+- Batch creation validates the period, checks idempotency, selects only approved/unbatched positive payables for one partner and one currency, creates batch items, conditionally claims all selected payables, and writes the audit event in one transaction. A partial claim aborts the transaction.
+- Reconciliation stores actor, expected/actual amount, outcome, optional external reference/evidence/note, payable state changes and audit event transactionally. MATCHED requires exact amount and an external reference; VARIANCE requires a differing amount.
+- Matched reconciliation may post an internal ledger reclassification for qualifying operational payables, but does not initiate a bank transfer. An external reference is evidence of a reported transfer/reconciliation, not proof that Logistic Hub initiated it.
+
+**Governance gaps**
+1. Payable approval does not reject the payable's creator; the route has no reason field. This is inconsistent with adjustment approval's explicit maker-checker.
+2. Settlement-batch approval does not reject the batch creator and has no mandatory reason. The creator is not currently persisted as a first-class batch creator field in the service's create path; if policy requires independent approval, persist and enforce the maker identity rather than infer it from audit history.
+3. Batch reconciliation does not reject the batch creator/approver or require an independent actor. It also permits note omission for VARIANCE and DISPUTED outcomes. Require a meaningful reason and evidence policy for non-matched outcomes.
+4. Reconciliation can be repeated while status is RECONCILIATION_REQUIRED. Each attempt creates another reconciliation record. This may be intentional, but define whether a previous variance/dispute must be explicitly resolved and ensure repeated attempts cannot silently overwrite the audit interpretation.
+5. Current service tests are extremely thin: two tests cover batch total/item derivation and matched reconciliation exactness. There are no focused service tests in this file for payable approval, adjustment maker-checker, batch approval actor separation, duplicate/concurrent batch claims, variance/dispute evidence, audit rollback or reconciliation replay.
+
+#### 14.3 Support and operational cases
+
+**Route and audience**
+- Customer ticket creation/listing/message routes are authenticated and ownership-scoped in the service.
+- Admin/support queue, update and escalation routes deliberately share `ADMIN` and `SUPPORT`; this is a mixed-audience surface.
+- Operational-case queue and update routes are ADMIN-only today. Case assignment accepts an eligible ADMIN or SUPPORT user, but the authority to administer the case remains Admin-only.
+
+**Verified controls**
+- Ticket creation verifies linked parcel/ride booking ownership.
+- Ticket message reads hide INTERNAL messages from customers; message creation prevents customers from writing INTERNAL messages.
+- Message creation and audit are in one transaction.
+- Support escalation verifies the parcel booking belongs to the ticket customer, creates the operational case, links the ticket, and writes both audit events in one transaction.
+- Ticket status transitions are explicit; closed tickets cannot be changed; resolution/closure requires a resolution summary.
+- Operational cases enforce a strict lifecycle (OPEN → TRIAGED → IN_PROGRESS → RESOLVED → CLOSED), require a resolution summary, validate assignee role/status/email verification, and update plus audit in a Serializable transaction with bounded serialization retries.
+
+**Governance gaps**
+1. Support ticket assignment validates assignee role but does not validate ACTIVE status or email verification. This is weaker than operational-case assignment.
+2. Support ticket update accepts no independent mandatory reason for status, priority or assignment changes. The service places resolution text in the audit reason field; that is not a substitute for the operator's decision rationale.
+3. Operational-case update likewise has no separate reason field. Resolution is required for RESOLVED but priority/assignment/status changes can occur without a decision reason.
+4. Support queue access returns ticket subject/description and operational linkage to both ADMIN and SUPPORT. Sensitive attachments/evidence must remain separately permissioned; do not infer that SUPPORT queue access authorizes private driver documents, financial records or internal platform configuration.
+5. Support escalation is idempotent when the ticket already links to an existing case, but the current support service test file was not found at the guessed path during this pass. Confirm actual test inventory and mounted-route coverage before claiming full support regression coverage.
+
+#### 14.4 Integration client and credential governance
+
+**Route and audience**
+- The entire `/admin/integrations` router is authenticated ADMIN-only.
+- Generic integration shipment, packing evidence, webhook and quote routes are separate integration-facing routes and must not inherit the Admin router's permission policy.
+
+**Verified controls**
+- Client creation, scope changes, status changes, credential issue/revoke and billing-agreement create/status changes use repository transactions and write operational audit events within those transactions.
+- Client responses are allowlisted through `safeClient`; credential issuance stores a hash, returns the secret once, and does not return it in subsequent list responses.
+- Revoked clients cannot be reactivated; a new client must be registered.
+- Credentials can only be issued to active clients; billing agreements have versioned lifecycle checks and effective-window checks.
+- Credential and client status/scope changes carry a mandatory reason in validators and audit snapshots.
+
+**Governance gaps**
+1. No maker-checker is enforced for scope expansion, client activation, credential issuance/revocation or billing-agreement activation. These actions can materially expand external system authority. Decide which require independent approval, especially scope expansion and credential issuance.
+2. Credential revoke replay returns without a new audit event; this is reasonable for an idempotent no-op, but tests should explicitly prove no secret material is ever logged or included in audit snapshots.
+3. Billing-agreement version allocation reads MAX(version) then creates the next version inside a transaction, but the service-level audit did not establish a serializable isolation level or an explicit uniqueness-race retry. Verify database uniqueness constraints and concurrent create behavior.
+4. Existing service tests cover client creation, one-time secret issuance, revoked-client terminality and agreement version increments. They do not cover scope/status mutation reason enforcement, credential revocation audit, credential/client ownership consistency, active agreement sibling race, or transaction rollback of audit failures.
+
+#### 14.5 Custody and operational recovery
+
+**Route and audience**
+- Admin custody handover/intake/recovery lists, recovery initiation/cancellation, recovered-intake disposition, phone verification and hub operator governance are ADMIN-only.
+- Hub recovery receipt, hub operational reads, handovers and physical custody decisions are authenticated party/member workflows. The receiving hub operator—not Admin—confirms physical receipt; a releasing actor cannot confirm their own handover.
+- Hub operator self-service is scoped to active membership and exact hub IDs; manager staff administration is scoped to the caller's MANAGER membership.
+- These routes are mixed-audience operational workflows. Do not convert all custody paths into Admin-only permissions.
+
+**Verified controls**
+- Custody handover creation and confirmation use transaction-scoped checks, row locks and explicit party validation. The service rejects self-confirmation, validates active/verified parties and assignments, checks payment and lifecycle state, and writes audit events in the same transaction.
+- Rejected handovers create an operational case transactionally. Hub intake confirmation validates measured weight, optional complete dimensions, hub capacity, parcel category and exact package-attribution coverage.
+- Package-level custody interval events and partner earning assessments are created in the same transaction as the custody confirmation.
+- Admin hub recovery initiation requires a paid parcel assignment already in custody, an active safety hold linked to a matching active SAFETY_INCIDENT case, no active recovery/competing custody, and a selected active hub within the source leg's service zones. It locks leg then assignment and writes reasoned audit evidence.
+- Hub recovery receipt is performed by an active member of the selected hub, validates source assignment/hold/case state and capacity, and persists intake and recovery state transactionally.
+- Admin recovered-intake disposition requires a confirmed recovery intake and a paid IN_TRANSIT booking, locks leg/intake/capacity, checks there are no pending handovers or conflicting active intakes, and requires a reason. Continuation validates zones/hubs, route state, later legs and blocking operational cases before creating the next leg and approving the disposition.
+- Recovery cancellation is limited to pending, not-yet-received recovery and requires a reason. It does not release the original safety hold.
+- Hub operator membership/status/role/dispatch changes require reasons, are transactionally audited, protect the last active manager, and prevent self-service manager membership changes.
+
+**Governance gaps and boundary notes**
+1. Admin phone verification is a sensitive identity assertion. The route requires a reason and verification method, but current service behavior accepts a declared method; the audit did not find a separately enforced evidence artifact or independent reviewer. Define permitted evidence and review standards before assigning this to a broad operational bundle.
+2. Admin custody/recovery list routes expose detailed operational and evidence-linked records. Keep read permission separate from recovery mutation and sensitive evidence access.
+3. Recovery disposition is a consequential operational override but is not a financial action; it still needs a distinct operational intervention permission and mandatory reason.
+4. The generic custody workflow correctly preserves physical two-party receipt/handover. Admin must not be allowed to fabricate physical confirmation or bypass hub operator receipt.
+5. The custody service test file is substantial (over 1,300 lines) and covers party ownership, self-confirmation, package attribution, recovery eligibility, hub receipt, continuation, selected executor matching and safety-hold preservation. Mounted-app authorization and adversarial concurrency tests still need explicit confirmation.
+
+#### 14.6 Manual driver settlement — preserve as a separate operational financial action
+
+The previously audited manual settlement path records an externally completed driver payout; it does not call a payment provider or initiate a bank transfer. It marks the payout paid, stores the external payment reference, posts the corresponding ledger journal and writes an audit event in a database transaction. It must not be conflated with partner settlement-batch reconciliation or the dormant legacy Finance payout methods.
+
+Policy gates:
+- Give this action its own narrow permission, not generic booking mutation or general Finance read access.
+- Require an external payment reference and a mandatory reason/evidence record.
+- Decide maker-checker or a documented low-value exception; no independent approver was established in the prior source audit.
+- Add mounted-route and service tests for authorization, replay/conflict, ledger balancing, audit atomicity and duplicate external references.
+- UI wording must say “Record externally completed payout”, never “Pay driver” or “Initiate transfer”.
+
+#### 14.7 Cross-service policy decisions and priorities
+
+**P1 — before authorization migration**
+1. Enforce independent actors for refund review, payable approval and settlement-batch approval; define the exception policy for reconciliation and manual external payout recording.
+2. Separate Admin/support queue read, ticket mutation, case mutation and sensitive evidence access; validate active/verified support assignees.
+3. Preserve integration routes as a separate machine-identity surface; do not apply human Admin bundles to generic integration authentication.
+4. Preserve custody's two-party physical receipt and membership scope; separate Admin recovery authorization/disposition from hub receipt.
+5. Add explicit reason fields for refund review, payable/batch approval, settlement variance/dispute, support ticket changes and operational-case changes.
+6. Define sensitive evidence requirements for phone verification, settlement reconciliation and operational recovery.
+
+**P2 — high-impact governance**
+1. Maker-checker for integration scope expansion, credential issue and billing-agreement activation.
+2. Define approval and evidence thresholds by financial/operational risk rather than giving every mutation one generic ADMIN permission.
+3. Establish read-only vs mutation vs sensitive-evidence permission keys for Finance, Support, Integrations and Recovery.
+4. Persist maker identity for settlement batches if independent approval is required.
+
+**P3 — tests and verification**
+1. Expand partner-settlement tests beyond the current two tests to approval, actor separation, adjustments, concurrency, variance/dispute and audit rollback.
+2. Expand integration Admin tests to scope/status/revoke/audit and concurrent agreement versioning.
+3. Add mounted-app authorization tests for all mixed-audience support/custody/integration paths.
+4. Add service tests for reason enforcement and support assignee eligibility.
+5. Verify the manual settlement route and its exact test coverage in the final route-to-service-to-test inventory.
+
+#### 14.8 ADM-01A service-audit exit status update
+
+- [x] Trace Finance refund route, service, repository and provider reconciliation path.
+- [x] Trace partner payable, adjustment, settlement-batch creation/approval/reconciliation service and transaction boundaries.
+- [x] Trace Support ticket/message/escalation and operational-case services.
+- [x] Trace Integration Admin client, scope, credential and billing-agreement lifecycle.
+- [x] Trace custody handover, hub intake, Admin recovery authorization, hub receipt and recovery disposition.
+- [x] Inspect focused service test inventory for partner settlement, integration Admin, custody and operational cases.
+- [x] Record manual external payout as a separate previously audited operational financial action and preserve its boundary.
+- [ ] Verify manual settlement route/controller/service/repository and exact test file in the current mounted route tree.
+- [ ] Complete route-to-service-to-test and OpenAPI reconciliation for every Admin route.
+- [ ] Approve maker-checker, mandatory reason, sensitive-evidence and initial Admin bundle policies.
