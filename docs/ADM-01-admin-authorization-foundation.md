@@ -255,15 +255,16 @@ Proposed controlled bootstrap:
 
 This is a proposed controlled procedure; the exact operational identity of the bootstrap operator and evidence-retention policy must be agreed before implementation. If the platform cannot establish reliable step-up authentication/MFA, Owner governance mutations must remain disabled rather than pretending password re-entry alone is equivalent.
 
-### 6.2 Owner transfer and revocation
+### 6.2 Owner enrollment, transfer and revocation
 
 - No Owner may grant Owner status to themselves.
-- A transfer must be initiated by an existing Owner and confirmed by a different existing Owner (two-person control).
-- Transfer must be atomic: new Owner becomes active before old Owner loses Owner status, and the transaction must prevent a zero-Owner intermediate/final state.
+- To add a second Owner when only one exists, the current Owner initiates an invitation for an existing active, verified account; the target must independently accept and complete step-up verification. The two distinct people provide the two-person approval. A single Owner cannot silently create another Owner account.
+- Once at least two Owners exist, Owner transfer/revocation requires an initiating Owner and confirmation by a different Owner. The incoming Owner must also accept the transfer and complete step-up verification.
+- Transfer must be atomic: the incoming Owner becomes active before the outgoing Owner loses Owner status, and the transaction must prevent a zero-Owner intermediate/final state.
 - For a one-Owner deployment, use the controlled out-of-band recovery procedure; do not weaken normal transfer to permit self-promotion.
-- Owner revocation requires a second Owner or controlled out-of-band recovery.
+- Last-Owner removal is rejected in normal HTTP flows. Owner revocation requires another active Owner or controlled out-of-band recovery.
 - Last-Owner protection must be enforced in the database transaction, not only in the UI.
-- All Owner grants, transfers, revocations and recovery events are immutable and reasoned.
+- All Owner invitations, acceptances, grants, transfers, revocations and recovery events are immutable and reasoned.
 
 ### 6.3 Step-up authentication prerequisite
 
