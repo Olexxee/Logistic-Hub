@@ -85,7 +85,8 @@ function baseRepository(snapshot) {
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{
       id: "service-zone",
-      boundaryGeoJson: polygon(0, 0, 10, 10),
+      // Keep the operational zone wholly inside the canonical LGA (1..9).
+      boundaryGeoJson: polygon(2, 2, 8, 8),
       // Operational service-zone ownership must agree with the canonical
       // administrative identity resolved independently from the coordinates.
       state: { id: "canonical-state" },
