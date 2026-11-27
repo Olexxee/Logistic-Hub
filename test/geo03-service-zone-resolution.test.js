@@ -126,18 +126,23 @@ test("parcel booking persists server-resolved zone IDs and uses the resolved pic
   ];
   let saved;
   let pricedZone;
+  const repository = {
+    findByIdempotencyKey: async () => null,
+    findServiceableParcelZones: async () => zones,
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
+    findApplicablePricingRules: async zoneId => {
+      pricedZone = zoneId;
+      return [{ id: "pricing-1", serviceZoneId: zoneId, currency: "NGN", fixedConnectionFeeMinor: 100n, minimumDriverFareMinor: 200n, version: 1 }];
+    },
+    createWithEvent: async (_data, options) => {
+      const prepared = await options.prepare(repository);
+      saved = prepared.data;
+      return { ...prepared.data, parcelPackages: prepared.packages, id: "booking-1", createdAt: new Date(), updatedAt: new Date() };
+    },
+  };
   const service = createParcelBookingsService({
     clock: () => new Date("2026-11-09T12:00:00.000Z"),
-    repository: {
-      findByIdempotencyKey: async () => null,
-      findServiceableParcelZones: async () => zones,
-      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
-      findApplicablePricingRules: async zoneId => {
-        pricedZone = zoneId;
-        return [{ id: "pricing-1", serviceZoneId: zoneId, currency: "NGN", fixedConnectionFeeMinor: 100n, minimumDriverFareMinor: 200n, version: 1 }];
-      },
-      createWithEvent: async data => { saved = data; return { ...data, id: "booking-1", createdAt: new Date(), updatedAt: new Date() }; },
-    },
+    repository,
   });
   const result = await service.createDraft({
     senderId: "sender-1", idempotencyKey: "booking-create-geo03",
