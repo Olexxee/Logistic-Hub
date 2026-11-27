@@ -16,6 +16,12 @@ export function createParcelBookingsRepository({ prismaClient }) {
     findByIdempotencyKey(key) {
       return prismaClient.parcelBooking.findUnique({ where: { idempotencyKey: key }, include: { parcelPackages: { orderBy: { packageSequence: "asc" } } } });
     },
+    findByIdempotencyKeyForSender(key, senderId) {
+      return prismaClient.parcelBooking.findFirst({
+        where: { idempotencyKey: key, senderId },
+        include: { parcelPackages: { orderBy: { packageSequence: "asc" } } },
+      });
+    },
     findServiceableParcelZones(now) {
       return prismaClient.serviceZone.findMany({
         where: {
