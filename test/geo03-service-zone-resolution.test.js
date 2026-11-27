@@ -159,11 +159,12 @@ test("parcel booking persists server-resolved zone IDs and uses the resolved pic
 });
 
 test("parcel booking rejects a client zone hint that conflicts with coordinate resolution", async () => {
-  const service = createParcelBookingsService({ repository: {
+  const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [zone("authoritative-zone")],
     findApplicablePricingRules: async () => [],
-  } });
+  });
+  const service = createParcelBookingsService({ repository });
   await assert.rejects(() => service.createDraft({
     senderId: "sender-1", idempotencyKey: "booking-create-geo04",
     input: {
@@ -182,20 +183,17 @@ test("sender State and LGA assertions must match coordinate-resolved geography",
     { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: null },
   ];
   const lookups = [];
-  const service = createParcelBookingsService({ repository: {
+  const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => zones,
-      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findActiveLgaInState: async assertion => {
       lookups.push(assertion);
       return { id: assertion.lgaId, stateId: assertion.stateId };
     },
     findApplicablePricingRules: async () => [],
-    createWithEvent: async (_data, options) => {
-      const prepared = await options.prepare(base);
-      return { ...prepared.data, parcelPackages: prepared.packages, id: "booking-geo-assertions", createdAt: new Date(), updatedAt: new Date() };
-    },
-  } });
+  });
+  const service = createParcelBookingsService({ repository });
   const input = {
     pickupStateId: "state-a", pickupLgaId: "lga-a",
     destinationStateId: "state-b", destinationLgaId: "lga-b",
@@ -209,14 +207,14 @@ test("sender State and LGA assertions must match coordinate-resolved geography",
 });
 
 test("sender State/LGA assertions are still checked against canonical coordinate identity", async () => {
-  const base = {
+  const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: { id: "lga-a" } }],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findActiveLgaInState: async assertion => ({ id: assertion.lgaId, stateId: assertion.stateId }),
     findApplicablePricingRules: async () => [],
-  };
-  const service = createParcelBookingsService({ repository: base });
+  });
+  const service = createParcelBookingsService({ repository });
   const makeInput = (stateId, lgaId) => ({
     pickupStateId: stateId, pickupLgaId: lgaId, destinationStateId: stateId, destinationLgaId: lgaId,
     pickupAddress: "Test address", pickup: { latitude: 6.5, longitude: 3.5 },
@@ -228,12 +226,13 @@ test("sender State/LGA assertions are still checked against canonical coordinate
 });
 
 test("LGA-specific service zone must agree with the verified coordinate LGA", async () => {
-  const service = createParcelBookingsService({ repository: {
+  const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: { id: "lga-other" } }],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findApplicablePricingRules: async () => [],
-  } });
+  });
+  const service = createParcelBookingsService({ repository });
   const input = {
     pickupAddress: "Test address", pickup: { latitude: 6.5, longitude: 3.5 },
     destinationAddress: "Test address", destination: { latitude: 6.5, longitude: 3.5 },
@@ -248,7 +247,7 @@ test("parcel booking rejects an LGA zone polygon that extends beyond the canonic
     type: "Polygon",
     coordinates: [[[2.5, 5.5], [4.5, 5.5], [4.5, 7.5], [2.5, 7.5], [2.5, 5.5]]],
   };
-  const service = createParcelBookingsService({ repository: {
+  const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{
       ...zone("protruding-zone", protrudingBoundary),
@@ -257,7 +256,8 @@ test("parcel booking rejects an LGA zone polygon that extends beyond the canonic
     }],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findApplicablePricingRules: async () => [],
-  } });
+  });
+  const service = createParcelBookingsService({ repository });
   const input = {
     pickupAddress: "Ikeja", pickup: { latitude: 6.5, longitude: 3.5 },
     destinationAddress: "Ikeja", destination: { latitude: 6.5, longitude: 3.5 },
@@ -271,13 +271,14 @@ test("parcel booking rejects an LGA zone polygon that extends beyond the canonic
 });
 
 test("sender LGA must be an active Nigerian LGA belonging to the submitted State", async () => {
-  const service = createParcelBookingsService({ repository: {
+  const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: null }],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findActiveLgaInState: async () => null,
     findApplicablePricingRules: async () => [],
-  } });
+  });
+  const service = createParcelBookingsService({ repository });
   const input = {
     pickupStateId: "state-a", pickupLgaId: "lga-invalid",
     destinationStateId: "state-a", destinationLgaId: "lga-invalid",
