@@ -37,6 +37,8 @@ The platform coordinates the shipment lifecycle: booking, route and capacity che
 
 ## Administration implementation
 
+- [ADM-01 Admin Authorization Foundation](docs/ADM-01-admin-authorization-foundation.md) — source-backed design for ADMIN permission bundles, separate PLATFORM_OWNER governance, authorization freshness, bootstrap/transfer/recovery, route cutover and adversarial test gates. Design only; runtime authorization is not yet changed.
+
 - [Admin & Hub Management backend contract audit](docs/admin-hub-management-audit.md) — AH-0 source audit, API contracts, role taxonomy, authorization boundaries and implementation blockers.
 - [AH-5 Partner & Geography contract audit](docs/ah-5-contract-audit.md) — AH-5.0 source-verified partner, membership, agreement, rate-card, geography, service-zone and hub integration readiness.
 - [Nigeria geography reference data](docs/nigeria-geography-reference-data.md) — source attribution, 37 state-level units, 774 LGAs/Area Councils and the safe dry-run/apply seed workflow.
