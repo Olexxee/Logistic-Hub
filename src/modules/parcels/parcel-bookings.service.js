@@ -398,6 +398,10 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         throw error;
       }
     },
+    async getByIdempotencyKey({ idempotencyKey, senderId }) {
+      const booking = await db.findByIdempotencyKeyForSender(idempotencyKey, senderId);
+      return booking ? serializeBooking(booking) : null;
+    },
     async getVisibleBooking({ bookingId, user }) {
       const booking = await db.findById(bookingId);
       if (!booking) return null;
