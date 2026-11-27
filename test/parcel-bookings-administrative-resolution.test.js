@@ -86,10 +86,10 @@ function baseRepository(snapshot) {
     findServiceableParcelZones: async () => [{
       id: "service-zone",
       boundaryGeoJson: polygon(0, 0, 10, 10),
-      // Deliberately different: these operational fields are not
-      // administrative identity evidence.
-      state: { id: "operational-state" },
-      lga: { id: "operational-lga" },
+      // Operational service-zone ownership must agree with the canonical
+      // administrative identity resolved independently from the coordinates.
+      state: { id: "canonical-state" },
+      lga: { id: "canonical-lga" },
     }],
     findActiveLgaInState: async () => ({ id: "canonical-lga", stateId: "canonical-state" }),
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => snapshot,
