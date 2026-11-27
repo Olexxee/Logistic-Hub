@@ -67,6 +67,7 @@ export function createParcelBookingsController({ service, notifications, quoteSe
         senderId: req.user.id,
       });
       if (!booking) throw new NotFoundError("The parcel booking was not found.");
+      res.set("Cache-Control", "no-store");
       return res.status(200).json({ success: true, data: booking });
     },
     get: async (req, res) => {
