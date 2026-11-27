@@ -9,6 +9,22 @@ const zone = (id, boundaryGeoJson = { type: "Polygon", coordinates: [exterior] }
 
 const point = (longitude, latitude) => ({ longitude, latitude });
 
+function repositoryWithTransaction(methods, persist = false) {
+  const repository = { ...methods };
+  repository.createWithEvent = async (_data, { prepare }) => {
+    const prepared = await prepare(repository);
+    if (!persist) throw new Error("Unexpected booking persistence in validation test");
+    return {
+      ...prepared.data,
+      parcelPackages: prepared.packages,
+      id: "booking-geo-assertions",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+  };
+  return repository;
+}
+
 function administrativeSnapshot() {
   const dataset = {
     id: "verified-grid3-dataset",
@@ -192,7 +208,7 @@ test("sender State and LGA assertions must match coordinate-resolved geography",
       return { id: assertion.lgaId, stateId: assertion.stateId };
     },
     findApplicablePricingRules: async () => [],
-  });
+  }, true);
   const service = createParcelBookingsService({ repository });
   const input = {
     pickupStateId: "state-a", pickupLgaId: "lga-a",
