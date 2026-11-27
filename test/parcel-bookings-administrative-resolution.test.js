@@ -115,7 +115,7 @@ test("booking refuses selected State/LGA assertions until a verified boundary da
   );
 });
 
-test("booking validates coordinates against administrative polygons, not ServiceZone State/LGA labels", async () => {
+test("booking validates coordinates against administrative polygons and matching service-zone identity", async () => {
   const repository = baseRepository(verifiedSnapshot());
   const service = createParcelBookingsService({ repository });
   await assert.rejects(
