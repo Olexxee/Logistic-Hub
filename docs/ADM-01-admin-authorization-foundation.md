@@ -2,7 +2,7 @@
 
 **Workstream:** Admin Operations rebuild  
 **Phase:** ADM-01 — authorization architecture and migration design  
-**Status:** Design proposal for review; no application code or database schema changed  
+**Status:** Design proposal plus ADM-01A route-level audit in progress; no application code or database schema changed  
 **Source reviewed:** backend `main` on 27 November 2026, including Prisma identity/session models, auth middleware, login/refresh flow, workspace resolver, Admin user routes/service, audit model and the current Admin route inventory.
 
 ## 1. Decision baseline
@@ -336,7 +336,7 @@ The following must be resolved before ADM-01B/C:
 - [x] Approved identity/bundle/Owner separation translated into a backend architecture.
 - [x] Permission vocabulary and route-family mapping proposed.
 - [x] Bootstrap, transfer, recovery, rollout and test gates documented.
-- [ ] Complete mounted method/path inventory and service-level authorization map.
+- [ ] Complete mounted method/path inventory and service-level authorization map (route-family and primary Admin declarations inventoried; remaining shared/nested service and test tracing still open).
 - [ ] Step-up factor selected and threat model approved.
 - [ ] Financial maker-checker matrix approved.
 - [ ] Owner cardinality and initial ADMIN bundle assignments approved.
@@ -352,3 +352,102 @@ This phase changes documentation only. It does not:
 - alter any existing route guard;
 - deploy or change Render configuration;
 - merge any PR.
+
+
+## 12. ADM-01A — route-level authorization audit (27 November 2026)
+
+**Audit boundary:** source files on backend `main`, beginning with the actual `src/app.js` mount order and tracing the primary Admin route modules, nested routers and selected domain services. This is a source audit, not runtime proof of every route's behavior. The matrix below records the current role gates; it does not imply that the future permission middleware exists.
+
+### 12.1 Actual Admin route groups and current guards
+
+The following paths are relative to the `/api/v1` mount unless a longer prefix is shown. `ADMIN` means the current broad `requireRole("ADMIN")` gate. Nested routers inherit any parent `router.use(authMiddleware, adminMiddleware)` that executes before their mount.
+
+| Domain / source | Mounted method and path | Current gate | Intended capability |
+|---|---|---|---|
+| Admin user directory — `admin-users.routes.js` | GET `/admin/users` | ADMIN, but shadowed by earlier discovery route | people.read |
+| Admin user status — same | PATCH `/admin/users/:userId/status` | ADMIN | people.account_status |
+| Admin session revocation — same | POST `/admin/users/:userId/sessions/revoke-all` | ADMIN | people.session_revoke |
+| Discovery quote register — `discovery.routes.js` | GET `/admin/quotes` | ADMIN or SUPPORT | fulfilment.quotes.read; preserve SUPPORT scope |
+| Audit — `audit.routes.js` | GET `/admin/audit-events` | Router-wide ADMIN | audit.read |
+| Integrations — `integrations-admin.routes.js` | GET/POST `/admin/integrations/`; PATCH `/admin/integrations/:clientId/scopes`; PATCH `/:clientId/status`; POST `/:clientId/credentials`; POST `/credentials/:credentialId/revoke`; PATCH/POST `/:clientId/billing-agreements...` | Router-wide ADMIN | integrations.clients.read vs integrations.credentials.manage; split read and mutation guards |
+| Hub applications — `hub-applications.routes.js` | GET `/admin/hub-applications`; POST `/:applicationId/approve`; POST `/:applicationId/reject` | ADMIN on each route | network.hub_applications.review |
+| Geography — `geography.admin.routes.js` mounted at `/geography/admin` | GET/POST `/countries`; PATCH `/countries/:id`; PATCH `/countries/:id/status`; GET/POST `/states`; PATCH `/states/:id`; PATCH `/states/:id/status`; GET `/lgas`; GET `/lgas/:id/reference-boundary`; POST `/lgas`; PATCH `/lgas/:id`; DELETE `/lgas/:id` | Router-wide ADMIN | geography.read vs geography.manage; reference-boundary read must not imply geography mutation |
+| Service zones — `service-zones.routes.js` mounted at `/service-zones` | GET `/admin/route-pricing-options`; GET `/admin/readiness`; GET `/admin/diagnostics/canonical-boundaries`; GET/POST `/admin`; PATCH `/admin/:serviceZoneId`; PATCH `/admin/:serviceZoneId/status`; PUT `/admin/:serviceZoneId/availability` | ADMIN on each route | zones.read vs zones.manage |
+| Hub points — `hub-points.routes.js` mounted at `/hub-points` | GET/POST `/admin`; GET/POST `/admin/:hubPointId/operators`; PATCH `/admin/:hubPointId/operators/:memberId`; GET/PUT `/admin/:hubPointId/public-service`; PATCH `/admin/:hubPointId`; PATCH `/admin/:hubPointId/status`; PATCH `/admin/:hubPointId/operator-verification` | ADMIN on each route | hubs.read/manage and memberships.manage; separate read from mutation |
+| Driver administration — `drivers.admin.routes.js`, nested under `/drivers/admin` | GET `/drivers`; GET `/vehicles`; PATCH `/drivers/:driverProfileId/status`; GET `/drivers/:driverProfileId/audit` | Router-wide ADMIN | drivers.read vs drivers.status_manage |
+| Driver verification — `drivers.routes.js` | PATCH `/drivers/admin/:driverProfileId/verification`; PATCH `/drivers/admin/vehicles/:vehicleId/verification`; PUT `/drivers/admin/coverage` | ADMIN | drivers.verify / drivers.coverage_manage |
+| Driver capability review — `drivers.capabilities.routes.js` | GET `/drivers/admin/drivers/:driverProfileId/capabilities`; PATCH `/drivers/admin/drivers/:driverProfileId/capabilities/:capability`; GET `/drivers/admin/vehicles/:vehicleId/capabilities`; PATCH `/drivers/admin/vehicles/:vehicleId/capabilities/:capability` | ADMIN | drivers.read / drivers.verify |
+| Driver document review — `driver-documents.routes.js` | GET `/drivers/admin/documents`; PATCH `/drivers/admin/documents/:documentId/review`; GET `/drivers/admin/documents/:documentId/download` | ADMIN scoped to `/admin/documents` | evidence_read; review and private download need explicit audit and narrower access |
+| Assignment recovery — `assignments.routes.js` | GET `/assignments/admin/recoveries`; POST `/assignments/admin/:assignmentId/recoveries`; POST `/assignments/admin/recoveries/:recoveryId/cancel`; POST `/assignments/admin/recoveries/:recoveryId/release-exception`; GET `/assignments/admin/execution-holds`; POST `/assignments/admin/:assignmentId/execution-hold`; POST `/assignments/admin/:assignmentId/execution-hold/release` | ADMIN on each route | recovery.read/manage |
+| Execution readiness — `execution-readiness.routes.js` | GET `/admin/delivery-legs/:legId/execution-readiness`; POST `/admin/delivery-legs/:legId/execution-snapshot` | ADMIN on each route | fulfilment.execution_readiness |
+| Matching intervention — `delivery-leg-dispatch.routes.js` | POST `/admin/delivery-legs/:legId/request-matching` | ADMIN on route | fulfilment.assignment_intervene |
+| Operations overview — `operations-control.routes.js` | GET `/admin/operations/overview` | ADMIN on route | operations.overview.read |
+| Operational cases — `operational-cases.routes.js` | GET/PATCH `/admin/operational-cases` and `/:caseId` | Router-scoped ADMIN | operations.cases.read/manage |
+| Custody and hub recovery — `custody.routes.js` | GET `/admin/custody-handovers`; GET `/admin/hub-intakes`; GET `/admin/assignments/hub-recoveries`; POST `/admin/assignments/:assignmentId/hub-recoveries`; POST `/admin/hub-recoveries/:recoveryId/cancel`; POST `/admin/hub-intakes/:intakeRecordId/disposition`; PATCH `/admin/users/:userId/phone-verification`; GET/POST `/admin/hub-points/:hubPointId/operators`; PATCH `/admin/hub-points/:hubPointId/operators/:operatorId...` | ADMIN on each route | recovery.read/manage; phone verification and hub membership actions need explicit capability mapping |
+| Finance — `finance.routes.js` mounted at `/finance` | GET `/admin/refunds`; POST `/admin/refunds/:refundId/reconcile`; PATCH `/admin/refunds/:refundId`; GET `/admin/reconciliation` | ADMIN on each route | refunds.read/review and reconciliation.read |
+| Partner settlement — `partner-settlement.routes.js` | GET `/admin/partner-payables`; PATCH `/admin/partner-payables/:payableId/approve`; POST `/admin/partner-payables/:payableId/adjustments`; PATCH `/admin/partner-payable-adjustments/:adjustmentId/approve`; POST `/admin/transport-partners/:partnerId/settlement-batches`; GET `/admin/partner-settlement-batches`; PATCH `/admin/partner-settlement-batches/:batchId/approve`; POST `/admin/partner-settlement-batches/:batchId/reconcile` | ADMIN on each route | payables.read/approve and settlements.read/approve/reconcile |
+| Partner commercial — `partner-pricing.admin.routes.js`, nested under `/admin` | GET/POST/PATCH partner records; beneficiary-identity revisions; partner agreements; rate cards and rates; agreement activation/status; rate-card publication | Parent router applies auth + ADMIN before all nested routes | partners.read/manage, memberships.manage, commercial.manage, beneficiary_identity.manage |
+| Operational trip quote — nested `operational-trip-pricing.routes.js` | GET `/admin/parcel-bookings/:bookingId/operational-plan`; GET/POST `/admin/parcel-bookings/:bookingId/operational-quotes` | Inherited parent Admin middleware | fulfilment.bookings.read / fulfilment.quote_author |
+| Manual platform-managed execution and payout — nested `manual-operational-settlements.admin.routes.js` | GET `/admin/delivery-legs/:legId/manual-settlement`; PATCH `/admin/delivery-legs/:legId/platform-managed-status`; POST `/admin/delivery-legs/:legId/manual-settlement/settle` | Inherited parent Admin middleware | manual_payout.read/record and assignment intervention; status mutation may need operations permission |
+| Hub-service tariff — nested `hub-service-tariffs.admin.routes.js` | GET/POST agreement hub-service rate cards; GET rate card; POST rates/publish/retire | Parent Admin middleware plus nested middleware | commercial.manage |
+| Partner parcel quote authoring — `partner-pricing.routes.js` | POST `/admin/parcel-bookings/:bookingId/quotes` | Auth + ADMIN | fulfilment.quote_author |
+| Platform route pricing — `platform-route-pricing.routes.js` mounted at `/admin/platform-route-pricing` | GET/POST `/rates`; GET/POST `/availability`; PATCH `/rates/:rateId`; POST `/rates/:rateId/publish`; POST `/rates/:rateId/retire` | Router-wide ADMIN | pricing.route.manage |
+| Platform operational tariffs — `platform-operational-tariff.routes.js` mounted at `/admin/platform-operational-pricing` | GET/POST `/tariffs`; POST `/tariffs/:tariffId/publish`; POST `/tariffs/:tariffId/retire`; GET/POST `/availability` | Router-wide ADMIN | pricing.operational.manage |
+| Driver payout rules — `platform-driver-payout.routes.js` mounted at same prefix | GET/POST `/driver-payout-rules`; POST `/driver-payout-rules/:ruleId/publish`; POST `/driver-payout-rules/:ruleId/retire` | Router-wide ADMIN | finance.payout_rules.manage |
+
+### 12.2 Mixed-audience routes that must not be swept into Admin guards
+
+These routes are mounted in the same API application but are not Admin endpoints. Their access must remain based on authenticated identity, booking ownership, party membership or workflow role. They are listed because a careless router-wide permission middleware could break them or grant Admin access too broadly.
+
+- Parcel bookings: GET/POST `/parcel-bookings`, GET `/parcel-bookings/:bookingId`, quote create/list/accept/reject, tracking and delivery-leg reads. Router has `requireAuth`; service/controller must preserve sender ownership and role-aware listing.
+- Partner quote views: GET `/parcel-bookings/:bookingId/quotes` permits sender plus ADMIN/SUPPORT; the Admin permission design must not silently remove the existing SUPPORT read scope.
+- Customer quote acceptance/rejection remains sender-controlled; it is not an Admin operation.
+- Support tickets: customer create/list/messages plus Admin/Support GET/PATCH/escalate. Admin and SUPPORT currently share the same route guard; service checks ticket ownership and internal-note visibility.
+- Assignment and custody: driver/hub/partner/customer-party routes are not Admin capabilities. Custody service validates active party identity, booking/leg party membership, hub operator membership and partner membership. Admin intervention routes are separate.
+- Hub operations routes rely on service-level hub membership and manager-role checks; they are not equivalent to unrestricted Admin access.
+- Dispatch and ride dispatch use booking ownership/party/driver checks; only the explicit delivery-leg Admin matching route is an Admin intervention.
+- Public discovery routes for hubs/service zones and public geography are not Admin mutations.
+- Partner payable self-service route is membership-scoped and must remain distinct from Admin payable review.
+
+### 12.3 Confirmed defects and policy gaps
+
+1. **Admin user-directory route collision — confirmed.** `app.js` mounts `discoveryRouter` at `/api/v1` before `adminUsersRouter` at `/api/v1/admin/users`. Both define GET `/api/v1/admin/users`. The discovery handler runs first, accepts query `q` (not `search`), and shadows the dedicated directory controller. The frontend Admin users API sends `search`. The fix must make one router the sole owner of this GET route and add a mounted-app regression test using the frontend's exact query contract. The dedicated router's PATCH status and POST revoke-all routes remain separately mounted.
+2. **User privilege protection must expand before adding PLATFORM_OWNER.** Current `admin-users.service.js` blocks status changes and session revocation for ADMIN accounts only. A future PLATFORM_OWNER role must be protected from both operations, and Owner lifecycle must be governed by its own two-person/step-up workflow. This is a migration prerequisite.
+3. **Finance separation-of-duties is inconsistent.** Partner payable adjustment approval rejects the creator approving their own adjustment. Ordinary payable approval and settlement-batch approval do not show the same independent-actor rule in the inspected service path. The new permission bundle must not be treated as a substitute for explicit maker-checker policy.
+4. **Manual payout is an externally-completed-transfer record.** The route writes PAID state, payment reference, ledger entries and audit events in a transaction; it does not call a bank/payment provider. It has a mandatory reason and payment reference, but the reviewed route/service does not enforce a second approver. Keep it distinct from transfer initiation and decide whether maker-checker is required.
+5. **Private driver evidence needs a distinct authorization policy.** Driver document list/review/download is currently under broad ADMIN access. A generic drivers.read permission must not imply access to sensitive document downloads.
+6. **Read and write permissions are not separated in several modules.** Router-wide ADMIN middleware protects both reads and mutations for geography, hubs, integrations, partner commercial, tariffs and audit. The new policy must split exact methods/actions rather than simply mapping each router to one bundle key.
+7. **Support remains a shared ADMIN/SUPPORT surface.** Its service enforces ownership, internal-note visibility, state transitions, resolution requirements and eligible assignees. The future Admin permission must not accidentally give SUPPORT finance or other Admin capabilities.
+8. **Audit coverage is not equivalent to route authorization coverage.** Static inventory tests detect source changes but do not prove correct mounted middleware, object-level ownership, actor separation or immutable audit behavior for every mutation.
+
+### 12.4 Route-level migration rules
+
+- Apply the future capability guard at the exact Admin route or a router that contains only routes sharing that capability. Do not put a broad `requireAdminPermission` on mixed-audience prefixes such as `/api/v1`, `/api/v1/support`, `/api/v1/parcel-bookings`, `/api/v1/assignments`, `/api/v1/hub-points`, `/api/v1/drivers` or `/api/v1/finance`.
+- Where a router currently uses router-wide ADMIN, split it into read and mutation middleware or use per-route guards. Examples include geography, platform pricing, partner commercial, integrations, audit and driver documents.
+- A route's capability guard is only the first layer. Service-level checks for ownership, membership, lifecycle, evidence, actor separation and audit must remain.
+- PLATFORM_OWNER must not pass ADMIN guards by role implication. Owner governance endpoints are separate and do not inherit operational permissions.
+- No route migration is complete until a mounted Express test proves the exact route denies an ADMIN without its bundle, allows an ADMIN with the correct bundle, denies an unrelated bundle, and preserves non-Admin audience behavior where applicable.
+
+### 12.5 Remaining ADM-01A work
+
+The first pass has inspected the main Admin router families and the following service-level paths: custody party validation, support ownership/visibility and ticket workflow, partner payable adjustment separation, Admin user status/session protections, and manual operational settlement. Remaining work before marking the matrix complete:
+
+- Trace every Admin controller into its service/repository and classify read vs mutation, resource-level authorization, mandatory reason/evidence, transaction boundary and audit event.
+- Inspect the remaining nested Admin route files and all shared/mixed-audience routes that contain Admin exceptions.
+- Map each route to existing test files and identify missing mounted-app authorization tests.
+- Verify route collision behavior with a mounted-app integration test (not only source inspection).
+- Decide the maker-checker matrix for payable approvals, adjustment approvals, settlement-batch approvals/reconciliation and manual driver payout recording.
+- Reconcile the route matrix against OpenAPI operations and the static route inventory so no mounted Admin operation is omitted.
+
+### 12.6 ADM-01A exit status
+
+- [x] Confirm actual Express mount order in `src/app.js`.
+- [x] Inspect primary Admin route modules and nested route guards listed above.
+- [x] Identify mixed-audience routes and warn against broad prefix guards.
+- [x] Confirm Admin user-directory GET collision and frontend query-name mismatch from source.
+- [x] Confirm key financial and user-account protection gaps from service source.
+- [ ] Full controller/service/repository authorization and audit trace for every Admin mutation.
+- [ ] Complete test-file mapping and mounted-app authorization regression coverage.
+- [ ] Complete OpenAPI-to-mounted-route reconciliation.
+- [ ] Approve finance maker-checker matrix and sensitive-evidence access policy.
+
