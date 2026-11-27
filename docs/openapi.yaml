@@ -2130,6 +2130,40 @@ paths:
           description: Number of unread notifications marked read.
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /parcel-bookings/idempotency-recovery:
+    get:
+      tags: [Parcel bookings]
+      operationId: recoverParcelBookingByIdempotencyKey
+      summary: Recover a parcel draft created by the authenticated sender
+      description: |
+        Looks up a parcel booking using the Idempotency-Key from its original create
+        request. The key is accepted only in a request header, never in the URL.
+        Results are scoped to the authenticated sender. Missing and non-owned keys
+        return the same not-found response. This endpoint is read-only and does not
+        create, mutate, or replay a booking operation.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The sender-owned booking created by this idempotency key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    $ref: '#/components/schemas/ParcelBookingCreated'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /parcel-bookings:
     get:
       tags: [Parcel bookings]
