@@ -27,6 +27,7 @@ export const createHubPointAdminSchema = z.object({
   openingHours: openingHoursAdminSchema.nullable().optional(),
   acceptedParcelTypes: z.array(z.string().trim().min(1).max(60)).min(1).max(30).optional(),
   capacityConfig: capacityConfigAdminSchema.nullable().optional(),
+  reason: z.string().trim().min(5).max(1000),
 }).strict();
 
 const adminMutationReason = z.string().trim().min(5).max(1000);
@@ -49,6 +50,7 @@ export const hubOperatorVerificationSchema = z.object({
 }).strict();
 
 export const hubPublicServiceAdminSchema = z.object({
+  reason: z.string().trim().min(5).max(1000),
   isDiscoverable: z.boolean(),
   acceptsDropOff: z.boolean(),
   supportsCollection: z.boolean(),
