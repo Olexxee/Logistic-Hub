@@ -32,6 +32,18 @@ Added service tests assert:
 
 Existing successful approval by a distinct Admin remains covered.
 
+## Adopted platform/partner identity separation policy
+
+An account with global role `ADMIN` or `PLATFORM_OWNER` must not hold an active transport-partner membership. There are no exceptions through another administrator's approval.
+
+Enforcement is applied at both partner membership mutation and hub application boundaries:
+- partner membership creation/reactivation rejects platform administrator targets;
+- an existing conflicting membership may be deactivated for remediation, but cannot be retained, reactivated or role-changed;
+- hub application submission rejects platform administrator applicants;
+- hub application approval rechecks the applicant's current role before creating a hub or HubPointOperator manager membership, preventing role changes after submission from bypassing the policy.
+
+The `PLATFORM_OWNER` role is not currently present in the Prisma `UserRole` enum. The guard recognizes the future role value now, but introducing the role still requires its own schema/authentication/authorization design. Existing conflicting memberships must be inventoried and resolved through audited deactivation; no bulk destructive cleanup is included in this slice.
+
 ## Explicitly not solved in ADM-10A
 
 - Whether an ADMIN account may hold a partner `OWNER` membership when assigned by a different administrator. PR #342 now prevents an Admin from assigning or changing their own partner membership, but it does not prohibit cross-Admin assignment of an ADMIN account as partner OWNER.
