@@ -90,14 +90,6 @@ export function createDiscoveryService({ prismaClient, repository = createDiscov
       return { items: await repository.listUserHubMemberships(userId) };
     },
 
-    async searchUsers({ query, role, status, page, limit }) {
-      const result = await repository.searchUsers({ query, role, status, skip: (page - 1) * limit, take: limit });
-      return {
-        items: result.items,
-        pagination: { page, limit, total: result.total, totalPages: Math.ceil(result.total / limit) },
-      };
-    },
-
     async listAdminQuotes({ status, partnerId, bookingId, page, limit }) {
       const result = await repository.listAdminQuotes({ status, partnerId, bookingId, skip: (page - 1) * limit, take: limit });
       return {
