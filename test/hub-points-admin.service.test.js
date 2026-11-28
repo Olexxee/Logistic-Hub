@@ -222,7 +222,7 @@ test("an active hub cannot demote its last manager through operator upsert", asy
 test("partner ownership can be set at hub creation but cannot be changed through generic edits", () => {
   const create = createHubPointAdminSchema.safeParse({
     partnerId: "partner-1", serviceZoneId: "zone-1", name: "Partner Hub",
-    address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
+    reason: "Registering an approved partner hub", address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
   });
   assert.equal(create.success, true);
   assert.equal(updateHubPointAdminSchema.safeParse({ partnerId: "partner-2" }).success, false);
@@ -247,7 +247,7 @@ test("admin-created hubs without a partner are explicitly platform-operated", as
   const service = createHubPointsAdminService({ prismaClient, clock: () => new Date("2026-11-01T12:00:00.000Z") });
   const result = await service.create({
     serviceZoneId: "zone-1", name: "Platform Ikeja Hub",
-    address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
+    reason: "Registering a new platform-operated hub", address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
   }, "admin-1");
 
   assert.equal(result.partnerId, null);
@@ -269,7 +269,7 @@ test("admin-created partner hubs require an active, verified existing transport 
   const service = createHubPointsAdminService({ prismaClient });
   await assert.rejects(service.create({
     partnerId: "partner-1", serviceZoneId: "zone-1", name: "Partner Ikeja Hub",
-    address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
+    reason: "Registering a partner-operated hub", address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
   }, "admin-1"), { code: "PARTNER_NOT_OPERATIONAL", statusCode: 409 });
   assert.equal(hubCreateCalled, false);
 });
@@ -328,4 +328,45 @@ test("hub lifecycle transition writes its decision reason to the audit event", a
   assert.equal(auditData.reason, "Pausing this hub pending an operational review");
   assert.deepEqual(auditData.before, { status: "PENDING" });
   assert.deepEqual(auditData.after, { status: "SUSPENDED" });
+});
+
+
+test("hub creation records its reason atomically and never persists it as a hub field", async () => {
+  const zone = { id: "zone-1", isActive: true, state: { isActive: true, country: { isActive: true } } };
+  let createdData;
+  let auditData;
+  const tx = {
+    serviceZone: { findUnique: async () => zone },
+    hubPoint: { create: async ({ data }) => { createdData = data; return { id: "hub-reasoned", ...data }; } },
+    operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
+  };
+  const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
+  await service.create({
+    serviceZoneId: "zone-1", name: "New platform hub", address: "12 Allen Avenue, Ikeja",
+    latitude: 6.6, longitude: 3.35, reason: "Registering a new platform-operated hub",
+  }, "admin-1");
+  assert.equal(createdData.reason, undefined);
+  assert.equal(auditData.reason, "Registering a new platform-operated hub");
+  assert.equal(auditData.actorUserId, "admin-1");
+  assert.equal(auditData.action, "HUB_POINT_CREATED");
+});
+
+test("public-service configuration records its reason in the same transaction", async () => {
+  let upsertData;
+  let auditData;
+  const tx = {
+    hubPoint: { findUnique: async () => ({ id: "hub-1", publicServices: [] }) },
+    hubPublicService: { upsert: async ({ create }) => { upsertData = create; return { ...create }; } },
+    operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
+  };
+  const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
+  await service.updatePublicService("hub-1", {
+    isDiscoverable: true, acceptsDropOff: true, supportsCollection: false,
+    reason: "Enabling verified public drop-off at this hub",
+  }, "admin-1");
+  assert.equal(upsertData.reason, undefined);
+  assert.equal(auditData.reason, "Enabling verified public drop-off at this hub");
+  assert.equal(auditData.actorUserId, "admin-1");
+  assert.equal(auditData.action, "HUB_PUBLIC_SERVICE_UPDATED");
+  assert.deepEqual(auditData.before, { configured: false });
 });
