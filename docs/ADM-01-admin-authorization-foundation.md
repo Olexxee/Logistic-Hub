@@ -820,7 +820,25 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 - Separate hub-point read, lifecycle mutation, operator verification and hub-operator membership management permissions if risk-based bundles are adopted.
 - Require reasons for status, operational-detail, public-service/discoverability and operator-verification decisions; preserve two-party custody receipt as a hub-operator action, never an Admin simulation.
 
-#### 14.10 ADM-01A service-audit exit status update
+
+
+#### 14.10 Driver administration and private verification evidence — service audit extension
+
+**Admin driver/vehicle operations**
+- Admin driver directory, vehicle directory and driver audit reads are behind the nested ADMIN-only drivers Admin router.
+- Driver suspend/reinstate requires a reason. The service transaction updates suspension/reinstatement fields, forces the driver offline/unavailable and writes before/after operational audit in the same transaction.
+- Driver profile verification, vehicle verification and service-zone coverage mutations are ADMIN-only and require a reason. Driver/vehicle verification reviews write decision reasons through their service path.
+- Driver capability/vehicle capability Admin review routes are separately declared in the nested capabilities router and require ADMIN. Review payloads require a reason.
+- The driver Admin status service reads current state and then updates by ID inside a default-isolation transaction; it does not use a conditional update/CAS on the observed suspension state. Concurrent suspend/reinstate requests can race and produce conflicting or duplicate audit outcomes. Add a concurrency test and conditional transition update.
+- No focused drivers Admin route/service test file was located in this pass; the document-evidence service test exists, but that does not establish mounted Admin directory, verification, coverage or capability route behavior.
+
+**Private driver verification documents**
+- Driver applicants upload/list/download their own documents under authenticated DRIVER/CUSTOMER routes; Admin document list/review/download routes are behind an ADMIN guard.
+- Admin review requires a reason, validates pending-only review and expiry, then updates document status and writes an audit event transactionally.
+- Download verifies that the caller is ADMIN or the document owner's user, returns private bytes with no-store/nosniff headers, and writes a download audit event. The route currently treats every ADMIN as eligible for sensitive document download; it does not distinguish ordinary driver-directory access from private evidence access.
+- Permission design must separate driver directory read, driver/vehicle mutation, document review and private document evidence download. SUPPORT must not inherit private driver document access through a broad support or user-assistance bundle.
+
+#### 14.11 ADM-01A service-audit exit status update
 
 - [x] Trace Finance refund route, service, repository and provider reconciliation path.
 - [x] Trace partner payable, adjustment, settlement-batch creation/approval/reconciliation service and transaction boundaries.
@@ -833,6 +851,7 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 - [ ] Add mounted HTTP and concurrency tests for operational-trip and manual-settlement routes.
 - [ ] Add hub-application self-approval denial and concurrent approval tests.
 - [ ] Add hub-point lifecycle/reason/last-manager tests and align availability end-boundary semantics.
+- [ ] Add driver-admin conditional transition/concurrency tests and separate private driver-document read permission.
 - [ ] Resolve the GET /admin/users mount collision and add an app-level regression test.
 - [ ] Replace the route-contract scanner's middleware-blind and duplicate-collapsing logic; prove bidirectional route parity.
 - [ ] Complete route-to-service-to-test and OpenAPI reconciliation for every Admin route.
