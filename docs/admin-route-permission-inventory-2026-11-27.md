@@ -160,3 +160,37 @@ Required invariants:
 ### ADM-01 gate
 
 Before implementation, produce a complete route-to-permission matrix for mounted Admin reads and mutations; identify every legacy ADMIN-only route; decide trusted permission persistence and session/token refresh semantics; specify Owner bootstrap, transfer and recovery; and add route-level allow/deny tests. Do not rely on frontend permission hiding.
+
+## 8. Second confirmed route collision — customer parcel quote lifecycle
+
+The partner-pricing router and parcel-bookings router both declare the same four final method/path pairs:
+
+- POST /api/v1/parcel-bookings/:bookingId/quotes
+- GET /api/v1/parcel-bookings/:bookingId/quotes
+- POST /api/v1/parcel-bookings/:bookingId/quotes/:quoteId/accept
+- POST /api/v1/parcel-bookings/:bookingId/quotes/:quoteId/reject
+
+The partner-pricing router is mounted at /api/v1 before the parcel-bookings router is mounted at /api/v1/parcel-bookings with requireAuth middleware. Its handlers therefore win and the parcel-bookings controller handlers are shadowed.
+
+This is not harmless duplication:
+- Quote creation calls the same customer quote service in both routers.
+- Quote listing differs: partner-pricing allows sender plus ADMIN/SUPPORT and returns quote items only; parcel-bookings service returns sender-scoped items plus latestAssessment metadata. The first route omits the latest assessment.
+- Acceptance is implemented twice. The parcel customer quote service revalidates PLATFORM_OPERATIONAL_TARIFF assessment signatures/totals, platform route tariff versions/amounts and partner rate-card terms inside a Serializable transaction. The earlier partner-pricing route has explicit branches for PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD and ADMIN_OPERATIONAL_TRIP, but no PLATFORM_OPERATIONAL_TARIFF revalidation branch. Because it is mounted first, a customer can reach an acceptance handler that skips current operational tariff revalidation.
+- The earlier handler supports ADMIN_OPERATIONAL_TRIP acceptance, while the parcel service currently treats that source as unsupported. Neither path alone supports every quote source correctly. Consolidate the lifecycle into one service with explicit branches for PLATFORM_OPERATIONAL_TARIFF, PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD and ADMIN_OPERATIONAL_TRIP.
+- Booking status transitions differ between the two handlers. Define the expected transition per quote source before consolidation.
+- Rejection event behavior differs: the earlier route writes a booking event; the service method does not.
+
+**Severity: P1.** This affects the live customer quote lifecycle and can permit acceptance of a stale operational tariff. Add mounted src/app.js tests proving route ownership, sender/admin/support access boundaries, latestAssessment response, all supported quote-source branches, stale-tariff rejection, replay and booking-event audit behavior.
+
+## 9. Route-contract and inventory test limitations
+
+The current scripts/test suite do not establish complete mounted API parity or collision-free routing:
+
+1. scripts/validate-route-contract.js checks mounted → documented only. It does not prove every OpenAPI operation marked implemented is mounted.
+2. Its app.use parser captures only the first argument after the mount prefix. For app.use("/api/v1/maps", requireAuth, mapsRouter) and app.use("/api/v1/parcel-bookings", requireAuth, parcelBookingsRouter), it resolves requireAuth rather than the router module and does not traverse those mounted routers.
+3. It stores actual method/path pairs in a Set, which collapses duplicate declarations. It cannot report either GET /admin/users or the four parcel quote route collisions.
+4. Its nested-router parser supports a narrow literal-prefix pattern and does not prove inherited middleware order or authorization.
+5. test/admin-route-permission-inventory.test.js detects files with explicit /admin path literals or ADMIN guard declarations. Nested child routers that inherit an ADMIN guard from a parent but contain neither marker are not independently inventoried. This excludes operational-trip-pricing.routes.js and manual-operational-settlements.admin.routes.js even though their routes are mounted under the guarded partner-pricing Admin router.
+6. The source-level inventory allow-list includes src/modules/payments/financial.routes.js as a legacy disabled module; this is intentional for change detection, not proof that its routes are mounted. Preserve the explicit unmounted status.
+
+A future validator should resolve all app mounts with middleware argument lists, recursively resolve nested routers, retain duplicate declarations with their mount chain and middleware chain, normalize route parameters, compare both directions, and require every implemented OpenAPI operation to map to exactly one mounted method/path. Separately mounted support OpenAPI must be explicitly modeled. A green api:validate result must not be described as full parity until this is implemented and tested.
