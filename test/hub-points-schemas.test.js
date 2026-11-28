@@ -25,12 +25,13 @@ test("nearby hub query requires paired valid coordinates and bounds the radius",
   assert.equal(listHubPointsQuerySchema.safeParse({ ...base, cursor: Buffer.from(JSON.stringify({ v: 1, distanceMeters: 10, id: "hub-1" })).toString("base64url") }).success, false);
 });
 
-test("public parcel service configuration requires explicit customer actions", () => {
-  const valid = { isDiscoverable: true, acceptsDropOff: true, supportsCollection: false };
+test("public parcel service configuration requires an audit reason and explicit customer actions", () => {
+  assert.equal(hubPublicServiceAdminSchema.safeParse({ isDiscoverable: false, acceptsDropOff: false, supportsCollection: false }).success, false);
+  const valid = { reason: "Enabling verified public drop-off at this hub", isDiscoverable: true, acceptsDropOff: true, supportsCollection: false };
   assert.equal(hubPublicServiceAdminSchema.safeParse(valid).success, true);
   assert.equal(hubPublicServiceAdminSchema.safeParse({ ...valid, acceptsDropOff: false }).success, false);
   assert.equal(hubPublicServiceAdminSchema.safeParse({ ...valid, unavailableFrom: "2026-11-18T10:00:00.000Z", unavailableUntil: "2026-11-18T09:00:00.000Z" }).success, false);
-  assert.equal(hubPublicServiceAdminSchema.safeParse({ isDiscoverable: false, acceptsDropOff: false, supportsCollection: false }).success, true);
+  assert.equal(hubPublicServiceAdminSchema.safeParse({ reason: "Disabling all public parcel services", isDiscoverable: false, acceptsDropOff: false, supportsCollection: false }).success, true);
 });
 
 
