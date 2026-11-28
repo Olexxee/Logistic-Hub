@@ -89,11 +89,18 @@ export function createPartnerExecutionRepository({ prismaClient }) {
       ]).then(([items, total]) => ({ items, total }));
     },
     findMembership(partnerId, userId, tx = prismaClient) {
-      return tx.transportPartnerMember.findUnique({ where: { partnerId_userId: { partnerId, userId } } });
+      return tx.transportPartnerMember.findUnique({
+        where: { partnerId_userId: { partnerId, userId } },
+        include: { user: { select: { role: true } } },
+      });
     },
     findMembershipsForUser(userId, tx = prismaClient) {
       return tx.transportPartnerMember.findMany({
-        where: { userId, isActive: true, partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } },
+        where: {
+          userId, isActive: true,
+          user: { role: { notIn: ["ADMIN", "PLATFORM_OWNER"] } },
+          partner: { status: "ACTIVE", verificationStatus: "VERIFIED" },
+        },
         select: { partnerId: true },
       });
     },
