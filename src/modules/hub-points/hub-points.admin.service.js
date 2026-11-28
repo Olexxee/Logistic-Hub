@@ -141,15 +141,30 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         if (current.status === "ACTIVE" && data.serviceZoneId) {
           throw conflict("ACTIVE_HUB_ZONE_IMMUTABLE", "Suspend a hub before changing its service zone.");
         }
+        let targetZone = current.serviceZone;
         if (data.serviceZoneId) {
-          const zone = await tx.serviceZone.findUnique({
+          targetZone = await tx.serviceZone.findUnique({
             where: { id: data.serviceZoneId }, include: { state: { include: { country: true } } },
           });
-          if (!zone || !zone.isActive || !zone.state?.isActive || !zone.state.country?.isActive) {
+          if (!targetZone || !targetZone.isActive || !targetZone.state?.isActive || !targetZone.state.country?.isActive) {
             throw conflict("SERVICE_ZONE_INACTIVE", "The selected service zone and its parent geography must be active.");
           }
         }
         const next = { ...current, ...data };
+        const coordinatesChanged = data.latitude !== undefined || data.longitude !== undefined;
+        const serviceZoneChanged = Boolean(data.serviceZoneId && data.serviceZoneId !== current.serviceZoneId);
+        if (coordinatesChanged || serviceZoneChanged) {
+          const boundary = validateServiceZoneBoundary(targetZone?.boundaryGeoJson);
+          if (!boundary.valid) {
+            throw conflict("HUB_SERVICE_ZONE_BOUNDARY_INVALID", "Hub coordinates must be associated with a service zone that has a valid configured boundary.");
+          }
+          const location = classifyPointInValidatedServiceZoneBoundary(
+            targetZone.boundaryGeoJson, [next.longitude, next.latitude],
+          );
+          if (location !== "inside" && location !== "boundary") {
+            throw conflict("HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", "Hub coordinates must fall inside the selected service-zone boundary.");
+          }
+        }
         if (current.status === "ACTIVE" && !hasOperationalDetails(next)) {
           throw conflict("HUB_OPERATIONAL_DETAILS_REQUIRED", "An active hub must retain operator contact details, valid opening hours, accepted parcel types, and a valid capacity configuration.");
         }
