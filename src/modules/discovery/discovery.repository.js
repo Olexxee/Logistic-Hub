@@ -59,26 +59,6 @@ export function createDiscoveryRepository(prismaClient) {
       });
     },
 
-    async searchUsers({ query, role, status, skip, take }) {
-      const where = {
-        ...(role ? { role } : {}),
-        ...(status ? { status } : {}),
-        ...(query ? { OR: [
-          { fullName: { contains: query, mode: "insensitive" } },
-          { email: { contains: query, mode: "insensitive" } },
-          { phone: { contains: query } },
-        ] } : {}),
-      };
-      const [items, total] = await Promise.all([
-        prismaClient.user.findMany({
-          where, skip, take, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          select: { id: true, fullName: true, email: true, phone: true, role: true, status: true, emailVerifiedAt: true, phoneVerifiedAt: true, createdAt: true },
-        }),
-        prismaClient.user.count({ where }),
-      ]);
-      return { items, total };
-    },
-
     async listAdminQuotes({ status, partnerId, bookingId, skip, take }) {
       const where = {
         ...(status ? { status } : {}),

@@ -12,6 +12,7 @@ export function createAdminUsersRepository({ prismaClient }) {
         ...(search ? { OR: [
           { fullName: { contains: search, mode: "insensitive" } },
           { email: { contains: search, mode: "insensitive" } },
+          { phone: { contains: search } },
         ] } : {}),
       };
       return prismaClient.user.findMany({
@@ -19,7 +20,7 @@ export function createAdminUsersRepository({ prismaClient }) {
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
         take,
-        select: { id: true, fullName: true, email: true, role: true, status: true, emailVerifiedAt: true, createdAt: true },
+        select: { id: true, fullName: true, email: true, phone: true, role: true, status: true, emailVerifiedAt: true, phoneVerifiedAt: true, createdAt: true },
       });
     },
     countUsers({ search, role, status }) {
@@ -29,6 +30,7 @@ export function createAdminUsersRepository({ prismaClient }) {
         ...(search ? { OR: [
           { fullName: { contains: search, mode: "insensitive" } },
           { email: { contains: search, mode: "insensitive" } },
+          { phone: { contains: search } },
         ] } : {}),
       };
       return prismaClient.user.count({ where });
