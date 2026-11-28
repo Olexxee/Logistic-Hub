@@ -117,7 +117,7 @@ test("admin account actions require a reason", async () => {
 
 
 test("admin can search the user directory with bounded pagination", async () => {
-  const { prismaClient } = makePrisma();
+  const { prismaClient, state } = makePrisma();
   await withServer(createApp(prismaClient), async base => {
     const response = await fetch(`${base}/api/v1/admin/users?search=Test&page=1&limit=10`, {
       headers: { "x-user-role": "ADMIN" },
