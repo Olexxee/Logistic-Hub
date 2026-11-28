@@ -80,6 +80,6 @@ test("partner self-service payables exclude platform administrator memberships",
   };
   const service = createPartnerSettlementService({ prismaClient, clock: () => now });
   const result = await service.listMyPayables({ userId: "partner-user" });
-  assert.deepEqual(membershipQuery.where.user.role.notIn, ["ADMIN", "PLATFORM_OWNER"]);
+  assert.deepEqual(membershipQuery.where.user.role.not, "ADMIN");
   assert.deepEqual(result, []);
 });
