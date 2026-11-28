@@ -13,7 +13,7 @@ export function createParcelBookingsController({ service, notifications, quoteSe
       return res.status(result.quote ? 201 : 200).json({ success: true, data: result });
     },
     listQuotes: async (req, res) => {
-      const result = await quoteService.listQuotes({ bookingId: req.validated.params.bookingId, userId: req.user.id });
+      const result = await quoteService.listQuotes({ bookingId: req.validated.params.bookingId, userId: req.user.id, role: req.user.role });
       if (result.notFound || result.forbidden) throw new NotFoundError("The parcel booking was not found.");
       return res.status(200).json({ success: true, data: result });
     },
