@@ -457,3 +457,13 @@ test("hub service-zone reassignment validates the existing coordinates against t
   }, "admin-1"), { code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409 });
   assert.equal(updateCalled, false);
 });
+
+
+test("hub activation requires at least one configured operating time window", async () => {
+  const hub = readyHub();
+  hub.openingHours = Object.fromEntries(["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"].map(day => [day, []]));
+  const service = createHubPointsAdminService({ prismaClient: prismaFor(hub) });
+  await assert.rejects(service.setStatus(
+    "hub-1", "ACTIVE", "admin-1", "Attempting activation with no published operating hours",
+  ), { code: "HUB_OPERATIONAL_DETAILS_REQUIRED", statusCode: 409 });
+});
