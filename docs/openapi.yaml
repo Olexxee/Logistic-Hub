@@ -1486,6 +1486,7 @@ paths:
               additionalProperties: false
               required: [partnerId, serviceZoneId, name, address, latitude, longitude, operatorName, operatorPhone, openingHours, acceptedParcelTypes, capacityConfig]
               properties:
+                reason: { type: string, minLength: 5, maxLength: 1000 }
                 partnerId: { type: string, minLength: 1, maxLength: 128 }
                 serviceZoneId: { type: string, minLength: 1, maxLength: 128 }
                 name: { type: string, minLength: 2, maxLength: 120 }
@@ -1822,8 +1823,9 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [isDiscoverable, acceptsDropOff, supportsCollection]
+              required: [isDiscoverable, acceptsDropOff, supportsCollection, reason]
               properties:
+                reason: { type: string, minLength: 5, maxLength: 1000 }
                 isDiscoverable: { type: boolean, default: false }
                 acceptsDropOff: { type: boolean, default: false }
                 supportsCollection: { type: boolean, default: false }
@@ -1865,7 +1867,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [serviceZoneId, name, address, latitude, longitude]
+              required: [serviceZoneId, name, address, latitude, longitude, reason]
               properties:
                 partnerId: { type: string, minLength: 1, maxLength: 128, description: Optional existing active, verified transport partner; omit for a platform-operated hub. }
                 serviceZoneId: { type: string }
