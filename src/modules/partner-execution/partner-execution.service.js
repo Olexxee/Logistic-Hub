@@ -131,15 +131,18 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         if (!member) return { notFound: true };
         // Membership role and status are target-account controls; the actor cannot change their own.
         if (member.userId === actorUserId) return { blocker: "PARTNER_MEMBER_SELF_MANAGEMENT_PROHIBITED" };
-        const partner = await repository.findPartner(partnerId, tx);
-        if (partner?.status === "CLOSED") return { blocker: "PARTNER_CLOSED" };
         const nextIsActive = isActive ?? member.isActive;
         const nextRole = role ?? member.role;
         const memberUser = await tx.user.findUnique({
           where: { id: member.userId }, select: { role: true, status: true, emailVerifiedAt: true },
         });
-        if (isPlatformAdministratorRole(memberUser?.role) && (nextIsActive || nextRole !== member.role)) {
+        const isPlatformAdministrator = isPlatformAdministratorRole(memberUser?.role);
+        if (isPlatformAdministrator && (nextIsActive || nextRole !== member.role)) {
           return { blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" };
+        }
+        const partner = await repository.findPartner(partnerId, tx);
+        if (partner?.status === "CLOSED" && !(isPlatformAdministrator && !nextIsActive && nextRole === member.role)) {
+          return { blocker: "PARTNER_CLOSED" };
         }
         if (member.isActive === nextIsActive && member.role === nextRole) return { member, unchanged: true };
         if (!member.isActive && nextIsActive) {
@@ -156,7 +159,7 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         }
         const removesEligibleOwner = member.isActive && member.role === "OWNER" &&
           (!nextIsActive || nextRole !== "OWNER");
-        if (partner?.status === "ACTIVE" && removesEligibleOwner) {
+        if (partner?.status === "ACTIVE" && removesEligibleOwner && !isPlatformAdministrator) {
           if (memberUser?.status === "ACTIVE" && memberUser.emailVerifiedAt) {
             const otherOwners = await tx.transportPartnerMember.count({
               where: { partnerId, isActive: true, role: "OWNER", id: { not: member.id }, user: { status: "ACTIVE", emailVerifiedAt: { not: null } } },
