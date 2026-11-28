@@ -37,14 +37,19 @@ function samePackages(left, right) {
       && pkg.widthMm === right[index].widthMm
       && pkg.heightMm === right[index].heightMm);
 }
+function stableSnapshotValue(value) {
+  if (Array.isArray(value)) return value.map(stableSnapshotValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, stableSnapshotValue(value[key])]));
+  }
+  return value;
+}
 function sameRoute(a, b) {
-  return a.routeMode === b.routeMode && a.originHub?.id === b.originHub?.id
-    && a.destinationHub?.id === b.destinationHub?.id && a.legs.length === b.legs.length
-    && a.legs.every((leg, i) => leg.sequence === b.legs[i].sequence && leg.type === b.legs[i].type
-      && leg.originServiceZoneId === b.legs[i].originServiceZoneId
-      && leg.destinationServiceZoneId === b.legs[i].destinationServiceZoneId
-      && leg.originHubPointId === b.legs[i].originHubPointId
-      && leg.destinationHubPointId === b.legs[i].destinationHubPointId);
+  if (!a || !b) return false;
+  // Compare the complete persisted route contract, including endpoint coordinates and
+  // every leg's coordinates. Key sorting is required because Prisma JSONB does not
+  // guarantee object-key insertion order after persistence.
+  return JSON.stringify(stableSnapshotValue(a)) === JSON.stringify(stableSnapshotValue(b));
 }
 const sum = values => values.reduce((total, value) => total + BigInt(value), 0n);
 async function activeZones(tx, booking, now) {
