@@ -315,11 +315,16 @@ test("platform administrator partner memberships cannot be activated or have the
       };
       const prismaClient = { $transaction: async callback => callback(tx) };
       const service = createPartnerExecutionService({ prismaClient });
-      const result = await service.setMemberStatus({
+      const activation = await service.setMemberStatus({
         partnerId: "partner-1", memberId: "member-1", isActive: true,
         reason: "Prohibited membership activation", actorUserId: "different-admin",
       });
-      assert.deepEqual(result, { blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" });
+      const roleChange = await service.setMemberStatus({
+        partnerId: "partner-1", memberId: "member-1", role: "OPERATIONS",
+        reason: "Prohibited membership role change", actorUserId: "different-admin",
+      });
+      assert.deepEqual(activation, { blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" });
+      assert.deepEqual(roleChange, { blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" });
       assert.equal(updateCalls, 0);
       assert.equal(auditCalls, 0);
     });
