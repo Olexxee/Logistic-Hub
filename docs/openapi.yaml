@@ -1855,7 +1855,7 @@ paths:
       tags: [Admin]
       operationId: createAdminHubPoint
       summary: Register a pending hub point
-      description: Hub activation is blocked until operator contact, seven-day opening hours, accepted parcel types, capacity and active parcel service availability are configured.
+      description: Coordinates must lie inside the selected service-zone boundary. Hub activation is blocked until operator contact, seven-day opening hours, accepted parcel types, capacity and active parcel service availability are configured.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
