@@ -19,10 +19,10 @@ function isPlatformAdministratorRole(role) {
   return role === "ADMIN" || role === "PLATFORM_OWNER";
 }
 
-function forbidden(message = "You are not an active member of this transport partner.") {
+function forbidden(message = "You are not an active member of this transport partner.", code = "PARTNER_MEMBERSHIP_REQUIRED") {
   const error = new Error(message);
   error.statusCode = 403;
-  error.code = "PARTNER_MEMBERSHIP_REQUIRED";
+  error.code = code;
   return error;
 }
 
@@ -46,6 +46,9 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
 
   async function requirePartnerMembership(tx, partnerId, userId) {
     const membership = await repository.findMembership(partnerId, userId, tx);
+    if (isPlatformAdministratorRole(membership?.user?.role)) {
+      throw forbidden("Platform administrator accounts cannot use partner memberships.", "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED");
+    }
     if (!membership?.isActive) throw forbidden();
     const partner = await repository.findPartner(partnerId, tx);
     if (!partner || partner.status !== "ACTIVE" || partner.verificationStatus !== "VERIFIED") {
