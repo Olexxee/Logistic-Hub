@@ -16,6 +16,7 @@ function hasOperationalDetails(hub) {
     hub.operatorVerificationStatus === "VERIFIED" &&
     Array.isArray(hub.acceptedParcelTypes) && hub.acceptedParcelTypes.length > 0 &&
     openingHoursAdminSchema.safeParse(hub.openingHours).success &&
+    Object.values(hub.openingHours ?? {}).some(day => Array.isArray(day) && day.length > 0) &&
     capacityConfigAdminSchema.safeParse(hub.capacityConfig).success);
 }
 
