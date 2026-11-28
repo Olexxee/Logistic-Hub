@@ -16,6 +16,7 @@ export const capacityConfigAdminSchema = z.object({
 }).strict();
 
 export const createHubPointAdminSchema = z.object({
+  reason: adminMutationReason,
   partnerId: z.string().trim().min(1).max(128).optional(),
   serviceZoneId: z.string().trim().min(1).max(128),
   name: z.string().trim().min(2).max(120),
@@ -49,6 +50,7 @@ export const hubOperatorVerificationSchema = z.object({
 }).strict();
 
 export const hubPublicServiceAdminSchema = z.object({
+  reason: adminMutationReason,
   isDiscoverable: z.boolean(),
   acceptsDropOff: z.boolean(),
   supportsCollection: z.boolean(),
