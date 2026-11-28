@@ -2,7 +2,23 @@
 
 ## Status
 
-Phase 1 contract definition for customer-visible delivery options. This document is intentionally explicit about what the current implementation does and what must change before the UI can present a choice. It does not claim that multi-option selection is implemented.
+DO-01 is partially implemented on this branch. A single END_TO_END assessment can now persist every complete eligible partner rate-card candidate as a sibling quote option. The current route planner still selects one route topology per assessment, so cross-mode comparison (LOCAL_DIRECT versus END_TO_END versus HUB_ASSISTED) is not implemented yet. This is an incremental backend slice, not a completed customer option picker.
+
+### Implemented in this slice
+- Added nullable `ShipmentQuote.assessmentGroupId` and a supporting index.
+- Each quote assessment gets one opaque group ID; each candidate remains an independently addressable quote ID.
+- Existing offered quotes are superseded immediately after the booking is conditionally locked for reassessment, including when the new assessment is unavailable or produces no candidates. The transition and assessment persistence share one serializable transaction.
+- Every eligible partner rate-card candidate is persisted with a unique booking-scoped quote version.
+- The quote response includes `assessmentGroupId` and `options[]`; `quote` remains as a temporary first-option compatibility alias.
+- Customer quote views expose safe route mode and option title, not partner identity or internal snapshots.
+- Acceptance revalidation locates the exact selected partner candidate instead of blindly revalidating the cheapest candidate, then supersedes its unselected siblings in the same transaction.
+- An assessment with no eligible candidates is persisted as `UNAVAILABLE` with reason `NO_ELIGIBLE_OPTIONS`; it returns an empty `options` array and no quote.
+- Added a focused persistence test for a two-candidate partner assessment.
+
+### Not yet implemented
+- Enumerating multiple route topologies in one assessment.
+- Customer selection UX and an explicit selected-option request contract beyond the existing quote ID acceptance route.
+- Concurrent acceptance race coverage and full API-level tests.
 
 ## Current backend behaviour (audited on 2026-11-26)
 
@@ -10,7 +26,7 @@ Phase 1 contract definition for customer-visible delivery options. This document
 - The quote service resolves one delivery route through `resolveDeliveryRoute`.
 - The route planner currently chooses one topology: `LOCAL_DIRECT`, `END_TO_END`, or `HUB_ASSISTED`.
 - For platform-operated local routes, tariff assessment returns a single platform-rate option.
-- For contracted end-to-end routes, `assessEndToEndPartnerRates` can return multiple rate-card candidates, but the customer quote service currently persists only `result.options[0]`.
+- For contracted end-to-end routes, `assessEndToEndPartnerRates` returns multiple complete rate-card candidates; this branch now persists each candidate as a sibling quote within one assessment group.
 - For hub-assisted routes, the service assesses a complete operational tariff plan separately. The quote is not dispatch-ready merely because it is priced; its execution readiness remains distinct.
 - Quote acceptance re-resolves and compares the route snapshot, revalidates the relevant tariff/rate snapshot, accepts one quote, and creates the delivery legs transactionally.
 - The customer currently has no explicit request field to choose a delivery mode or partner, and no response representing a set of alternative delivery options.
@@ -66,7 +82,7 @@ Customers select a delivery option, not individual legs, hubs, partner assignmen
 ## Persistence and API design constraints
 
 - Prefer one booking-scoped quote-assessment operation that returns multiple independently identified options; do not create one draft booking per route alternative.
-- The current `ShipmentQuote` model and its version/status lifecycle must be inspected before implementing sibling quote persistence. The current service assumes one latest offered quote and supersedes all offered quotes before creating the next one; this must be redesigned deliberately rather than bypassed.
+- `ShipmentQuote.assessmentGroupId` groups sibling candidates from one assessment. Booking-scoped quote versions remain unique. A new assessment supersedes outstanding offers from older assessment groups; accepting one option supersedes the other offers in its group.
 - Ensure a database constraint or transaction-level invariant prevents accepting more than one option for a booking.
 - Store the route mode and full route snapshot on each option. Acceptance must use the selected option's pinned snapshot.
 - Use integer minor units / BigInt internally and strings at API boundaries.
@@ -75,13 +91,17 @@ Customers select a delivery option, not individual legs, hubs, partner assignmen
 ## Implementation sequence
 
 ### DO-01 — Quote option domain and persistence
-- Inspect `ShipmentQuote` schema constraints, quote versioning, idempotency model, and existing tests.
-- Introduce a booking-scoped option assessment result with multiple candidates.
-- Persist sibling offered options safely without accidentally superseding candidates from the same assessment.
-- Add tests for multiple partner cards, no candidate, ambiguous platform tariff, incomplete hub pricing, and ownership.
+- [x] Inspect `ShipmentQuote` schema constraints, quote versioning and existing lifecycle tests.
+- [x] Add a booking-scoped assessment group and persist multiple complete partner-rate candidates.
+- [x] Keep sibling options offered together and supersede older assessment groups.
+- [x] Revalidate the exact selected partner candidate during acceptance.
+- [x] Add a focused test for persistence of two candidates in one group.
+- [x] Add service-level tests for no eligible rates, empty candidate sets, and acceptance/supersession of a non-first candidate.
+- [ ] Add ownership and concurrent acceptance race coverage.
+- [ ] Run focused and full backend tests locally.
 
-### DO-02 — Explicit option selection and acceptance
-- Accept only a selected quote/option ID.
+### DO-02 — Route topology enumeration and explicit option selection
+- Enumerate every independently feasible route topology in one assessment (without trusting client-supplied modes).\n- Accept only a selected quote/option ID.
 - Revalidate the selected snapshot transactionally.
 - Enforce one accepted option per booking and deterministic sibling state transitions.
 - Test expiry, changed tariff, changed route, duplicate acceptance, concurrent acceptance, and idempotent replay.
