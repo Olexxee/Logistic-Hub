@@ -5,7 +5,8 @@ export function createAdminUsersController({ prismaClient, clock }) {
 
   return {
     list: async (req, res) => {
-      const data = await service.listUsers(req.validated.query);
+      const { search, q, ...filters } = req.validated.query;
+      const data = await service.listUsers({ ...filters, search: search ?? q });
       return res.status(200).json({ success: true, data });
     },
 
