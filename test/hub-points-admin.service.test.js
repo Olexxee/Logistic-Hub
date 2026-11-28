@@ -262,7 +262,7 @@ test("admin-created hubs without a partner are explicitly platform-operated", as
 });
 
 test("admin-created partner hubs require an active, verified existing transport partner", async () => {
-  const zone = { id: "zone-1", isActive: true, state: { isActive: true, country: { isActive: true } } };
+  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let hubCreateCalled = false;
   const tx = {
     serviceZone: { findUnique: async () => zone },
@@ -342,7 +342,7 @@ test("hub registration requires a reason and audits it without persisting it on 
     serviceZoneId: "zone-1", name: "New Hub", address: "12 Allen Avenue, Ikeja",
     latitude: 6.6, longitude: 3.35,
   }).success, false);
-  const zone = { id: "zone-1", isActive: true, state: { isActive: true, country: { isActive: true } } };
+  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let createdData;
   let auditData;
   const tx = {
