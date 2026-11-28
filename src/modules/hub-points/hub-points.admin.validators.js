@@ -15,7 +15,10 @@ export const capacityConfigAdminSchema = z.object({
   maxVolumeCm3: z.number().int().min(1).max(1000000000).optional(),
 }).strict();
 
+const adminMutationReason = z.string().trim().min(5).max(1000);
+
 export const createHubPointAdminSchema = z.object({
+  reason: adminMutationReason,
   partnerId: z.string().trim().min(1).max(128).optional(),
   serviceZoneId: z.string().trim().min(1).max(128),
   name: z.string().trim().min(2).max(120),
@@ -28,8 +31,6 @@ export const createHubPointAdminSchema = z.object({
   acceptedParcelTypes: z.array(z.string().trim().min(1).max(60)).min(1).max(30).optional(),
   capacityConfig: capacityConfigAdminSchema.nullable().optional(),
 }).strict();
-
-const adminMutationReason = z.string().trim().min(5).max(1000);
 
 export const updateHubPointAdminSchema = createHubPointAdminSchema
   .omit({ serviceZoneId: true, partnerId: true })
