@@ -42,6 +42,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
       };
     },
     async updatePublicService(hubPointId, input, actorUserId) {
+      const { reason, ...settings } = input;
       return serializableTransaction(prismaClient, async tx => {
         const hub = await tx.hubPoint.findUnique({
           where: { id: hubPointId },
@@ -51,14 +52,14 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         const before = hub.publicServices[0] ?? null;
         const data = {
           serviceType: PARCEL_SERVICE,
-          isDiscoverable: input.isDiscoverable,
-          acceptsDropOff: input.acceptsDropOff,
-          supportsCollection: input.supportsCollection,
-          customerInstructions: input.customerInstructions ?? null,
-          publicNotice: input.publicNotice ?? null,
-          unavailableFrom: input.unavailableFrom ? new Date(input.unavailableFrom) : null,
-          unavailableUntil: input.unavailableUntil ? new Date(input.unavailableUntil) : null,
-          unavailableNotice: input.unavailableNotice ?? null,
+          isDiscoverable: settings.isDiscoverable,
+          acceptsDropOff: settings.acceptsDropOff,
+          supportsCollection: settings.supportsCollection,
+          customerInstructions: settings.customerInstructions ?? null,
+          publicNotice: settings.publicNotice ?? null,
+          unavailableFrom: settings.unavailableFrom ? new Date(input.unavailableFrom) : null,
+          unavailableUntil: settings.unavailableUntil ? new Date(input.unavailableUntil) : null,
+          unavailableNotice: settings.unavailableNotice ?? null,
         };
         const updated = await tx.hubPublicService.upsert({
           where: { hubPointId_serviceType: { hubPointId, serviceType: PARCEL_SERVICE } },
@@ -67,7 +68,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "HUB_POINT", entityId: hubPointId,
-          action: "HUB_PUBLIC_SERVICE_UPDATED",
+          action: "HUB_PUBLIC_SERVICE_UPDATED", reason,
           before: before ? {
             isDiscoverable: before.isDiscoverable, acceptsDropOff: before.acceptsDropOff,
             supportsCollection: before.supportsCollection, customerInstructions: before.customerInstructions,
