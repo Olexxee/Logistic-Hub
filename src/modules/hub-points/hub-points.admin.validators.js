@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const optionalText = (max) => z.string().trim().max(max).nullable().optional();
 const jsonObject = z.record(z.string(), z.unknown()).nullable().optional();
+const adminMutationReason = z.string().trim().min(5).max(1000);
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const slot = z.object({ opensAt: time, closesAt: time }).strict()
   .refine(value => value.closesAt > value.opensAt, { message: "Closing time must be later than opening time.", path: ["closesAt"] });
@@ -16,6 +17,7 @@ export const capacityConfigAdminSchema = z.object({
 }).strict();
 
 export const createHubPointAdminSchema = z.object({
+  reason: adminMutationReason,
   partnerId: z.string().trim().min(1).max(128).optional(),
   serviceZoneId: z.string().trim().min(1).max(128),
   name: z.string().trim().min(2).max(120),
@@ -32,18 +34,22 @@ export const createHubPointAdminSchema = z.object({
 export const updateHubPointAdminSchema = createHubPointAdminSchema
   .omit({ serviceZoneId: true, partnerId: true })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "At least one field must be supplied");
+  .extend({ reason: adminMutationReason })
+  .refine((value) => Object.keys(value).some(key => key !== "reason"), "At least one field must be supplied");
 
 export const hubPointStatusAdminSchema = z.object({
   status: z.enum(["ACTIVE", "SUSPENDED", "CLOSED"]),
+  reason: adminMutationReason,
 }).strict();
 
 export const hubOperatorVerificationSchema = z.object({
   verificationStatus: z.enum(["PENDING", "VERIFIED", "REJECTED", "EXPIRED"]),
+  reason: adminMutationReason,
   notes: z.string().trim().max(500).optional(),
 }).strict();
 
 export const hubPublicServiceAdminSchema = z.object({
+  reason: adminMutationReason,
   isDiscoverable: z.boolean(),
   acceptsDropOff: z.boolean(),
   supportsCollection: z.boolean(),
