@@ -281,13 +281,7 @@ test("accepts an Admin-issued operational trip quote through the unified custome
     destination: { serviceZoneId: "zone-b", code: "B", name: "Zone B", latitude: 7.5, longitude: 4.3 },
     originHub: null,
     destinationHub: null,
-    legs: [{
-      sequence: 1, type: "LOCAL_PICKUP",
-      originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
-      originHubPointId: null, destinationHubPointId: null,
-      originLatitude: 7.4, originLongitude: 4.2,
-      destinationLatitude: 7.5, destinationLongitude: 4.3,
-    }],
+    legs: [],
   };
   const routeSnapshot = {
     routeMode: route.routeMode, origin: route.origin, destination: route.destination,
@@ -361,11 +355,7 @@ test("refuses an Admin operational trip quote when its execution snapshot is sta
     origin: { serviceZoneId: "zone-a", code: "A", name: "Zone A", latitude: 7.4, longitude: 4.2 },
     destination: { serviceZoneId: "zone-b", code: "B", name: "Zone B", latitude: 7.5, longitude: 4.3 },
     originHub: null, destinationHub: null,
-    legs: [{
-      sequence: 1, type: "LOCAL_PICKUP", originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
-      originHubPointId: null, destinationHubPointId: null,
-      originLatitude: 7.4, originLongitude: 4.2, destinationLatitude: 7.5, destinationLongitude: 4.3,
-    }],
+    legs: [],
   };
   const routeSnapshot = {
     routeMode: route.routeMode, origin: route.origin, destination: route.destination,
