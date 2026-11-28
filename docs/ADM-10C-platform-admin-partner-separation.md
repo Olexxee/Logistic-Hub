@@ -1,0 +1,67 @@
+# ADM-10C — Platform administrator / partner identity separation
+
+## Adopted policy
+
+A user account with global role `ADMIN` or `PLATFORM_OWNER` must not hold an active `TransportPartnerMember` membership, regardless of partner role (`OWNER`, `OPERATIONS`, or `DISPATCHER`) and regardless of which administrator performs the assignment.
+
+There are no exceptions through another administrator's approval. People who need both platform administration and partner operations must use separate accounts with separate authentication identities and audit histories.
+
+## Enforcement implemented in this slice
+
+- Partner member creation and reactivation reject a target account whose global role is `ADMIN` or `PLATFORM_OWNER`.
+- Membership role changes and activation are rejected for a platform administrator target.
+- An existing conflicting active membership can be deactivated for remediation, including when it is the partner's last OWNER or the partner is CLOSED. The deactivation is still audited with a reason.
+- Existing platform administrator memberships cannot authorize partner assignment actions.
+- Partner assignment queues and partner settlement self-service exclude platform administrator roles.
+- Partner public-listing request/withdrawal operations exclude platform administrator roles.
+- Active OWNER eligibility counts exclude platform administrator roles.
+- Hub application submission rejects platform administrator applicants.
+- Hub application approval rechecks the applicant's current global role before creating the hub and HubPointOperator manager membership. This prevents a role change after application submission from bypassing the policy.
+- Existing self-management protection remains in place: an administrator cannot create or change their own partner membership.
+
+## Role model note
+
+The current Prisma `UserRole` enum contains `ADMIN` but does not yet contain `PLATFORM_OWNER`. Runtime checks intentionally recognize the future literal role value as defense-in-depth, but this does not implement the PLATFORM_OWNER role, its authentication, governance permissions, or owner lifecycle. Those require a separate schema and authorization phase.
+
+## Existing-record audit
+
+Run this read-only query before rollout and resolve every returned record through an audited deactivation process. It intentionally includes inactive rows so historical associations are visible.
+
+```sql
+SELECT
+  u.id AS user_id,
+  u.full_name,
+  u.email,
+  u.role AS global_role,
+  m.id AS membership_id,
+  m.partner_id,
+  p.display_name AS partner_name,
+  m.role AS partner_role,
+  m.is_active,
+  m.created_at,
+  m.updated_at
+FROM users u
+JOIN transport_partner_members m ON m.user_id = u.id
+JOIN transport_partners p ON p.id = m.partner_id
+WHERE u.role IN ('ADMIN', 'PLATFORM_OWNER')
+ORDER BY u.role, u.id, p.display_name;
+```
+
+Do not automatically delete rows. Deactivate active conflicts with a documented reason, preserve audit history, and verify that the partner's operational readiness reflects any loss of its final eligible OWNER.
+
+## Verification coverage added
+
+- Partner execution service tests cover cross-administrator assignment rejection, attempted retention, deactivation remediation, and authorization denial for a pre-existing ADMIN membership.
+- Partner assignment queue test asserts the role exclusion predicate.
+- Partner settlement test asserts the role exclusion predicate.
+- Customer partner public-listing tests assert role exclusion on request and withdrawal.
+- Hub application tests cover ADMIN submission rejection and role revalidation at approval.
+- Existing self-review and self-management tests remain in the branch.
+
+## Verification status and limitations
+
+Automated tests, Prisma validation, and OpenAPI/route validation have not been executed in this environment. GitHub Actions CI is unavailable due the repository billing restriction, and Vercel build logs do not validate backend behavior.
+
+The new tests are coverage, not passing execution evidence. Before merge, perform source review and obtain backend-capable test/validation evidence when an execution environment becomes available.
+
+This slice does not implement the future PLATFORM_OWNER role, general maker-checker for all partner commercial actions, or a bulk cleanup/migration of existing records. No schema migration is included.
