@@ -12,7 +12,7 @@ export function buildOperationalTripRouteSnapshot(route) {
   }] : route.legs;
   return {
     routeMode: route.routeMode, origin: route.origin, destination: route.destination,
-    originHub: route.originHub, destinationHub: route.destination, routePlanVersion: 1,
+    originHub: route.originHub, destinationHub: route.destinationHub, routePlanVersion: 1,
     legs: sourceLegs.map(leg => ({
       sequence: leg.sequence, type: leg.type,
       originServiceZoneId: leg.originServiceZoneId, destinationServiceZoneId: leg.destinationServiceZoneId,
