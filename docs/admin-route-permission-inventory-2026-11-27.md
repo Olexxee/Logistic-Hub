@@ -194,3 +194,15 @@ The current scripts/test suite do not establish complete mounted API parity or c
 6. The source-level inventory allow-list includes src/modules/payments/financial.routes.js as a legacy disabled module; this is intentional for change detection, not proof that its routes are mounted. Preserve the explicit unmounted status.
 
 A future validator should resolve all app mounts with middleware argument lists, recursively resolve nested routers, retain duplicate declarations with their mount chain and middleware chain, normalize route parameters, compare both directions, and require every implemented OpenAPI operation to map to exactly one mounted method/path. Separately mounted support OpenAPI must be explicitly modeled. A green api:validate result must not be described as full parity until this is implemented and tested.
+
+## 10. Hub Application self-approval is directly reachable
+
+The service-level self-approval risk is not merely dependent on an unusual pre-existing database state:
+
+1. The Admin partner-member route permits an ADMIN to add a target user as OWNER. The service checks target account ACTIVE/email-verified state and partner membership constraints, but does not reject actorUserId === userId and does not require the target account role to be PARTNER_OPERATOR.
+2. The same ADMIN account can then submit a hub application. Hub application submission checks active account, email verification and OWNER membership; it does not reject User.role === ADMIN.
+3. Hub application approval checks active OWNER membership and application state but does not reject reviewerUserId === applicantUserId.
+
+This permits a single ADMIN identity to assign itself partner OWNER membership, submit a hub application and approve that same application. The approval transaction creates a PENDING hub point and assigns the applicant as MANAGER.
+
+**Required correction:** enforce reviewer/applicant separation in the approval service, decide whether ADMIN accounts may hold partner OWNER memberships at all, and add a full adversarial integration test covering the self-assignment → submission → self-approval sequence. This is a network-governance conflict-of-interest control, not merely a frontend permission issue.
