@@ -100,7 +100,7 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         if (partner.status === "ACTIVE" && role !== "OWNER") {
           const ownerWhere = {
             partnerId, isActive: true, role: "OWNER",
-            user: { status: "ACTIVE", emailVerifiedAt: { not: null }, role: { notIn: ["ADMIN", "PLATFORM_OWNER"] } },
+            user: { status: "ACTIVE", emailVerifiedAt: { not: null }, role: { not: "ADMIN" } },
             ...(existingMember ? { id: { not: existingMember.id } } : {}),
           };
           const otherOwners = await tx.transportPartnerMember.count({ where: ownerWhere });
@@ -155,7 +155,7 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
           const eligibleOwners = await tx.transportPartnerMember.count({
             where: {
               partnerId, isActive: true, role: "OWNER", id: { not: member.id },
-              user: { status: "ACTIVE", emailVerifiedAt: { not: null }, role: { notIn: ["ADMIN", "PLATFORM_OWNER"] } },
+              user: { status: "ACTIVE", emailVerifiedAt: { not: null }, role: { not: "ADMIN" } },
             },
           });
           if (!eligibleOwners) return { blocker: "LAST_ACTIVE_OWNER" };
