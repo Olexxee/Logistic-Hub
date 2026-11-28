@@ -1,7 +1,7 @@
 import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js";
 import { customerQuoteView } from "../parcels/customer-shipment-quotes.view.js";
 
-function routeSnapshot(route) {
+export function buildOperationalTripRouteSnapshot(route) {
   const sourceLegs = route.routeMode === "LOCAL_DIRECT" ? [{
     sequence: 1, type: "LOCAL_PICKUP",
     originServiceZoneId: route.origin.serviceZoneId,
@@ -109,7 +109,7 @@ export async function validateOperationalTripQuote(tx, booking, quote, now = new
   if (snapshot.source !== "ADMIN_OPERATIONAL_TRIP" || !Array.isArray(snapshot.operationalLegs)) return false;
   if (!await activeZones(tx, booking, now)) return false;
   const route = await resolve(tx, booking);
-  const current = routeSnapshot(route);
+  const current = buildOperationalTripRouteSnapshot(route);
   if (!sameRoute(snapshot.routeSnapshot, current) || snapshot.operationalLegs.length !== current.legs.length
     || !samePackages(snapshot.packageSnapshot, packageSnapshot(booking))) return false;
   if (!snapshot.operationalLegs.every((leg, i) => leg.sequence === current.legs[i].sequence && leg.type === current.legs[i].type
@@ -131,7 +131,7 @@ export function createOperationalTripPricingService({ prismaClient, clock = () =
         const route = await resolve(tx, booking);
         if (!await hubsValid(tx, route)) return { unavailable: true };
         return { booking: { id: booking.id, publicReference: booking.publicReference, currency: booking.currency },
-          route: routeSnapshot(route), packageCount: booking.parcelPackages.length };
+          route: buildOperationalTripRouteSnapshot(route), packageCount: booking.parcelPackages.length };
       });
     },
     async issueQuote({ bookingId, actorUserId, input }) {
@@ -141,7 +141,7 @@ export function createOperationalTripPricingService({ prismaClient, clock = () =
         if (!booking) return { notFound: true };
         if (booking.status !== "DRAFT") return { conflict: "Operational quotes can only be issued for draft bookings." };
         if (!await activeZones(tx, booking, now)) return { unavailable: true };
-        const route = await resolve(tx, booking), snapshot = routeSnapshot(route);
+        const route = await resolve(tx, booking), snapshot = buildOperationalTripRouteSnapshot(route);
         if (!await hubsValid(tx, route)) return { hubIneligible: true };
         if (input.legs.length !== snapshot.legs.length) return { routeChanged: true };
         const legs = [];
