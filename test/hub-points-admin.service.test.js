@@ -292,13 +292,15 @@ test("hub profile, lifecycle and operator-verification mutations require a reaso
 test("hub profile update stores the required reason in the same audit transaction", async () => {
   const hub = readyHub();
   let auditData;
+  let hubUpdateData;
   const prismaClient = prismaFor(hub);
   prismaClient.$transaction = async callback => callback({
-    hubPoint: { findUnique: async () => hub, update: async ({ data }) => ({ ...hub, ...data }) },
+    hubPoint: { findUnique: async () => hub, update: async ({ data }) => { hubUpdateData = data; return { ...hub, ...data }; } },
     operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
   });
   const service = createHubPointsAdminService({ prismaClient });
   await service.update("hub-1", { name: "Updated hub name", reason: "Correcting the registered hub name" }, "admin-1");
+  assert.equal(hubUpdateData.reason, undefined);
   assert.equal(auditData.reason, "Correcting the registered hub name");
   assert.equal(auditData.actorUserId, "admin-1");
 });
