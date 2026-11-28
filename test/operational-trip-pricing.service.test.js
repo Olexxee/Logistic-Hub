@@ -46,6 +46,7 @@ test("issues a booking-specific quote and keeps driver payee and payout private"
   assert.equal("driverPayoutMinor" in result.quote, false);
   assert.equal(calls.created.length, 1);
   assert.equal(calls.created[0].inputSnapshot.source, "ADMIN_OPERATIONAL_TRIP");
+  assert.equal(calls.created[0].inputSnapshot.issuedByUserId, "admin-1");
   assert.equal(calls.created[0].inputSnapshot.operationalLegs[0].driverPayoutMinor, "700");
   assert.equal(calls.created[0].inputSnapshot.operationalLegs[0].payeeName, "Contract driver");
   assert.equal(calls.created[0].chargeBreakdown.legs[0].customerChargeMinor, "1000");
