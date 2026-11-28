@@ -29,17 +29,22 @@ export const createHubPointAdminSchema = z.object({
   capacityConfig: capacityConfigAdminSchema.nullable().optional(),
 }).strict();
 
+const adminMutationReason = z.string().trim().min(5).max(1000);
+
 export const updateHubPointAdminSchema = createHubPointAdminSchema
   .omit({ serviceZoneId: true, partnerId: true })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "At least one field must be supplied");
+  .extend({ reason: adminMutationReason })
+  .refine((value) => Object.keys(value).some(key => key !== "reason"), "At least one hub field must be supplied");
 
 export const hubPointStatusAdminSchema = z.object({
   status: z.enum(["ACTIVE", "SUSPENDED", "CLOSED"]),
+  reason: adminMutationReason,
 }).strict();
 
 export const hubOperatorVerificationSchema = z.object({
   verificationStatus: z.enum(["PENDING", "VERIFIED", "REJECTED", "EXPIRED"]),
+  reason: adminMutationReason,
   notes: z.string().trim().max(500).optional(),
 }).strict();
 

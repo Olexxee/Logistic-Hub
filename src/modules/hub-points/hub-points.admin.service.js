@@ -114,6 +114,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
       });
     },
     async update(id, input, actorUserId) {
+      const { reason, ...data } = input;
       return serializableTransaction(prismaClient, async tx => {
         const current = await tx.hubPoint.findUnique({
           where: { id },
@@ -135,16 +136,16 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
             throw conflict("SERVICE_ZONE_INACTIVE", "The selected service zone and its parent geography must be active.");
           }
         }
-        const next = { ...current, ...input };
+        const next = { ...current, ...data };
         if (current.status === "ACTIVE" && !hasOperationalDetails(next)) {
           throw conflict("HUB_OPERATIONAL_DETAILS_REQUIRED", "An active hub must retain operator contact details, valid opening hours, accepted parcel types, and a valid capacity configuration.");
         }
-        const updated = await tx.hubPoint.update({ where: { id }, data: input });
-        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "HUB_POINT", entityId: id, action: "HUB_POINT_UPDATED", before: { serviceZoneId: current.serviceZoneId, name: current.name, address: current.address, latitude: current.latitude, longitude: current.longitude, operatorName: current.operatorName, operatorPhone: current.operatorPhone, openingHours: current.openingHours, acceptedParcelTypes: current.acceptedParcelTypes, capacityConfig: current.capacityConfig }, after: { serviceZoneId: updated.serviceZoneId, name: updated.name, address: updated.address, latitude: updated.latitude, longitude: updated.longitude, operatorName: updated.operatorName, operatorPhone: updated.operatorPhone, openingHours: updated.openingHours, acceptedParcelTypes: updated.acceptedParcelTypes, capacityConfig: updated.capacityConfig } });
+        const updated = await tx.hubPoint.update({ where: { id }, data });
+        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "HUB_POINT", entityId: id, action: "HUB_POINT_UPDATED", reason, before: { serviceZoneId: current.serviceZoneId, name: current.name, address: current.address, latitude: current.latitude, longitude: current.longitude, operatorName: current.operatorName, operatorPhone: current.operatorPhone, openingHours: current.openingHours, acceptedParcelTypes: current.acceptedParcelTypes, capacityConfig: current.capacityConfig }, after: { serviceZoneId: updated.serviceZoneId, name: updated.name, address: updated.address, latitude: updated.latitude, longitude: updated.longitude, operatorName: updated.operatorName, operatorPhone: updated.operatorPhone, openingHours: updated.openingHours, acceptedParcelTypes: updated.acceptedParcelTypes, capacityConfig: updated.capacityConfig } });
         return updated;
       });
     },
-    async reviewOperator({ id, verificationStatus, notes, actorUserId }) {
+    async reviewOperator({ id, verificationStatus, notes, reason, actorUserId }) {
       return serializableTransaction(prismaClient, async tx => {
         const current = await tx.hubPoint.findUnique({ where: { id } });
         if (!current) return null;
@@ -158,14 +159,14 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "HUB_POINT", entityId: id, action: "HUB_OPERATOR_VERIFICATION_REVIEWED",
-          reason: notes,
+          reason,
           before: { operatorVerificationStatus: current.operatorVerificationStatus, operatorVerifiedAt: current.operatorVerifiedAt },
           after: { operatorVerificationStatus: updated.operatorVerificationStatus, operatorVerifiedAt: updated.operatorVerifiedAt },
         });
         return updated;
       });
     },
-    async setStatus(id, status, actorUserId) {
+    async setStatus(id, status, actorUserId, reason) {
       return serializableTransaction(prismaClient, async tx => {
         const current = await tx.hubPoint.findUnique({
           where: { id },
@@ -224,7 +225,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         }
         const updated = await tx.hubPoint.update({ where: { id }, data: { status } });
         await writeOperationalAuditEvent(tx, {
-          actorUserId, entityType: "HUB_POINT", entityId: id, action: "HUB_STATUS_UPDATED",
+          actorUserId, entityType: "HUB_POINT", entityId: id, action: "HUB_STATUS_UPDATED", reason,
           before: { status: current.status }, after: { status: updated.status },
         });
         return updated;

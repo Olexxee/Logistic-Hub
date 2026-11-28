@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHubPointsAdminService } from "../src/modules/hub-points/hub-points.admin.service.js";
 import { createCustodyService } from "../src/modules/custody/custody.service.js";
-import { createHubPointAdminSchema, updateHubPointAdminSchema, openingHoursAdminSchema, capacityConfigAdminSchema } from "../src/modules/hub-points/hub-points.admin.validators.js";
+import { createHubPointAdminSchema, updateHubPointAdminSchema, openingHoursAdminSchema, capacityConfigAdminSchema, hubPointStatusAdminSchema, hubOperatorVerificationSchema } from "../src/modules/hub-points/hub-points.admin.validators.js";
 
 const openingHours = Object.fromEntries(["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"].map(day => [day, [{ opensAt: "08:00", closesAt: "18:00" }]]));
 const readyHub = () => ({
@@ -272,4 +272,60 @@ test("admin-created partner hubs require an active, verified existing transport 
     address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
   }, "admin-1"), { code: "PARTNER_NOT_OPERATIONAL", statusCode: 409 });
   assert.equal(hubCreateCalled, false);
+});
+
+
+test("hub profile, lifecycle and operator-verification mutations require a reason", () => {
+  assert.equal(updateHubPointAdminSchema.safeParse({ name: "Renamed hub" }).success, false);
+  assert.equal(updateHubPointAdminSchema.safeParse({ name: "Renamed hub", reason: "Correcting the registered hub name" }).success, true);
+  assert.equal(hubPointStatusAdminSchema.safeParse({ status: "SUSPENDED" }).success, false);
+  assert.equal(hubPointStatusAdminSchema.safeParse({ status: "SUSPENDED", reason: "Temporarily pausing operations" }).success, true);
+  assert.equal(hubOperatorVerificationSchema.safeParse({ verificationStatus: "REJECTED" }).success, false);
+  assert.equal(hubOperatorVerificationSchema.safeParse({ verificationStatus: "REJECTED", reason: "Operator documents did not pass review" }).success, true);
+});
+
+test("hub profile update stores the required reason in the same audit transaction", async () => {
+  const hub = readyHub();
+  let auditData;
+  const prismaClient = prismaFor(hub);
+  prismaClient.$transaction = async callback => callback({
+    hubPoint: { findUnique: async () => hub, update: async ({ data }) => ({ ...hub, ...data }) },
+    operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
+  });
+  const service = createHubPointsAdminService({ prismaClient });
+  await service.update("hub-1", { name: "Updated hub name", reason: "Correcting the registered hub name" }, "admin-1");
+  assert.equal(auditData.reason, "Correcting the registered hub name");
+  assert.equal(auditData.actorUserId, "admin-1");
+});
+
+test("hub operator verification keeps the decision reason separate from optional review notes", async () => {
+  const hub = readyHub();
+  let auditData;
+  const prismaClient = prismaFor(hub);
+  prismaClient.$transaction = async callback => callback({
+    hubPoint: { findUnique: async () => hub, update: async ({ data }) => ({ ...hub, ...data }) },
+    operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
+  });
+  const service = createHubPointsAdminService({ prismaClient });
+  await service.reviewOperator({
+    id: "hub-1", verificationStatus: "REJECTED", reason: "Submitted operator identity did not verify",
+    notes: "The phone number did not match the submitted document.", actorUserId: "admin-1",
+  });
+  assert.equal(auditData.reason, "Submitted operator identity did not verify");
+  assert.equal(auditData.after.operatorVerificationStatus, "REJECTED");
+});
+
+test("hub lifecycle transition writes its decision reason to the audit event", async () => {
+  const hub = readyHub();
+  let auditData;
+  const prismaClient = prismaFor(hub);
+  prismaClient.$transaction = async callback => callback({
+    hubPoint: { findUnique: async () => hub, update: async ({ data }) => ({ ...hub, ...data }) },
+    operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
+  });
+  const service = createHubPointsAdminService({ prismaClient });
+  await service.setStatus("hub-1", "SUSPENDED", "admin-1", "Pausing this hub pending an operational review");
+  assert.equal(auditData.reason, "Pausing this hub pending an operational review");
+  assert.deepEqual(auditData.before, { status: "PENDING" });
+  assert.deepEqual(auditData.after, { status: "SUSPENDED" });
 });
