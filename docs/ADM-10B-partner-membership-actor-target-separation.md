@@ -27,7 +27,7 @@ Added service and controller tests verify:
 
 ## Scope boundary
 
-This does not decide whether an ADMIN account may be assigned partner `OWNER` by a different administrator. It does not provide maker-checker for all partner membership changes, nor does it replace the future permission-bundle authorization model. Those remain separate governance decisions.
+The adopted platform/partner identity separation policy is stricter: no account with global `ADMIN` or `PLATFORM_OWNER` role may hold an active partner membership, regardless of who performs the assignment. The policy is enforced in ADM-10C.
 
 ## Verification
 
