@@ -21,7 +21,7 @@ Establish one runtime owner for customer parcel quote lifecycle routes and ensur
 4. Preserve the operational execution snapshot when creating delivery legs. Admin operational-trip acceptance moves the booking to `AWAITING_PAYMENT`; other quote sources retain their existing status behavior.
 5. Allow ADMIN and SUPPORT to read quote records for operational review. The response continues to use the customer-safe quote projection; internal execution costs, payee details and snapshots are not returned. Acceptance and rejection remain sender-only.
 6. Move the customer-safe quote projection into a dependency-neutral module to avoid a circular import between the quote service and operational-trip pricing validator.
-7. Persist `issuedByUserId` in the internal Admin operational quote snapshot. When acceptance creates a manual operational settlement, the settlement's `createdByUserId` is the Admin who authored the operational quote, not the customer who accepted it.
+7. Persist `issuedByUserId` in the internal Admin operational quote snapshot. Acceptance fails closed for legacy operational quotes without issuer provenance. When acceptance creates a manual operational settlement, the settlement's `createdByUserId` is the Admin who authored the operational quote, not the customer who accepted it.
 8. Keep OpenAPI aligned with staff read access and the Admin operational-trip acceptance source.
 
 ## Security and lifecycle invariants
