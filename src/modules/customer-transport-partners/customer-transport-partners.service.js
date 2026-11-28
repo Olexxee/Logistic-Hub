@@ -173,7 +173,7 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
     async requestListing({ partnerId, userId, input }) {
       return prismaClient.$transaction(async tx => {
         const membership = await tx.transportPartnerMember.findFirst({
-          where: { partnerId, userId, role: "OWNER", isActive: true, partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } },
+          where: { partnerId, userId, role: "OWNER", isActive: true, user: { role: { notIn: ["ADMIN", "PLATFORM_OWNER"] } }, partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } },
           include: { partner: { include: { publicProfile: true } } },
         });
         if (!membership) return { forbidden: true };
