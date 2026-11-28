@@ -90,7 +90,6 @@ export function createPartnerPricingRouter({
   prismaClient = prisma,
   authMiddleware = requireAuth,
   adminMiddleware = requireRole("ADMIN"),
-  clock = () => new Date(),
 } = {}) {
   const router = Router();
   const admin = adminMiddleware;
