@@ -71,6 +71,8 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
     },
 
     async addMember({ partnerId, userId, role = "OPERATIONS", reason, actorUserId }) {
+      // An administrator must not grant or reactivate partner access for their own account.
+      if (userId === actorUserId) return { blocker: "PARTNER_MEMBER_SELF_MANAGEMENT_PROHIBITED" };
       return serializableTransaction(prismaClient, async tx => {
         const partner = await repository.findPartner(partnerId, tx);
         if (!partner) return { notFound: true };
@@ -120,6 +122,8 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
       return serializableTransaction(prismaClient, async tx => {
         const member = await tx.transportPartnerMember.findFirst({ where: { id: memberId, partnerId } });
         if (!member) return { notFound: true };
+        // Membership role and status are target-account controls; the actor cannot change their own.
+        if (member.userId === actorUserId) return { blocker: "PARTNER_MEMBER_SELF_MANAGEMENT_PROHIBITED" };
         const partner = await repository.findPartner(partnerId, tx);
         if (partner?.status === "CLOSED") return { blocker: "PARTNER_CLOSED" };
         const nextIsActive = isActive ?? member.isActive;
