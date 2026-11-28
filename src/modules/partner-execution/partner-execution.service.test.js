@@ -228,3 +228,37 @@ test("partner assignment revalidates and assigns an approved hub-recovery contin
   assert.equal(createdAssignment.metadata.executionSnapshotId, "snapshot-1");
   assert.equal(leg.status, "ASSIGNED");
 });
+
+
+test("an administrator cannot add or reactivate their own partner membership", async () => {
+  let transactionCalls = 0;
+  const prismaClient = { $transaction: async callback => { transactionCalls += 1; return callback({}); } };
+  const service = createPartnerExecutionService({ prismaClient });
+  const result = await service.addMember({
+    partnerId: "partner-1", userId: "admin-1", role: "OWNER",
+    reason: "Self assignment attempt", actorUserId: "admin-1",
+  });
+  assert.deepEqual(result, { blocker: "PARTNER_MEMBER_SELF_MANAGEMENT_PROHIBITED" });
+  assert.equal(transactionCalls, 0);
+});
+
+test("an administrator cannot change the role or status of their own partner membership", async () => {
+  let updateCalls = 0;
+  let auditCalls = 0;
+  const tx = {
+    transportPartnerMember: {
+      findFirst: async () => ({ id: "member-1", userId: "admin-1", role: "OWNER", isActive: true }),
+      update: async () => { updateCalls += 1; },
+    },
+    operationalAuditEvent: { create: async () => { auditCalls += 1; } },
+  };
+  const prismaClient = { $transaction: async callback => callback(tx) };
+  const service = createPartnerExecutionService({ prismaClient });
+  const result = await service.setMemberStatus({
+    partnerId: "partner-1", memberId: "member-1", isActive: false,
+    reason: "Self deactivation attempt", actorUserId: "admin-1",
+  });
+  assert.deepEqual(result, { blocker: "PARTNER_MEMBER_SELF_MANAGEMENT_PROHIBITED" });
+  assert.equal(updateCalls, 0);
+  assert.equal(auditCalls, 0);
+});
