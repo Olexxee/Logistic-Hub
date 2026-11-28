@@ -49,14 +49,28 @@ ORDER BY u.role, u.id, p.display_name;
 
 Do not automatically delete rows. Deactivate active conflicts with a documented reason, preserve audit history, and verify that the partner's operational readiness reflects any loss of its final eligible OWNER.
 
+## Enforcement audit
+
+The current implementation is distributed across these backend boundaries:
+
+- `partner-execution.service.js`: `addMember` rejects privileged target accounts before upsert; `setMemberStatus` rejects activation or role changes for privileged targets while permitting reasoned deactivation of legacy conflicts; `requirePartnerMembership` rejects privileged accounts when using partner execution.
+- `partner-execution.repository.js`: partner membership context excludes the currently supported `ADMIN` role.
+- `partner-settlement.service.js`: partner payable self-service excludes the currently supported `ADMIN` role.
+- `customer-transport-partners.service.js`: partner public-listing request and withdrawal require an OWNER membership whose user is not `ADMIN`.
+- `hub-applications.service.js`: submission checks the applicant's current role; approval rechecks the applicant's current role before creating the hub and hub-operator membership.
+
 ## Verification coverage added
 
-- Partner execution service tests cover cross-administrator assignment rejection, attempted retention, deactivation remediation, and authorization denial for a pre-existing ADMIN membership.
-- Partner assignment queue test asserts the role exclusion predicate.
-- Partner settlement test asserts the role exclusion predicate.
-- Customer partner public-listing tests assert role exclusion on request and withdrawal.
-- Hub application tests cover ADMIN submission rejection and role revalidation at approval.
-- Existing self-review and self-management tests remain in the branch.
+This follow-up adds direct service regression tests for:
+
+- A different administrator attempting to add an `ADMIN` or `PLATFORM_OWNER` target as partner `OWNER`.
+- Attempted activation of an existing privileged account's membership.
+- Reasoned deactivation of a legacy privileged membership, including when its partner is CLOSED.
+- No membership or audit write on rejected assignment/activation.
+
+Existing hub-application tests cover `ADMIN` submission rejection and role revalidation at approval. Existing self-review and self-management tests remain in place.
+
+The `PLATFORM_OWNER` service tests exercise the explicit guard branch using a mocked role value. They do not prove that `PLATFORM_OWNER` can be persisted: the Prisma `UserRole` enum still does not contain that value.
 
 ## Verification status and limitations
 
