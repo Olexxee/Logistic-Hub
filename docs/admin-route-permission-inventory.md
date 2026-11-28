@@ -1,9 +1,9 @@
 # Administrative Route and Permission Inventory
 
 **Phase:** 3A.1 — inventory baseline  
-**Status:** Source-reviewed; current role guards inventoried. Granular permission design is not implemented.  
+**Status:** Historical baseline — superseded for current route discovery by [Admin route and permission inventory (27 November 2026)](./admin-route-permission-inventory-2026-11-27.md).  
 **Baseline:** `main` source mounted by `src/app.js`, reviewed 31 October 2026.  
-**Purpose:** establish the authorization surface before changing permissions. This document records the current implementation, not the desired future model.
+**Purpose:** preserve the Phase 3A.1 historical authorization snapshot. Do not use this document as the current route inventory; it contains stale finance and Admin capability claims. The 27 November inventory is the current source-reviewed route-family reference.
 
 ## Authorization model currently implemented
 
