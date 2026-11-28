@@ -79,3 +79,18 @@ Automated tests, Prisma validation, and OpenAPI/route validation have not been e
 The new tests are coverage, not passing execution evidence. Before merge, perform source review and obtain backend-capable test/validation evidence when an execution environment becomes available.
 
 This slice does not implement the future PLATFORM_OWNER role, general maker-checker for all partner commercial actions, or a bulk cleanup/migration of existing records. No schema migration is included.
+
+## Deferred persisted-role rollout checklist
+
+The current production database can represent `ADMIN` but not `PLATFORM_OWNER`. Do not claim the full two-role invariant is production-enforced until ADM-01 adds the role through its separately approved governance design and the following query predicates are updated in the same schema/runtime release:
+
+| Boundary | Current predicate | Required persisted-role behavior |
+|---|---|---|
+| `partner-execution.service.js` — eligible OWNER counts in member add/status transitions | Excludes `ADMIN` only | Exclude both global platform roles from owner eligibility |
+| `partner-execution.repository.js` — partner assignment membership lookup | Excludes `ADMIN` only | Exclude both global platform roles |
+| `partner-settlement.service.js` — partner payable self-service | Excludes `ADMIN` only | Exclude both global platform roles |
+| `customer-transport-partners.service.js` — public listing request and withdrawal | Excludes `ADMIN` only | Exclude both global platform roles |
+
+The service-level `isPlatformAdministratorRole()` guard in partner execution and the hub-application submit/approve checks already compare both literal role names. Those guards are necessary but do not replace the database predicates: list and self-service paths can otherwise still return or authorize memberships without invoking the guarded execution methods.
+
+Before enabling persisted `PLATFORM_OWNER`, add regression tests for each listed query boundary and for owner-count calculations, run the full backend suite, `npm run db:validate`, and `npm run api:validate`, then run the read-only existing-membership SQL against production and review the result before any controlled deactivation. No automatic cleanup is permitted.
