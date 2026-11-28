@@ -141,3 +141,33 @@ test("missing users are reported without mutating sessions or audit history", as
   assert.equal(result.notFound, true);
   assert.deepEqual(state.audits, []);
 });
+
+test("admin user directory delegates filters and bounded pagination and computes page metadata", async () => {
+  const calls = { list: null, count: null };
+  const users = [{ id: "user-1", fullName: "Ada", email: "ada@example.test" }];
+  const prismaClient = {
+    user: {
+      findMany: async args => { calls.list = args; return users; },
+      count: async args => { calls.count = args; return 26; },
+    },
+  };
+  const service = createAdminUsersService({ prismaClient });
+  const result = await service.listUsers({
+    search: "ada", role: "CUSTOMER", status: "ACTIVE", page: 2, limit: 25,
+  });
+
+  assert.deepEqual(calls.list.where, {
+    role: "CUSTOMER",
+    status: "ACTIVE",
+    OR: [
+      { fullName: { contains: "ada", mode: "insensitive" } },
+      { email: { contains: "ada", mode: "insensitive" } },
+      { phone: { contains: "ada" } },
+    ],
+  });
+  assert.equal(calls.list.skip, 25);
+  assert.equal(calls.list.take, 25);
+  assert.deepEqual(calls.count.where, calls.list.where);
+  assert.equal(result.items[0].id, "user-1");
+  assert.deepEqual(result.pagination, { page: 2, limit: 25, total: 26, totalPages: 2 });
+});
