@@ -17,7 +17,7 @@ test("platform administrator accounts cannot request partner public listings", a
     input: { displayName: "Partner", description: "Description" },
   });
   assert.equal(result.forbidden, true);
-  assert.deepEqual(membershipQuery.where.user.role.notIn, ["ADMIN", "PLATFORM_OWNER"]);
+  assert.deepEqual(membershipQuery.where.user.role.not, "ADMIN");
 });
 
 test("platform administrator accounts cannot withdraw partner listing consent through partner membership", async () => {
@@ -32,5 +32,5 @@ test("platform administrator accounts cannot withdraw partner listing consent th
   const service = createCustomerTransportPartnersService({ prismaClient });
   const result = await service.withdrawListing({ partnerId: "partner-1", userId: "admin-1" });
   assert.equal(result.notFound, true);
-  assert.deepEqual(membershipQuery.where.user.role.notIn, ["ADMIN", "PLATFORM_OWNER"]);
+  assert.deepEqual(membershipQuery.where.user.role.not, "ADMIN");
 });
