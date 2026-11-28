@@ -399,3 +399,54 @@ test("refuses an Admin operational trip quote when its execution snapshot is sta
   assert.equal(calls.bookingUpdate.length, 0);
   assert.equal(quote.status, "OFFERED");
 });
+
+ 
+test("fails closed for legacy Admin operational quotes without an original author", async () => {
+  const bookingRecord = booking();
+  const route = {
+    routeMode: "LOCAL_DIRECT",
+    origin: { serviceZoneId: "zone-a", code: "A", name: "Zone A", latitude: 7.4, longitude: 4.2 },
+    destination: { serviceZoneId: "zone-b", code: "B", name: "Zone B", latitude: 7.5, longitude: 4.3 },
+    originHub: null, destinationHub: null, legs: [],
+  };
+  const routeSnapshot = {
+    routeMode: "LOCAL_DIRECT", origin: route.origin, destination: route.destination,
+    originHub: null, destinationHub: null, routePlanVersion: 1,
+    legs: [{
+      sequence: 1, type: "LOCAL_PICKUP", originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+      originHubPointId: null, destinationHubPointId: null,
+      origin: { latitude: 7.4, longitude: 4.2 }, destination: { latitude: 7.5, longitude: 4.3 },
+    }],
+  };
+  const quote = {
+    id: "legacy-admin-trip", parcelBookingId: bookingRecord.id, version: 1, status: "OFFERED", currency: "NGN",
+    transportChargeMinor: 1000n, collectionChargeMinor: 0n, hubHandlingChargeMinor: 0n,
+    destinationDeliveryChargeMinor: 0n, platformChargeMinor: 200n, otherChargesMinor: 0n,
+    totalCustomerChargeMinor: 1200n, chargeBreakdown: {}, expiresAt: new Date(now.getTime() + 60_000),
+    offeredAt: now, acceptedAt: null,
+    inputSnapshot: {
+      source: "ADMIN_OPERATIONAL_TRIP", routeSnapshot,
+      operationalLegs: [{ sequence: 1, type: "LOCAL_PICKUP", executionType: "PLATFORM_MANAGED_DRIVER", customerChargeMinor: "1000", driverPayoutMinor: "700", payeeName: "Contract driver" }],
+      reason: "Legacy quote without issuer attribution",
+    },
+    parcelBooking: bookingRecord,
+  };
+  let planCalled = false;
+  const { service, calls } = createHarness({
+    bookingRecord,
+    initialQuote: quote,
+    serviceOptions: {
+      resolveZones: async () => ({}),
+      resolveRoute: async () => route,
+      validateOperationalTrip: async () => true,
+      createPlan: async () => { planCalled = true; return { legs: [] }; },
+    },
+  });
+
+  const result = await service.acceptQuote({ bookingId: bookingRecord.id, quoteId: quote.id, userId: "sender-1" });
+
+  assert.equal(result.conflict.code, "OPERATIONAL_QUOTE_PROVENANCE_MISSING");
+  assert.equal(planCalled, false);
+  assert.equal(calls.bookingUpdate.length, 0);
+  assert.equal(quote.status, "OFFERED");
+});
