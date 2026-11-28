@@ -37,6 +37,8 @@ The platform coordinates the shipment lifecycle: booking, route and capacity che
 
 ## Administration implementation
 
+- [ADM-01B Admin user-directory route ownership fix](docs/adm-01b-admin-user-directory-route-collision.md) — removes the duplicate discovery route, makes the dedicated Admin user-directory module the sole route owner, aligns `search`/legacy `q` compatibility and response fields with OpenAPI, and adds mount-order regression coverage. Focused and full test execution remains pending.
+
 - [Admin & Hub Management backend contract audit](docs/admin-hub-management-audit.md) — AH-0 source audit, API contracts, role taxonomy, authorization boundaries and implementation blockers.
 - [AH-5 Partner & Geography contract audit](docs/ah-5-contract-audit.md) — AH-5.0 source-verified partner, membership, agreement, rate-card, geography, service-zone and hub integration readiness.
 - [Nigeria geography reference data](docs/nigeria-geography-reference-data.md) — source attribution, 37 state-level units, 774 LGAs/Area Councils and the safe dry-run/apply seed workflow.
