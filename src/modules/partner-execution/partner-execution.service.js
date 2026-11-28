@@ -15,6 +15,10 @@ async function serializableTransaction(prismaClient, callback) {
   }
 }
 
+function isPlatformAdministratorRole(role) {
+  return role === "ADMIN" || role === "PLATFORM_OWNER";
+}
+
 function forbidden(message = "You are not an active member of this transport partner.") {
   const error = new Error(message);
   error.statusCode = 403;
@@ -81,6 +85,9 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         if (!user || user.status !== "ACTIVE" || !user.emailVerifiedAt) {
           return { blocker: "USER_NOT_ACTIVE" };
         }
+        if (isPlatformAdministratorRole(user.role)) {
+          return { blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" };
+        }
         const existingMember = await tx.transportPartnerMember.findUnique({
           where: { partnerId_userId: { partnerId, userId } },
         });
@@ -128,12 +135,15 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         if (partner?.status === "CLOSED") return { blocker: "PARTNER_CLOSED" };
         const nextIsActive = isActive ?? member.isActive;
         const nextRole = role ?? member.role;
+        const memberUser = await tx.user.findUnique({
+          where: { id: member.userId }, select: { role: true, status: true, emailVerifiedAt: true },
+        });
+        if (isPlatformAdministratorRole(memberUser?.role) && (nextIsActive || nextRole !== member.role)) {
+          return { blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" };
+        }
         if (member.isActive === nextIsActive && member.role === nextRole) return { member, unchanged: true };
         if (!member.isActive && nextIsActive) {
-          const user = await tx.user.findUnique({
-            where: { id: member.userId }, select: { status: true, emailVerifiedAt: true },
-          });
-          if (user?.status !== "ACTIVE" || !user.emailVerifiedAt) return { blocker: "USER_NOT_ACTIVE" };
+          if (memberUser?.status !== "ACTIVE" || !memberUser.emailVerifiedAt) return { blocker: "USER_NOT_ACTIVE" };
         }
         if (partner?.status === "ACTIVE" && nextIsActive && nextRole !== "OWNER") {
           const eligibleOwners = await tx.transportPartnerMember.count({
@@ -147,9 +157,6 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         const removesEligibleOwner = member.isActive && member.role === "OWNER" &&
           (!nextIsActive || nextRole !== "OWNER");
         if (partner?.status === "ACTIVE" && removesEligibleOwner) {
-          const memberUser = await tx.user.findUnique({
-            where: { id: member.userId }, select: { status: true, emailVerifiedAt: true },
-          });
           if (memberUser?.status === "ACTIVE" && memberUser.emailVerifiedAt) {
             const otherOwners = await tx.transportPartnerMember.count({
               where: { partnerId, isActive: true, role: "OWNER", id: { not: member.id }, user: { status: "ACTIVE", emailVerifiedAt: { not: null } } },
