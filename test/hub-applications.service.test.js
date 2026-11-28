@@ -142,3 +142,42 @@ test("only the applicant can withdraw a pending application", async () => {
   assert.equal(result.application.status, "WITHDRAWN");
   assert.equal(state.audits[0].action, "HUB_APPLICATION_WITHDRAWN");
 });
+
+
+test("an applicant cannot approve their own hub application and no side effects occur", async () => {
+  const { prismaClient, state } = makePrisma();
+  const service = createHubApplicationsService({ prismaClient, clock: () => now });
+  const result = await service.approve("application-1", "Self review attempt", "owner-1");
+  assert.equal(result.blocker, "HUB_APPLICATION_SELF_REVIEW_PROHIBITED");
+  assert.equal(state.hubs.length, 0);
+  assert.equal(state.managers.length, 0);
+  assert.equal(state.audits.length, 0);
+  assert.equal(state.application, undefined);
+});
+
+test("an applicant cannot reject their own hub application and no side effects occur", async () => {
+  const { prismaClient, state } = makePrisma();
+  const service = createHubApplicationsService({ prismaClient, clock: () => now });
+  const result = await service.reject("application-1", "Self review attempt", "owner-1");
+  assert.equal(result.blocker, "HUB_APPLICATION_SELF_REVIEW_PROHIBITED");
+  assert.equal(state.hubs.length, 0);
+  assert.equal(state.managers.length, 0);
+  assert.equal(state.audits.length, 0);
+  assert.equal(state.application, undefined);
+});
+
+test("self-review remains prohibited on an already-approved application replay", async () => {
+  const approved = { ...application, status: "APPROVED", hubPointId: "hub-existing" };
+  const { prismaClient, state } = makePrisma();
+  prismaClient.$transaction = async callback => callback({
+    ...prismaClient,
+    hubApplication: { findUnique: async () => approved },
+    hubPoint: { create: async () => { throw new Error("Must not create another hub"); } },
+    operationalAuditEvent: { create: async () => { throw new Error("Must not audit replay"); } },
+  });
+  const service = createHubApplicationsService({ prismaClient, clock: () => now });
+  const result = await service.approve("application-1", "Replay attempt", "owner-1");
+  assert.equal(result.blocker, "HUB_APPLICATION_SELF_REVIEW_PROHIBITED");
+  assert.equal(state.hubs.length, 0);
+  assert.equal(state.audits.length, 0);
+});

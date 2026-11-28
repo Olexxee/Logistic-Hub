@@ -62,6 +62,8 @@ export function createHubApplicationsService({ prismaClient, clock = () => new D
       return repo.transaction(async tx => {
         const application = await repo.findApplication(applicationId, tx);
         if (!application) return { notFound: true };
+        // The applicant must never review their own application, including replay requests.
+        if (application.applicantUserId === reviewerUserId) return { blocker: "HUB_APPLICATION_SELF_REVIEW_PROHIBITED" };
         if (application.status === "APPROVED" && application.hubPointId) {
           return { application, hubPointId: application.hubPointId, replay: true };
         }
@@ -141,6 +143,7 @@ export function createHubApplicationsService({ prismaClient, clock = () => new D
       return repo.transaction(async tx => {
         const application = await repo.findApplication(applicationId, tx);
         if (!application) return { notFound: true };
+        if (application.applicantUserId === reviewerUserId) return { blocker: "HUB_APPLICATION_SELF_REVIEW_PROHIBITED" };
         if (application.status !== "PENDING") return { blocker: "APPLICATION_NOT_PENDING" };
         const updated = await repo.updateApplication(applicationId, {
           status: "REJECTED", reviewReason: reason, reviewedAt: clock(), reviewedByUserId: reviewerUserId,
