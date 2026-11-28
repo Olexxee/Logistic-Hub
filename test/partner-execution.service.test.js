@@ -577,3 +577,18 @@ test("platform administrator partner membership can only be deactivated, not ret
   assert.equal(updateCalls, 1);
   assert.equal(auditCalls, 1);
 });
+
+
+test("platform administrator accounts cannot use existing partner memberships", async () => {
+  const tx = {
+    partnerDeliveryAssignment: {
+      findUnique: async () => ({ id: "assignment-1", partnerId: "partner-1", deliveryLegId: "leg-1", status: "ASSIGNED" }),
+    },
+    transportPartnerMember: {
+      findUnique: async () => ({ partnerId: "partner-1", userId: "admin-user", isActive: true, user: { role: "ADMIN" } }),
+    },
+  };
+  const service = createPartnerExecutionService({ prismaClient: transaction(tx), clock: () => now });
+  await assert.rejects(service.acceptAssignment({ assignmentId: "assignment-1", userId: "admin-user" }),
+    error => error.statusCode === 403 && error.code === "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED");
+});
