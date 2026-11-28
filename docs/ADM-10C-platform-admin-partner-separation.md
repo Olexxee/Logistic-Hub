@@ -12,8 +12,8 @@ There are no exceptions through another administrator's approval. People who nee
 - Membership role changes and activation are rejected for a platform administrator target.
 - An existing conflicting active membership can be deactivated for remediation, including when it is the partner's last OWNER or the partner is CLOSED. The deactivation is still audited with a reason.
 - Existing platform administrator memberships cannot authorize partner assignment actions.
-- Partner assignment queues and partner settlement self-service exclude platform administrator roles.
-- Partner public-listing request/withdrawal operations exclude platform administrator roles.
+- Partner assignment queues and partner settlement self-service exclude `ADMIN` under the current Prisma enum. The future `PLATFORM_OWNER` enum addition must extend these predicates.
+- Partner public-listing request/withdrawal operations exclude `ADMIN` under the current Prisma enum. The future `PLATFORM_OWNER` enum addition must extend these predicates.
 - Active OWNER eligibility counts exclude platform administrator roles.
 - Hub application submission rejects platform administrator applicants.
 - Hub application approval rechecks the applicant's current global role before creating the hub and HubPointOperator manager membership. This prevents a role change after application submission from bypassing the policy.
@@ -21,7 +21,7 @@ There are no exceptions through another administrator's approval. People who nee
 
 ## Role model note
 
-The current Prisma `UserRole` enum contains `ADMIN` but does not yet contain `PLATFORM_OWNER`. Runtime checks intentionally recognize the future literal role value as defense-in-depth, but this does not implement the PLATFORM_OWNER role, its authentication, governance permissions, or owner lifecycle. Those require a separate schema and authorization phase.
+The current Prisma `UserRole` enum contains `ADMIN` but does not yet contain `PLATFORM_OWNER`. Runtime service guards recognize both literal role values. Prisma query predicates currently exclude `ADMIN` only because passing the not-yet-defined `PLATFORM_OWNER` enum value to the generated Prisma client would fail validation. When `PLATFORM_OWNER` is added to the enum, expand every database exclusion predicate to include it in the same change. This slice does not implement PLATFORM_OWNER authentication, governance permissions, or owner lifecycle.
 
 ## Existing-record audit
 
@@ -43,7 +43,7 @@ SELECT
 FROM users u
 JOIN transport_partner_members m ON m.user_id = u.id
 JOIN transport_partners p ON p.id = m.partner_id
-WHERE u.role IN ('ADMIN', 'PLATFORM_OWNER')
+WHERE u.role::text IN ('ADMIN', 'PLATFORM_OWNER')
 ORDER BY u.role, u.id, p.display_name;
 ```
 
