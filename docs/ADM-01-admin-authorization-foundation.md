@@ -773,7 +773,7 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 #### 14.7 Cross-service policy decisions and priorities
 
 **P1 — before authorization migration**
-1. Enforce independent actors for refund review, payable approval and settlement-batch approval; define the exception policy for reconciliation and manual external payout recording.
+1. Enforce independent actors for refund review, payable approval and settlement-batch approval; decide whether manual external payout recording also requires an independent reviewer and define the exception policy for reconciliation.
 2. Separate Admin/support queue read, ticket mutation, case mutation and sensitive evidence access; validate active/verified support assignees.
 3. Preserve integration routes as a separate machine-identity surface; do not apply human Admin bundles to generic integration authentication.
 4. Preserve custody's two-party physical receipt and membership scope; separate Admin recovery authorization/disposition from hub receipt.
@@ -791,7 +791,9 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 2. Expand integration Admin tests to scope/status/revoke/audit and concurrent agreement versioning.
 3. Add mounted-app authorization tests for all mixed-audience support/custody/integration paths.
 4. Add service tests for reason enforcement and support assignee eligibility.
-5. Locate or restore the missing operational-trip/status/manual-settlement backend endpoints; then audit their service/repository/transaction and add mounted HTTP tests.
+5. Add mounted HTTP and concurrency tests for operational-trip quote creation, platform-managed status transitions and manual settlement, including funds-balance protection and unique-reference races.
+6. Resolve the mounted GET /admin/users collision and test the production app mount order.
+7. Replace the one-way, middleware-blind, Set-based route scanner with bidirectional, collision-aware route reconciliation.
 
 #### 14.8 ADM-01A service-audit exit status update
 
@@ -804,5 +806,7 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 - [x] Record manual external payout as a separate previously audited operational financial action and preserve its boundary.
 - [x] Locate and trace the nested operational-trip, platform-managed status and manual-settlement route/controller/service/transaction paths.
 - [ ] Add mounted HTTP and concurrency tests for operational-trip and manual-settlement routes.
-- [ ] Complete bidirectional route-to-service-to-test and OpenAPI reconciliation for every Admin route.
+- [ ] Resolve the GET /admin/users mount collision and add an app-level regression test.
+- [ ] Replace the route-contract scanner's middleware-blind and duplicate-collapsing logic; prove bidirectional route parity.
+- [ ] Complete route-to-service-to-test and OpenAPI reconciliation for every Admin route.
 - [ ] Approve maker-checker, mandatory reason, sensitive-evidence and initial Admin bundle policies.
