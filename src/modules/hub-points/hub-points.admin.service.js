@@ -99,7 +99,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
             throw conflict("PARTNER_NOT_OPERATIONAL", "A partner-owned hub requires an active, verified transport partner.");
           }
         }
-        const { latitude, longitude, ...data } = input;
+        const { latitude, longitude, reason, ...data } = input;
         const created = await tx.hubPoint.create({
           data: {
             ...data,
@@ -109,7 +109,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
             status: "PENDING",
           },
         });
-        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "HUB_POINT", entityId: created.id, action: "HUB_POINT_CREATED", after: { partnerId: created.partnerId, serviceZoneId: created.serviceZoneId, name: created.name, status: created.status } });
+        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "HUB_POINT", entityId: created.id, action: "HUB_POINT_CREATED", reason, after: { partnerId: created.partnerId, serviceZoneId: created.serviceZoneId, name: created.name, status: created.status } });
         return created;
       });
     },
