@@ -58,8 +58,8 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
           supportsCollection: settings.supportsCollection,
           customerInstructions: settings.customerInstructions ?? null,
           publicNotice: settings.publicNotice ?? null,
-          unavailableFrom: settings.unavailableFrom ? new Date(input.unavailableFrom) : null,
-          unavailableUntil: settings.unavailableUntil ? new Date(input.unavailableUntil) : null,
+          unavailableFrom: settings.unavailableFrom ? new Date(settings.unavailableFrom) : null,
+          unavailableUntil: settings.unavailableUntil ? new Date(settings.unavailableUntil) : null,
           unavailableNotice: settings.unavailableNotice ?? null,
         };
         const updated = await tx.hubPublicService.upsert({
@@ -141,9 +141,9 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         if (current.status === "ACTIVE" && data.serviceZoneId) {
           throw conflict("ACTIVE_HUB_ZONE_IMMUTABLE", "Suspend a hub before changing its service zone.");
         }
-        if (input.serviceZoneId) {
+        if (data.serviceZoneId) {
           const zone = await tx.serviceZone.findUnique({
-            where: { id: input.serviceZoneId }, include: { state: { include: { country: true } } },
+            where: { id: data.serviceZoneId }, include: { state: { include: { country: true } } },
           });
           if (!zone || !zone.isActive || !zone.state?.isActive || !zone.state.country?.isActive) {
             throw conflict("SERVICE_ZONE_INACTIVE", "The selected service zone and its parent geography must be active.");
