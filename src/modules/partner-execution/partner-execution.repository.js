@@ -98,7 +98,7 @@ export function createPartnerExecutionRepository({ prismaClient }) {
       return tx.transportPartnerMember.findMany({
         where: {
           userId, isActive: true,
-          user: { role: { notIn: ["ADMIN", "PLATFORM_OWNER"] } },
+          user: { role: { not: "ADMIN" } },
           partner: { status: "ACTIVE", verificationStatus: "VERIFIED" },
         },
         select: { partnerId: true },
