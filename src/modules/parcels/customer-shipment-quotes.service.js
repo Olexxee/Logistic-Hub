@@ -596,6 +596,9 @@ export function createCustomerShipmentQuotesService({
           }
           packageRateSnapshot = option.packageRateSnapshot;
         } else if (quote.inputSnapshot?.source === "ADMIN_OPERATIONAL_TRIP") {
+          if (!quote.inputSnapshot.issuedByUserId) {
+            return conflict("OPERATIONAL_QUOTE_PROVENANCE_MISSING", "This operational quote lacks its original Admin author and cannot be accepted safely.");
+          }
           if (!await validateOperationalTrip(tx, booking, quote, now)) {
             return conflict("OPERATIONAL_TRIP_CHANGED", "The operational route, package facts, hub eligibility or partner agreement changed after this quote was issued. Request a fresh operational quote.");
           }
