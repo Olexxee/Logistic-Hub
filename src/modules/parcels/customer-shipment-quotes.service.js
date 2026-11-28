@@ -516,10 +516,14 @@ export function createCustomerShipmentQuotesService({
           ? buildOperationalTripRouteSnapshot(route)
           : routeSnapshot;
 
-        // A quote is consent to one exact execution topology, not merely a price.
-        // Re-resolve and compare every route mode before revalidating its tariff.
-        if (!quote.inputSnapshot?.routeSnapshot
-          || !sameSnapshot(quote.inputSnapshot.routeSnapshot, currentRouteSnapshot)) {
+        // Admin operational-trip quotes are checked by their source-specific validator below.
+        // It compares the persisted operational execution snapshot against a freshly resolved
+        // route, package facts, active zones, hubs and partner agreements. Running the generic
+        // customer snapshot comparison first masks those source-specific failures and compares
+        // a synthetic LOCAL_DIRECT leg against the customer resolver's empty LOCAL_DIRECT plan.
+        if (source !== "ADMIN_OPERATIONAL_TRIP"
+          && (!quote.inputSnapshot?.routeSnapshot
+            || !sameSnapshot(quote.inputSnapshot.routeSnapshot, currentRouteSnapshot))) {
           return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route changed after this quote was issued. Request a fresh quote.");
         }
         if (quote.currency !== booking.currency) {
