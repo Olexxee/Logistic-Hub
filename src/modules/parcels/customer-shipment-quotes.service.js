@@ -545,6 +545,14 @@ export function createCustomerShipmentQuotesService({
             return conflict("OPERATIONAL_TARIFF_CHANGED", "One or more operational tariffs or availability records changed after this quote was issued. Request a fresh quote.");
           }
           packageRateSnapshot = operationalTariffAssessment.legs;
+        } else if (quote.inputSnapshot?.source === "ADMIN_OPERATIONAL_TRIP") {
+          if (!quote.inputSnapshot.issuedByUserId) {
+            return conflict("OPERATIONAL_QUOTE_PROVENANCE_MISSING", "This operational quote lacks its original Admin author and cannot be accepted safely.");
+          }
+          if (!await validateOperationalTrip(tx, booking, quote, now)) {
+            return conflict("OPERATIONAL_TRIP_CHANGED", "The operational route, package facts, hub eligibility or partner agreement changed after this quote was issued. Request a fresh operational quote.");
+          }
+          packageRateSnapshot = quote.inputSnapshot.operationalLegs;
         } else if (route.routeMode === "HUB_ASSISTED") {
           return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
         } else if (quote.inputSnapshot?.source === "PLATFORM_ROUTE_RATE") {
@@ -595,14 +603,6 @@ export function createCustomerShipmentQuotesService({
             return conflict("PARTNER_RATE_CHANGED", "The contracted partner rate, platform fee or commercial version changed after this quote was issued. Request a fresh quote.");
           }
           packageRateSnapshot = option.packageRateSnapshot;
-        } else if (quote.inputSnapshot?.source === "ADMIN_OPERATIONAL_TRIP") {
-          if (!quote.inputSnapshot.issuedByUserId) {
-            return conflict("OPERATIONAL_QUOTE_PROVENANCE_MISSING", "This operational quote lacks its original Admin author and cannot be accepted safely.");
-          }
-          if (!await validateOperationalTrip(tx, booking, quote, now)) {
-            return conflict("OPERATIONAL_TRIP_CHANGED", "The operational route, package facts, hub eligibility or partner agreement changed after this quote was issued. Request a fresh operational quote.");
-          }
-          packageRateSnapshot = quote.inputSnapshot.operationalLegs;
         } else return conflict("UNSUPPORTED_QUOTE_SOURCE", "The quote has an unsupported pricing source.");
         const claimed = await tx.shipmentQuote.updateMany({ where: { id: quote.id, status: "OFFERED", expiresAt: { gt: now } }, data: { status: "ACCEPTED", acceptedAt: now, acceptedByUserId: userId } });
         if (claimed.count !== 1) return conflict("QUOTE_NOT_ACTIVE", "The quote has already been accepted or expired.");
