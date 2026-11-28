@@ -1822,8 +1822,9 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [isDiscoverable, acceptsDropOff, supportsCollection]
+              required: [isDiscoverable, acceptsDropOff, supportsCollection, reason]
               properties:
+                reason: { type: string, minLength: 5, maxLength: 1000 }
                 isDiscoverable: { type: boolean, default: false }
                 acceptsDropOff: { type: boolean, default: false }
                 supportsCollection: { type: boolean, default: false }
