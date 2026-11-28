@@ -220,6 +220,9 @@ test("an active hub cannot demote its last manager through operator upsert", asy
 
 
 test("partner ownership can be set at hub creation but cannot be changed through generic edits", () => {
+  assert.equal(createHubPointAdminSchema.safeParse({
+    serviceZoneId: "zone-1", name: "Missing reason hub", address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
+  }).success, false);
   const create = createHubPointAdminSchema.safeParse({
     partnerId: "partner-1", serviceZoneId: "zone-1", name: "Partner Hub",
     reason: "Registering an approved partner hub", address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
