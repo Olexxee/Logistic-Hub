@@ -138,6 +138,7 @@ test("partner assignment queue is scoped to active memberships and paginated", a
       findMany: async args => {
         assert.equal(args.where.userId, "operator-1");
         assert.equal(args.where.isActive, true);
+        assert.deepEqual(args.where.user.role.notIn, ["ADMIN", "PLATFORM_OWNER"]);
         return [{ partnerId: "partner-1" }, { partnerId: "partner-2" }];
       },
     },
@@ -206,6 +207,7 @@ test("a suspended partner can deactivate its final owner before closure", async 
       count: async () => 0,
     },
     transportPartner: { findUnique: async () => ({ id: "partner-1", status: "SUSPENDED" }) },
+    user: { findUnique: async () => ({ role: "PARTNER_OPERATOR", status: "ACTIVE", emailVerifiedAt: now }) },
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   };
   const service = createPartnerExecutionService({ prismaClient: transaction(tx), clock: () => now });
@@ -251,7 +253,10 @@ test("deactivating a partner membership does not demote the global user role", a
       update: async ({ data }) => ({ id: "member-1", userId: "operator-1", role: "OPERATIONS", ...data }),
     },
     transportPartner: { findUnique: async () => ({ id: "partner-1", status: "SUSPENDED" }) },
-    user: { updateMany: async () => { userRoleMutationAttempts += 1; } },
+    user: {
+      findUnique: async () => ({ role: "PARTNER_OPERATOR", status: "ACTIVE", emailVerifiedAt: now }),
+      updateMany: async () => { userRoleMutationAttempts += 1; },
+    },
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   };
   const service = createPartnerExecutionService({ prismaClient: transaction(tx), clock: () => now });
