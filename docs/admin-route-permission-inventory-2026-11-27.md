@@ -187,7 +187,7 @@ This is not harmless duplication:
 The current scripts/test suite do not establish complete mounted API parity or collision-free routing:
 
 1. scripts/validate-route-contract.js checks mounted → documented only. It does not prove every OpenAPI operation marked implemented is mounted.
-2. Its app.use parser captures only the first argument after the mount prefix. For app.use("/api/v1/maps", requireAuth, mapsRouter) and app.use("/api/v1/parcel-bookings", requireAuth, parcelBookingsRouter), it resolves requireAuth rather than the router module and does not traverse those mounted routers.
+2. Its app.use parser captures only the first argument after the mount prefix. For app.use("/api/v1/maps", requireAuth, mapsRouter) and app.use("/api/v1/parcel-bookings", requireAuth, parcelBookingsRouter) and app.use("/api/v1/ride-bookings", requireAuth, rideBookingsRouter), it resolves requireAuth rather than the router module and does not traverse those mounted routers.
 3. It stores actual method/path pairs in a Set, which collapses duplicate declarations. It cannot report either GET /admin/users or the four parcel quote route collisions.
 4. Its nested-router parser supports a narrow literal-prefix pattern and does not prove inherited middleware order or authorization.
 5. test/admin-route-permission-inventory.test.js detects files with explicit /admin path literals or ADMIN guard declarations. Nested child routers that inherit an ADMIN guard from a parent but contain neither marker are not independently inventoried. This excludes operational-trip-pricing.routes.js and manual-operational-settlements.admin.routes.js even though their routes are mounted under the guarded partner-pricing Admin router.
