@@ -6,6 +6,8 @@ import { resolveParcelServiceZonesByCoordinates } from "../geography/parcel-serv
 import { assessPlatformRouteTariffs } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
 import { assessEndToEndPartnerRates } from "../partner-pricing/end-to-end-partner-rate-assessment.service.js";
 import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
+import { buildOperationalTripRouteSnapshot, validateOperationalTripQuote } from "../partner-pricing/operational-trip-pricing.service.js";
+import { customerQuoteView } from "./customer-shipment-quotes.view.js";
 
 function conflict(code, message) {
   return { conflict: { code, message } };
@@ -94,34 +96,6 @@ async function serializable(prismaClient, work) {
   }
 }
 
-export function customerQuoteView(quote) {
-  return {
-    id: quote.id,
-    parcelBookingId: quote.parcelBookingId,
-    version: quote.version,
-    assessmentGroupId: quote.assessmentGroupId ?? null,
-    routeMode: quote.inputSnapshot?.routeSnapshot?.routeMode ?? null,
-    optionTitle: ({
-      LOCAL_DIRECT: "Direct delivery",
-      END_TO_END: "Partner-assisted delivery",
-      HUB_ASSISTED: "Hub-assisted delivery",
-    })[quote.inputSnapshot?.routeSnapshot?.routeMode] ?? "Delivery option",
-    status: quote.status,
-    currency: quote.currency,
-    transportChargeMinor: quote.transportChargeMinor.toString(),
-    collectionChargeMinor: quote.collectionChargeMinor.toString(),
-    hubHandlingChargeMinor: quote.hubHandlingChargeMinor.toString(),
-    destinationDeliveryChargeMinor: quote.destinationDeliveryChargeMinor.toString(),
-    platformChargeMinor: quote.platformChargeMinor.toString(),
-    otherChargesMinor: quote.otherChargesMinor.toString(),
-    totalCustomerChargeMinor: quote.totalCustomerChargeMinor.toString(),
-    chargeBreakdown: quote.chargeBreakdown,
-    expiresAt: quote.expiresAt,
-    offeredAt: quote.offeredAt,
-    acceptedAt: quote.acceptedAt,
-  };
-}
-
 function customerQuoteAssessmentView(assessment) {
   if (!assessment || typeof assessment !== "object") return null;
   return {
@@ -180,6 +154,7 @@ export function createCustomerShipmentQuotesService({
   resolveRoute = resolveDeliveryRoute,
   assessPartnerRates = assessEndToEndPartnerRates,
   createPlan = createMultiLegPlan,
+  validateOperationalTrip = validateOperationalTripQuote,
 }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
@@ -453,13 +428,13 @@ export function createCustomerShipmentQuotesService({
         };
       });
     },
-    async listQuotes({ bookingId, userId }) {
+    async listQuotes({ bookingId, userId, role }) {
       const booking = await prismaClient.parcelBooking.findUnique({
         where: { id: bookingId },
         select: { id: true, senderId: true, pricingSnapshot: true },
       });
       if (!booking) return { notFound: true };
-      if (booking.senderId !== userId) return { forbidden: true };
+      if (booking.senderId !== userId && !["ADMIN", "SUPPORT"].includes(role)) return { forbidden: true };
       const quotes = await prismaClient.shipmentQuote.findMany({ where: { parcelBookingId: bookingId }, orderBy: { version: "desc" } });
       const persistedAssessment = booking.pricingSnapshot?.latestQuoteAssessment;
       const quoteAssessment = quotes[0]?.inputSnapshot?.assessmentSnapshot;
@@ -534,11 +509,21 @@ export function createCustomerShipmentQuotesService({
         });
         const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
+        const source = quote.inputSnapshot?.source;
+        // Admin operational-trip pricing snapshots a synthetic LOCAL_DIRECT leg,
+        // while customer route pricing stores the resolver's empty LOCAL_DIRECT plan.
+        const currentRouteSnapshot = source === "ADMIN_OPERATIONAL_TRIP"
+          ? buildOperationalTripRouteSnapshot(route)
+          : routeSnapshot;
 
-        // A quote is consent to one exact execution topology, not merely a price.
-        // Re-resolve and compare every route mode before revalidating its tariff.
-        if (!quote.inputSnapshot?.routeSnapshot
-          || !sameSnapshot(quote.inputSnapshot.routeSnapshot, routeSnapshot)) {
+        // Admin operational-trip quotes are checked by their source-specific validator below.
+        // It compares the persisted operational execution snapshot against a freshly resolved
+        // route, package facts, active zones, hubs and partner agreements. Running the generic
+        // customer snapshot comparison first masks those source-specific failures and compares
+        // a synthetic LOCAL_DIRECT leg against the customer resolver's empty LOCAL_DIRECT plan.
+        if (source !== "ADMIN_OPERATIONAL_TRIP"
+          && (!quote.inputSnapshot?.routeSnapshot
+            || !sameSnapshot(quote.inputSnapshot.routeSnapshot, currentRouteSnapshot))) {
           return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route changed after this quote was issued. Request a fresh quote.");
         }
         if (quote.currency !== booking.currency) {
@@ -564,6 +549,17 @@ export function createCustomerShipmentQuotesService({
             return conflict("OPERATIONAL_TARIFF_CHANGED", "One or more operational tariffs or availability records changed after this quote was issued. Request a fresh quote.");
           }
           packageRateSnapshot = operationalTariffAssessment.legs;
+        } else if (quote.inputSnapshot?.source === "ADMIN_OPERATIONAL_TRIP") {
+          if (!Array.isArray(quote.inputSnapshot.operationalLegs) || quote.inputSnapshot.operationalLegs.length === 0) {
+            return conflict("OPERATIONAL_TRIP_SNAPSHOT_INVALID", "The operational quote has no execution-leg snapshot and cannot be accepted.");
+          }
+          if (!quote.inputSnapshot.issuedByUserId) {
+            return conflict("OPERATIONAL_QUOTE_PROVENANCE_MISSING", "This operational quote lacks its original Admin author and cannot be accepted safely.");
+          }
+          if (!await validateOperationalTrip(tx, booking, quote, now)) {
+            return conflict("OPERATIONAL_TRIP_CHANGED", "The operational route, package facts, hub eligibility or partner agreement changed after this quote was issued. Request a fresh operational quote.");
+          }
+          packageRateSnapshot = quote.inputSnapshot.operationalLegs;
         } else if (route.routeMode === "HUB_ASSISTED") {
           return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
         } else if (quote.inputSnapshot?.source === "PLATFORM_ROUTE_RATE") {
@@ -628,26 +624,33 @@ export function createCustomerShipmentQuotesService({
             data: { status: "SUPERSEDED" },
           });
         }
-        const source = quote.inputSnapshot.source;
         const pricingSnapshot = {
           source, quoteId: quote.id, currency: quote.currency,
           transportChargeMinor: quote.transportChargeMinor.toString(),
           platformChargeMinor: quote.platformChargeMinor.toString(),
           totalCustomerChargeMinor: quote.totalCustomerChargeMinor.toString(),
           ...(payoutMinor != null ? { driverPayoutMinor: payoutMinor } : {}),
-          packageRateSnapshot, routeSnapshot,
+          ...(quote.inputSnapshot?.source === "ADMIN_OPERATIONAL_TRIP" ? {
+            internalExecutionCostMinor: quote.inputSnapshot.operationalLegs.reduce(
+              (total, leg) => total + BigInt(leg.driverPayoutMinor ?? leg.executionCostMinor ?? "0"), 0n,
+            ).toString(),
+          } : {}),
+          packageRateSnapshot, routeSnapshot: currentRouteSnapshot,
           ...(operationalTariffAssessment ? {
             operationalTariffAssessment: operationalAssessmentSignature(operationalTariffAssessment),
             executionReadiness: operationalTariffAssessment.executionReadiness,
           } : {}),
           acceptedAt: now.toISOString(),
         };
-        const changed = await tx.parcelBooking.updateMany({ where: { id: booking.id, senderId: userId, status: "DRAFT" }, data: { status: "AWAITING_PARTNER_ASSIGNMENT", driverFareMinor: payoutMinor == null ? null : BigInt(payoutMinor), connectionFeeMinor: quote.platformChargeMinor, customerPayableMinor: quote.totalCustomerChargeMinor, pricingRuleId: null, pricingSnapshot, updatedAt: now } });
+        const nextBookingStatus = quote.inputSnapshot?.source === "ADMIN_OPERATIONAL_TRIP"
+          ? "AWAITING_PAYMENT"
+          : "AWAITING_PARTNER_ASSIGNMENT";
+        const changed = await tx.parcelBooking.updateMany({ where: { id: booking.id, senderId: userId, status: "DRAFT" }, data: { status: nextBookingStatus, driverFareMinor: payoutMinor == null ? null : BigInt(payoutMinor), connectionFeeMinor: quote.platformChargeMinor, customerPayableMinor: quote.totalCustomerChargeMinor, pricingRuleId: null, pricingSnapshot, updatedAt: now } });
         if (changed.count !== 1) throw new ConflictError("The booking changed while the quote was being accepted.", "BOOKING_STATE_CHANGED");
-        const plan = await createPlan({ tx, booking: { ...booking, packages, pricingSnapshot }, quote: { ...quote, inputSnapshot: { ...quote.inputSnapshot, routeSnapshot, packageRateSnapshot, ...(payoutMinor != null ? { driverPayoutMinor: payoutMinor } : {}) } }, actorUserId: userId, now });
+        const plan = await createPlan({ tx, booking: { ...booking, packages, pricingSnapshot }, quote: { ...quote, inputSnapshot: { ...quote.inputSnapshot, routeSnapshot: currentRouteSnapshot, packageRateSnapshot, ...(payoutMinor != null ? { driverPayoutMinor: payoutMinor } : {}) } }, actorUserId: userId, now });
         if (source === "PLATFORM_ROUTE_RATE" && (plan.legs.length !== 1 || plan.legs[0].type !== "LOCAL_PICKUP")) throw new ConflictError("This platform-priced route has no supported customer dispatch plan.", "CUSTOMER_ROUTE_DISPATCH_UNAVAILABLE");
-        await tx.bookingEvent.create({ data: { parcelBookingId: booking.id, actorUserId: userId, eventType: "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED", fromStatus: "DRAFT", toStatus: "AWAITING_PARTNER_ASSIGNMENT", metadata: { quoteId: quote.id, quoteVersion: quote.version, pricingSource: source, totalCustomerChargeMinor: quote.totalCustomerChargeMinor.toString(), deliveryLegIds: plan.legs.map(leg => leg.id) } } });
-        return { quote: customerQuoteView({ ...quote, status: "ACCEPTED", acceptedAt: now }), booking: { id: booking.id, publicReference: booking.publicReference, status: "AWAITING_PARTNER_ASSIGNMENT", paymentStatus: booking.paymentStatus, currency: quote.currency, customerPayableMinor: quote.totalCustomerChargeMinor.toString() }, deliveryPlan: customerDeliveryPlanView(plan) };
+        await tx.bookingEvent.create({ data: { parcelBookingId: booking.id, actorUserId: userId, eventType: "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED", fromStatus: "DRAFT", toStatus: nextBookingStatus, metadata: { quoteId: quote.id, quoteVersion: quote.version, pricingSource: source, totalCustomerChargeMinor: quote.totalCustomerChargeMinor.toString(), deliveryLegIds: plan.legs.map(leg => leg.id) } } });
+        return { quote: customerQuoteView({ ...quote, status: "ACCEPTED", acceptedAt: now }), booking: { id: booking.id, publicReference: booking.publicReference, status: nextBookingStatus, paymentStatus: booking.paymentStatus, currency: quote.currency, customerPayableMinor: quote.totalCustomerChargeMinor.toString() }, deliveryPlan: customerDeliveryPlanView(plan) };
       });
     },
   };

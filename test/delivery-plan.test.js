@@ -34,11 +34,14 @@ function hub(id, serviceZoneId, latitude, longitude) {
 
 function transaction({ zones, hubs }) {
   const created = [];
+  const settlements = [];
   return {
     created,
+    settlements,
     tx: {
       serviceZone: { findMany: async () => zones },
       hubPoint: { findMany: async () => hubs },
+      manualOperationalSettlement: { create: async ({ data }) => { settlements.push(data); return data; } },
       deliveryLeg: {
         create: async ({ data }) => {
           const leg = { id: `leg_${created.length + 1}`, ...data };
@@ -280,4 +283,44 @@ test("integration hub-assisted quote rejects a changed or incomplete pinned hub 
     }),
     error => error.code === "DELIVERY_ROUTE_SNAPSHOT_INVALID",
   );
+});
+
+
+test("Admin operational-trip settlement preserves the quote author rather than the customer acceptance actor", async () => {
+  const { tx, created, settlements } = transaction({
+    zones: [
+      { id: "zone_lagos", stateId: "NG-LA" },
+      { id: "zone_ogun", stateId: "NG-LA" },
+    ],
+    hubs: [],
+  });
+  const routeSnapshot = { routeMode: "LOCAL_DIRECT" };
+  const quote = {
+    id: "admin_trip_quote",
+    currency: "NGN",
+    inputSnapshot: {
+      source: "ADMIN_OPERATIONAL_TRIP",
+      routeSnapshot,
+      issuedByUserId: "admin-issuer",
+      reason: "Approved operational exception",
+      operationalLegs: [{
+        sequence: 1, type: "LOCAL_PICKUP", executionType: "PLATFORM_MANAGED_DRIVER",
+        customerChargeMinor: "1000", driverPayoutMinor: "700",
+        payeeName: "Contract driver", originServiceZoneId: "zone_lagos",
+        destinationServiceZoneId: "zone_ogun", originHubPointId: null, destinationHubPointId: null,
+      }],
+    },
+  };
+  const plan = await createMultiLegPlan({
+    tx,
+    booking: booking({ destinationServiceZoneId: "zone_ogun" }),
+    quote,
+    actorUserId: "customer-acceptor",
+    now,
+  });
+
+  assert.equal(plan.legs.length, 1);
+  assert.equal(created[0].metadata.pricingSource, "ADMIN_OPERATIONAL_TRIP");
+  assert.equal(settlements.length, 1);
+  assert.equal(settlements[0].createdByUserId, "admin-issuer");
 });

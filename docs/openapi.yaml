@@ -4419,7 +4419,7 @@ paths:
       tags: [Parcel bookings]
       operationId: assessCustomerShipmentQuote
       summary: Assess and issue a route-aware quote for an owned parcel booking
-      description: Uses the same platform tariff assessor as integration quotes for LOCAL_DIRECT routes and active verified partner rate cards for END_TO_END routes. HUB_ASSISTED routes fail closed until every operational leg is priced. Missing package weights are never estimated. Driver payout and partner internals are not returned.
+      description: Uses platform route tariffs for LOCAL_DIRECT routes, active verified partner rate cards for END_TO_END routes, and platform operational tariffs for HUB_ASSISTED routes. Missing package weights are never estimated. Driver payout and partner internals are not returned.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -4493,7 +4493,8 @@ paths:
     get:
       tags: [Parcel bookings]
       operationId: listShipmentQuotes
-      summary: List quotes for an owned parcel booking
+      summary: List quotes for an owned booking or authorized staff review
+      description: The sender can list their own quotes. ADMIN and SUPPORT can also read quotes for operational review; all returned quote fields remain customer-safe.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -4521,7 +4522,7 @@ paths:
       tags: [Parcel bookings]
       operationId: acceptShipmentQuote
       summary: Accept one unexpired shipment quote for a draft booking
-      description: Acceptance revalidates route and commercial terms. The response contains the accepted quote, customer-safe booking summary and delivery plan; internal pricing snapshots and driver payout are not returned. Platform-priced local quotes do not trigger payment. Repeating acceptance replays the result without duplicate delivery legs.
+      description: Acceptance revalidates route and commercial terms for platform route, partner rate-card, platform operational tariff and Admin-issued operational-trip quotes. Admin operational-trip acceptance revalidates the route, package facts, hub eligibility and partner agreements before creating the execution plan. The response contains the accepted quote, customer-safe booking summary and delivery plan; internal pricing snapshots and driver payout are not returned. Repeating acceptance replays the result without duplicate delivery legs.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -7254,84 +7255,6 @@ paths:
                             parcelAvailabilityEffective: { type: boolean }
                             draftEligible: { type: boolean }
                             routeAvailabilityEligible: { type: boolean }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /service-zones/admin/diagnostics/canonical-boundaries:
-    get:
-      tags: [Service zones]
-      operationId: getCanonicalBoundaryDiagnostics
-      summary: Inspect canonical administrative boundary dataset and service-zone mappings
-      description: Admin-only, read-only diagnostic summary of the latest GRID3 boundary dataset, feature and mapping review counts, and relevant Delxy/Emerson service-zone geography and parcel availability. This endpoint does not mutate boundary data, approve mappings, or establish service coverage.
-      x-implementation-status: implemented
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Canonical boundary dataset inventory and relevant service-zone diagnostics.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [success, data]
-                properties:
-                  success: { const: true }
-                  data:
-                    type: object
-                    required: [expectedCanonicalSnapshotKey, datasets, latestDatasetInventory, relevantZones]
-                    properties:
-                      expectedCanonicalSnapshotKey: { type: string }
-                      datasets:
-                        type: array
-                        items:
-                          type: object
-                          required: [id, sourceKey, sourceVersion, verificationStatus, hasVerificationReportChecksum, verificationRevision, createdAt, updatedAt]
-                          properties:
-                            id: { type: string }
-                            sourceKey: { type: string }
-                            sourceVersion: { type: string }
-                            verificationStatus: { type: string }
-                            verifiedAt: { type: [string, 'null'], format: date-time }
-                            hasVerificationReportChecksum: { type: boolean }
-                            verificationRevision: { type: integer }
-                            createdAt: { type: string, format: date-time }
-                            updatedAt: { type: string, format: date-time }
-                      latestDatasetInventory:
-                        oneOf:
-                          - type: 'null'
-                          - type: object
-                            required: [featureCount, featureCountsByLevel, featureValidationCounts, stateMappingCount, stateMappingReviewCounts, stateMappingSnapshotKeys, lgaMappingCount, lgaMappingReviewCounts, lgaMappingSnapshotKeys]
-                            properties:
-                              featureCount: { type: integer }
-                              featureCountsByLevel: { type: object, additionalProperties: { type: integer } }
-                              featureValidationCounts: { type: object, additionalProperties: { type: integer } }
-                              stateMappingCount: { type: integer }
-                              stateMappingReviewCounts: { type: object, additionalProperties: { type: integer } }
-                              stateMappingSnapshotKeys: { type: array, items: { type: string } }
-                              lgaMappingCount: { type: integer }
-                              lgaMappingReviewCounts: { type: object, additionalProperties: { type: integer } }
-                              lgaMappingSnapshotKeys: { type: array, items: { type: string } }
-                      relevantZones:
-                        type: array
-                        items:
-                          type: object
-                          required: [id, code, name, isActive, state, lga, hasLgaAssignment, parcelAvailability]
-                          properties:
-                            id: { type: string }
-                            code: { type: [string, 'null'] }
-                            name: { type: string }
-                            isActive: { type: boolean }
-                            state: { type: object, additionalProperties: true }
-                            lga: { oneOf: [{ type: 'null' }, { type: object, additionalProperties: true }] }
-                            hasLgaAssignment: { type: boolean }
-                            parcelAvailability:
-                              type: array
-                              items:
-                                type: object
-                                required: [isEnabled]
-                                properties:
-                                  isEnabled: { type: boolean }
-                                  startsAt: { type: [string, 'null'], format: date-time }
-                                  endsAt: { type: [string, 'null'], format: date-time }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /service-zones/admin/readiness:

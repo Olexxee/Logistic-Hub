@@ -1,7 +1,7 @@
 import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js";
-import { customerQuoteView } from "../parcels/customer-shipment-quotes.service.js";
+import { customerQuoteView } from "../parcels/customer-shipment-quotes.view.js";
 
-function routeSnapshot(route) {
+export function buildOperationalTripRouteSnapshot(route) {
   const sourceLegs = route.routeMode === "LOCAL_DIRECT" ? [{
     sequence: 1, type: "LOCAL_PICKUP",
     originServiceZoneId: route.origin.serviceZoneId,
@@ -12,7 +12,7 @@ function routeSnapshot(route) {
   }] : route.legs;
   return {
     routeMode: route.routeMode, origin: route.origin, destination: route.destination,
-    originHub: route.originHub, destinationHub: route.destination, routePlanVersion: 1,
+    originHub: route.originHub, destinationHub: route.destinationHub, routePlanVersion: 1,
     legs: sourceLegs.map(leg => ({
       sequence: leg.sequence, type: leg.type,
       originServiceZoneId: leg.originServiceZoneId, destinationServiceZoneId: leg.destinationServiceZoneId,
@@ -37,14 +37,19 @@ function samePackages(left, right) {
       && pkg.widthMm === right[index].widthMm
       && pkg.heightMm === right[index].heightMm);
 }
+function stableSnapshotValue(value) {
+  if (Array.isArray(value)) return value.map(stableSnapshotValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, stableSnapshotValue(value[key])]));
+  }
+  return value;
+}
 function sameRoute(a, b) {
-  return a.routeMode === b.routeMode && a.originHub?.id === b.originHub?.id
-    && a.destinationHub?.id === b.destinationHub?.id && a.legs.length === b.legs.length
-    && a.legs.every((leg, i) => leg.sequence === b.legs[i].sequence && leg.type === b.legs[i].type
-      && leg.originServiceZoneId === b.legs[i].originServiceZoneId
-      && leg.destinationServiceZoneId === b.legs[i].destinationServiceZoneId
-      && leg.originHubPointId === b.legs[i].originHubPointId
-      && leg.destinationHubPointId === b.legs[i].destinationHubPointId);
+  if (!a || !b) return false;
+  // Compare the complete persisted route contract, including endpoint coordinates and
+  // every leg's coordinates. Key sorting is required because Prisma JSONB does not
+  // guarantee object-key insertion order after persistence.
+  return JSON.stringify(stableSnapshotValue(a)) === JSON.stringify(stableSnapshotValue(b));
 }
 const sum = values => values.reduce((total, value) => total + BigInt(value), 0n);
 async function activeZones(tx, booking, now) {
@@ -109,7 +114,7 @@ export async function validateOperationalTripQuote(tx, booking, quote, now = new
   if (snapshot.source !== "ADMIN_OPERATIONAL_TRIP" || !Array.isArray(snapshot.operationalLegs)) return false;
   if (!await activeZones(tx, booking, now)) return false;
   const route = await resolve(tx, booking);
-  const current = routeSnapshot(route);
+  const current = buildOperationalTripRouteSnapshot(route);
   if (!sameRoute(snapshot.routeSnapshot, current) || snapshot.operationalLegs.length !== current.legs.length
     || !samePackages(snapshot.packageSnapshot, packageSnapshot(booking))) return false;
   if (!snapshot.operationalLegs.every((leg, i) => leg.sequence === current.legs[i].sequence && leg.type === current.legs[i].type
@@ -131,7 +136,7 @@ export function createOperationalTripPricingService({ prismaClient, clock = () =
         const route = await resolve(tx, booking);
         if (!await hubsValid(tx, route)) return { unavailable: true };
         return { booking: { id: booking.id, publicReference: booking.publicReference, currency: booking.currency },
-          route: routeSnapshot(route), packageCount: booking.parcelPackages.length };
+          route: buildOperationalTripRouteSnapshot(route), packageCount: booking.parcelPackages.length };
       });
     },
     async issueQuote({ bookingId, actorUserId, input }) {
@@ -141,7 +146,7 @@ export function createOperationalTripPricingService({ prismaClient, clock = () =
         if (!booking) return { notFound: true };
         if (booking.status !== "DRAFT") return { conflict: "Operational quotes can only be issued for draft bookings." };
         if (!await activeZones(tx, booking, now)) return { unavailable: true };
-        const route = await resolve(tx, booking), snapshot = routeSnapshot(route);
+        const route = await resolve(tx, booking), snapshot = buildOperationalTripRouteSnapshot(route);
         if (!await hubsValid(tx, route)) return { hubIneligible: true };
         if (input.legs.length !== snapshot.legs.length) return { routeChanged: true };
         const legs = [];
@@ -183,7 +188,7 @@ export function createOperationalTripPricingService({ prismaClient, clock = () =
             platformChargeMinor: platform.toString(), otherChargesMinor: other.toString(),
             legs: legs.map(leg => ({ sequence: leg.sequence, type: leg.type, customerChargeMinor: leg.customerChargeMinor })),
           },
-          inputSnapshot: { source: "ADMIN_OPERATIONAL_TRIP", routeSnapshot: snapshot, packageSnapshot: packageSnapshot(booking), operationalLegs: legs, reason: input.reason },
+          inputSnapshot: { source: "ADMIN_OPERATIONAL_TRIP", routeSnapshot: snapshot, packageSnapshot: packageSnapshot(booking), operationalLegs: legs, reason: input.reason, issuedByUserId: actorUserId },
           expiresAt,
         } });
         await tx.bookingEvent.create({ data: { parcelBookingId: booking.id, actorUserId,

@@ -1,9 +1,4 @@
 import { Router } from "express";
-import { createMultiLegPlan, getExistingDeliveryRoutePlan } from "../delivery-legs/delivery-plan.service.js";
-import { assessPlatformRouteTariffs, rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
-import { createCustomerShipmentQuotesService, customerQuoteView } from "../parcels/customer-shipment-quotes.service.js";
-import { validateOperationalTripQuote } from "./operational-trip-pricing.service.js";
-import { asyncWrapper } from "../../shared/http/async-wrapper.js";
 import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
 import { requireAuth, requireRole } from "../auth/auth.middleware.js";
@@ -25,10 +20,6 @@ const quoteInput = z.object({
 }).strict().refine((v) => Boolean(v.partnerRateId) || (v.transportChargeMinor !== undefined && Boolean(v.partnerAgreementId)), {
   message: "Provide a contracted partner rate or a manual transport charge tied to an active partner agreement.",
 });
-const rejectionInput = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
-const customerQuoteInput = z.object({
-  expiresInMinutes: z.number().int().min(5).max(1440).default(15),
-}).strict();
 
 export function isPositiveMinorAmount(value) {
   return /^(?:[1-9][0-9]{0,14})$/.test(String(value));
@@ -79,67 +70,6 @@ function invalid(res, issues) {
     details: issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
   } });
 }
-async function partnerRouteQuoteStillValid(tx, booking, quote, packages, now) {
-  const snapshot = quote.inputSnapshot ?? {};
-  const rateSnapshots = snapshot.partnerRateSnapshots ?? [];
-  if (snapshot.source !== "PARTNER_RATE_CARD" || !rateSnapshots.length) return false;
-
-  const pricingRule = await tx.pricingRule.findUnique({ where: { id: snapshot.pricingRuleId } });
-  if (
-    !pricingRule
-    || !pricingRule.isActive
-    || pricingRule.version !== snapshot.pricingRuleVersion
-    || pricingRule.currency !== quote.currency
-    || pricingRule.fixedConnectionFeeMinor.toString() !== quote.platformChargeMinor.toString()
-    || pricingRule.effectiveFrom > now
-    || (pricingRule.effectiveUntil && pricingRule.effectiveUntil <= now)
-  ) return false;
-
-  const rates = await tx.partnerRate.findMany({
-    where: {
-      id: { in: rateSnapshots.map(item => item.rateId) },
-      isActive: true,
-      originServiceZoneId: booking.pickupServiceZoneId,
-      destinationServiceZoneId: booking.destinationServiceZoneId,
-      serviceType: "PARCEL_DELIVERY",
-      rateCard: {
-        status: "ACTIVE",
-        currency: quote.currency,
-        version: snapshot.partnerRateCardVersion,
-        effectiveFrom: { lte: now },
-        AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }],
-        agreement: {
-          id: quote.partnerAgreementId,
-          status: "ACTIVE",
-          currency: quote.currency,
-          effectiveFrom: { lte: now },
-          AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }],
-          partner: { status: "ACTIVE", verificationStatus: "VERIFIED" },
-        },
-      },
-    },
-    include: { rateCard: { include: { agreement: { include: { partner: { select: { id: true } } } } } } },
-  });
-  if (rates.length !== rateSnapshots.length) return false;
-
-  const byId = new Map(rates.map(rate => [rate.id, rate]));
-  let transportTotal = 0n;
-  for (const item of rateSnapshots) {
-    const pkg = packages.find(value => value.id === item.packageId);
-    const rate = byId.get(item.rateId);
-    if (
-      !pkg
-      || !rate
-      || rate.parcelCategory !== pkg.packageCategory
-      || !rateFitsPackage(rate, pkg)
-      || rate.transportChargeMinor.toString() !== item.transportChargeMinor
-      || rate.rateCard.agreementId !== quote.partnerAgreementId
-    ) return false;
-    transportTotal += rate.transportChargeMinor;
-  }
-  return transportTotal.toString() === quote.transportChargeMinor.toString();
-}
-
 function quoteView(q) {
   return {
     id: q.id, parcelBookingId: q.parcelBookingId, version: q.version, status: q.status,
@@ -160,11 +90,9 @@ export function createPartnerPricingRouter({
   prismaClient = prisma,
   authMiddleware = requireAuth,
   adminMiddleware = requireRole("ADMIN"),
-  clock = () => new Date(),
 } = {}) {
   const router = Router();
   const admin = adminMiddleware;
-  const customerQuotes = createCustomerShipmentQuotesService({ prismaClient, clock });
   router.use("/admin", createPartnerPricingAdminRouter({ prismaClient, authMiddleware, adminMiddleware }));
 
   // Admins can issue a versioned quote. Manual transport charges require an explicit reason;
@@ -277,264 +205,7 @@ export function createPartnerPricingRouter({
     } catch (error) { return next(error); }
   });
 
-  router.post("/parcel-bookings/:bookingId/quotes", authMiddleware, asyncWrapper(async (req, res) => {
-    const parsedId = id.safeParse(req.params.bookingId);
-    if (!parsedId.success) return invalid(res, parsedId.error.issues);
-    const parsed = customerQuoteInput.safeParse(req.body ?? {});
-    if (!parsed.success) return invalid(res, parsed.error.issues);
-    const result = await customerQuotes.createQuote({
-      bookingId: parsedId.data,
-      userId: req.user.id,
-      expiresInMinutes: parsed.data.expiresInMinutes,
-    });
-    if (result.notFound) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Parcel booking not found." } });
-    if (result.forbidden) return res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "You cannot request a quote for this booking." } });
-    if (result.conflict) return res.status(409).json({ success: false, error: result.conflict });
-    return res.status(result.quote ? 201 : 200).json({ success: true, data: result });
-  }));
 
-  router.get("/parcel-bookings/:bookingId/quotes", authMiddleware, async (req, res, next) => {
-    const parsedId = id.safeParse(req.params.bookingId);
-    if (!parsedId.success) return invalid(res, parsedId.error.issues);
-    try {
-      const booking = await prismaClient.parcelBooking.findUnique({ where: { id: parsedId.data }, select: { id: true, senderId: true } });
-      if (!booking) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Parcel booking not found." } });
-      if (booking.senderId !== req.user.id && !["ADMIN", "SUPPORT"].includes(req.user.role)) {
-        return res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "You cannot view quotes for this booking." } });
-      }
-      const quotes = await prismaClient.shipmentQuote.findMany({
-        where: { parcelBookingId: booking.id }, orderBy: { version: "desc" },
-      });
-      return res.status(200).json({ success: true, data: { items: quotes.map(customerQuoteView) } });
-    } catch (error) { return next(error); }
-  });
-
-  router.post("/parcel-bookings/:bookingId/quotes/:quoteId/accept", authMiddleware, async (req, res, next) => {
-    const bookingId = id.safeParse(req.params.bookingId);
-    const quoteId = id.safeParse(req.params.quoteId);
-    if (!bookingId.success || !quoteId.success) return invalid(res, [...(bookingId.success ? [] : bookingId.error.issues), ...(quoteId.success ? [] : quoteId.error.issues)]);
-    try {
-      const result = await prismaClient.$transaction(async (tx) => {
-        const booking = await tx.parcelBooking.findUnique({
-          where: { id: bookingId.data },
-          include: { parcelPackages: { orderBy: { packageSequence: "asc" } } },
-        });
-        if (!booking) return { notFound: true };
-        if (booking.senderId !== req.user.id) return { forbidden: true };
-        const quote = await tx.shipmentQuote.findFirst({ where: { id: quoteId.data, parcelBookingId: booking.id } });
-        if (!quote) return { quoteNotFound: true };
-        if (quote.status === "ACCEPTED" && quote.acceptedByUserId === req.user.id) {
-          const routePlan = await getExistingDeliveryRoutePlan({ tx, bookingId: booking.id });
-          return { quote, routePlan, replay: true };
-        }
-        if (booking.status !== "DRAFT") {
-          return { conflict: true };
-        }
-        const now = new Date();
-        if (quote.status !== "OFFERED" || quote.expiresAt <= now) {
-          if (quote.status === "OFFERED" && quote.expiresAt <= now) {
-            await tx.shipmentQuote.updateMany({ where: { id: quote.id, status: "OFFERED" }, data: { status: "EXPIRED" } });
-          }
-          return { conflict: true };
-        }
-        const isPlatformRouteQuote = quote.inputSnapshot?.source === "PLATFORM_ROUTE_RATE";
-        const isPartnerRouteQuote = quote.inputSnapshot?.source === "PARTNER_RATE_CARD";
-        const isOperationalTripQuote = quote.inputSnapshot?.source === "ADMIN_OPERATIONAL_TRIP";
-        if (isPlatformRouteQuote || isPartnerRouteQuote || isOperationalTripQuote) {
-          const requiredZoneIds = [...new Set([booking.pickupServiceZoneId, booking.destinationServiceZoneId])];
-          const activeZones = await tx.serviceZone.findMany({
-            where: {
-              id: { in: requiredZoneIds },
-              isActive: true,
-              state: { isActive: true, country: { isActive: true } },
-              availability: {
-                some: {
-                  serviceType: "PARCEL_DELIVERY",
-                  isEnabled: true,
-                  AND: [
-                    { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-                    { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
-                  ],
-                },
-              },
-            },
-            select: { id: true },
-          });
-          if (activeZones.length !== requiredZoneIds.length) return { conflict: true, stalePricing: true };
-        }
-        if (isOperationalTripQuote && !await validateOperationalTripQuote(tx, booking, quote, now)) {
-          return { conflict: true, stalePricing: true };
-        }
-        if (isPartnerRouteQuote) {
-          const packages = (booking.parcelPackages ?? []).map(pkg => ({
-            id: pkg.id,
-            packageCategory: pkg.packageCategory,
-            weightGrams: pkg.weightGrams,
-            lengthMm: pkg.lengthMm,
-            widthMm: pkg.widthMm,
-            heightMm: pkg.heightMm,
-          }));
-          if (!await partnerRouteQuoteStillValid(tx, booking, quote, packages, now)) {
-            return { conflict: true, stalePricing: true };
-          }
-        }
-        if (isPlatformRouteQuote) {
-          const packages = (booking.parcelPackages ?? []).map(pkg => ({
-            id: pkg.id,
-            externalPackageRef: pkg.externalPackageRef,
-            packageCategory: pkg.packageCategory,
-            weightGrams: pkg.weightGrams,
-            lengthMm: pkg.lengthMm,
-            widthMm: pkg.widthMm,
-            heightMm: pkg.heightMm,
-          }));
-          const current = await assessPlatformRouteTariffs({
-            tx,
-            originServiceZoneId: booking.pickupServiceZoneId,
-            destinationServiceZoneId: booking.destinationServiceZoneId,
-            packages,
-            currency: quote.currency,
-            now,
-            routeSnapshot: quote.inputSnapshot.routeSnapshot,
-            expiresAt: quote.expiresAt,
-          });
-          const currentOption = current.status === "QUOTED" ? current.options[0] : null;
-          const originalRates = quote.inputSnapshot.packageRateSnapshot ?? [];
-          const currentRates = currentOption?.rateSnapshot ?? [];
-          const rateKey = rates => rates.map(rate => `${rate.packageRef}:${rate.rateId}:${rate.rateVersion}`).sort().join("|");
-          if (
-            !currentOption
-            || currentOption.customerCharge.toString() !== quote.totalCustomerChargeMinor.toString()
-            || currentOption.platformCharge.toString() !== quote.platformChargeMinor.toString()
-            || currentOption.driverPayout.toString() !== String(quote.inputSnapshot.driverPayoutMinor)
-            || rateKey(currentRates) !== rateKey(originalRates)
-          ) {
-            return { conflict: true, stalePricing: true };
-          }
-        }
-        const updated = await tx.shipmentQuote.updateMany({
-          where: { id: quote.id, status: "OFFERED", expiresAt: { gt: now } },
-          data: { status: "ACCEPTED", acceptedAt: now, acceptedByUserId: req.user.id },
-        });
-        if (updated.count !== 1) return { conflict: true };
-        await tx.shipmentQuote.updateMany({
-          where: { parcelBookingId: booking.id, id: { not: quote.id }, status: "OFFERED" },
-          data: { status: "SUPERSEDED" },
-        });
-        const nextBookingStatus = isPlatformRouteQuote ? "AWAITING_PARTNER_ASSIGNMENT" : "AWAITING_PAYMENT";
-        const bookingUpdate = await tx.parcelBooking.updateMany({
-          where: {
-            id: booking.id,
-            senderId: req.user.id,
-            status: "DRAFT",
-          },
-          data: {
-            customerPayableMinor: quote.totalCustomerChargeMinor,
-            connectionFeeMinor: quote.platformChargeMinor,
-            otherChargesMinor: quote.otherChargesMinor + quote.collectionChargeMinor + quote.hubHandlingChargeMinor + quote.destinationDeliveryChargeMinor,
-            pricingSnapshot: {
-              source: quote.inputSnapshot?.source ?? null,
-              quoteId: quote.id,
-              quoteVersion: quote.version,
-              currency: quote.currency,
-              totalCustomerChargeMinor: quote.totalCustomerChargeMinor.toString(),
-              ...(isOperationalTripQuote ? { internalExecutionCostMinor: quote.inputSnapshot.operationalLegs.reduce((total, leg) => total + BigInt(leg.driverPayoutMinor ?? leg.executionCostMinor ?? "0"), 0n).toString() } : {}),
-              chargeBreakdown: quote.chargeBreakdown,
-              acceptedAt: now.toISOString(),
-            },
-            status: nextBookingStatus,
-          },
-        });
-        if (bookingUpdate.count !== 1) {
-          const error = new Error("The booking has already moved beyond quote acceptance.");
-          error.statusCode = 409;
-          error.code = "BOOKING_NOT_QUOTABLE";
-          throw error;
-        }
-        const routePlan = await createMultiLegPlan({ tx, booking, quote, actorUserId: req.user.id, now });
-        await tx.bookingEvent.create({
-          data: {
-            parcelBookingId: booking.id,
-            actorUserId: req.user.id,
-            eventType: "SHIPMENT_QUOTE_ACCEPTED",
-            fromStatus: booking.status,
-            toStatus: nextBookingStatus,
-            metadata: {
-              quoteId: quote.id,
-              quoteVersion: quote.version,
-              totalCustomerChargeMinor: quote.totalCustomerChargeMinor.toString(),
-              currency: quote.currency,
-              routeMode: routePlan.routeMode,
-              deliveryLegIds: routePlan.legs.map((leg) => leg.id),
-              originHubPointId: routePlan.originHub?.id ?? null,
-              destinationHubPointId: routePlan.destinationHub?.id ?? null,
-            },
-          },
-        });
-        return {
-          quote: await tx.shipmentQuote.findUnique({ where: { id: quote.id } }),
-          routePlan,
-        };
-      });
-      if (result.notFound) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Parcel booking not found." } });
-      if (result.quoteNotFound) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Quote not found for this booking." } });
-      if (result.forbidden) return res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "You cannot accept this quote." } });
-      if (result.conflict) return res.status(409).json({ success: false, error: {
-        code: result.stalePricing ? "QUOTE_PRICING_CHANGED" : "QUOTE_NOT_ACCEPTABLE",
-        message: result.stalePricing ? "Route availability or tariff terms changed after this quote was issued. Request a fresh quote." : "This quote is no longer available or has expired.",
-      } });
-      return res.status(200).json({ success: true, data: {
-        quote: customerQuoteView(result.quote),
-        routePlan: result.routePlan ?? null,
-        replay: result.replay === true,
-      } });
-    } catch (error) {
-      if (error.statusCode === 409) {
-        return res.status(409).json({ success: false, error: {
-          code: error.code ?? "QUOTE_NOT_ACCEPTABLE",
-          message: error.message ?? "This quote is no longer available or has expired.",
-        } });
-      }
-      return next(error);
-    }
-  });
-
-  router.post("/parcel-bookings/:bookingId/quotes/:quoteId/reject", authMiddleware, async (req, res, next) => {
-    const bookingId = id.safeParse(req.params.bookingId);
-    const quoteId = id.safeParse(req.params.quoteId);
-    if (!bookingId.success || !quoteId.success) return invalid(res, [...(bookingId.success ? [] : bookingId.error.issues), ...(quoteId.success ? [] : quoteId.error.issues)]);
-    const parsed = rejectionInput.safeParse(req.body);
-    if (!parsed.success) return invalid(res, parsed.error.issues);
-    try {
-      const booking = await prismaClient.parcelBooking.findUnique({ where: { id: bookingId.data }, select: { id: true, senderId: true } });
-      if (!booking) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Parcel booking not found." } });
-      if (booking.senderId !== req.user.id) {
-        return res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "You cannot reject this quote." } });
-      }
-      const result = await prismaClient.$transaction(async (tx) => {
-        const existing = await tx.shipmentQuote.findFirst({ where: { id: quoteId.data, parcelBookingId: booking.id } });
-        if (existing?.status === "REJECTED") return { replay: true };
-        if (!existing || existing.status !== "OFFERED") return false;
-        const now = new Date();
-        const updated = await tx.shipmentQuote.updateMany({
-          where: { id: quoteId.data, parcelBookingId: booking.id, status: "OFFERED", expiresAt: { gt: now } },
-          data: { status: "REJECTED" },
-        });
-        if (updated.count !== 1) return false;
-        await tx.bookingEvent.create({
-          data: {
-            parcelBookingId: booking.id,
-            actorUserId: req.user.id,
-            eventType: "SHIPMENT_QUOTE_REJECTED",
-            metadata: { quoteId: quoteId.data, reason: parsed.data.reason },
-          },
-        });
-        return { replay: false };
-      });
-      if (!result) return res.status(409).json({ success: false, error: { code: "QUOTE_NOT_REJECTABLE", message: "Quote is no longer available." } });
-      return res.status(200).json({ success: true, data: { rejected: true, replay: result.replay === true } });
-    } catch (error) { return next(error); }
-  });
 
   return router;
 }
