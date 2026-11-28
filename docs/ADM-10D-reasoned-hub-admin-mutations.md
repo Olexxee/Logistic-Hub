@@ -21,6 +21,7 @@ The reason is not persisted as a hub profile field. It is written to the existin
 - Hub creation, profile, lifecycle, operator-verification and public-service audit events persist the reason in the same serializable transaction as the mutation.
 - Hub registration and subsequent coordinate/service-zone changes validate the selected zone boundary and reject missing/invalid boundaries or resulting coordinates outside the selected zone before writing.
 - Operator verification no longer overloads optional notes as the audit reason.
+- Activation also requires at least one non-empty operating time window across the seven-day schedule; empty individual days remain valid closed days.
 - Existing lifecycle readiness, transition and open-operations guards are unchanged. This coordinate check validates the selected service-zone polygon; it does not replace the parcel booking resolver’s canonical State/LGA consistency checks.
 - OpenAPI request schemas now require the same reason fields for all five write paths.
 - No schema migration is required.
