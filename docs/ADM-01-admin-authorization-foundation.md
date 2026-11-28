@@ -885,7 +885,18 @@ A second, higher-impact duplicate route owner exists in addition to GET /admin/u
 - These are configuration controls that determine customer charges and/or internal driver payout amounts. They must be included in the finance/platform-pricing maker-checker matrix, with risk-based treatment for draft creation, publication, retirement and emergency availability withdrawal.
 - The reviewed platform-route-pricing service test file covers draft update and active-rate edit refusal only; it does not cover create/publish/retire/availability actor separation or concurrent publication. No focused operational-tariff or driver-payout-rule test files were located by the candidate-path search in this pass.
 
-#### 14.14 ADM-01A service-audit exit status update
+
+
+#### 14.15 Partner commercial governance — beneficiary identity, agreements and rate-card publication
+
+- Partner profile/status mutations are transactionally audited and require reasons. Partner status transitions recheck verification, active OWNER membership and active assignment constraints; suspending a partner can suspend active agreements.
+- Beneficiary identity revision creation is a high-risk financial identity assertion. The service stores a verification evidence reference, immediately sets verifiedByUserId/verifiedAt/effectiveFrom to the creating Admin, and writes an audit event with a required reason. There is no independent verifier or second approval. Evidence is referenced by a string; this service does not itself validate the external evidence artifact.
+- Agreement creation produces a DRAFT agreement and audit event. Activation checks partner eligibility, effective dates, a verified beneficiary revision and absence of another active agreement; it snapshots the beneficiary and terms into a revision and stores approvedByUserId. It does not enforce that the activating Admin differs from the Admin who created the agreement.
+- Rate-card creation and rate addition are reasonless draft-building operations but audited. Publication requires a reason and validates active agreement, partner, effective dates and non-empty rates; it retires prior active cards and activates the new version in one Serializable transaction. It does not prevent the same Admin who created the card/rates from publishing it.
+- The current partner-pricing Admin tests cover role denial, pagination, partner profile/status reasons, agreement/rate-card lifecycle reasons and publication prerequisites. They do not establish independent actor separation for beneficiary verification, agreement activation or rate-card publication.
+- Define risk-based maker-checker for beneficiary identity verification, agreement activation and rate-card publication. Draft creation can remain a maker action; activation/publication should require a different authorized reviewer or a tightly scoped, audited emergency exception. Preserve immutable beneficiary and agreement revision snapshots.
+
+#### 14.16 ADM-01A service-audit exit status update
 
 - [x] Trace Finance refund route, service, repository and provider reconciliation path.
 - [x] Trace partner payable, adjustment, settlement-batch creation/approval/reconciliation service and transaction boundaries.
@@ -900,6 +911,7 @@ A second, higher-impact duplicate route owner exists in addition to GET /admin/u
 - [ ] Add hub-point lifecycle/reason/last-manager tests and align availability end-boundary semantics.
 - [ ] Add driver-admin conditional transition/concurrency tests and separate private driver-document read permission.
 - [ ] Define maker-checker for platform route tariffs, operational tariffs, availability and driver payout-rule publication.
+- [ ] Define maker-checker for beneficiary identity verification, partner agreement activation and partner rate-card publication.
 - [ ] Resolve the GET /admin/users mount collision and add an app-level regression test.
 - [ ] Consolidate duplicate parcel quote lifecycle routes and add app-level acceptance tests for every supported quote source.
 - [ ] Replace the route-contract scanner's middleware-blind and duplicate-collapsing logic; prove bidirectional route parity.
