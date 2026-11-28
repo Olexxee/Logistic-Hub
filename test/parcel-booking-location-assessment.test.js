@@ -40,7 +40,11 @@ function snapshot() {
 
 test("booking location assessment uses the canonical snapshot key used by identity mapping", async () => {
   const administrativeSnapshot = snapshot();
-  const zone = { id: "zone-1", boundaryGeoJson: polygon(3, 4, 5, 6) };
+  const zone = {
+    id: "zone-1",
+    state: { id: "state-1" },
+    boundaryGeoJson: polygon(3, 4, 5, 6),
+  };
   const db = {
     findServiceableParcelZones: async () => [zone],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot,

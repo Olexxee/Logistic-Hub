@@ -1705,6 +1705,22 @@ paths:
           name: q
           schema: { type: string, minLength: 1, maxLength: 120 }
         - in: query
+          name: latitude
+          description: Latitude for nearby or address-specific serviceability search; must be supplied with longitude.
+          schema: { type: number, minimum: -90, maximum: 90 }
+        - in: query
+          name: longitude
+          description: Longitude for nearby or address-specific serviceability search; must be supplied with latitude.
+          schema: { type: number, minimum: -180, maximum: 180 }
+        - in: query
+          name: radiusMeters
+          description: Nearby search radius; requires latitude and longitude.
+          schema: { type: integer, minimum: 1, maximum: 50000, default: 10000 }
+        - in: query
+          name: mode
+          description: SERVICEABLE resolves the supplied coordinates against current parcel coverage; NEARBY performs geographic ranking. When omitted, coordinates imply NEARBY and no coordinates imply DIRECTORY.
+          schema: { type: string, enum: [NEARBY, SERVICEABLE] }
+        - in: query
           name: cursor
           schema: { type: string }
         - in: query
@@ -1722,8 +1738,12 @@ paths:
                   success: { const: true }
                   data:
                     type: object
-                    required: [items, nextCursor]
+                    required: [items, nextCursor, searchMode]
                     properties:
+                      searchMode:
+                        type: string
+                        enum: [DIRECTORY, NEARBY, SERVICEABLE]
+                        description: Effective discovery mode selected for this response.
                       items:
                         type: array
                         items:
@@ -7231,6 +7251,84 @@ paths:
                             routeAvailabilityEligible: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /service-zones/admin/diagnostics/canonical-boundaries:
+    get:
+      tags: [Service zones]
+      operationId: getCanonicalBoundaryDiagnostics
+      summary: Inspect canonical administrative boundary dataset and service-zone mappings
+      description: Admin-only, read-only diagnostic summary of the latest GRID3 boundary dataset, feature and mapping review counts, and relevant Delxy/Emerson service-zone geography and parcel availability. This endpoint does not mutate boundary data, approve mappings, or establish service coverage.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Canonical boundary dataset inventory and relevant service-zone diagnostics.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [expectedCanonicalSnapshotKey, datasets, latestDatasetInventory, relevantZones]
+                    properties:
+                      expectedCanonicalSnapshotKey: { type: string }
+                      datasets:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, sourceKey, sourceVersion, verificationStatus, hasVerificationReportChecksum, verificationRevision, createdAt, updatedAt]
+                          properties:
+                            id: { type: string }
+                            sourceKey: { type: string }
+                            sourceVersion: { type: string }
+                            verificationStatus: { type: string }
+                            verifiedAt: { type: [string, 'null'], format: date-time }
+                            hasVerificationReportChecksum: { type: boolean }
+                            verificationRevision: { type: integer }
+                            createdAt: { type: string, format: date-time }
+                            updatedAt: { type: string, format: date-time }
+                      latestDatasetInventory:
+                        oneOf:
+                          - type: 'null'
+                          - type: object
+                            required: [featureCount, featureCountsByLevel, featureValidationCounts, stateMappingCount, stateMappingReviewCounts, stateMappingSnapshotKeys, lgaMappingCount, lgaMappingReviewCounts, lgaMappingSnapshotKeys]
+                            properties:
+                              featureCount: { type: integer }
+                              featureCountsByLevel: { type: object, additionalProperties: { type: integer } }
+                              featureValidationCounts: { type: object, additionalProperties: { type: integer } }
+                              stateMappingCount: { type: integer }
+                              stateMappingReviewCounts: { type: object, additionalProperties: { type: integer } }
+                              stateMappingSnapshotKeys: { type: array, items: { type: string } }
+                              lgaMappingCount: { type: integer }
+                              lgaMappingReviewCounts: { type: object, additionalProperties: { type: integer } }
+                              lgaMappingSnapshotKeys: { type: array, items: { type: string } }
+                      relevantZones:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, code, name, isActive, state, lga, hasLgaAssignment, parcelAvailability]
+                          properties:
+                            id: { type: string }
+                            code: { type: [string, 'null'] }
+                            name: { type: string }
+                            isActive: { type: boolean }
+                            state: { type: object, additionalProperties: true }
+                            lga: { oneOf: [{ type: 'null' }, { type: object, additionalProperties: true }] }
+                            hasLgaAssignment: { type: boolean }
+                            parcelAvailability:
+                              type: array
+                              items:
+                                type: object
+                                required: [isEnabled]
+                                properties:
+                                  isEnabled: { type: boolean }
+                                  startsAt: { type: [string, 'null'], format: date-time }
+                                  endsAt: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /service-zones/admin/readiness:
     get:
       tags: [Service zones]
@@ -7308,6 +7406,103 @@ paths:
                             affectsCurrentService: { type: boolean }
                             code: { type: string }
                             message: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /service-zones/admin/diagnostics/canonical-boundaries:
+    get:
+      tags: [Service zones]
+      operationId: getCanonicalServiceZoneBoundaryDiagnostics
+      summary: Inspect canonical administrative boundary datasets and relevant service zones
+      description: Read-only administrative diagnostics for canonical boundary dataset verification, mapping review inventory, and selected operational service zones. This endpoint does not approve mappings, alter boundaries, or change service availability.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Canonical boundary and service-zone diagnostic inventory.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [expectedCanonicalSnapshotKey, datasets, latestDatasetInventory, relevantZones]
+                    properties:
+                      expectedCanonicalSnapshotKey: { type: string }
+                      datasets:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, sourceKey, sourceVersion, verificationStatus, hasVerificationReportChecksum, verificationRevision, createdAt, updatedAt]
+                          properties:
+                            id: { type: string }
+                            sourceKey: { type: string }
+                            sourceVersion: { type: string }
+                            verificationStatus: { type: string }
+                            verifiedAt: { type: [string, 'null'], format: date-time }
+                            hasVerificationReportChecksum: { type: boolean }
+                            verificationRevision: { type: integer }
+                            createdAt: { type: string, format: date-time }
+                            updatedAt: { type: string, format: date-time }
+                      latestDatasetInventory:
+                        oneOf:
+                          - type: 'null'
+                          - type: object
+                            required: [featureCount, featureCountsByLevel, featureValidationCounts, stateMappingCount, stateMappingReviewCounts, stateMappingSnapshotKeys, lgaMappingCount, lgaMappingReviewCounts, lgaMappingSnapshotKeys]
+                            properties:
+                              featureCount: { type: integer, minimum: 0 }
+                              featureCountsByLevel: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+                              featureValidationCounts: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+                              stateMappingCount: { type: integer, minimum: 0 }
+                              stateMappingReviewCounts: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+                              stateMappingSnapshotKeys: { type: array, items: { type: string } }
+                              lgaMappingCount: { type: integer, minimum: 0 }
+                              lgaMappingReviewCounts: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+                              lgaMappingSnapshotKeys: { type: array, items: { type: string } }
+                      relevantZones:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, code, name, isActive, state, lga, hasLgaAssignment, parcelAvailability]
+                          properties:
+                            id: { type: string }
+                            code: { type: string }
+                            name: { type: string }
+                            isActive: { type: boolean }
+                            state:
+                              type: object
+                              required: [code, name, isActive, country]
+                              properties:
+                                code: { type: string }
+                                name: { type: string }
+                                isActive: { type: boolean }
+                                country:
+                                  type: object
+                                  required: [code, isActive]
+                                  properties:
+                                    code: { type: string }
+                                    isActive: { type: boolean }
+                            lga:
+                              oneOf:
+                                - type: 'null'
+                                - type: object
+                                  required: [code, name]
+                                  properties:
+                                    code: { type: string }
+                                    name: { type: string }
+                            hasLgaAssignment: { type: boolean }
+                            parcelAvailability:
+                              type: array
+                              items:
+                                type: object
+                                required: [isEnabled]
+                                properties:
+                                  isEnabled: { type: boolean }
+                                  startsAt: { type: [string, 'null'], format: date-time }
+                                  endsAt: { type: [string, 'null'], format: date-time }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /service-zones/admin:
@@ -9136,6 +9331,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /admin/platform-route-pricing/rates/{rateId}:
     patch:
       tags: [Platform route pricing]
       operationId: updateDraftPlatformRouteRate
@@ -9943,7 +10139,6 @@ paths:
                   success: { const: true }
                   data: { $ref: '#/components/schemas/CustomerSavedAddress' }
         '400': { $ref: '#/components/responses/ValidationError' }
-        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -10694,7 +10889,7 @@ components:
           oneOf:
             - $ref: '#/components/schemas/CustomerQuoteAssessmentResource'
             - type: 'null'
-  CustomerQuoteAssessmentResource:
+    CustomerQuoteAssessmentResource:
       type: object
       required: [status, assessedAt]
       properties:

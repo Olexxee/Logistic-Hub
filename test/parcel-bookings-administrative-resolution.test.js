@@ -81,21 +81,26 @@ function bookingInput() {
 }
 
 function baseRepository(snapshot) {
-  return {
+  const repository = {
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{
       id: "service-zone",
-      boundaryGeoJson: polygon(0, 0, 10, 10),
-      // Deliberately different: these operational fields are not
-      // administrative identity evidence.
-      state: { id: "operational-state" },
-      lga: { id: "operational-lga" },
+      // Keep the operational zone wholly inside the canonical LGA (1..9).
+      boundaryGeoJson: polygon(2, 2, 8, 8),
+      // Operational service-zone ownership must agree with the canonical
+      // administrative identity resolved independently from the coordinates.
+      state: { id: "canonical-state" },
+      lga: { id: "canonical-lga" },
     }],
     findActiveLgaInState: async () => ({ id: "canonical-lga", stateId: "canonical-state" }),
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => snapshot,
     findApplicablePricingRules: async () => [],
-    createWithEvent: async () => { throw new Error("Reached createWithEvent"); },
+    createWithEvent: async (_data, options) => {
+      await options.prepare(repository);
+      throw new Error("Reached createWithEvent");
+    },
   };
+  return repository;
 }
 
 test("booking refuses selected State/LGA assertions until a verified boundary dataset exists", async () => {
@@ -111,7 +116,7 @@ test("booking refuses selected State/LGA assertions until a verified boundary da
   );
 });
 
-test("booking validates coordinates against administrative polygons, not ServiceZone State/LGA labels", async () => {
+test("booking validates coordinates against administrative polygons and matching service-zone identity", async () => {
   const repository = baseRepository(verifiedSnapshot());
   const service = createParcelBookingsService({ repository });
   await assert.rejects(

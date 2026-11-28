@@ -288,7 +288,9 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
           prepare: async (tx) => {
             // All authoritative reads and the write share one Serializable
             // transaction. No pre-transaction location/pricing result is used.
-            const transactionDb = createParcelBookingsRepository({ prismaClient: tx });
+            // An explicitly injected repository is the service's transaction test adapter;
+            // production uses the transaction-scoped Prisma repository.
+            const transactionDb = repository ?? createParcelBookingsRepository({ prismaClient: tx });
             const transactionNow = clock();
             const {
               pickupZone,

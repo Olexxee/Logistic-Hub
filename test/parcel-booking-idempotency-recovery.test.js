@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createParcelBookingsController } from "../src/modules/parcels/parcel-bookings.controller.js";
 import { createParcelBookingsRepository } from "../src/modules/parcels/parcel-bookings.repository.js";
 import { createParcelBookingsService } from "../src/modules/parcels/parcel-bookings.service.js";
 import { validateParcelBookingIdempotencyRecovery } from "../src/modules/parcels/parcel-bookings.validators.js";
@@ -115,4 +116,66 @@ test("service returns no booking when the key is not owned by the authenticated 
   });
 
   assert.equal(result, null);
+});
+
+
+function createResponse() {
+  return {
+    headers: {},
+    statusCode: null,
+    body: null,
+    set(name, value) {
+      this.headers[name] = value;
+      return this;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+}
+
+test("recovery controller marks successful responses as non-cacheable", async () => {
+  const booking = { id: "booking-1" };
+  let lookup;
+  const controller = createParcelBookingsController({
+    service: {
+      getByIdempotencyKey: async input => {
+        lookup = input;
+        return booking;
+      },
+    },
+  });
+  const res = createResponse();
+
+  await controller.getByIdempotencyKey({
+    validated: { idempotencyKey: "parcel-draft-2026-0001" },
+    user: { id: "sender-1" },
+  }, res);
+
+  assert.deepEqual(lookup, {
+    idempotencyKey: "parcel-draft-2026-0001",
+    senderId: "sender-1",
+  });
+  assert.equal(res.headers["Cache-Control"], "no-store");
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { success: true, data: booking });
+});
+
+test("recovery controller marks missing and non-owned responses as non-cacheable", async () => {
+  const controller = createParcelBookingsController({
+    service: { getByIdempotencyKey: async () => null },
+  });
+  const res = createResponse();
+
+  await assert.rejects(controller.getByIdempotencyKey({
+    validated: { idempotencyKey: "parcel-draft-2026-0001" },
+    user: { id: "sender-1" },
+  }, res));
+
+  assert.equal(res.headers["Cache-Control"], "no-store");
 });
