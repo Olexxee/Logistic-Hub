@@ -1473,7 +1473,7 @@ paths:
       tags: [Partner]
       operationId: submitHubApplication
       summary: Submit a hub application for an existing transport partner
-      description: Only an active, email-verified OWNER member of an ACTIVE and VERIFIED transport partner may apply. Approval creates a PENDING hub point owned by that partner and assigns the applicant as its initial MANAGER. Hub activation remains a separate administrative lifecycle action.
+      description: Only an active, email-verified OWNER member of an ACTIVE and VERIFIED transport partner may apply. Global ADMIN accounts are prohibited from partner membership and hub applications. Approval rechecks the applicant's current global role before creating a PENDING hub point and assigning the applicant as its initial MANAGER. Hub activation remains a separate administrative lifecycle action.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -4885,7 +4885,7 @@ paths:
         '401': { description: Authentication required. }
         '403': { description: Administrator access required. }
         '404': { description: Partner not found. }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { description: Membership target is ineligible, including a global platform administrator account. }
   /admin/transport-partners/{partnerId}/members/{memberId}:
     patch:
       tags: [Partner execution, Admin]
@@ -4921,7 +4921,7 @@ paths:
         '401': { description: Authentication required. }
         '403': { description: Administrator access required. }
         '404': { description: Membership not found. }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { description: Membership target is ineligible, including a global platform administrator account; a conflicting administrator membership may only be deactivated. }
   /admin/delivery-legs/{legId}/request-matching:
     post:
       tags: [Dispatch, Admin]

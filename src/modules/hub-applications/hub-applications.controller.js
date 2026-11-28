@@ -24,12 +24,14 @@ export function createHubApplicationsController({ prismaClient, clock }) {
     approve: async (req, res) => {
       const result = await service.approve(req.params.applicationId, req.body.reason, req.user.id);
       if (result.notFound) return res.status(404).json({ success: false, error: { code: "HUB_APPLICATION_NOT_FOUND", message: "Hub application not found." } });
+      if (result.blocker === "HUB_APPLICATION_SELF_REVIEW_PROHIBITED") return res.status(409).json({ success: false, error: { code: result.blocker, message: "Applicants cannot review their own hub applications." } });
       if (result.blocker) return res.status(409).json({ success: false, error: { code: result.blocker, message: "The hub application cannot be approved in its current state." } });
       return res.status(200).json({ success: true, data: result });
     },
     reject: async (req, res) => {
       const result = await service.reject(req.params.applicationId, req.body.reason, req.user.id);
       if (result.notFound) return res.status(404).json({ success: false, error: { code: "HUB_APPLICATION_NOT_FOUND", message: "Hub application not found." } });
+      if (result.blocker === "HUB_APPLICATION_SELF_REVIEW_PROHIBITED") return res.status(409).json({ success: false, error: { code: result.blocker, message: "Applicants cannot review their own hub applications." } });
       if (result.blocker) return res.status(409).json({ success: false, error: { code: result.blocker, message: "Only pending hub applications can be rejected." } });
       return res.status(200).json({ success: true, data: result });
     },

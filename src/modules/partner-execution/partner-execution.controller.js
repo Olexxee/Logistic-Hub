@@ -20,6 +20,7 @@ export function createPartnerExecutionController(service) {
         const result = await service.addMember({ ...req.body, partnerId: req.params.partnerId, actorUserId: req.user.id });
         if (result.notFound) return res.status(404).json({ success: false, error: { code: "PARTNER_NOT_FOUND", message: "Transport partner not found." } });
         if (result.blocker === "PARTNER_MEMBER_SELF_MANAGEMENT_PROHIBITED") return res.status(409).json({ success: false, error: { code: result.blocker, message: "Administrators cannot manage their own partner membership." } });
+        if (result.blocker === "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED") return res.status(409).json({ success: false, error: { code: result.blocker, message: "Platform administrators cannot hold partner memberships." } });
         if (result.blocker === "USER_NOT_ACTIVE") return res.status(409).json({ success: false, error: { code: "USER_NOT_ACTIVE", message: "Only active, email-verified users can be added or reactivated in a partner." } });
         if (result.blocker === "PARTNER_CLOSED") return res.status(409).json({ success: false, error: { code: "PARTNER_CLOSED", message: "Closed transport partners cannot receive new members." } });
         if (result.blocker === "LAST_ACTIVE_OWNER") return res.status(409).json({ success: false, error: { code: "LAST_ACTIVE_OWNER", message: "A partner must retain at least one active owner." } });
@@ -31,6 +32,7 @@ export function createPartnerExecutionController(service) {
         const result = await service.setMemberStatus({ partnerId: req.params.partnerId, memberId: req.params.memberId, isActive: req.body.isActive, role: req.body.role, reason: req.body.reason, actorUserId: req.user.id });
         if (result.notFound) return res.status(404).json({ success: false, error: { code: "PARTNER_MEMBER_NOT_FOUND", message: "Partner member not found." } });
         if (result.blocker === "PARTNER_MEMBER_SELF_MANAGEMENT_PROHIBITED") return res.status(409).json({ success: false, error: { code: result.blocker, message: "Administrators cannot manage their own partner membership." } });
+        if (result.blocker === "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED") return res.status(409).json({ success: false, error: { code: result.blocker, message: "Platform administrators cannot hold partner memberships." } });
         if (result.blocker === "PARTNER_CLOSED") return res.status(409).json({ success: false, error: { code: "PARTNER_CLOSED", message: "Closed partner memberships cannot be modified." } });
         if (result.blocker === "USER_NOT_ACTIVE") return res.status(409).json({ success: false, error: { code: "USER_NOT_ACTIVE", message: "Only active, email-verified users can be reactivated." } });
         if (result.blocker === "LAST_ACTIVE_OWNER") return res.status(409).json({ success: false, error: { code: "LAST_ACTIVE_OWNER", message: "A partner must retain at least one active owner." } });

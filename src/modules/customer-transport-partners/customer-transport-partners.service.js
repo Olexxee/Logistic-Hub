@@ -173,7 +173,7 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
     async requestListing({ partnerId, userId, input }) {
       return prismaClient.$transaction(async tx => {
         const membership = await tx.transportPartnerMember.findFirst({
-          where: { partnerId, userId, role: "OWNER", isActive: true, partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } },
+          where: { partnerId, userId, role: "OWNER", isActive: true, user: { role: { not: "ADMIN" } }, partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } },
           include: { partner: { include: { publicProfile: true } } },
         });
         if (!membership) return { forbidden: true };
@@ -209,7 +209,7 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
     async withdrawListing({ partnerId, userId }) {
       return prismaClient.$transaction(async tx => {
         const membership = await tx.transportPartnerMember.findFirst({
-          where: { partnerId, userId, role: "OWNER", isActive: true },
+          where: { partnerId, userId, role: "OWNER", isActive: true, user: { role: { not: "ADMIN" } } },
           include: { partner: { include: { publicProfile: true } } },
         });
         if (!membership?.partner.publicProfile) return { notFound: true };

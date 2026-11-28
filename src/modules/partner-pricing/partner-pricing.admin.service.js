@@ -94,7 +94,7 @@ export function createPartnerPricingAdminService({ prismaClient, clock = () => n
         }
         if (statusInput.status === "ACTIVE") {
           const activeOwners = await tx.transportPartnerMember.count({
-            where: { partnerId, isActive: true, role: "OWNER", user: { status: "ACTIVE", emailVerifiedAt: { not: null } } },
+            where: { partnerId, isActive: true, role: "OWNER", user: { status: "ACTIVE", emailVerifiedAt: { not: null }, role: { not: "ADMIN" } } },
           });
           if (!activeOwners) return { blocker: "PARTNER_OWNER_REQUIRED" };
         }

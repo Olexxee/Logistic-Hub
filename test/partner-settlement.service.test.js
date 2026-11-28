@@ -68,3 +68,18 @@ test("matched reconciliation requires exact amount and external reference", asyn
     error => error.code === "RECONCILIATION_MATCH_INVALID",
   );
 });
+
+
+test("partner self-service payables exclude platform administrator memberships", async () => {
+  let membershipQuery;
+  const prismaClient = {
+    transportPartnerMember: {
+      findMany: async args => { membershipQuery = args; return [{ partnerId: "partner-1" }]; },
+    },
+    partnerPayable: { findMany: async () => [] },
+  };
+  const service = createPartnerSettlementService({ prismaClient, clock: () => now });
+  const result = await service.listMyPayables({ userId: "partner-user" });
+  assert.deepEqual(membershipQuery.where.user.role.not, "ADMIN");
+  assert.deepEqual(result, []);
+});

@@ -60,7 +60,7 @@ export function createPartnerSettlementService({ prismaClient, clock = () => new
 
     async listMyPayables({ userId, status, limit = 100 }) {
       const memberships = await prismaClient.transportPartnerMember.findMany({
-        where: { userId, isActive: true, partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } },
+        where: { userId, isActive: true, user: { role: { not: "ADMIN" } }, partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } },
         select: { partnerId: true },
       });
       const partnerIds = memberships.map((item) => item.partnerId);

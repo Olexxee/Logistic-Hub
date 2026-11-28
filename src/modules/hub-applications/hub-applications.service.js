@@ -22,11 +22,14 @@ export function createHubApplicationsService({ prismaClient, clock = () => new D
         const [partner, membership, user, zone] = await Promise.all([
           repo.findPartner(input.partnerId, tx),
           repo.findMembership(input.partnerId, applicantUserId, tx),
-          tx.user.findUnique({ where: { id: applicantUserId }, select: { id: true, status: true, emailVerifiedAt: true } }),
+          tx.user.findUnique({ where: { id: applicantUserId }, select: { id: true, role: true, status: true, emailVerifiedAt: true } }),
           repo.findZone(input.serviceZoneId, tx),
         ]);
         if (!user || user.status !== "ACTIVE" || !user.emailVerifiedAt) {
           throw forbidden("HUB_APPLICANT_NOT_ELIGIBLE", "An active, email-verified account is required to submit a hub application.");
+        }
+        if (user.role === "ADMIN" || user.role === "PLATFORM_OWNER") {
+          throw forbidden("PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED", "Platform administrator accounts cannot hold partner memberships or submit partner hub applications.");
         }
         if (!membership?.isActive || membership.role !== "OWNER") {
           throw forbidden("PARTNER_OWNER_REQUIRED", "Only an active OWNER member of the transport partner may submit a hub application.");
@@ -62,6 +65,11 @@ export function createHubApplicationsService({ prismaClient, clock = () => new D
       return repo.transaction(async tx => {
         const application = await repo.findApplication(applicationId, tx);
         if (!application) return { notFound: true };
+        // The applicant must never review their own application, including replay requests.
+        if (application.applicantUserId === reviewerUserId) return { blocker: "HUB_APPLICATION_SELF_REVIEW_PROHIBITED" };
+        if (application.applicant?.role === "ADMIN" || application.applicant?.role === "PLATFORM_OWNER") {
+          return { blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" };
+        }
         if (application.status === "APPROVED" && application.hubPointId) {
           return { application, hubPointId: application.hubPointId, replay: true };
         }
@@ -141,6 +149,7 @@ export function createHubApplicationsService({ prismaClient, clock = () => new D
       return repo.transaction(async tx => {
         const application = await repo.findApplication(applicationId, tx);
         if (!application) return { notFound: true };
+        if (application.applicantUserId === reviewerUserId) return { blocker: "HUB_APPLICATION_SELF_REVIEW_PROHIBITED" };
         if (application.status !== "PENDING") return { blocker: "APPLICATION_NOT_PENDING" };
         const updated = await repo.updateApplication(applicationId, {
           status: "REJECTED", reviewReason: reason, reviewedAt: clock(), reviewedByUserId: reviewerUserId,
