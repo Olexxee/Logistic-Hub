@@ -662,3 +662,8 @@ The HAT per-leg resolver is implemented in `src/modules/execution-readiness`. It
 - Checkout/payment initialization remains intentionally disabled. Quote acceptance is not payment confirmation. Do not simulate payment success or advance operational execution to make an end-to-end test appear complete.
 - Keep HAT dispatch automation, custody transitions, driver payout snapshots, partner custody entitlements and financial activation within their existing authorization and immutable-evidence boundaries.
 - The frontend checkpoint and role-specific UI work are recorded in the [frontend repository README](https://github.com/Olexxee/logistic-frontend#session-checkpoint--24-november-2026).
+
+
+## Verification baseline
+
+- [Backend verification baseline — 27 November 2026](docs/verification-baseline-2026-11-27.md) — full test suite, OpenAPI/route parity and Prisma validation evidence, plus the next frontend integration boundary.
