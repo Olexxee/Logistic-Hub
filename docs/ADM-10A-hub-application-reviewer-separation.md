@@ -34,14 +34,12 @@ Existing successful approval by a distinct Admin remains covered.
 
 ## Explicitly not solved in ADM-10A
 
-- Whether an ADMIN account may hold a partner `OWNER` membership.
-- Whether an Admin may add their own account as a partner member.
-- Actor/target separation for partner membership assignment.
+- Whether an ADMIN account may hold a partner `OWNER` membership when assigned by a different administrator. PR #342 now prevents an Admin from assigning or changing their own partner membership, but it does not prohibit cross-Admin assignment of an ADMIN account as partner OWNER.
 - Maker-checker for all hub lifecycle and commercial actions.
 - Full mounted `src/app.js` end-to-end adversarial sequence.
 - Concurrent approval/rejection race behavior.
 
-These are separate authorization/policy and test gates. This patch must not be described as solving all hub governance risks.
+These remain separate authorization/policy and test gates. This patch must not be described as solving all hub governance risks.
 
 ## Verification required
 
