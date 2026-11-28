@@ -262,3 +262,104 @@ test("an administrator cannot change the role or status of their own partner mem
   assert.equal(updateCalls, 0);
   assert.equal(auditCalls, 0);
 });
+
+test("a different administrator cannot add a platform administrator as a partner member", async t => {
+  for (const role of ["ADMIN", "PLATFORM_OWNER"]) {
+    await t.test(role, async () => {
+      let upsertCalls = 0;
+      let auditCalls = 0;
+      const tx = {
+        transportPartner: { findUnique: async () => ({ id: "partner-1", status: "ACTIVE" }) },
+        user: { findUnique: async () => ({
+          id: "privileged-user", role, status: "ACTIVE", emailVerifiedAt: now,
+        }) },
+        transportPartnerMember: {
+          findUnique: async () => null,
+          upsert: async () => { upsertCalls += 1; throw new Error("Must not create membership"); },
+        },
+        operationalAuditEvent: {
+          create: async () => { auditCalls += 1; throw new Error("Must not audit rejected assignment"); },
+        },
+      };
+      const prismaClient = { $transaction: async callback => callback(tx) };
+      const service = createPartnerExecutionService({ prismaClient });
+      const result = await service.addMember({
+        partnerId: "partner-1", userId: "privileged-user", role: "OWNER",
+        reason: "Cross-administrator assignment attempt", actorUserId: "different-admin",
+      });
+      assert.deepEqual(result, { blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" });
+      assert.equal(upsertCalls, 0);
+      assert.equal(auditCalls, 0);
+    });
+  }
+});
+
+test("platform administrator partner memberships cannot be activated or have their role changed", async t => {
+  for (const role of ["ADMIN", "PLATFORM_OWNER"]) {
+    await t.test(role, async () => {
+      let updateCalls = 0;
+      let auditCalls = 0;
+      const tx = {
+        transportPartner: { findUnique: async () => ({ id: "partner-1", status: "ACTIVE" }) },
+        user: { findUnique: async () => ({ id: "privileged-user", role, status: "ACTIVE", emailVerifiedAt: now }) },
+        transportPartnerMember: {
+          findFirst: async () => ({
+            id: "member-1", partnerId: "partner-1", userId: "privileged-user",
+            role: "OWNER", isActive: false,
+          }),
+          update: async () => { updateCalls += 1; throw new Error("Must not update prohibited membership"); },
+        },
+        operationalAuditEvent: {
+          create: async () => { auditCalls += 1; throw new Error("Must not audit rejected update"); },
+        },
+      };
+      const prismaClient = { $transaction: async callback => callback(tx) };
+      const service = createPartnerExecutionService({ prismaClient });
+      const result = await service.setMemberStatus({
+        partnerId: "partner-1", memberId: "member-1", isActive: true,
+        reason: "Prohibited membership activation", actorUserId: "different-admin",
+      });
+      assert.deepEqual(result, { blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" });
+      assert.equal(updateCalls, 0);
+      assert.equal(auditCalls, 0);
+    });
+  }
+});
+
+test("an existing platform administrator membership can only be deactivated for remediation", async t => {
+  for (const role of ["ADMIN", "PLATFORM_OWNER"]) {
+    await t.test(role, async () => {
+      const auditEvents = [];
+      let updateCalls = 0;
+      const tx = {
+        transportPartner: { findUnique: async () => ({ id: "partner-1", status: "CLOSED" }) },
+        user: { findUnique: async () => ({ id: "privileged-user", role, status: "ACTIVE", emailVerifiedAt: now }) },
+        transportPartnerMember: {
+          findFirst: async () => ({
+            id: "member-1", partnerId: "partner-1", userId: "privileged-user",
+            role: "OWNER", isActive: true,
+          }),
+          update: async ({ data }) => {
+            updateCalls += 1;
+            return {
+              id: "member-1", partnerId: "partner-1", userId: "privileged-user",
+              role: "OWNER", isActive: data.isActive,
+            };
+          },
+        },
+        operationalAuditEvent: { create: async ({ data }) => { auditEvents.push(data); return data; } },
+      };
+      const prismaClient = { $transaction: async callback => callback(tx) };
+      const service = createPartnerExecutionService({ prismaClient });
+      const result = await service.setMemberStatus({
+        partnerId: "partner-1", memberId: "member-1", isActive: false,
+        reason: "Resolve legacy platform administrator membership", actorUserId: "different-admin",
+      });
+      assert.equal(result.member.isActive, false);
+      assert.equal(updateCalls, 1);
+      assert.equal(auditEvents.length, 1);
+      assert.equal(auditEvents[0].action, "PARTNER_MEMBER_SUSPENDED");
+      assert.equal(auditEvents[0].reason, "Resolve legacy platform administrator membership");
+    });
+  }
+});
