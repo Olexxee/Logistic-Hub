@@ -838,7 +838,43 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 - Download verifies that the caller is ADMIN or the document owner's user, returns private bytes with no-store/nosniff headers, and writes a download audit event. The route currently treats every ADMIN as eligible for sensitive document download; it does not distinguish ordinary driver-directory access from private evidence access.
 - Permission design must separate driver directory read, driver/vehicle mutation, document review and private document evidence download. SUPPORT must not inherit private driver document access through a broad support or user-assistance bundle.
 
-#### 14.11 ADM-01A service-audit exit status update
+
+
+#### 14.11 Customer parcel quote lifecycle — duplicate mounted route collision
+
+A second, higher-impact duplicate route owner exists in addition to GET /admin/users.
+
+**Confirmed mount order**
+- src/app.js mounts partnerPricingRouter at /api/v1 before parcelBookingsRouter at /api/v1/parcel-bookings (the latter is mounted with requireAuth middleware).
+- partner-pricing.routes.js declares:
+  - POST /parcel-bookings/:bookingId/quotes
+  - GET /parcel-bookings/:bookingId/quotes
+  - POST /parcel-bookings/:bookingId/quotes/:quoteId/accept
+  - POST /parcel-bookings/:bookingId/quotes/:quoteId/reject
+- parcel-bookings.routes.js declares the same four final method/path pairs under its /api/v1/parcel-bookings mount.
+- Express reaches the partner-pricing handlers first. The corresponding parcel-bookings controller handlers are shadowed for these paths.
+
+**Behavioral divergence**
+1. Quote creation in the first router calls the same createCustomerShipmentQuotesService.createQuote function as the parcel-bookings controller, so the core creation service is shared, although validators and response/error handling are separately implemented.
+2. Quote listing differs. The first router permits the sender plus ADMIN/SUPPORT, queries shipmentQuote directly and returns only items. The parcel-bookings controller delegates to service.listQuotes, which enforces sender ownership and returns latestAssessment metadata as well as items. The first handler therefore drops the persisted latest quote-assessment recovery data from the customer response.
+3. Quote acceptance differs materially:
+   - The first router reimplements acceptance inline.
+   - The parcel-bookings controller delegates to customer-shipment-quotes.service.acceptQuote, which re-resolves the route, checks currency and package facts, revalidates PLATFORM_OPERATIONAL_TARIFF assessment signatures/totals, revalidates PLATFORM_ROUTE_RATE and PARTNER_RATE_CARD versions/amounts, and uses a Serializable transaction with bounded retry.
+   - The first handler has explicit revalidation branches for PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD and ADMIN_OPERATIONAL_TRIP, but no PLATFORM_OPERATIONAL_TARIFF branch. For that source it skips the corresponding current-tariff assessment/signature/total checks and proceeds through acceptance. This is a fail-open gap for tariff changes after quote issuance.
+   - Conversely, customer-shipment-quotes.service.acceptQuote currently treats ADMIN_OPERATIONAL_TRIP as an unsupported source, while the first router has a dedicated validateOperationalTripQuote branch. Neither handler alone covers every source correctly; the logic needs one unified acceptance service with all supported quote-source branches.
+   - Booking status also differs: the first handler selects AWAITING_PARTNER_ASSIGNMENT only for PLATFORM_ROUTE_RATE and AWAITING_PAYMENT for other quote sources; the service handler currently selects AWAITING_PARTNER_ASSIGNMENT. The correct transition must be explicitly decided per quote source and contract, not left to whichever router wins mount order.
+4. Quote rejection is also duplicated. The first handler writes a booking event in its transaction; the service rejectQuote path changes quote state but does not write the same event. Audit/event behavior therefore differs by handler.
+5. The first GET handler's broader ADMIN/SUPPORT audience may be intentional, but that access rule and latestAssessment response must be preserved deliberately when consolidating. Do not simply remove the first handler and silently remove support/admin visibility.
+
+**Tests and severity**
+- test/customer-shipment-quotes.service.test.js covers the service path, including platform tariff revalidation, ownership, expiry, replay and rejection behavior. It does not prove the production route reaches that service.
+- The reviewed partner-pricing Admin tests do not exercise the customer quote lifecycle through src/app.js. No mounted-app regression test was located for the duplicate routes or their order.
+- P1: route order currently selects an acceptance implementation that does not revalidate PLATFORM_OPERATIONAL_TARIFF quotes, and it shadows the more complete service path for that source. A stale tariff can therefore be accepted through the mounted route.
+- Resolve by assigning one owner to the four customer quote paths and implementing one unified service that supports PLATFORM_OPERATIONAL_TARIFF, PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD and ADMIN_OPERATIONAL_TRIP; preserve sender ownership, intentional Admin/Support read access, latestAssessment response, booking-event audit, idempotency/replay and the approved per-source booking lifecycle.
+- Add mounted src/app.js tests that prove the chosen handler is reached for each quote source and that tariff changes after issuance are rejected.
+
+
+#### 14.12 ADM-01A service-audit exit status update
 
 - [x] Trace Finance refund route, service, repository and provider reconciliation path.
 - [x] Trace partner payable, adjustment, settlement-batch creation/approval/reconciliation service and transaction boundaries.
@@ -853,6 +889,7 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 - [ ] Add hub-point lifecycle/reason/last-manager tests and align availability end-boundary semantics.
 - [ ] Add driver-admin conditional transition/concurrency tests and separate private driver-document read permission.
 - [ ] Resolve the GET /admin/users mount collision and add an app-level regression test.
+- [ ] Consolidate duplicate parcel quote lifecycle routes and add app-level acceptance tests for every supported quote source.
 - [ ] Replace the route-contract scanner's middleware-blind and duplicate-collapsing logic; prove bidirectional route parity.
 - [ ] Complete route-to-service-to-test and OpenAPI reconciliation for every Admin route.
 - [ ] Approve maker-checker, mandatory reason, sensitive-evidence and initial Admin bundle policies.
