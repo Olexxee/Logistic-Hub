@@ -874,7 +874,18 @@ A second, higher-impact duplicate route owner exists in addition to GET /admin/u
 - Add mounted src/app.js tests that prove the chosen handler is reached for each quote source and that tariff changes after issuance are rejected.
 
 
-#### 14.12 ADM-01A service-audit exit status update
+
+
+#### 14.13 Platform pricing and payout-rule publication — maker-checker audit
+
+- Platform operational tariffs and platform driver payout rules are router-wide ADMIN-only. Create, publish, retire and availability mutations require a reason and write before/after operational audit events in Serializable transactions.
+- Both tariff and payout-rule create paths store createdByUserId. Their publish services do not compare the publisher with createdByUserId, so the same ADMIN can create and publish their own draft.
+- Retire and availability changes also have no independent approver. A reason and immutable audit record are not substitutes for separation of duties.
+- The platform route-pricing service has the same policy gap: rate records retain createdByUserId, but publish does not reject the creator; route availability changes have no maker-checker.
+- These are configuration controls that determine customer charges and/or internal driver payout amounts. They must be included in the finance/platform-pricing maker-checker matrix, with risk-based treatment for draft creation, publication, retirement and emergency availability withdrawal.
+- The reviewed platform-route-pricing service test file covers draft update and active-rate edit refusal only; it does not cover create/publish/retire/availability actor separation or concurrent publication. No focused operational-tariff or driver-payout-rule test files were located by the candidate-path search in this pass.
+
+#### 14.14 ADM-01A service-audit exit status update
 
 - [x] Trace Finance refund route, service, repository and provider reconciliation path.
 - [x] Trace partner payable, adjustment, settlement-batch creation/approval/reconciliation service and transaction boundaries.
@@ -888,6 +899,7 @@ A second, higher-impact duplicate route owner exists in addition to GET /admin/u
 - [ ] Add hub-application self-approval denial and concurrent approval tests.
 - [ ] Add hub-point lifecycle/reason/last-manager tests and align availability end-boundary semantics.
 - [ ] Add driver-admin conditional transition/concurrency tests and separate private driver-document read permission.
+- [ ] Define maker-checker for platform route tariffs, operational tariffs, availability and driver payout-rule publication.
 - [ ] Resolve the GET /admin/users mount collision and add an app-level regression test.
 - [ ] Consolidate duplicate parcel quote lifecycle routes and add app-level acceptance tests for every supported quote source.
 - [ ] Replace the route-contract scanner's middleware-blind and duplicate-collapsing logic; prove bidirectional route parity.
