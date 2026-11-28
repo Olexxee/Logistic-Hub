@@ -671,3 +671,9 @@ The HAT per-leg resolver is implemented in `src/modules/execution-readiness`. It
 ## Verification baseline
 
 - [Backend verification baseline — 27 November 2026](docs/verification-baseline-2026-11-27.md) — full test suite, OpenAPI/route parity and Prisma validation evidence, plus the next frontend integration boundary.
+
+
+## Admin hub governance implementation slices
+
+- [ADM-10A hub application reviewer separation](docs/ADM-10A-hub-application-reviewer-separation.md) — prevents an applicant from reviewing their own hub application.
+- [ADM-10B partner membership actor/target separation](docs/ADM-10B-partner-membership-actor-target-separation.md) — prevents an Admin from creating or changing their own partner membership; does not decide cross-Admin partner OWNER eligibility.
