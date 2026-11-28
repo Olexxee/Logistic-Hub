@@ -40,3 +40,32 @@ test("partner member update maps actor-target self-management blocker to HTTP 40
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.error.code, "PARTNER_MEMBER_SELF_MANAGEMENT_PROHIBITED");
 });
+
+
+test("partner member creation maps platform administrator eligibility blocker to HTTP 409", async () => {
+  const controller = createPartnerExecutionController({
+    addMember: async () => ({ blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" }),
+  });
+  const res = response();
+  await controller.addMember({
+    body: { userId: "admin-target", role: "OWNER", reason: "Prohibited membership" },
+    params: { partnerId: "partner-1" },
+    user: { id: "different-admin" },
+  }, res, error => { throw error; });
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED");
+});
+
+test("partner member update maps platform administrator eligibility blocker to HTTP 409", async () => {
+  const controller = createPartnerExecutionController({
+    setMemberStatus: async () => ({ blocker: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED" }),
+  });
+  const res = response();
+  await controller.setMemberStatus({
+    body: { isActive: true, reason: "Prohibited membership" },
+    params: { partnerId: "partner-1", memberId: "member-1" },
+    user: { id: "different-admin" },
+  }, res, error => { throw error; });
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED");
+});
