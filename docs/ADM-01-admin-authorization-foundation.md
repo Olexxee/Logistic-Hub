@@ -795,7 +795,32 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 6. Resolve the mounted GET /admin/users collision and test the production app mount order.
 7. Replace the one-way, middleware-blind, Set-based route scanner with bidirectional, collision-aware route reconciliation.
 
-#### 14.8 ADM-01A service-audit exit status update
+
+
+#### 14.9 Hub application and hub-point governance — service audit extension
+
+**Hub applications**
+- Partner application submission is authenticated and service-authorized: applicant must be an active, email-verified user, an active OWNER member of the partner, the partner must be active/verified, and the service zone plus parent geography must be active.
+- Applicant history is scoped by applicant user ID. Withdrawal is scoped to the applicant and PENDING state.
+- Admin list, approve and reject are ADMIN-only. Approve/reject require a reason. Approval rechecks partner, applicant, OWNER membership and zone state, then creates a PENDING hub point, assigns the applicant as MANAGER, updates the application and writes both application/hub audit events in one Serializable transaction.
+- Approval is replay-safe after an application is APPROVED and has a hubPointId. Repository transaction uses Serializable isolation but does not implement bounded P2034 retry; concurrent submission/approval failure behavior is not covered by the reviewed tests.
+- **Self-approval gap:** approve() does not reject reviewerUserId === applicantUserId. A user who has ADMIN role and is also an active OWNER member of the applicant partner can submit and approve their own application. The service checks membership but does not enforce reviewer/applicant separation. Add an explicit prohibition and an adversarial test.
+- Existing tests: hub-application route tests cover non-Admin denial, applicant-scoped history and strict payload validation; service tests cover OWNER-only submission, atomic submit audit, approval and manager assignment, owner revalidation, reasoned rejection and applicant-only withdrawal. No mounted src/app.js test or self-approval/concurrent-approval test was located.
+
+**Hub-point lifecycle**
+- Admin hub list/create/update/status, operator verification review and public-service configuration are ADMIN-only. Hub-operator membership add/update is also Admin-only and uses a separate service.
+- Activation validates partner status/verification, at least one active verified MANAGER, active parent geography, parcel service availability, verified operator details, opening hours, accepted parcel types and capacity configuration. Closing is blocked while there are open delivery legs, received/exception intakes, pending custody handovers or open operational cases. Lifecycle transitions are monotonic; ACTIVE hubs must be suspended before certain changes.
+- Hub-point create/update/status and public-service changes are transactionally audited with before/after state. Status/create/update/public-service validators do not require a human reason, so the audit reason is null. Operator-verification notes are optional and become the audit reason when supplied. These material network/readiness/customer-discoverability mutations need a reason policy.
+- Hub-operator membership changes require a reason, require active email-verified users, prevent removing/demoting the only eligible manager of an active hub, and are transactionally audited.
+- Hub-point service availability currently treats endsAt === now as active (gte), while other audited route/booking availability paths use an exclusive end boundary. Standardize the [start,end) convention across hub operations.
+- Dedicated hub-point Admin test files were not located during this pass; add service and mounted-route tests for lifecycle gates, last-manager protection, reason requirements, concurrent status changes and audit rollback.
+
+**Authorization design implications**
+- Keep hub application review distinct from routine hub-point administration; add a no-self-approval invariant.
+- Separate hub-point read, lifecycle mutation, operator verification and hub-operator membership management permissions if risk-based bundles are adopted.
+- Require reasons for status, operational-detail, public-service/discoverability and operator-verification decisions; preserve two-party custody receipt as a hub-operator action, never an Admin simulation.
+
+#### 14.10 ADM-01A service-audit exit status update
 
 - [x] Trace Finance refund route, service, repository and provider reconciliation path.
 - [x] Trace partner payable, adjustment, settlement-batch creation/approval/reconciliation service and transaction boundaries.
@@ -806,6 +831,8 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 - [x] Record manual external payout as a separate previously audited operational financial action and preserve its boundary.
 - [x] Locate and trace the nested operational-trip, platform-managed status and manual-settlement route/controller/service/transaction paths.
 - [ ] Add mounted HTTP and concurrency tests for operational-trip and manual-settlement routes.
+- [ ] Add hub-application self-approval denial and concurrent approval tests.
+- [ ] Add hub-point lifecycle/reason/last-manager tests and align availability end-boundary semantics.
 - [ ] Resolve the GET /admin/users mount collision and add an app-level regression test.
 - [ ] Replace the route-contract scanner's middleware-blind and duplicate-collapsing logic; prove bidirectional route parity.
 - [ ] Complete route-to-service-to-test and OpenAPI reconciliation for every Admin route.
