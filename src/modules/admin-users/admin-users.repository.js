@@ -20,7 +20,7 @@ export function createAdminUsersRepository({ prismaClient }) {
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
         take,
-        select: { id: true, fullName: true, email: true, role: true, status: true, emailVerifiedAt: true, createdAt: true },
+        select: { id: true, fullName: true, email: true, phone: true, role: true, status: true, emailVerifiedAt: true, phoneVerifiedAt: true, createdAt: true },
       });
     },
     countUsers({ search, role, status }) {
@@ -30,6 +30,7 @@ export function createAdminUsersRepository({ prismaClient }) {
         ...(search ? { OR: [
           { fullName: { contains: search, mode: "insensitive" } },
           { email: { contains: search, mode: "insensitive" } },
+          { phone: { contains: search } },
         ] } : {}),
       };
       return prismaClient.user.count({ where });
@@ -37,7 +38,7 @@ export function createAdminUsersRepository({ prismaClient }) {
     findUser(userId, tx = prismaClient) {
       return tx.user.findUnique({
         where: { id: userId },
-        select: { id: true, fullName: true, email: true, phone: true, role: true, status: true, emailVerifiedAt: true, phoneVerifiedAt: true, createdAt: true },
+        select: { id: true, fullName: true, email: true, role: true, status: true, emailVerifiedAt: true },
       });
     },
     updateUserStatus(userId, status, tx = prismaClient) {
