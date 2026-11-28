@@ -1,6 +1,7 @@
 import { createHubPointsAdminRepository } from "./hub-points.admin.repository.js";
 import { openingHoursAdminSchema, capacityConfigAdminSchema } from "./hub-points.admin.validators.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
+import { validateServiceZoneBoundary, classifyPointInValidatedServiceZoneBoundary } from "../geography/geojson-boundary.js";
 
 const PARCEL_SERVICE = "PARCEL_DELIVERY";
 async function serializableTransaction(prismaClient, callback) {
@@ -94,6 +95,16 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         if (!zone) return null;
         if (!zone.isActive || !zone.state.isActive || !zone.state.country.isActive) {
           throw conflict("SERVICE_ZONE_INACTIVE", "A hub can only be registered in an active service zone.");
+        }
+        const boundary = validateServiceZoneBoundary(zone.boundaryGeoJson);
+        if (!boundary.valid) {
+          throw conflict("HUB_SERVICE_ZONE_BOUNDARY_INVALID", "A hub can only be registered in a service zone with a valid configured boundary.");
+        }
+        const location = classifyPointInValidatedServiceZoneBoundary(
+          zone.boundaryGeoJson, [hubInput.longitude, hubInput.latitude],
+        );
+        if (location !== "inside" && location !== "boundary") {
+          throw conflict("HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", "The hub coordinates must fall inside the selected service-zone boundary.");
         }
         if (hubInput.partnerId) {
           const partner = await tx.transportPartner.findUnique({ where: { id: hubInput.partnerId } });
