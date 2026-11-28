@@ -1,5 +1,5 @@
 import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js";
-import { customerQuoteView } from "../parcels/customer-shipment-quotes.service.js";
+import { customerQuoteView } from "../parcels/customer-shipment-quotes.view.js";
 
 function routeSnapshot(route) {
   const sourceLegs = route.routeMode === "LOCAL_DIRECT" ? [{
@@ -183,7 +183,7 @@ export function createOperationalTripPricingService({ prismaClient, clock = () =
             platformChargeMinor: platform.toString(), otherChargesMinor: other.toString(),
             legs: legs.map(leg => ({ sequence: leg.sequence, type: leg.type, customerChargeMinor: leg.customerChargeMinor })),
           },
-          inputSnapshot: { source: "ADMIN_OPERATIONAL_TRIP", routeSnapshot: snapshot, packageSnapshot: packageSnapshot(booking), operationalLegs: legs, reason: input.reason },
+          inputSnapshot: { source: "ADMIN_OPERATIONAL_TRIP", routeSnapshot: snapshot, packageSnapshot: packageSnapshot(booking), operationalLegs: legs, reason: input.reason, issuedByUserId: actorUserId },
           expiresAt,
         } });
         await tx.bookingEvent.create({ data: { parcelBookingId: booking.id, actorUserId,
