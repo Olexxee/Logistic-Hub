@@ -797,7 +797,7 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 
 
 
-#### 14.9 Hub application and hub-point governance — service audit extension
+#### 14.8 Hub application and hub-point governance — service audit extension
 
 **Hub applications**
 - Partner application submission is authenticated and service-authorized: applicant must be an active, email-verified user, an active OWNER member of the partner, the partner must be active/verified, and the service zone plus parent geography must be active.
@@ -822,7 +822,7 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 
 
 
-#### 14.10 Driver administration and private verification evidence — service audit extension
+#### 14.9 Driver administration and private verification evidence — service audit extension
 
 **Admin driver/vehicle operations**
 - Admin driver directory, vehicle directory and driver audit reads are behind the nested ADMIN-only drivers Admin router.
@@ -840,7 +840,7 @@ The earlier conclusion that these endpoints were absent from current-main's moun
 
 
 
-#### 14.11 Customer parcel quote lifecycle — duplicate mounted route collision
+#### 14.10 Customer parcel quote lifecycle — duplicate mounted route collision
 
 A second, higher-impact duplicate route owner exists in addition to GET /admin/users.
 
@@ -876,7 +876,7 @@ A second, higher-impact duplicate route owner exists in addition to GET /admin/u
 
 
 
-#### 14.13 Platform pricing and payout-rule publication — maker-checker audit
+#### 14.11 Platform pricing and payout-rule publication — maker-checker audit
 
 - Platform operational tariffs and platform driver payout rules are router-wide ADMIN-only. Create, publish, retire and availability mutations require a reason and write before/after operational audit events in Serializable transactions.
 - Both tariff and payout-rule create paths store createdByUserId. Their publish services do not compare the publisher with createdByUserId, so the same ADMIN can create and publish their own draft.
@@ -887,7 +887,7 @@ A second, higher-impact duplicate route owner exists in addition to GET /admin/u
 
 
 
-#### 14.15 Partner commercial governance — beneficiary identity, agreements and rate-card publication
+#### 14.12 Partner commercial governance — beneficiary identity, agreements and rate-card publication
 
 - Partner profile/status mutations are transactionally audited and require reasons. Partner status transitions recheck verification, active OWNER membership and active assignment constraints; suspending a partner can suspend active agreements.
 - Beneficiary identity revision creation is a high-risk financial identity assertion. The service stores a verification evidence reference, immediately sets verifiedByUserId/verifiedAt/effectiveFrom to the creating Admin, and writes an audit event with a required reason. There is no independent verifier or second approval. Evidence is referenced by a string; this service does not itself validate the external evidence artifact.
@@ -897,7 +897,7 @@ A second, higher-impact duplicate route owner exists in addition to GET /admin/u
 - The current partner-pricing Admin tests cover role denial, pagination, partner profile/status reasons, agreement/rate-card lifecycle reasons and publication prerequisites. They do not establish independent actor separation for beneficiary verification, agreement activation, parcel rate-card publication or hub-service rate-card publication.
 - Define risk-based maker-checker for beneficiary identity verification, agreement activation and rate-card publication. Draft creation can remain a maker action; activation/publication should require a different authorized reviewer or a tightly scoped, audited emergency exception. Preserve immutable beneficiary and agreement revision snapshots.
 
-#### 14.16 ADM-01A service-audit exit status update
+#### 14.13 ADM-01A service-audit exit status update
 
 - [x] Trace Finance refund route, service, repository and provider reconciliation path.
 - [x] Trace partner payable, adjustment, settlement-batch creation/approval/reconciliation service and transaction boundaries.
