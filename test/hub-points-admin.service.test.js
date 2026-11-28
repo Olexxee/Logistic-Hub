@@ -221,7 +221,7 @@ test("an active hub cannot demote its last manager through operator upsert", asy
 
 test("partner ownership can be set at hub creation but cannot be changed through generic edits", () => {
   const create = createHubPointAdminSchema.safeParse({
-    partnerId: "partner-1", serviceZoneId: "zone-1", name: "Partner Hub",
+    reason: "Registering a partner-operated hub", partnerId: "partner-1", serviceZoneId: "zone-1", name: "Partner Hub",
     address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
   });
   assert.equal(create.success, true);
@@ -246,13 +246,15 @@ test("admin-created hubs without a partner are explicitly platform-operated", as
   const prismaClient = { $transaction: async callback => callback(tx) };
   const service = createHubPointsAdminService({ prismaClient, clock: () => new Date("2026-11-01T12:00:00.000Z") });
   const result = await service.create({
-    serviceZoneId: "zone-1", name: "Platform Ikeja Hub",
+    reason: "Registering a new platform-operated hub", serviceZoneId: "zone-1", name: "Platform Ikeja Hub",
     address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
   }, "admin-1");
 
   assert.equal(result.partnerId, null);
   assert.equal(createdData.partnerId, null);
   assert.equal(createdData.status, "PENDING");
+  assert.equal(Object.hasOwn(createdData, "reason"), false);
+  assert.equal(auditData.reason, "Registering a new platform-operated hub");
   assert.equal(auditData.after.partnerId, null);
 });
 
@@ -268,7 +270,7 @@ test("admin-created partner hubs require an active, verified existing transport 
   const prismaClient = { $transaction: async callback => callback(tx) };
   const service = createHubPointsAdminService({ prismaClient });
   await assert.rejects(service.create({
-    partnerId: "partner-1", serviceZoneId: "zone-1", name: "Partner Ikeja Hub",
+    reason: "Registering a partner-operated hub", partnerId: "partner-1", serviceZoneId: "zone-1", name: "Partner Ikeja Hub",
     address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
   }, "admin-1"), { code: "PARTNER_NOT_OPERATIONAL", statusCode: 409 });
   assert.equal(hubCreateCalled, false);
@@ -328,4 +330,45 @@ test("hub lifecycle transition writes its decision reason to the audit event", a
   assert.equal(auditData.reason, "Pausing this hub pending an operational review");
   assert.deepEqual(auditData.before, { status: "PENDING" });
   assert.deepEqual(auditData.after, { status: "SUSPENDED" });
+});
+
+
+test("hub registration requires a meaningful reason", () => {
+  const valid = {
+    reason: "Registering a new platform-operated hub",
+    serviceZoneId: "zone-1",
+    name: "Platform Ikeja Hub",
+    address: "12 Allen Avenue, Ikeja",
+    latitude: 6.6,
+    longitude: 3.35,
+  };
+  assert.equal(createHubPointAdminSchema.safeParse(valid).success, true);
+  assert.equal(createHubPointAdminSchema.safeParse({ ...valid, reason: "test" }).success, false);
+  const { reason, ...withoutReason } = valid;
+  assert.equal(createHubPointAdminSchema.safeParse(withoutReason).success, false);
+});
+
+test("hub registration persists its reason in the same transaction and never sends it to the hub row", async () => {
+  const zone = { id: "zone-1", isActive: true, state: { isActive: true, country: { isActive: true } } };
+  let createdData;
+  let auditData;
+  const tx = {
+    serviceZone: { findUnique: async () => zone },
+    hubPoint: { create: async ({ data }) => { createdData = data; return { id: "hub-platform", ...data }; } },
+    operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
+  };
+  const prismaClient = { $transaction: async callback => callback(tx) };
+  const service = createHubPointsAdminService({ prismaClient });
+  await service.create({
+    reason: "Registering a new platform-operated hub",
+    serviceZoneId: "zone-1",
+    name: "Platform Ikeja Hub",
+    address: "12 Allen Avenue, Ikeja",
+    latitude: 6.6,
+    longitude: 3.35,
+  }, "admin-1");
+  assert.equal(Object.hasOwn(createdData, "reason"), false);
+  assert.equal(auditData.reason, "Registering a new platform-operated hub");
+  assert.equal(auditData.actorUserId, "admin-1");
+  assert.equal(auditData.action, "HUB_POINT_CREATED");
 });
