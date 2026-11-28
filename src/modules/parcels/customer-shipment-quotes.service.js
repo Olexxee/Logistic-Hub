@@ -546,6 +546,9 @@ export function createCustomerShipmentQuotesService({
           }
           packageRateSnapshot = operationalTariffAssessment.legs;
         } else if (quote.inputSnapshot?.source === "ADMIN_OPERATIONAL_TRIP") {
+          if (!Array.isArray(quote.inputSnapshot.operationalLegs) || quote.inputSnapshot.operationalLegs.length === 0) {
+            return conflict("OPERATIONAL_TRIP_SNAPSHOT_INVALID", "The operational quote has no execution-leg snapshot and cannot be accepted.");
+          }
           if (!quote.inputSnapshot.issuedByUserId) {
             return conflict("OPERATIONAL_QUOTE_PROVENANCE_MISSING", "This operational quote lacks its original Admin author and cannot be accepted safely.");
           }
