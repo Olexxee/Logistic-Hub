@@ -50,6 +50,7 @@ export const hubOperatorVerificationSchema = z.object({
 }).strict();
 
 export const hubPublicServiceAdminSchema = z.object({
+  reason: adminMutationReason,
   isDiscoverable: z.boolean(),
   acceptsDropOff: z.boolean(),
   supportsCollection: z.boolean(),
