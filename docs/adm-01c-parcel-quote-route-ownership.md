@@ -34,6 +34,10 @@ Establish one runtime owner for customer parcel quote lifecycle routes and ensur
 - The change does not authorize payment execution, external transfers, payout settlement or financial activation.
 - The existing lack of independent maker-checker for Admin operational quote issuance remains a separate governance gap; this phase does not claim to solve it.
 
+## Explicitly excluded legacy issuer
+
+The separate `POST /api/v1/admin/parcel-bookings/:bookingId/quotes` endpoint remains in the partner-pricing router. It creates a legacy manual/contracted partner quote snapshot without the route snapshot and accepted source metadata required by the unified customer acceptance service. The current Admin frontend uses the newer `/admin/parcel-bookings/:bookingId/operational-quotes` workflow; repository search did not find a current frontend caller for the legacy issuer. This PR preserves the legacy endpoint rather than silently deleting it, but does not claim that quotes it creates are customer-acceptable. Before that endpoint is reused, it must either be normalized to the unified quote contract or explicitly deprecated with frontend/API documentation updates.
+
 ## Verification
 
 Run on Node 22:
