@@ -37,7 +37,7 @@ The platform coordinates the shipment lifecycle: booking, route and capacity che
 
 ## Administration implementation
 
-- [ADM-01B Admin user-directory route ownership fix](docs/adm-01b-admin-user-directory-route-collision.md) — removes the duplicate discovery route, makes the dedicated Admin user-directory module the sole route owner, aligns `search`/legacy `q` compatibility and response fields with OpenAPI, and adds mount-order regression coverage. Focused and full test execution remains pending.
+- [ADM-01 Admin Authorization Foundation](docs/ADM-01-admin-authorization-foundation.md) — source-backed design for ADMIN permission bundles, separate PLATFORM_OWNER governance, authorization freshness, bootstrap/transfer/recovery, route cutover and adversarial test gates. Design only; runtime authorization is not yet changed.
 
 - [Admin & Hub Management backend contract audit](docs/admin-hub-management-audit.md) — AH-0 source audit, API contracts, role taxonomy, authorization boundaries and implementation blockers.
 - [AH-5 Partner & Geography contract audit](docs/ah-5-contract-audit.md) — AH-5.0 source-verified partner, membership, agreement, rate-card, geography, service-zone and hub integration readiness.
@@ -427,6 +427,8 @@ The following are present on the baseline branch. Their presence does **not** me
 
 3A.1 is deliberately documentation and regression protection only. It does not introduce granular permissions or change current role access.
 
+**Current Admin rebuild reference (27 November 2026):** [current Admin route and permission inventory](docs/admin-route-permission-inventory-2026-11-27.md). This source-reviewed inventory supersedes the 31 October snapshot for current route discovery, records the Admin user-directory route collision, and identifies high-risk settlement, recovery, credential and audit gaps.
+
 ### 3A — Administrative security and audit foundation
 
 **Purpose:** establish a consistent authorization and audit boundary before expanding administrative powers.
@@ -664,3 +666,8 @@ The HAT per-leg resolver is implemented in `src/modules/execution-readiness`. It
 - Checkout/payment initialization remains intentionally disabled. Quote acceptance is not payment confirmation. Do not simulate payment success or advance operational execution to make an end-to-end test appear complete.
 - Keep HAT dispatch automation, custody transitions, driver payout snapshots, partner custody entitlements and financial activation within their existing authorization and immutable-evidence boundaries.
 - The frontend checkpoint and role-specific UI work are recorded in the [frontend repository README](https://github.com/Olexxee/logistic-frontend#session-checkpoint--24-november-2026).
+
+
+## Verification baseline
+
+- [Backend verification baseline — 27 November 2026](docs/verification-baseline-2026-11-27.md) — full test suite, OpenAPI/route parity and Prisma validation evidence, plus the next frontend integration boundary.

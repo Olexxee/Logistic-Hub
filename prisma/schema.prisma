@@ -2579,6 +2579,7 @@ model ShipmentQuote {
   id                            String              @id @default(cuid())
   parcelBookingId               String
   version                       Int
+  assessmentGroupId             String?
   status                        ShipmentQuoteStatus @default(OFFERED)
   partnerAgreementId            String?
   partnerRateId                 String?
@@ -2606,6 +2607,7 @@ model ShipmentQuote {
 
   @@unique([parcelBookingId, version])
   @@index([parcelBookingId, status, expiresAt])
+  @@index([parcelBookingId, assessmentGroupId, status])
   @@index([partnerAgreementId])
   @@index([partnerRateId])
   @@map("shipment_quotes")
