@@ -57,8 +57,8 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
           supportsCollection: settings.supportsCollection,
           customerInstructions: settings.customerInstructions ?? null,
           publicNotice: settings.publicNotice ?? null,
-          unavailableFrom: settings.unavailableFrom ? new Date(input.unavailableFrom) : null,
-          unavailableUntil: settings.unavailableUntil ? new Date(input.unavailableUntil) : null,
+          unavailableFrom: settings.unavailableFrom ? new Date(settings.unavailableFrom) : null,
+          unavailableUntil: settings.unavailableUntil ? new Date(settings.unavailableUntil) : null,
           unavailableNotice: settings.unavailableNotice ?? null,
         };
         const updated = await tx.hubPublicService.upsert({
