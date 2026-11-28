@@ -3602,7 +3602,12 @@ paths:
           name: unassignedOnly
           schema: { type: boolean, default: false }
         - in: query
+          name: search
+          schema: { type: string, minLength: 2, maxLength: 120 }
+        - in: query
           name: q
+          deprecated: true
+          description: Deprecated alias for search. Do not send together with search.
           schema: { type: string, minLength: 2, maxLength: 120 }
         - in: query
           name: cursor
@@ -6592,8 +6597,8 @@ paths:
     get:
       tags: [Admin]
       operationId: searchAdminUsers
-      summary: Search users for administrative membership assignment
-      description: Admin-only directory search. Returns safe identity, role, account and verification fields; never returns credentials or authentication tokens.
+      summary: List and search the administrative user directory
+      description: Admin-only user directory. The search parameter is canonical; q remains a deprecated compatibility alias. Returns safe identity, role, account and verification fields; never returns credentials or authentication tokens.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
