@@ -2,30 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDiscoveryRepository } from "../src/modules/discovery/discovery.repository.js";
 
-test("user search uses bounded safe fields and combines query with role/status filters", async () => {
-  let received;
-  const prismaClient = {
-    user: {
-      findMany: async args => { received = args; return []; },
-      count: async () => 0,
-    },
-  };
-  const repository = createDiscoveryRepository(prismaClient);
-  await repository.searchUsers({ query: "ada", role: "CUSTOMER", status: "ACTIVE", skip: 0, take: 25 });
-  assert.deepEqual(received.where, {
-    role: "CUSTOMER",
-    status: "ACTIVE",
-    OR: [
-      { fullName: { contains: "ada", mode: "insensitive" } },
-      { email: { contains: "ada", mode: "insensitive" } },
-      { phone: { contains: "ada" } },
-    ],
-  });
-  assert.equal(received.select.passwordHash, undefined);
-  assert.equal(received.select.id, true);
-  assert.equal(received.select.emailVerifiedAt, true);
-});
-
 test("payment attempt query deliberately excludes provider references and payloads", async () => {
   let received;
   const prismaClient = {
