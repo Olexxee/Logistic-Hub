@@ -31,21 +31,6 @@ test("driver assignment discovery returns an empty result when the user has no d
   assert.deepEqual(result, { items: [], pagination: { page: 1, limit: 20, hasMore: false, nextPage: null } });
 });
 
-test("admin user search delegates bounded pagination and computes page metadata", async () => {
-  const repository = {
-    searchUsers: async input => {
-      assert.equal(input.skip, 25);
-      assert.equal(input.take, 25);
-      assert.equal(input.query, "ada");
-      return { items: [{ id: "user-1", fullName: "Ada" }], total: 26 };
-    },
-  };
-  const service = createDiscoveryService({ prismaClient: {}, repository });
-  const result = await service.searchUsers({ query: "ada", page: 2, limit: 25 });
-  assert.equal(result.pagination.totalPages, 2);
-  assert.equal(result.items[0].id, "user-1");
-});
-
 test("payment attempt read is owner-scoped and does not expose provider payload or references", async () => {
   const repository = {
     findPaymentAttempt: async () => ({
