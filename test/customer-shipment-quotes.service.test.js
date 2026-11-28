@@ -450,3 +450,72 @@ test("fails closed for legacy Admin operational quotes without an original autho
   assert.equal(calls.bookingUpdate.length, 0);
   assert.equal(quote.status, "OFFERED");
 });
+
+ 
+test("accepts an Admin operational trip quote for a HUB_ASSISTED multi-leg route", async () => {
+  const bookingRecord = booking();
+  const route = {
+    routeMode: "HUB_ASSISTED",
+    origin: { serviceZoneId: "zone-a", code: "A", name: "Zone A", latitude: 7.4, longitude: 4.2 },
+    destination: { serviceZoneId: "zone-b", code: "B", name: "Zone B", latitude: 7.5, longitude: 4.3 },
+    originHub: { id: "hub-a", name: "Origin hub" },
+    destinationHub: { id: "hub-b", name: "Destination hub" },
+    legs: [
+      { sequence: 1, type: "LOCAL_PICKUP", originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-a", originHubPointId: null, destinationHubPointId: "hub-a", originLatitude: 7.4, originLongitude: 4.2, destinationLatitude: 7.41, destinationLongitude: 4.21 },
+      { sequence: 2, type: "INTERSTATE_TRANSPORT", originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b", originHubPointId: "hub-a", destinationHubPointId: "hub-b", originLatitude: 7.41, originLongitude: 4.21, destinationLatitude: 7.49, destinationLongitude: 4.29 },
+      { sequence: 3, type: "FINAL_MILE", originServiceZoneId: "zone-b", destinationServiceZoneId: "zone-b", originHubPointId: "hub-b", destinationHubPointId: null, originLatitude: 7.49, originLongitude: 4.29, destinationLatitude: 7.5, destinationLongitude: 4.3 },
+    ],
+  };
+  const routeSnapshot = {
+    routeMode: route.routeMode, origin: route.origin, destination: route.destination,
+    originHub: route.originHub, destinationHub: route.destinationHub, routePlanVersion: 1,
+    legs: route.legs.map(leg => ({
+      sequence: leg.sequence, type: leg.type,
+      originServiceZoneId: leg.originServiceZoneId, destinationServiceZoneId: leg.destinationServiceZoneId,
+      originHubPointId: leg.originHubPointId, destinationHubPointId: leg.destinationHubPointId,
+      origin: { latitude: leg.originLatitude, longitude: leg.originLongitude },
+      destination: { latitude: leg.destinationLatitude, longitude: leg.destinationLongitude },
+    })),
+  };
+  const operationalLegs = [
+    { sequence: 1, type: "LOCAL_PICKUP", executionType: "PLATFORM_MANAGED_DRIVER", customerChargeMinor: "300", driverPayoutMinor: "200", payeeName: "Pickup driver" },
+    { sequence: 2, type: "INTERSTATE_TRANSPORT", executionType: "PARTNER", customerChargeMinor: "500", executionCostMinor: "400", partnerId: "partner-1", agreementId: "agreement-1" },
+    { sequence: 3, type: "FINAL_MILE", executionType: "PLATFORM_MANAGED_DRIVER", customerChargeMinor: "200", driverPayoutMinor: "100", payeeName: "Final-mile driver" },
+  ];
+  const quote = {
+    id: "quote-admin-hub-trip", parcelBookingId: bookingRecord.id, version: 1, status: "OFFERED", currency: "NGN",
+    transportChargeMinor: 1000n, collectionChargeMinor: 0n, hubHandlingChargeMinor: 0n,
+    destinationDeliveryChargeMinor: 0n, platformChargeMinor: 200n, otherChargesMinor: 0n,
+    totalCustomerChargeMinor: 1200n, chargeBreakdown: {}, expiresAt: new Date(now.getTime() + 60_000),
+    offeredAt: now, acceptedAt: null,
+    inputSnapshot: {
+      source: "ADMIN_OPERATIONAL_TRIP", routeSnapshot, operationalLegs,
+      reason: "Approved hub-assisted operational plan", issuedByUserId: "admin-1",
+    },
+    parcelBooking: bookingRecord,
+  };
+  let validationCalls = 0;
+  let planArgs = null;
+  const { service } = createHarness({
+    bookingRecord,
+    initialQuote: quote,
+    serviceOptions: {
+      resolveZones: async () => ({}),
+      resolveRoute: async () => route,
+      validateOperationalTrip: async () => { validationCalls += 1; return true; },
+      createPlan: async args => {
+        planArgs = args;
+        return { routeMode: "HUB_ASSISTED", originHub: route.originHub, destinationHub: route.destinationHub,
+          legs: route.legs.map((leg, index) => ({ id: `leg-${index + 1}`, sequence: leg.sequence, type: leg.type, status: "PLANNED" })) };
+      },
+    },
+  });
+
+  const accepted = await service.acceptQuote({ bookingId: bookingRecord.id, quoteId: quote.id, userId: "sender-1" });
+
+  assert.equal(validationCalls, 1);
+  assert.equal(accepted.booking.status, "AWAITING_PAYMENT");
+  assert.equal(accepted.deliveryPlan.routeMode, "HUB_ASSISTED");
+  assert.equal(accepted.deliveryPlan.legs.length, 3);
+  assert.equal(planArgs.quote.inputSnapshot.routeSnapshot.legs.length, 3);
+});
