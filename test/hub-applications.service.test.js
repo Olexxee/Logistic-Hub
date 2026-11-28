@@ -5,7 +5,7 @@ import { createHubApplicationsService } from "../src/modules/hub-applications/hu
 const now = new Date("2026-11-01T12:00:00.000Z");
 const zone = { id: "zone-1", isActive: true, state: { isActive: true, country: { isActive: true } } };
 const partner = { id: "partner-1", status: "ACTIVE", verificationStatus: "VERIFIED" };
-const applicant = { id: "owner-1", status: "ACTIVE", emailVerifiedAt: now };
+const applicant = { id: "owner-1", role: "PARTNER_OPERATOR", status: "ACTIVE", emailVerifiedAt: now };
 const application = {
   id: "application-1", partnerId: "partner-1", applicantUserId: "owner-1",
   serviceZoneId: "zone-1", name: "Ikeja Hub", address: "12 Allen Avenue, Ikeja",
@@ -179,5 +179,39 @@ test("self-review remains prohibited on an already-approved application replay",
   const result = await service.approve("application-1", "Replay attempt", "owner-1");
   assert.equal(result.blocker, "HUB_APPLICATION_SELF_REVIEW_PROHIBITED");
   assert.equal(state.hubs.length, 0);
+  assert.equal(state.audits.length, 0);
+});
+
+
+test("platform administrators cannot submit partner hub applications", async () => {
+  const { prismaClient, state } = makePrisma();
+  prismaClient.$transaction = async callback => callback({
+    ...prismaClient,
+    user: { findUnique: async () => ({ ...applicant, role: "ADMIN" }) },
+    hubApplication: { findFirst: async () => null, create: async () => { throw new Error("Must not create"); } },
+    operationalAuditEvent: { create: async () => { throw new Error("Must not audit"); } },
+  });
+  const service = createHubApplicationsService({ prismaClient, clock: () => now });
+  await assert.rejects(service.submit(validInput, "owner-1"), {
+    code: "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED", statusCode: 403,
+  });
+  assert.equal(state.applications.length, 0);
+});
+
+test("approval revalidates applicant platform role before creating hub or manager membership", async () => {
+  const { prismaClient, state } = makePrisma();
+  const privilegedApplication = { ...application, applicant: { ...applicant, role: "ADMIN" } };
+  prismaClient.$transaction = async callback => callback({
+    ...prismaClient,
+    hubApplication: { findUnique: async () => privilegedApplication },
+    hubPoint: { create: async () => { throw new Error("Must not create hub"); } },
+    hubPointOperator: { upsert: async () => { throw new Error("Must not create manager membership"); } },
+    operationalAuditEvent: { create: async () => { throw new Error("Must not audit"); } },
+  });
+  const service = createHubApplicationsService({ prismaClient, clock: () => now });
+  const result = await service.approve("application-1", "Review reason", "admin-2");
+  assert.equal(result.blocker, "PLATFORM_ADMIN_PARTNER_MEMBERSHIP_PROHIBITED");
+  assert.equal(state.hubs.length, 0);
+  assert.equal(state.managers.length, 0);
   assert.equal(state.audits.length, 0);
 });
