@@ -117,7 +117,7 @@ export async function createMultiLegPlan({ tx, booking, quote, actorUserId, now 
         amountMinor: BigInt(definition.driverPayoutMinor),
         currency: quote.currency,
         reason: quote.inputSnapshot.reason,
-        createdByUserId: quote.inputSnapshot.issuedByUserId,
+        createdByUserId: quote.inputSnapshot?.issuedByUserId ?? actorUserId,
       } });
     }
   }
