@@ -675,5 +675,5 @@ The HAT per-leg resolver is implemented in `src/modules/execution-readiness`. It
 
 ## Admin hub governance implementation slices
 
-- [ADM-10A hub application reviewer separation](docs/ADM-10A-admin-authorization-foundation.md) — prevents an applicant from reviewing their own hub application.
+- [ADM-10A hub application reviewer separation](docs/ADM-10A-hub-application-reviewer-separation.md) — prevents an applicant from reviewing their own hub application.
 - [ADM-10B partner membership actor/target separation](docs/ADM-10B-partner-membership-actor-target-separation.md) — prevents an Admin from creating or changing their own partner membership; does not decide cross-Admin partner OWNER eligibility.
