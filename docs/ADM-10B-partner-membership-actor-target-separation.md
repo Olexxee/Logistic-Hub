@@ -18,11 +18,12 @@ The check applies regardless of requested membership role, including `OWNER`, an
 
 ## Regression coverage
 
-Added service tests verify:
+Added service and controller tests verify:
 
 1. self-add/reactivation is rejected before a transaction starts;
 2. self-role/status changes are rejected before partner lookup or writes; and
-3. no membership mutation or audit event is emitted for either blocked path.
+3. no membership mutation or audit event is emitted for either blocked path; and
+4. both HTTP controllers translate the stable blocker into HTTP 409.
 
 ## Scope boundary
 
