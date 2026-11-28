@@ -42,6 +42,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
       };
     },
     async updatePublicService(hubPointId, input, actorUserId) {
+      const { reason, ...settings } = input;
       return serializableTransaction(prismaClient, async tx => {
         const hub = await tx.hubPoint.findUnique({
           where: { id: hubPointId },
@@ -51,14 +52,14 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         const before = hub.publicServices[0] ?? null;
         const data = {
           serviceType: PARCEL_SERVICE,
-          isDiscoverable: input.isDiscoverable,
-          acceptsDropOff: input.acceptsDropOff,
-          supportsCollection: input.supportsCollection,
-          customerInstructions: input.customerInstructions ?? null,
-          publicNotice: input.publicNotice ?? null,
-          unavailableFrom: input.unavailableFrom ? new Date(input.unavailableFrom) : null,
-          unavailableUntil: input.unavailableUntil ? new Date(input.unavailableUntil) : null,
-          unavailableNotice: input.unavailableNotice ?? null,
+          isDiscoverable: settings.isDiscoverable,
+          acceptsDropOff: settings.acceptsDropOff,
+          supportsCollection: settings.supportsCollection,
+          customerInstructions: settings.customerInstructions ?? null,
+          publicNotice: settings.publicNotice ?? null,
+          unavailableFrom: settings.unavailableFrom ? new Date(settings.unavailableFrom) : null,
+          unavailableUntil: settings.unavailableUntil ? new Date(settings.unavailableUntil) : null,
+          unavailableNotice: settings.unavailableNotice ?? null,
         };
         const updated = await tx.hubPublicService.upsert({
           where: { hubPointId_serviceType: { hubPointId, serviceType: PARCEL_SERVICE } },
@@ -67,7 +68,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "HUB_POINT", entityId: hubPointId,
-          action: "HUB_PUBLIC_SERVICE_UPDATED",
+          action: "HUB_PUBLIC_SERVICE_UPDATED", reason,
           before: before ? {
             isDiscoverable: before.isDiscoverable, acceptsDropOff: before.acceptsDropOff,
             supportsCollection: before.supportsCollection, customerInstructions: before.customerInstructions,
@@ -85,31 +86,32 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
       });
     },
     async create(input, actorUserId) {
+      const { reason, ...hubInput } = input;
       return serializableTransaction(prismaClient, async tx => {
         const zone = await tx.serviceZone.findUnique({
-          where: { id: input.serviceZoneId }, include: { state: { include: { country: true } } },
+          where: { id: hubInput.serviceZoneId }, include: { state: { include: { country: true } } },
         });
         if (!zone) return null;
         if (!zone.isActive || !zone.state.isActive || !zone.state.country.isActive) {
           throw conflict("SERVICE_ZONE_INACTIVE", "A hub can only be registered in an active service zone.");
         }
-        if (input.partnerId) {
-          const partner = await tx.transportPartner.findUnique({ where: { id: input.partnerId } });
+        if (hubInput.partnerId) {
+          const partner = await tx.transportPartner.findUnique({ where: { id: hubInput.partnerId } });
           if (!partner || partner.status !== "ACTIVE" || partner.verificationStatus !== "VERIFIED") {
             throw conflict("PARTNER_NOT_OPERATIONAL", "A partner-owned hub requires an active, verified transport partner.");
           }
         }
-        const { latitude, longitude, ...data } = input;
+        const { latitude, longitude, ...data } = hubInput;
         const created = await tx.hubPoint.create({
           data: {
             ...data,
-            partnerId: input.partnerId ?? null,
+            partnerId: hubInput.partnerId ?? null,
             latitude,
             longitude,
             status: "PENDING",
           },
         });
-        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "HUB_POINT", entityId: created.id, action: "HUB_POINT_CREATED", after: { partnerId: created.partnerId, serviceZoneId: created.serviceZoneId, name: created.name, status: created.status } });
+        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "HUB_POINT", entityId: created.id, action: "HUB_POINT_CREATED", reason, after: { partnerId: created.partnerId, serviceZoneId: created.serviceZoneId, name: created.name, status: created.status } });
         return created;
       });
     },
