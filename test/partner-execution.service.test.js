@@ -138,7 +138,7 @@ test("partner assignment queue is scoped to active memberships and paginated", a
       findMany: async args => {
         assert.equal(args.where.userId, "operator-1");
         assert.equal(args.where.isActive, true);
-        assert.deepEqual(args.where.user.role.notIn, ["ADMIN", "PLATFORM_OWNER"]);
+        assert.deepEqual(args.where.user.role.not, "ADMIN");
         return [{ partnerId: "partner-1" }, { partnerId: "partner-2" }];
       },
     },
