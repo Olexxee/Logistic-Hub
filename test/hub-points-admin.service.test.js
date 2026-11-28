@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHubPointsAdminService } from "../src/modules/hub-points/hub-points.admin.service.js";
 import { createCustodyService } from "../src/modules/custody/custody.service.js";
-import { createHubPointAdminSchema, updateHubPointAdminSchema, openingHoursAdminSchema, capacityConfigAdminSchema, hubPointStatusAdminSchema, hubOperatorVerificationSchema } from "../src/modules/hub-points/hub-points.admin.validators.js";
+import { createHubPointAdminSchema, updateHubPointAdminSchema, openingHoursAdminSchema, capacityConfigAdminSchema, hubPointStatusAdminSchema, hubOperatorVerificationSchema, hubPublicServiceAdminSchema } from "../src/modules/hub-points/hub-points.admin.validators.js";
 
 const openingHours = Object.fromEntries(["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"].map(day => [day, [{ opensAt: "08:00", closesAt: "18:00" }]]));
 const readyHub = () => ({
@@ -371,4 +371,35 @@ test("hub registration persists its reason in the same transaction and never sen
   assert.equal(auditData.reason, "Registering a new platform-operated hub");
   assert.equal(auditData.actorUserId, "admin-1");
   assert.equal(auditData.action, "HUB_POINT_CREATED");
+});
+
+
+test("public hub service configuration requires a meaningful audit reason", () => {
+  const valid = { reason: "Publishing updated hub customer service options", isDiscoverable: true, acceptsDropOff: true, supportsCollection: false };
+  assert.equal(hubPublicServiceAdminSchema.safeParse(valid).success, true);
+  assert.equal(hubPublicServiceAdminSchema.safeParse({ ...valid, reason: "edit" }).success, false);
+  const { reason, ...withoutReason } = valid;
+  assert.equal(hubPublicServiceAdminSchema.safeParse(withoutReason).success, false);
+});
+
+test("public hub service update writes its reason to the same audit transaction, not the settings row", async () => {
+  let upsertData;
+  let auditData;
+  const updated = { isDiscoverable: true, acceptsDropOff: true, supportsCollection: false, customerInstructions: null, publicNotice: null, unavailableFrom: null, unavailableUntil: null, unavailableNotice: null };
+  const tx = {
+    hubPoint: { findUnique: async () => ({ id: "hub-1", publicServices: [] }) },
+    hubPublicService: { upsert: async ({ create, update }) => { upsertData = { create, update }; return updated; } },
+    operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
+  };
+  const prismaClient = { $transaction: async callback => callback(tx) };
+  const service = createHubPointsAdminService({ prismaClient });
+  await service.updatePublicService("hub-1", {
+    reason: "Publishing updated hub customer service options",
+    isDiscoverable: true, acceptsDropOff: true, supportsCollection: false,
+  }, "admin-1");
+  assert.equal(Object.hasOwn(upsertData.create, "reason"), false);
+  assert.equal(Object.hasOwn(upsertData.update, "reason"), false);
+  assert.equal(auditData.reason, "Publishing updated hub customer service options");
+  assert.equal(auditData.actorUserId, "admin-1");
+  assert.equal(auditData.action, "HUB_PUBLIC_SERVICE_UPDATED");
 });
