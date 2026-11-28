@@ -5,6 +5,11 @@ import { createCustodyService } from "../src/modules/custody/custody.service.js"
 import { createHubPointAdminSchema, updateHubPointAdminSchema, openingHoursAdminSchema, capacityConfigAdminSchema, hubPointStatusAdminSchema, hubOperatorVerificationSchema, hubPublicServiceAdminSchema } from "../src/modules/hub-points/hub-points.admin.validators.js";
 
 const openingHours = Object.fromEntries(["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"].map(day => [day, [{ opensAt: "08:00", closesAt: "18:00" }]]));
+const hubZoneBoundary = {
+  type: "Polygon",
+  coordinates: [[[3.3, 6.5], [3.4, 6.5], [3.4, 6.7], [3.3, 6.7], [3.3, 6.5]]],
+};
+
 const readyHub = () => ({
   id: "hub-1", status: "PENDING", operatorVerificationStatus: "VERIFIED", operatorVerifiedAt: new Date(), operatorName: "Hub Operator", operatorPhone: "+2348000000000",
   openingHours, acceptedParcelTypes: ["DOCUMENTS", "SMALL_PARCEL"], capacityConfig: { maxParcels: 80 },
@@ -230,7 +235,7 @@ test("partner ownership can be set at hub creation but cannot be changed through
 
 
 test("admin-created hubs without a partner are explicitly platform-operated", async () => {
-  const zone = { id: "zone-1", isActive: true, state: { isActive: true, country: { isActive: true } } };
+  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let createdData;
   let auditData;
   const tx = {
@@ -373,4 +378,38 @@ test("public-service settings require and transactionally audit a reason", async
   assert.equal(upsertData.reason, undefined);
   assert.equal(auditData.reason, "Enabling customer drop-off after hub readiness review");
   assert.equal(auditData.actorUserId, "admin-1");
+});
+
+
+test("hub registration rejects coordinates outside the selected service-zone boundary", async () => {
+  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
+  let createCalled = false;
+  const tx = {
+    serviceZone: { findUnique: async () => zone },
+    hubPoint: { create: async () => { createCalled = true; } },
+    operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
+  };
+  const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
+  await assert.rejects(service.create({
+    serviceZoneId: "zone-1", name: "Out of zone hub", address: "12 Allen Avenue, Ikeja",
+    latitude: 7.1, longitude: 3.35, reason: "Registering a new hub after location review",
+  }, "admin-1"), { code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409 });
+  assert.equal(createCalled, false);
+});
+
+test("hub registration fails closed when the selected service zone has no valid boundary", async () => {
+  for (const boundaryGeoJson of [null, { type: "Polygon", coordinates: [] }]) {
+    let createCalled = false;
+    const tx = {
+      serviceZone: { findUnique: async () => ({ id: "zone-1", isActive: true, boundaryGeoJson, state: { isActive: true, country: { isActive: true } } }) },
+      hubPoint: { create: async () => { createCalled = true; } },
+      operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
+    };
+    const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
+    await assert.rejects(service.create({
+      serviceZoneId: "zone-1", name: "Unbounded hub", address: "12 Allen Avenue, Ikeja",
+      latitude: 6.6, longitude: 3.35, reason: "Registering a hub in an approved area",
+    }, "admin-1"), { code: "HUB_SERVICE_ZONE_BOUNDARY_INVALID", statusCode: 409 });
+    assert.equal(createCalled, false);
+  }
 });
