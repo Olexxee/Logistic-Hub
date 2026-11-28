@@ -46,7 +46,7 @@ The `PLATFORM_OWNER` role is not currently present in the Prisma `UserRole` enum
 
 ## Explicitly not solved in ADM-10A
 
-- Whether an ADMIN account may hold a partner `OWNER` membership when assigned by a different administrator. PR #342 now prevents an Admin from assigning or changing their own partner membership, but it does not prohibit cross-Admin assignment of an ADMIN account as partner OWNER.
+- Existing-record audit and remediation, described in ADM-10C. The policy enforcement does not automatically clean up pre-existing conflicting memberships.
 - Maker-checker for all hub lifecycle and commercial actions.
 - Full mounted `src/app.js` end-to-end adversarial sequence.
 - Concurrent approval/rejection race behavior.
