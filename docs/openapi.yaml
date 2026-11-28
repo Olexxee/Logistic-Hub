@@ -2003,6 +2003,7 @@ paths:
       tags: [Admin]
       operationId: updateAdminHubPoint
       summary: Update hub operational details
+      description: Coordinate changes and service-zone reassignment are rejected unless the resulting hub point lies inside a valid selected service-zone boundary.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -2037,6 +2038,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /hub-points/admin/{hubPointId}/status:
     patch:
       tags: [Admin]
