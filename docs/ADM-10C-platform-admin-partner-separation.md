@@ -49,14 +49,28 @@ ORDER BY u.role, u.id, p.display_name;
 
 Do not automatically delete rows. Deactivate active conflicts with a documented reason, preserve audit history, and verify that the partner's operational readiness reflects any loss of its final eligible OWNER.
 
+## Enforcement audit
+
+The current implementation is distributed across these backend boundaries:
+
+- `partner-execution.service.js`: `addMember` rejects privileged target accounts before upsert; `setMemberStatus` rejects activation or role changes for privileged targets while permitting reasoned deactivation of legacy conflicts; `requirePartnerMembership` rejects privileged accounts when using partner execution.
+- `partner-execution.repository.js`: partner membership context excludes the currently supported `ADMIN` role.
+- `partner-settlement.service.js`: partner payable self-service excludes the currently supported `ADMIN` role.
+- `customer-transport-partners.service.js`: partner public-listing request and withdrawal require an OWNER membership whose user is not `ADMIN`.
+- `hub-applications.service.js`: submission checks the applicant's current role; approval rechecks the applicant's current role before creating the hub and hub-operator membership.
+
 ## Verification coverage added
 
-- Partner execution service tests cover cross-administrator assignment rejection, attempted retention, deactivation remediation, and authorization denial for a pre-existing ADMIN membership.
-- Partner assignment queue test asserts the role exclusion predicate.
-- Partner settlement test asserts the role exclusion predicate.
-- Customer partner public-listing tests assert role exclusion on request and withdrawal.
-- Hub application tests cover ADMIN submission rejection and role revalidation at approval.
-- Existing self-review and self-management tests remain in the branch.
+This follow-up adds direct service regression tests for:
+
+- A different administrator attempting to add an `ADMIN` or `PLATFORM_OWNER` target as partner `OWNER`.
+- Attempted activation of an existing privileged account's membership.
+- Reasoned deactivation of a legacy privileged membership, including when its partner is CLOSED.
+- No membership or audit write on rejected assignment/activation.
+
+Existing hub-application tests cover `ADMIN` submission rejection and role revalidation at approval. Existing self-review and self-management tests remain in place.
+
+The `PLATFORM_OWNER` service tests exercise the explicit guard branch using a mocked role value. They do not prove that `PLATFORM_OWNER` can be persisted: the Prisma `UserRole` enum still does not contain that value.
 
 ## Verification status and limitations
 
@@ -65,3 +79,18 @@ Automated tests, Prisma validation, and OpenAPI/route validation have not been e
 The new tests are coverage, not passing execution evidence. Before merge, perform source review and obtain backend-capable test/validation evidence when an execution environment becomes available.
 
 This slice does not implement the future PLATFORM_OWNER role, general maker-checker for all partner commercial actions, or a bulk cleanup/migration of existing records. No schema migration is included.
+
+## Deferred persisted-role rollout checklist
+
+The current production database can represent `ADMIN` but not `PLATFORM_OWNER`. Do not claim the full two-role invariant is production-enforced until ADM-01 adds the role through its separately approved governance design and the following query predicates are updated in the same schema/runtime release:
+
+| Boundary | Current predicate | Required persisted-role behavior |
+|---|---|---|
+| `partner-execution.service.js` — eligible OWNER counts in member add/status transitions | Excludes `ADMIN` only | Exclude both global platform roles from owner eligibility |
+| `partner-execution.repository.js` — partner assignment membership lookup | Excludes `ADMIN` only | Exclude both global platform roles |
+| `partner-settlement.service.js` — partner payable self-service | Excludes `ADMIN` only | Exclude both global platform roles |
+| `customer-transport-partners.service.js` — public listing request and withdrawal | Excludes `ADMIN` only | Exclude both global platform roles |
+
+The service-level `isPlatformAdministratorRole()` guard in partner execution and the hub-application submit/approve checks already compare both literal role names. Those guards are necessary but do not replace the database predicates: list and self-service paths can otherwise still return or authorize memberships without invoking the guarded execution methods.
+
+Before enabling persisted `PLATFORM_OWNER`, add regression tests for each listed query boundary and for owner-count calculations, run the full backend suite, `npm run db:validate`, and `npm run api:validate`, then run the read-only existing-membership SQL against production and review the result before any controlled deactivation. No automatic cleanup is permitted.
