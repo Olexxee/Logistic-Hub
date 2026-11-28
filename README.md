@@ -682,3 +682,6 @@ The HAT per-leg resolver is implemented in `src/modules/execution-readiness`. It
 ## ADM-10 hub administration backend controls
 
 - [ADM-10D reasoned hub administration mutations](docs/ADM-10D-reasoned-hub-admin-mutations.md) — requires an auditable reason for hub profile edits, operator-verification decisions and lifecycle transitions; records the reason with the mutation in the same transaction.
+
+
+- [ADM-10E reasoned Admin hub registration](docs/ADM-10E-reasoned-hub-registration.md) — requires a 5–1000 character reason when creating an Admin hub and persists it in the same transaction as the hub and audit event.
