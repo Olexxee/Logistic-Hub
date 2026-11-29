@@ -55,6 +55,35 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
       },
       select: { id: true, serviceZoneId: true },
     }),
+    listParcelRouteRatesForZones: ({ zoneIds }) => prismaClient.platformRouteRate.findMany({
+      where: {
+        serviceType: "PARCEL_DELIVERY",
+        OR: [
+          { originServiceZoneId: { in: zoneIds } },
+          { destinationServiceZoneId: { in: zoneIds } },
+        ],
+      },
+      select: {
+        id: true, originServiceZoneId: true, destinationServiceZoneId: true,
+        parcelCategory: true, minWeightGrams: true, maxWeightGrams: true,
+        currency: true, status: true, effectiveFrom: true, effectiveUntil: true,
+        publishedAt: true, version: true,
+      },
+      orderBy: [{ originServiceZoneId: "asc" }, { destinationServiceZoneId: "asc" }, { parcelCategory: "asc" }, { minWeightGrams: "asc" }],
+    }),
+    listParcelRouteAvailabilityForZones: ({ zoneIds }) => prismaClient.platformRouteAvailability.findMany({
+      where: {
+        serviceType: "PARCEL_DELIVERY",
+        OR: [
+          { originServiceZoneId: { in: zoneIds } },
+          { destinationServiceZoneId: { in: zoneIds } },
+        ],
+      },
+      select: {
+        id: true, originServiceZoneId: true, destinationServiceZoneId: true,
+        isEnabled: true, startsAt: true, endsAt: true,
+      },
+    }),
     listActiveZonesForService: ({ excludeZoneId, serviceType }) => prismaClient.serviceZone.findMany({
       where: { id: { not: excludeZoneId }, isActive: true },
       include: {

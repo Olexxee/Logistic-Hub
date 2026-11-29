@@ -65,6 +65,8 @@ function serviceFor(zones, globalPricingRules = [], canonicalLgaBoundary = {"typ
     prismaClient: {
       serviceZone: { findMany: async () => zones },
       pricingRule: { findMany: async () => globalPricingRules },
+      platformRouteRate: { findMany: async () => [] },
+      platformRouteAvailability: { findMany: async () => [] },
       administrativeBoundaryDataset: { findFirst: async () => ({
         id: "verified-dataset", sourceVersion: "grid3-test-v1", verificationStatus: "VERIFIED",
         verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),

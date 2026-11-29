@@ -217,6 +217,7 @@ export function buildNigeriaBoundaryAttestationReport({
     const canonicalState = canonicalStateById.get(stateMapping?.stateId ?? lgaMapping?.stateId);
     const canonicalLga = lgaMapping ? canonicalLgaById.get(lgaMapping.lgaId) : null;
     return {
+      featureId: feature.id,
       level: feature.level,
       sourceFeatureId: feature.sourceFeatureId,
       sourceName: feature.sourceName,

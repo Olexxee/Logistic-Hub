@@ -4458,16 +4458,22 @@ paths:
                   success: { const: true }
                   data:
                     type: object
-                    required: [assessment, quote]
+                    required: [assessment, assessmentGroupId, options, quote]
                     properties:
+                      assessmentGroupId: { type: string }
+                      options:
+                        type: array
+                        description: All independently priced options produced by this assessment group.
+                        items: { $ref: '#/components/schemas/ShipmentQuoteResource' }
                       assessment:
                         type: object
-                        required: [status, source, routeMode, packageCount, assessedAt]
+                        required: [status, source, routeMode, packageCount, optionCount, assessedAt]
                         properties:
                           status: { const: QUOTED }
                           source: { type: string, enum: [PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD, PLATFORM_OPERATIONAL_TARIFF] }
                           routeMode: { type: string, enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED] }
                           packageCount: { type: integer, minimum: 1 }
+                          optionCount: { type: integer, minimum: 1 }
                           estimatedTransitMinutes: { type: [integer, 'null'] }
                           assessedAt: { type: string, format: date-time }
                       quote: { $ref: '#/components/schemas/ShipmentQuoteResource' }
@@ -4482,13 +4488,18 @@ paths:
                   success: { const: true }
                   data:
                     type: object
-                    required: [assessment, quote]
+                    required: [assessment, assessmentGroupId, options, quote]
                     properties:
+                      assessmentGroupId: { type: string }
+                      options:
+                        type: array
+                        description: Empty when the latest assessment cannot produce a selectable quote.
+                        items: { $ref: '#/components/schemas/ShipmentQuoteResource' }
                       assessment:
                         type: object
                         required: [status, packageCount, reason, assessedAt]
                         properties:
-                          status: { type: string, enum: [REQUIRES_MEASUREMENT, REQUIRES_OPERATIONAL_PRICING, NO_COVERAGE, PRICING_AMBIGUOUS, SERVICE_UNAVAILABLE] }
+                          status: { type: string, enum: [REQUIRES_MEASUREMENT, REQUIRES_OPERATIONAL_PRICING, NO_COVERAGE, PRICING_AMBIGUOUS, SERVICE_UNAVAILABLE, UNAVAILABLE] }
                           routeMode: { type: [string, 'null'] }
                           packageCount: { type: integer, minimum: 1 }
                           reason: { type: string }
@@ -7407,7 +7418,7 @@ paths:
       tags: [Service zones]
       operationId: listAdminRoutePricingZoneOptions
       summary: List service zones eligible for direct-route tariff setup
-      description: Returns Nigeria service zones for admin route-pricing selectors. Valid inactive zones can be used for draft tariffs only; route availability requires active zones with effective parcel-delivery availability.
+      description: Returns Nigeria service zones for admin route-pricing selectors. Parcel zones must be wholly contained by their mapped canonical State or LGA boundary. Valid inactive zones can be used for draft tariffs only; route availability requires active zones with effective parcel-delivery availability.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -7438,6 +7449,8 @@ paths:
                             state: { type: object, additionalProperties: true }
                             geographyActive: { type: boolean }
                             boundary: { type: object, additionalProperties: true }
+                            canonicalAdministrativeContainment: { type: object, additionalProperties: true }
+                            canonicalLgaContainment: { type: object, additionalProperties: true }
                             parcelAvailabilityEffective: { type: boolean }
                             draftEligible: { type: boolean }
                             routeAvailabilityEligible: { type: boolean }
@@ -7448,7 +7461,7 @@ paths:
       tags: [Service zones]
       operationId: getServiceZoneReadinessAdmin
       summary: Audit service-zone readiness and active boundary overlaps
-      description: Reports booking blockers for each zone, configured driver-coverage counts, and active zone boundary overlaps. An overlap is blocking for the requested service only when both zones currently have effective availability.
+      description: Reports booking blockers for each zone, canonical administrative containment, configured driver-coverage counts, and active zone boundary overlaps. For parcel zones, State-wide boundaries are checked against canonical State geometry and LGA-specific boundaries against canonical LGA geometry. An overlap is blocking for the requested service only when both zones currently have effective availability. This assessment does not activate a zone.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -7487,7 +7500,7 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, code, name, isActive, geographyActive, boundary, availability, pricingConfigured, enabledDriverCoverageCount, bookingReady, zoneActivationReady, corridorPricingRequired, corridorPricingConfigured, dispatchCoverageConfigured, blockers]
+                          required: [id, code, name, isActive, geographyActive, boundary, canonicalAdministrativeContainment, canonicalLgaContainment, availability, pricingConfigured, enabledDriverCoverageCount, bookingReady, zoneActivationReady, corridorPricingRequired, corridorPricingConfigured, dispatchCoverageConfigured, blockers]
                           properties:
                             id: { type: string }
                             code: { type: string }
@@ -7500,6 +7513,8 @@ paths:
                               properties:
                                 status: { type: string, enum: [MISSING, INVALID, VALID] }
                                 issues: { type: array, items: { type: string } }
+                            canonicalAdministrativeContainment: { type: object, additionalProperties: true }
+                            canonicalLgaContainment: { type: object, additionalProperties: true }
                             availability: { type: [object, 'null'], additionalProperties: true }
                             pricingConfigured: { type: boolean }
                             enabledDriverCoverageCount: { type: integer, minimum: 0 }
@@ -7729,6 +7744,7 @@ paths:
       tags: [Service zones]
       operationId: setServiceZoneActive
       summary: Activate or deactivate a service zone
+      description: An authenticated ADMIN explicitly activates or deactivates the zone. Activation revalidates all enabled services, canonical parcel-zone containment, availability, pricing prerequisites and overlaps inside a Serializable transaction, then records the status change and readiness snapshot in the operational audit log. No second-person approval is required.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -10976,6 +10992,9 @@ components:
         id: { type: string }
         parcelBookingId: { type: string }
         version: { type: integer, minimum: 1 }
+        assessmentGroupId: { type: [string, 'null'] }
+        routeMode: { type: [string, 'null'], enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED, null] }
+        optionTitle: { type: string }
         status: { type: string, enum: [OFFERED, ACCEPTED, REJECTED, EXPIRED, SUPERSEDED] }
         currency: { type: string, minLength: 3, maxLength: 3 }
         transportChargeMinor: { $ref: '#/components/schemas/MinorAmount' }
@@ -10994,10 +11013,16 @@ components:
         acceptedAt: { type: [string, 'null'], format: date-time }
     ShipmentQuoteList:
       type: object
-      required: [items, latestAssessment]
+      required: [items, currentAssessmentGroupId, currentOptions, latestAssessment]
       properties:
         items:
           type: array
+          description: Full quote history, newest version first.
+          items: { $ref: '#/components/schemas/ShipmentQuoteResource' }
+        currentAssessmentGroupId: { type: [string, 'null'] }
+        currentOptions:
+          type: array
+          description: Customer-safe options from the latest assessment only; empty when that assessment produced no quote.
           items: { $ref: '#/components/schemas/ShipmentQuoteResource' }
         latestAssessment:
           oneOf:
@@ -11007,9 +11032,10 @@ components:
       type: object
       required: [status, assessedAt]
       properties:
+        assessmentGroupId: { type: string }
         status:
           type: string
-          enum: [QUOTED, SERVICE_UNAVAILABLE, REQUIRES_MEASUREMENT, REQUIRES_OPERATIONAL_PRICING, NO_COVERAGE, PRICING_AMBIGUOUS]
+          enum: [QUOTED, SERVICE_UNAVAILABLE, REQUIRES_MEASUREMENT, REQUIRES_OPERATIONAL_PRICING, NO_COVERAGE, PRICING_AMBIGUOUS, UNAVAILABLE]
         source:
           type: string
           enum: [PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD, PLATFORM_OPERATIONAL_TARIFF]
