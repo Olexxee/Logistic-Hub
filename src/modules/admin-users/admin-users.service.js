@@ -1,5 +1,7 @@
 import { createAdminUsersRepository } from "./admin-users.repository.js";
 
+const PLATFORM_ADMIN_ROLES = new Set(["ADMIN", "PLATFORM_OWNER"]);
+
 function userView(user) {
   return { id: user.id, fullName: user.fullName, email: user.email, role: user.role, status: user.status };
 }
@@ -22,7 +24,7 @@ export function createAdminUsersService({ prismaClient, clock = () => new Date()
         const user = await repository.findUser(userId, tx);
         if (!user) return { notFound: true };
         if (actorUserId === userId) return { blocker: "SELF_ACCOUNT_MODIFICATION" };
-        if (user.role === "ADMIN") return { blocker: "ADMIN_ACCOUNT_PROTECTED" };
+        if (PLATFORM_ADMIN_ROLES.has(user.role)) return { blocker: "ADMIN_ACCOUNT_PROTECTED" };
         if (user.status === "CLOSED") return { blocker: "ACCOUNT_CLOSED" };
         if (user.status === status) {
           if (status !== "SUSPENDED") return { user: userView(user), replay: true, revokedCount: 0 };
@@ -71,7 +73,7 @@ export function createAdminUsersService({ prismaClient, clock = () => new Date()
         const user = await repository.findUser(userId, tx);
         if (!user) return { notFound: true };
         if (actorUserId === userId) return { blocker: "SELF_SESSION_REVOCATION" };
-        if (user.role === "ADMIN") return { blocker: "ADMIN_ACCOUNT_PROTECTED" };
+        if (PLATFORM_ADMIN_ROLES.has(user.role)) return { blocker: "ADMIN_ACCOUNT_PROTECTED" };
 
         const now = clock();
         const activeSessionCount = await repository.countActiveSessions(userId, now, tx);
