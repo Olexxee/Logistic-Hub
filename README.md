@@ -1,5 +1,7 @@
 # Logistic Hub
 
+- [GEO readiness and Admin operations pages](docs/geo-readiness-and-route-pricing-audit.md) — separates parcel corridor pricing, route availability, dispatch coverage and zone activation; preserves human-reviewed boundary attestation gates.
+
 - [ADM-01B platform administrator account protection](docs/ADM-01B-platform-admin-account-protection.md) — protects ADMIN and future PLATFORM_OWNER identities from ordinary Admin status changes and bulk session revocation; does not introduce the Owner role or governance lifecycle.
 
 - [Backend validation repair — partner membership and hub-point contracts](docs/backend-validation-repair-2026-11-29.md) — deterministic test fixtures, required mutation-reason fixtures, and shared OpenAPI conflict responses; no production behavior changes.
