@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPartnerExecutionService } from "./partner-execution.service.js";
 
+const TEST_NOW = new Date("2026-11-29T00:00:00.000Z");
+
 test("integration delivery legs cannot be assigned before dispatch authorization", async () => {
   const tx = {
     partnerDeliveryAssignment: {
@@ -271,7 +273,7 @@ test("a different administrator cannot add a platform administrator as a partner
       const tx = {
         transportPartner: { findUnique: async () => ({ id: "partner-1", status: "ACTIVE" }) },
         user: { findUnique: async () => ({
-          id: "privileged-user", role, status: "ACTIVE", emailVerifiedAt: now,
+          id: "privileged-user", role, status: "ACTIVE", emailVerifiedAt: TEST_NOW,
         }) },
         transportPartnerMember: {
           findUnique: async () => null,
@@ -301,7 +303,7 @@ test("platform administrator partner memberships cannot be activated or have the
       let auditCalls = 0;
       const tx = {
         transportPartner: { findUnique: async () => ({ id: "partner-1", status: "ACTIVE" }) },
-        user: { findUnique: async () => ({ id: "privileged-user", role, status: "ACTIVE", emailVerifiedAt: now }) },
+        user: { findUnique: async () => ({ id: "privileged-user", role, status: "ACTIVE", emailVerifiedAt: TEST_NOW }) },
         transportPartnerMember: {
           findFirst: async () => ({
             id: "member-1", partnerId: "partner-1", userId: "privileged-user",
@@ -338,7 +340,7 @@ test("an existing platform administrator membership can only be deactivated for 
       let updateCalls = 0;
       const tx = {
         transportPartner: { findUnique: async () => ({ id: "partner-1", status: "CLOSED" }) },
-        user: { findUnique: async () => ({ id: "privileged-user", role, status: "ACTIVE", emailVerifiedAt: now }) },
+        user: { findUnique: async () => ({ id: "privileged-user", role, status: "ACTIVE", emailVerifiedAt: TEST_NOW }) },
         transportPartnerMember: {
           findFirst: async () => ({
             id: "member-1", partnerId: "partner-1", userId: "privileged-user",
