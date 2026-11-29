@@ -171,3 +171,51 @@ test("admin user directory delegates filters and bounded pagination and computes
   assert.equal(result.items[0].id, "user-1");
   assert.deepEqual(result.pagination, { page: 2, limit: 25, total: 26, totalPages: 2 });
 });
+
+
+// PLATFORM_OWNER is not yet part of the persisted Prisma UserRole enum. These
+// mocked-role tests protect the account-management boundary before that role is
+// introduced by a separately reviewed governance migration.
+test("platform owner accounts cannot be suspended or reactivated by peer administrators", async () => {
+  const { prismaClient, state } = makePrisma({
+    user: { id: "owner-1", fullName: "Platform Owner", email: "owner@example.test", role: "PLATFORM_OWNER", status: "ACTIVE", emailVerifiedAt: now },
+  });
+  const service = createAdminUsersService({ prismaClient, clock: () => now });
+  const result = await service.updateStatus({
+    userId: "owner-1", status: "SUSPENDED", reason: "Test Owner account protection",
+    actorUserId: "admin-1",
+  });
+  assert.equal(result.blocker, "ADMIN_ACCOUNT_PROTECTED");
+  assert.deepEqual(state.updates, []);
+  assert.deepEqual(state.revocations, []);
+  assert.deepEqual(state.audits, []);
+});
+
+test("platform owner sessions cannot be revoked through ordinary Admin user management", async () => {
+  const { prismaClient, state } = makePrisma({
+    user: { id: "owner-1", fullName: "Platform Owner", email: "owner@example.test", role: "PLATFORM_OWNER", status: "ACTIVE", emailVerifiedAt: now },
+  });
+  const service = createAdminUsersService({ prismaClient, clock: () => now });
+  const result = await service.revokeAllSessions({
+    userId: "owner-1", reason: "Test Owner session protection",
+    actorUserId: "admin-1",
+  });
+  assert.equal(result.blocker, "ADMIN_ACCOUNT_PROTECTED");
+  assert.deepEqual(state.revocations, []);
+  assert.deepEqual(state.audits, []);
+});
+
+
+test("Admin sessions cannot be revoked through ordinary Admin user management", async () => {
+  const { prismaClient, state } = makePrisma({
+    user: { id: "admin-2", fullName: "Admin", email: "admin@example.test", role: "ADMIN", status: "ACTIVE", emailVerifiedAt: now },
+  });
+  const service = createAdminUsersService({ prismaClient, clock: () => now });
+  const result = await service.revokeAllSessions({
+    userId: "admin-2", reason: "Test Admin session protection",
+    actorUserId: "admin-1",
+  });
+  assert.equal(result.blocker, "ADMIN_ACCOUNT_PROTECTED");
+  assert.deepEqual(state.revocations, []);
+  assert.deepEqual(state.audits, []);
+});
