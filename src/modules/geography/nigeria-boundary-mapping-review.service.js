@@ -48,6 +48,9 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
         });
         if (!feature) throw notFound("BOUNDARY_SOURCE_FEATURE_NOT_FOUND", "Source feature does not exist in the selected dataset and level.");
 
+        if (Boolean(input.corroboratingDatasetId) !== Boolean(input.corroboratingFeatureId)) {
+          throw badRequest("CORROBORATING_SOURCE_PAIR_REQUIRED", "Corroborating dataset and feature must be supplied together.");
+        }
         const corroboratingDataset = input.corroboratingDatasetId
           ? await tx.administrativeBoundaryDataset.findUnique({ where: { id: input.corroboratingDatasetId } })
           : null;
@@ -71,6 +74,25 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           orderBy: { id: "asc" },
         });
         const canonicalSnapshotKey = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+        const sourceParentFeatures = level === "LGA"
+          ? await tx.administrativeBoundaryFeature.findMany({
+            where: { datasetId: dataset.id, level: "STATE", sourceCode: feature.parentSourceCode },
+            take: 2,
+          })
+          : [];
+        if (level === "LGA" && sourceParentFeatures.length !== 1) {
+          throw conflict("LGA_PARENT_STATE_FEATURE_AMBIGUOUS", "LGA mapping requires exactly one source parent-State feature.");
+        }
+        const sourceParentFeature = sourceParentFeatures[0] ?? null;
+        const corroboratingParentFeatures = level === "LGA" && corroboratingFeature
+          ? await tx.administrativeBoundaryFeature.findMany({
+            where: { datasetId: corroboratingDataset.id, level: "STATE", sourceCode: corroboratingFeature.parentSourceCode },
+            take: 2,
+          })
+          : [];
+        if (level === "LGA" && corroboratingFeature && corroboratingParentFeatures.length !== 1) {
+          throw conflict("CORROBORATING_PARENT_STATE_FEATURE_AMBIGUOUS", "Corroborating LGA requires exactly one source parent-State feature.");
+        }
         const now = new Date();
         const reviewStatus = input.reviewStatus;
         const decision = {
@@ -83,7 +105,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
             code: feature.sourceCode ?? feature.sourceFeatureId,
             name: feature.sourceName,
             ...(level === "LGA" ? {
-              parentFeatureId: feature.parentSourceCode ?? "",
+              parentFeatureId: sourceParentFeature.sourceFeatureId,
               parentCode: feature.parentSourceCode ?? "",
               parentName: feature.parentSourceName ?? "",
             } : {}),
@@ -95,7 +117,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
               code: corroboratingFeature.sourceCode ?? corroboratingFeature.sourceFeatureId,
               name: corroboratingFeature.sourceName,
               ...(level === "LGA" ? {
-                parentFeatureId: corroboratingFeature.parentSourceCode ?? "",
+                parentFeatureId: corroboratingParentFeatures[0].sourceFeatureId,
                 parentCode: corroboratingFeature.parentSourceCode ?? "",
                 parentName: corroboratingFeature.parentSourceName ?? "",
               } : {}),
@@ -138,15 +160,8 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
             lgaName: canonicalLga.name,
           };
 
-          const parentFeatures = await tx.administrativeBoundaryFeature.findMany({
-            where: { datasetId: dataset.id, level: "STATE", sourceCode: feature.parentSourceCode },
-            take: 2,
-          });
-          if (parentFeatures.length !== 1) {
-            throw conflict("LGA_PARENT_STATE_FEATURE_AMBIGUOUS", "LGA mapping requires exactly one source parent-State feature.");
-          }
           const parentMapping = await tx.administrativeBoundaryStateMapping.findUnique({
-            where: { datasetId_featureId: { datasetId: dataset.id, featureId: parentFeatures[0].id } },
+            where: { datasetId_featureId: { datasetId: dataset.id, featureId: sourceParentFeature.id } },
           });
           if (!parentMapping || parentMapping.reviewStatus !== "APPROVED" || parentMapping.stateId !== stateId) {
             throw conflict("LGA_PARENT_STATE_MAPPING_NOT_APPROVED", "LGA mapping requires an approved parent-State mapping to the same canonical State.");
