@@ -71,3 +71,95 @@ test("rejects invalid mapping levels without opening a transaction", async () =>
   );
   assert.equal(transactionStarted, false);
 });
+
+test("blocks LGA mapping until the source parent State is approved to the same canonical State", async () => {
+  let lgaMappingCreated = false;
+  const now = new Date("2026-11-29T12:00:00.000Z");
+  const canonicalState = {
+    id: "state-osun",
+    countryId: "country-ng",
+    country: { code: "NG" },
+    code: "NG-OS",
+    name: "Osun",
+    lgas: [],
+  };
+  const dataset = { id: "dataset-grid3", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES", sourceVersion: "v1", verificationRevision: 0, updatedAt: now };
+  const sourceFeature = {
+    id: "feature-ife",
+    datasetId: dataset.id,
+    level: "LGA",
+    sourceFeatureId: "grid3-ife",
+    sourceName: "Ife Central",
+    sourceCode: "GRID3-IFE",
+    parentSourceCode: "GRID3-OS",
+    parentSourceName: "Osun",
+  };
+  const corroboratingFeature = {
+    id: "feature-ocha-ife",
+    datasetId: "dataset-ocha",
+    level: "LGA",
+    sourceFeatureId: "ocha-ife",
+    sourceName: "Ife Central",
+    sourceCode: "OCHA-IFE",
+    parentSourceCode: "OCHA-OS",
+    parentSourceName: "Osun",
+  };
+  const parentFeature = { id: "feature-osun", sourceFeatureId: "grid3-osun" };
+  const corroboratingParent = { id: "feature-ocha-osun", sourceFeatureId: "ocha-osun" };
+  const tx = {
+    user: { findUnique: async () => ({ id: "admin-1", role: "ADMIN", status: "ACTIVE" }) },
+    administrativeBoundaryDataset: {
+      findUnique: async ({ where }) => where.id === dataset.id ? dataset : ({ id: "dataset-ocha", sourceKey: "OCHA_NGA_COD_AB" }),
+    },
+    administrativeBoundaryFeature: {
+      findFirst: async ({ where }) => {
+        if (where.id === sourceFeature.id) return sourceFeature;
+        if (where.id === corroboratingFeature.id) return corroboratingFeature;
+        return null;
+      },
+      findMany: async ({ where }) => where.datasetId === dataset.id ? [parentFeature] : [corroboratingParent],
+    },
+    state: {
+      findMany: async () => [canonicalState],
+      findUnique: async () => canonicalState,
+    },
+    lGA: {
+      findUnique: async () => ({ id: "lga-ife", name: "Ife Central", state: canonicalState }),
+    },
+    administrativeBoundaryStateMapping: {
+      findUnique: async () => ({ id: "parent-mapping", reviewStatus: "PENDING", stateId: canonicalState.id }),
+      findFirst: async () => null,
+      create: async () => { throw new Error("State mapping must not be created by this LGA review."); },
+    },
+    administrativeBoundaryLgaMapping: {
+      findUnique: async () => null,
+      findFirst: async () => null,
+      create: async () => { lgaMappingCreated = true; return {}; },
+    },
+  };
+  const prismaClient = { $transaction: async callback => callback(tx) };
+  const service = createNigeriaBoundaryMappingReviewService({ prismaClient });
+  await assert.rejects(
+    service.review({
+      actorUserId: "admin-1",
+      level: "LGA",
+      input: {
+        datasetId: dataset.id,
+        featureId: sourceFeature.id,
+        corroboratingDatasetId: "dataset-ocha",
+        corroboratingFeatureId: corroboratingFeature.id,
+        lgaId: "lga-ife",
+        reviewStatus: "APPROVED",
+        classification: "EXACT_NAME_AND_HIERARCHY",
+        spatialAssessment: { status: "CONSISTENT", overlapRatio: 0.98 },
+        evidence: [
+          { title: "Official source A", publisher: "Publisher A", url: "https://example.gov.ng/a", evidenceType: "OFFICIAL_LIST", supports: ["IDENTITY", "PARENT_STATE"], relevanceRationale: "Identifies the LGA and parent State." },
+          { title: "Independent source B", publisher: "Publisher B", url: "https://example.org/b", evidenceType: "ADMINISTRATIVE_REFERENCE", supports: ["IDENTITY", "PARENT_STATE"], relevanceRationale: "Independently corroborates the identity." },
+        ],
+        rationale: "Parent-State mapping has not been approved.",
+      },
+    }),
+    error => error.code === "LGA_PARENT_STATE_MAPPING_NOT_APPROVED" && error.statusCode === 409,
+  );
+  assert.equal(lgaMappingCreated, false);
+});
