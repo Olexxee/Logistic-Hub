@@ -1,6 +1,7 @@
 import {
   classifyPointInValidatedServiceZoneBoundary,
   validateServiceZoneBoundary,
+  serviceZoneBoundaryContainsValidated,
 } from "./geojson-boundary.js";
 
 /**
@@ -55,4 +56,22 @@ export function resolveServiceZoneForPoint(prepared, coordinates) {
   return { status: "resolved", zone: selected.zone, classification: selected.classification,
     resolution: specific.length ? "LGA_SPECIFIC" : "STATE_WIDE",
     supersededZoneIds: matches.filter(match => match !== selected).map(({ zone }) => zone.id) };
+}
+
+/**
+ * The only permitted same-service overlap in the parcel flat-zone model is a
+ * same-State LGA-specific zone fully contained by its state-wide fallback.
+ */
+export function isPermittedNestedServiceZoneOverlap(first, second, serviceType) {
+  if (serviceType !== "PARCEL_DELIVERY") return false;
+  const firstStateId = first.stateId ?? first.state?.id;
+  const secondStateId = second.stateId ?? second.state?.id;
+  if (!firstStateId || firstStateId !== secondStateId) return false;
+  const firstIsLga = Boolean(first.lgaId ?? first.lga?.id);
+  const secondIsLga = Boolean(second.lgaId ?? second.lga?.id);
+  if (firstIsLga === secondIsLga) return false;
+  const specific = firstIsLga ? first : second;
+  const statewide = firstIsLga ? second : first;
+  return Boolean(specific.boundaryGeoJson && statewide.boundaryGeoJson
+    && serviceZoneBoundaryContainsValidated(statewide.boundaryGeoJson, specific.boundaryGeoJson));
 }
