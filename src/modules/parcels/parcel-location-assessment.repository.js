@@ -1,13 +1,7 @@
 import { createGeographicIntelligenceRepository } from "../geography/geographic-intelligence.repository.js";
+import { activeServiceAvailabilityWhere } from "../geography/service-availability.js";
 
-const activeParcelAvailability = now => ({
-  serviceType: "PARCEL_DELIVERY",
-  isEnabled: true,
-  AND: [
-    { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-    { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
-  ],
-});
+const activeParcelAvailability = now => activeServiceAvailabilityWhere(now, "PARCEL_DELIVERY");
 
 /**
  * Adapts a caller-owned Prisma transaction to the parcel location assessment
