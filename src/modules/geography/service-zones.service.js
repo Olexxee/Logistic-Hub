@@ -1,5 +1,6 @@
 import { listServiceZonesQuerySchema } from "./service-zones.schemas.js";
 import { validateServiceZoneBoundary } from "./geojson-boundary.js";
+import { activeServiceAvailabilityWhere } from "./service-availability.js";
 
 export function createServiceZonesService({ prismaClient, clock = () => new Date() }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
@@ -8,13 +9,7 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
     async listActive(query) {
       const filters = listServiceZonesQuerySchema.parse(query);
       const now = clock();
-      const activeAvailability = {
-        isEnabled: true,
-        AND: [
-          { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-          { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
-        ],
-      };
+      const activeAvailability = activeServiceAvailabilityWhere(now);
 
       const where = {
         isActive: true,
