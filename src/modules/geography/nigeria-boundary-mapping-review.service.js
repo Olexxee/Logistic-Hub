@@ -44,10 +44,16 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
 
         const dataset = await tx.administrativeBoundaryDataset.findUnique({ where: { id: input.datasetId } });
         if (!dataset) throw notFound("BOUNDARY_DATASET_NOT_FOUND", "Administrative boundary dataset not found.");
+        if (dataset.verificationStatus !== "PENDING") {
+          throw conflict("BOUNDARY_DATASET_NOT_REVIEWABLE", "Only a pending boundary dataset can receive identity-mapping decisions.");
+        }
         const feature = await tx.administrativeBoundaryFeature.findFirst({
           where: { id: input.featureId, datasetId: dataset.id, level },
         });
         if (!feature) throw notFound("BOUNDARY_SOURCE_FEATURE_NOT_FOUND", "Source feature does not exist in the selected dataset and level.");
+        if (feature.validationStatus !== "STRUCTURE_VALIDATED") {
+          throw conflict("BOUNDARY_SOURCE_FEATURE_NOT_VALIDATED", "Only structurally validated source features can be reviewed.");
+        }
 
         if (Boolean(input.corroboratingDatasetId) !== Boolean(input.corroboratingFeatureId)) {
           throw badRequest("CORROBORATING_SOURCE_PAIR_REQUIRED", "Corroborating dataset and feature must be supplied together.");
@@ -68,6 +74,9 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           : null;
         if (input.corroboratingFeatureId && !corroboratingFeature) {
           throw notFound("CORROBORATING_SOURCE_FEATURE_NOT_FOUND", "Corroborating feature does not exist in the selected dataset and level.");
+        }
+        if (corroboratingFeature && corroboratingFeature.validationStatus !== "STRUCTURE_VALIDATED") {
+          throw conflict("CORROBORATING_SOURCE_FEATURE_NOT_VALIDATED", "The corroborating source feature is not structurally validated.");
         }
 
         const canonicalStates = await tx.state.findMany({
