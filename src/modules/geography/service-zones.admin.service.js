@@ -67,11 +67,6 @@ function canonicalAdministrativeContainment(zone, prepared) {
   };
 }
 
-function canonicalLgaContainment(zone, prepared) {
-  if (!zone.lgaId) return { valid: true, status: "NOT_APPLICABLE" };
-  return canonicalAdministrativeContainment(zone, prepared);
-}
-
 async function assertServiceActivationReady({ repository, zone, serviceType, now, availabilityOverride }) {
   const boundary = validateServiceZoneBoundary(zone.boundaryGeoJson);
   if (!boundary.valid) {
