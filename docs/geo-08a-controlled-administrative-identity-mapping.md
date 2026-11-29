@@ -12,7 +12,7 @@ Provide an authenticated application path for reviewing a source administrative-
 - Requires authenticated, active `ADMIN` account. The service rechecks role and status inside the transaction; route middleware is not the only gate.
 - Request identifies the dataset and source feature by database IDs. The server derives source codes, names, parent relationships and canonical labels from persisted records.
 - A corroborating dataset and feature must be supplied together and must belong to a distinct dataset release.
-- Decision evidence, spatial assessment, classification, aliases and rationale are validated by the existing `validateNigeriaCrosswalkDecision` contract. This phase does not introduce a second evidence standard.
+- Only pending datasets and structurally validated source features are reviewable. Decision evidence, spatial assessment, classification, aliases and rationale are validated by the existing `validateNigeriaCrosswalkDecision` contract. This phase does not introduce a second evidence standard.
 
 ## Approval invariants
 
