@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createGeographicIntelligenceService } from "../src/modules/geography/geographic-intelligence.service.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
+import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 
 const polygon = (west, south, east, north) => ({
   type: "Polygon",
@@ -9,11 +10,17 @@ const polygon = (west, south, east, north) => ({
 });
 
 function snapshot(overrides = {}) {
+  const canonicalStates = [{
+    id: "state-canonical", countryId: "country-ng", country: { code: "NG" },
+    code: "NG-XX", name: "Example State",
+    lgas: [{ id: "lga-canonical", stateId: "state-canonical", code: "NG001001", name: "Example LGA" }],
+  }];
   const dataset = {
     id: "dataset-verified",
     sourceVersion: "grid3-test",
     verificationStatus: "VERIFIED",
     verificationReportSha256: "a".repeat(64),
+    verificationCanonicalSnapshotDigest: nigeriaCanonicalGeographySnapshotDigest({ canonicalStates }),
     verifiedAt: new Date("2026-11-21T00:00:00.000Z"),
     ...overrides.dataset,
   };
@@ -33,6 +40,7 @@ function snapshot(overrides = {}) {
       stateId: "state-canonical", lgaId: "lga-canonical",
       reviewStatus: "APPROVED", canonicalSnapshotKey: key,
     }],
+    canonicalStates,
   };
 }
 
@@ -97,6 +105,17 @@ test("fails closed when the verified boundary snapshot is unavailable", async ()
     inputSource: "DEVICE_GPS",
   });
   assert.equal(result.code, "ADMIN_BOUNDARY_UNAVAILABLE");
+});
+
+test("fails closed when canonical State/LGA identity changes after attestation", async () => {
+  const data = snapshot();
+  data.canonicalStates[0].lgas[0].name = "Renamed LGA";
+  const result = await serviceWith(data).resolveCoordinates({
+    coordinates: { latitude: 5, longitude: 4 },
+    inputSource: "SAVED_ADDRESS",
+  });
+  assert.equal(result.code, "ADMIN_BOUNDARY_STALE");
+  assert.equal(result.reason, "CANONICAL_GEOGRAPHY_SNAPSHOT_STALE");
 });
 
 test("fails closed when approved canonical mappings are incomplete", async () => {
