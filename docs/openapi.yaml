@@ -4868,6 +4868,7 @@ paths:
       tags: [Partner execution, Admin]
       operationId: addTransportPartnerMember
       summary: Add or reactivate a transport partner member, or change their partner role
+      description: Rejects ADMIN and PLATFORM_OWNER accounts as membership targets. An existing conflicting privileged membership can only be deactivated for remediation.
       security:
         - bearerAuth: []
       x-implementation-status: implemented
@@ -4902,6 +4903,7 @@ paths:
       tags: [Partner execution, Admin]
       operationId: setTransportPartnerMemberStatus
       summary: Update a transport partner member role and/or active status
+      description: Rejects activation or role changes for ADMIN and PLATFORM_OWNER membership targets. A conflicting legacy privileged membership may only be deactivated for remediation.
       security:
         - bearerAuth: []
       x-implementation-status: implemented
