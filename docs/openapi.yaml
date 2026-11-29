@@ -4458,16 +4458,22 @@ paths:
                   success: { const: true }
                   data:
                     type: object
-                    required: [assessment, quote]
+                    required: [assessment, assessmentGroupId, options, quote]
                     properties:
+                      assessmentGroupId: { type: string }
+                      options:
+                        type: array
+                        description: All independently priced options produced by this assessment group.
+                        items: { $ref: '#/components/schemas/ShipmentQuoteResource' }
                       assessment:
                         type: object
-                        required: [status, source, routeMode, packageCount, assessedAt]
+                        required: [status, source, routeMode, packageCount, optionCount, assessedAt]
                         properties:
                           status: { const: QUOTED }
                           source: { type: string, enum: [PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD, PLATFORM_OPERATIONAL_TARIFF] }
                           routeMode: { type: string, enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED] }
                           packageCount: { type: integer, minimum: 1 }
+                          optionCount: { type: integer, minimum: 1 }
                           estimatedTransitMinutes: { type: [integer, 'null'] }
                           assessedAt: { type: string, format: date-time }
                       quote: { $ref: '#/components/schemas/ShipmentQuoteResource' }
@@ -10981,6 +10987,9 @@ components:
         id: { type: string }
         parcelBookingId: { type: string }
         version: { type: integer, minimum: 1 }
+        assessmentGroupId: { type: [string, 'null'] }
+        routeMode: { type: [string, 'null'], enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED, null] }
+        optionTitle: { type: string }
         status: { type: string, enum: [OFFERED, ACCEPTED, REJECTED, EXPIRED, SUPERSEDED] }
         currency: { type: string, minLength: 3, maxLength: 3 }
         transportChargeMinor: { $ref: '#/components/schemas/MinorAmount' }
@@ -10999,10 +11008,16 @@ components:
         acceptedAt: { type: [string, 'null'], format: date-time }
     ShipmentQuoteList:
       type: object
-      required: [items, latestAssessment]
+      required: [items, currentAssessmentGroupId, currentOptions, latestAssessment]
       properties:
         items:
           type: array
+          description: Full quote history, newest version first.
+          items: { $ref: '#/components/schemas/ShipmentQuoteResource' }
+        currentAssessmentGroupId: { type: [string, 'null'] }
+        currentOptions:
+          type: array
+          description: Customer-safe options from the latest assessment only; empty when that assessment produced no quote.
           items: { $ref: '#/components/schemas/ShipmentQuoteResource' }
         latestAssessment:
           oneOf:
@@ -11012,6 +11027,7 @@ components:
       type: object
       required: [status, assessedAt]
       properties:
+        assessmentGroupId: { type: string }
         status:
           type: string
           enum: [QUOTED, SERVICE_UNAVAILABLE, REQUIRES_MEASUREMENT, REQUIRES_OPERATIONAL_PRICING, NO_COVERAGE, PRICING_AMBIGUOUS]
