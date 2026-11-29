@@ -906,6 +906,7 @@ model AdministrativeBoundaryDataset {
   manifest                 Json
   verificationStatus       String   @default("PENDING")
   verificationReportSha256 String?
+  verificationCanonicalSnapshotDigest String?
   verifiedAt               DateTime?
   verifiedByUserId         String?
   verificationRevision     Int      @default(0)
