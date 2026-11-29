@@ -109,7 +109,10 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
       !canonicalAdministrativeContainment(candidate, canonicalBoundaries).valid
     );
     if (invalidCanonicalZone) {
-      throw conflict("ACTIVE_ZONE_CANONICAL_BOUNDARY_INVALID",
+      const code = invalidCanonicalZone.lgaId
+        ? "ACTIVE_ZONE_CANONICAL_LGA_INVALID"
+        : "ACTIVE_ZONE_CANONICAL_STATE_INVALID";
+      throw conflict(code,
         "An overlapping active parcel zone is not contained by its verified canonical administrative boundary. Correct or deactivate " + invalidCanonicalZone.code + " before activation.");
     }
   }
@@ -204,8 +207,8 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           : { valid: true, status: "NOT_APPLICABLE" };
         if (!canonicalContainment.valid) {
           blockers.push(canonicalContainment.status === "UNAVAILABLE"
-            ? "CANONICAL_ADMIN_BOUNDARY_UNAVAILABLE"
-            : "SERVICE_ZONE_ADMIN_BOUNDARY_MISMATCH");
+            ? (zone.lgaId ? "CANONICAL_LGA_BOUNDARY_UNAVAILABLE" : "CANONICAL_STATE_BOUNDARY_UNAVAILABLE")
+            : (zone.lgaId ? "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH" : "SERVICE_ZONE_STATE_BOUNDARY_MISMATCH"));
         }
         if (!availabilityEffective) blockers.push("SERVICE_AVAILABILITY_INACTIVE");
         if (serviceType !== "PARCEL_DELIVERY" && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
