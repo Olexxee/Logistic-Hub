@@ -4,7 +4,7 @@
 
 The database already has unique indexes on:
 - `partner_rate_cards(agreementId, version)`
-- `partner_hub_service_rate_cards(agreementId, version)
+- `partner_hub_service_rate_cards(agreementId, version)`
 
 The Admin parcel-rate-card service and hub-service tariff service both allocated versions by reading the latest version and adding one. A unique index prevents duplicate persisted versions, but by itself does not serialize allocation or provide a predictable retry path.
 
