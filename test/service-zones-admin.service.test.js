@@ -352,7 +352,8 @@ test("admin route pricing options expose valid inactive zones for draft setup on
 test("parcel readiness reports published effective corridor pricing separately from route availability", async () => {
   const canonicalStates = [{
     id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State",
-    country: { code: "NG" }, lgas: [],
+    country: { code: "NG" },
+    lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }],
   }];
   const digest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
   const zone = {
@@ -385,14 +386,18 @@ test("parcel readiness reports published effective corridor pricing separately f
       verifiedAt: now, verificationReportSha256: "a".repeat(64),
       verificationCanonicalSnapshotDigest: digest,
     }) },
-    administrativeBoundaryFeature: { findMany: async ({ where }) => [{
-      id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: worldBoundary,
-    }] },
+    administrativeBoundaryFeature: { findMany: async ({ where }) => [
+      { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: worldBoundary },
+      { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: worldBoundary },
+    ] },
     administrativeBoundaryStateMapping: { findMany: async ({ where }) => [{
       id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1",
       reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
     }] },
-    administrativeBoundaryLgaMapping: { findMany: async () => [] },
+    administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [{
+      id: "lga-map", datasetId: where.datasetId, featureId: "lga-feature", stateId: "state-1", lgaId: "lga-1",
+      reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+    }] },
     state: { findMany: async () => canonicalStates.map(item => ({ ...item, isActive: true })) },
   };
   const service = createServiceZonesAdminService({ prismaClient, clock: () => now });
