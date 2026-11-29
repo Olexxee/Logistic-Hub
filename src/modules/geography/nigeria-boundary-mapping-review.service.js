@@ -80,6 +80,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
         }
 
         const canonicalStates = await tx.state.findMany({
+          where: { country: { code: "NG" } },
           include: { country: true, lgas: true },
           orderBy: { id: "asc" },
         });
@@ -154,12 +155,18 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
         if (level === "STATE") {
           canonicalState = await tx.state.findUnique({ where: { id: input.stateId }, include: { country: true } });
           if (!canonicalState) throw notFound("CANONICAL_STATE_NOT_FOUND", "Canonical State not found.");
+          if (canonicalState.country?.code !== "NG") {
+            throw conflict("CANONICAL_STATE_OUTSIDE_NIGERIA", "Nigeria boundary mappings can target only canonical States in Nigeria.");
+          }
           stateId = canonicalState.id;
           decision.canonical = { stateId, stateName: canonicalState.name };
         } else {
           canonicalLga = await tx.lGA.findUnique({ where: { id: input.lgaId }, include: { state: { include: { country: true } } } });
           if (!canonicalLga) throw notFound("CANONICAL_LGA_NOT_FOUND", "Canonical LGA not found.");
           canonicalState = canonicalLga.state;
+          if (canonicalState?.country?.code !== "NG") {
+            throw conflict("CANONICAL_LGA_OUTSIDE_NIGERIA", "Nigeria boundary mappings can target only canonical LGAs in Nigeria.");
+          }
           stateId = canonicalState.id;
           lgaId = canonicalLga.id;
           decision.canonical = {
