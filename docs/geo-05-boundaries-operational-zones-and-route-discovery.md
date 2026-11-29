@@ -224,3 +224,15 @@ The work documented in GEO-05 is limited to making the current model correct and
 Overlap must be assessed in the context of the service being activated or offered. Two zones overlapping geographically is not automatically a conflict if they offer different service types and the coordinate resolver can unambiguously resolve the requested service. For the **same service type**, overlapping active zones remain blocked under the current flat-zone resolution model.
 
 The implementation must confirm that coordinate resolution is service-aware before relaxing any overlap rule. If it is not, retain the current conservative rule until resolution can safely distinguish service types. Do not weaken overlap protection based on this product decision alone.
+
+## 12. Source reconciliation — GEO-06
+
+This addendum supersedes earlier statements in this document where they conflict with the current implementation.
+
+- Parcel coordinate resolution already supports one narrow precedence rule: a same-State LGA-specific zone overrides a containing state-wide fallback. This does not introduce a general parent/child hierarchy. Same-level, cross-State and non-contained overlaps remain fail-closed. See [GEO-08](geo-03-coordinate-service-zone-resolution.md).
+- The Admin readiness implementation now checks inactive candidates against active same-service zones before finalizing `zoneActivationReady`. The older warning in Section 8 that readiness omitted this check is stale.
+- Directed route availability had a separate mismatch: it rejected every overlap, including the permitted LGA/state-wide fallback. GEO-06 aligns route activation with the existing shared precedence rule while retaining same-level and cross-State overlap rejection.
+- Service availability is standardized to the half-open interval `[startsAt, endsAt)`. An availability ending at the current instant is expired, not effective.
+- Parcel booking draft creation, geographic serviceability, directed route availability, published tariff coverage, quote acceptance and dispatch readiness remain separate gates.
+
+See [GEO-06 — Parcel service coverage activation and booking consistency](geo-06-parcel-service-coverage-activation-and-booking.md) for the source audit, implementation scope and verification requirements.

@@ -64,3 +64,7 @@ Before production readiness is claimed:
 - Readiness overlap findings compare active zones with valid boundaries and active parent geography. Two zones both effectively available for the selected service produce a `BLOCKING` finding and block booking readiness. If either zone is not effectively available, the pair produces a `WARNING`; the currently serviceable zone remains booking-ready.
 - Warning and blocking findings share `ACTIVE_ZONE_BOUNDARY_OVERLAP`, and each response carries the authoritative `severity`, `affectsCurrentService`, and `message` fields. The admin client must render the server-provided message rather than reconstructing severity semantics.
 - The overlap summary count includes both blocking and warning findings; it is a count of overlap findings, not only current booking blockers.
+
+## GEO-06 service-availability time semantics
+
+All service availability windows are interpreted as half-open `[startsAt, endsAt)`: the start is inclusive and the end is exclusive. The exact `endsAt` instant is not serviceable. Admin readiness/activation, public service discovery, parcel coordinate resolution, and route availability now share this rule. See [GEO-06](geo-06-parcel-service-coverage-activation-and-booking.md).

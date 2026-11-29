@@ -234,3 +234,81 @@ test("enabling a directed route rejects endpoints that overlap another active zo
   }, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP" });
   assert.equal(availabilityWriteCalled, false);
 });
+
+
+test("enabling a parcel corridor permits a contained same-State LGA override of its state-wide fallback", async () => {
+  let availabilityWriteCalled = false;
+  const statewide = {
+    id: "statewide-zone", code: "STATEWIDE", stateId: "state-a", lgaId: null,
+    isActive: true,
+    boundaryGeoJson: { type: "Polygon", coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] },
+    state: { id: "state-a", isActive: true, country: { isActive: true } },
+    availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
+  };
+  const lga = {
+    id: "lga-zone", code: "LGA", stateId: "state-a", lgaId: "lga-a",
+    isActive: true,
+    boundaryGeoJson: { type: "Polygon", coordinates: [[[2, 2], [4, 2], [4, 4], [2, 4], [2, 2]]] },
+    state: { id: "state-a", isActive: true, country: { isActive: true } },
+    availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
+  };
+  const destination = {
+    id: "destination-zone", code: "DEST", stateId: "state-b", lgaId: null,
+    isActive: true,
+    boundaryGeoJson: { type: "Polygon", coordinates: [[[20, 20], [21, 20], [21, 21], [20, 21], [20, 20]]] },
+    state: { id: "state-b", isActive: true, country: { isActive: true } },
+    availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
+  };
+  const endpoints = [lga, destination];
+  const service = createPlatformRoutePricingService({
+    prismaClient: {
+      $transaction: async callback => callback({
+        serviceZone: { findMany: async ({ where }) => where.id?.in ? endpoints : [statewide] },
+        platformRouteAvailability: {
+          findUnique: async () => null,
+          upsert: async () => { availabilityWriteCalled = true; return { id: "availability-1" }; },
+        },
+        operationalAuditEvent: { create: async ({ data }) => data },
+      }),
+    },
+  });
+  await service.setAvailability({
+    originServiceZoneId: "lga-zone", destinationServiceZoneId: "destination-zone",
+    serviceType: "PARCEL_DELIVERY", isEnabled: true, reason: "Enable verified corridor",
+  }, "admin-1");
+  assert.equal(availabilityWriteCalled, true);
+});
+
+test("enabling a parcel corridor still rejects overlapping same-level zones", async () => {
+  let availabilityWriteCalled = false;
+  const first = {
+    id: "lga-a", code: "LGA-A", stateId: "state-a", lgaId: "lga-a", isActive: true,
+    boundaryGeoJson: validBoundary,
+    state: { id: "state-a", isActive: true, country: { isActive: true } },
+    availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
+  };
+  const destination = {
+    id: "destination-zone", code: "DEST", stateId: "state-b", lgaId: null, isActive: true,
+    boundaryGeoJson: { type: "Polygon", coordinates: [[[8, 6], [9, 6], [9, 7], [8, 7], [8, 6]]] },
+    state: { id: "state-b", isActive: true, country: { isActive: true } },
+    availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
+  };
+  const overlapping = {
+    id: "lga-b", code: "LGA-B", stateId: "state-a", lgaId: "lga-b", isActive: true,
+    boundaryGeoJson: { type: "Polygon", coordinates: [[[3.5, 6.5], [4.5, 6.5], [4.5, 7.5], [3.5, 7.5], [3.5, 6.5]]] },
+    state: { id: "state-a", isActive: true, country: { isActive: true } },
+  };
+  const service = createPlatformRoutePricingService({
+    prismaClient: {
+      $transaction: async callback => callback({
+        serviceZone: { findMany: async ({ where }) => where.id?.in ? [first, destination] : [overlapping] },
+        platformRouteAvailability: { findUnique: async () => null, upsert: async () => { availabilityWriteCalled = true; } },
+      }),
+    },
+  });
+  await assert.rejects(service.setAvailability({
+    originServiceZoneId: "lga-a", destinationServiceZoneId: "destination-zone",
+    serviceType: "PARCEL_DELIVERY", isEnabled: true, reason: "Test conflict",
+  }, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP" });
+  assert.equal(availabilityWriteCalled, false);
+});

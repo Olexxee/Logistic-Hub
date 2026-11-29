@@ -56,6 +56,7 @@ test("public listing excludes active zones without a valid boundary", async () =
 test("public parcel listing does not require legacy zone or global PricingRule records", async () => {
   const { service, calls } = makeService({ pricingRules: [] });
   const result = await service.listActive({ serviceType: "PARCEL_DELIVERY" });
+  assert.deepEqual(calls.zoneQuery.where.availability.some.AND[1], { OR: [{ endsAt: null }, { endsAt: { gt: now } }] });
   assert.equal(result.length, 1);
   assert.deepEqual(result[0].services.map((item) => item.serviceType), ["PARCEL_DELIVERY"]);
   assert.equal(calls.pricingQuery, null);

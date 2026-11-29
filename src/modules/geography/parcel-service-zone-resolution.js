@@ -6,15 +6,9 @@ import {
 } from "./nigeria-administrative-coordinate-resolution.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { ConflictError } from "../../shared/http/app-error.js";
+import { activeServiceAvailabilityWhere } from "./service-availability.js";
 
-const activeParcelAvailability = now => ({
-  serviceType: "PARCEL_DELIVERY",
-  isEnabled: true,
-  AND: [
-    { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-    { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
-  ],
-});
+const activeParcelAvailability = now => activeServiceAvailabilityWhere(now, "PARCEL_DELIVERY");
 
 export async function assertParcelServiceableZoneIds(tx, zoneIds, now = new Date()) {
   const requiredIds = [...new Set(zoneIds.filter(Boolean))];
