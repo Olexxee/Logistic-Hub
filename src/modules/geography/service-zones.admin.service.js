@@ -28,6 +28,41 @@ async function serializableTransaction(prismaClient, callback) {
 function availabilityIsEffective(value, now) {
   return isServiceAvailabilityEffective(value, now);
 }
+function isRouteRateEffective(rate, now) {
+  return rate.status === "ACTIVE" &&
+    rate.publishedAt != null &&
+    new Date(rate.effectiveFrom) <= now &&
+    (rate.effectiveUntil == null || new Date(rate.effectiveUntil) >= now);
+}
+function routeAvailabilityEffective(value, now) {
+  return Boolean(value?.isEnabled) &&
+    (value.startsAt == null || new Date(value.startsAt) <= now) &&
+    (value.endsAt == null || new Date(value.endsAt) >= now);
+}
+function routePairKey(route) {
+  return `${route.originServiceZoneId}:${route.destinationServiceZoneId}`;
+}
+function assessZoneCorridorPricing(zoneId, rates, availabilities, now) {
+  const zoneRates = rates.filter(rate => rate.originServiceZoneId === zoneId || rate.destinationServiceZoneId === zoneId);
+  const zoneAvailability = availabilities.filter(route => route.originServiceZoneId === zoneId || route.destinationServiceZoneId === zoneId);
+  const effectiveRates = zoneRates.filter(rate => isRouteRateEffective(rate, now));
+  const effectiveAvailability = zoneAvailability.filter(route => routeAvailabilityEffective(route, now));
+  const pricedPairs = new Set(effectiveRates.map(routePairKey));
+  const availablePairs = new Set(effectiveAvailability.map(routePairKey));
+  const allPairs = new Set([...zoneRates, ...zoneAvailability].map(routePairKey));
+  return {
+    totalRateRecords: zoneRates.length,
+    draftRateRecords: zoneRates.filter(rate => rate.status === "DRAFT").length,
+    retiredRateRecords: zoneRates.filter(rate => rate.status === "RETIRED").length,
+    publishedEffectiveRateRecords: effectiveRates.length,
+    configuredCorridorCount: allPairs.size,
+    corridorsWithEffectivePricing: pricedPairs.size,
+    corridorsWithEffectiveAvailability: availablePairs.size,
+    availableCorridorsWithoutEffectivePricing: [...availablePairs].filter(key => !pricedPairs.has(key)).length,
+    effectiveAvailabilityRecords: effectiveAvailability.length,
+    assessedAt: now,
+  };
+}
 
 async function loadCanonicalAdministrativeBoundaries(repository) {
   const snapshot = await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
@@ -183,9 +218,15 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     },
     async listReadiness(serviceType = "PARCEL_DELIVERY") {
       const now = clock();
-      const [zones, globalPricingRules] = await Promise.all([
-        read.listReadiness({ serviceType, now }),
+      const zones = await read.listReadiness({ serviceType, now });
+      const [globalPricingRules, parcelRouteRates, parcelRouteAvailability] = await Promise.all([
         read.listGlobalPricingRules({ serviceType, now }),
+        serviceType === "PARCEL_DELIVERY" && zones.length
+          ? read.listParcelRouteRatesForZones({ zoneIds: zones.map(zone => zone.id) })
+          : Promise.resolve([]),
+        serviceType === "PARCEL_DELIVERY" && zones.length
+          ? read.listParcelRouteAvailabilityForZones({ zoneIds: zones.map(zone => zone.id) })
+          : Promise.resolve([]),
       ]);
       const canonicalBoundaries = serviceType === "PARCEL_DELIVERY" && zones.length > 0
         ? await loadCanonicalAdministrativeBoundaries(read)
@@ -202,6 +243,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const geographyActive = Boolean(zone.state?.isActive && zone.state?.country?.isActive);
         const pricingConfigured = zone.pricingRules.length > 0 || globalPricingRules.length > 0;
         const enabledDriverCoverageCount = zone.coverage.length;
+        const corridorPricing = serviceType === "PARCEL_DELIVERY"
+          ? assessZoneCorridorPricing(zone.id, parcelRouteRates, parcelRouteAvailability, now)
+          : null;
         const blockers = [];
         if (!zone.isActive) blockers.push("ZONE_INACTIVE");
         if (!geographyActive) blockers.push("GEOGRAPHY_INACTIVE");
@@ -229,7 +273,8 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           bookingReady: blockers.length === 0,
           zoneActivationReady: blockers.every(code => code === "ZONE_INACTIVE"),
           corridorPricingRequired: serviceType === "PARCEL_DELIVERY",
-          corridorPricingConfigured: null,
+          corridorPricingConfigured: corridorPricing ? corridorPricing.corridorsWithEffectivePricing > 0 : null,
+          corridorPricing,
           dispatchCoverageConfigured: enabledDriverCoverageCount > 0,
           blockers,
         };
@@ -318,6 +363,13 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           blockedZones: assessed.filter(zone => !zone.bookingReady).length,
           zonesWithoutDispatchCoverage: assessed.filter(zone => zone.bookingReady && !zone.dispatchCoverageConfigured).length,
           activeBoundaryOverlapCount: overlapWarnings.length,
+          ...(serviceType === "PARCEL_DELIVERY" ? {
+            totalConfiguredCorridors: new Set([...parcelRouteRates, ...parcelRouteAvailability].map(routePairKey)).size,
+            corridorsWithEffectiveAvailability: new Set(parcelRouteAvailability.filter(route => routeAvailabilityEffective(route, now)).map(routePairKey)).size,
+            corridorsWithEffectivePricing: new Set(parcelRouteRates.filter(rate => isRouteRateEffective(rate, now)).map(routePairKey)).size,
+            availableCorridorsWithoutEffectivePricing: [...new Set(parcelRouteAvailability.filter(route => routeAvailabilityEffective(route, now)).map(routePairKey))]
+              .filter(key => !new Set(parcelRouteRates.filter(rate => isRouteRateEffective(rate, now)).map(routePairKey)).has(key)).length,
+          } : {}),
         },
         zones: assessed, overlapWarnings,
       };
