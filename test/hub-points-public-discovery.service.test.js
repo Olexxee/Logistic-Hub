@@ -121,7 +121,7 @@ test("address-specific hub discovery resolves the parcel zone before ranking eli
     id: "dataset-hub-address",
     sourceVersion: "grid3-hub-address",
     verificationStatus: "VERIFIED",
-    verificationReportSha256: "e"
+    verificationReportSha256: "e".repeat(64),
       verificationCanonicalSnapshotDigest: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     verifiedAt: new Date("2026-11-21T00:00:00.000Z"),
   };
@@ -197,7 +197,7 @@ test("address-specific hub discovery rejects a client zone filter that conflicts
     id: "dataset-hub-mismatch",
     sourceVersion: "grid3-hub-mismatch",
     verificationStatus: "VERIFIED",
-    verificationReportSha256: "f"
+    verificationReportSha256: "f".repeat(64),
       verificationCanonicalSnapshotDigest: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     verifiedAt: new Date("2026-11-21T00:00:00.000Z"),
   };
