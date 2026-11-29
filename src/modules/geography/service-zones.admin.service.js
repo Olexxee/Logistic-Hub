@@ -3,6 +3,8 @@ import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit
 import { validateServiceZoneBoundary, serviceZoneBoundariesOverlapValidated, serviceZoneBoundaryContainsValidated } from "./geojson-boundary.js";
 import { prepareNigeriaAdministrativeBoundaries } from "./nigeria-administrative-coordinate-resolution.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
+import { isServiceAvailabilityEffective } from "./service-availability.js";
+import { isPermittedNestedServiceZoneOverlap } from "./service-zone-resolution.js";
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
@@ -24,17 +26,7 @@ async function serializableTransaction(prismaClient, callback) {
   }
 }
 function availabilityIsEffective(value, now) {
-  return Boolean(value?.isEnabled && (!value.startsAt || value.startsAt <= now) && (!value.endsAt || value.endsAt >= now));
-}
-
-/** Permit only same-State LGA parcel zones fully nested in a state-wide zone. */
-function isPermittedNestedParcelOverlap(first, second, serviceType) {
-  if (serviceType !== "PARCEL_DELIVERY" || first.stateId !== second.stateId) return false;
-  const firstIsLga = Boolean(first.lgaId), secondIsLga = Boolean(second.lgaId);
-  if (firstIsLga === secondIsLga) return false;
-  const specific = firstIsLga ? first : second, statewide = firstIsLga ? second : first;
-  return Boolean(specific.boundaryGeoJson && statewide.boundaryGeoJson &&
-    serviceZoneBoundaryContainsValidated(statewide.boundaryGeoJson, specific.boundaryGeoJson));
+  return isServiceAvailabilityEffective(value, now);
 }
 
 async function loadCanonicalAdministrativeBoundaries(repository) {
@@ -124,7 +116,7 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     }
   }
   const overlappingZone = overlappingZones.find(candidate =>
-    !isPermittedNestedParcelOverlap(zone, candidate, serviceType)
+    !isPermittedNestedServiceZoneOverlap(zone, candidate, serviceType)
   );
   if (overlappingZone) {
     throw conflict("ACTIVE_ZONE_BOUNDARY_OVERLAP", "This boundary overlaps active service zone " + overlappingZone.code + " for " + serviceType + ". Resolve the overlap before activation.");
@@ -253,7 +245,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           const second = zones[j];
           if (!assessed[j].isActive || !hasValidGeography(assessed[j])) continue;
           if (!serviceZoneBoundariesOverlapValidated(first.boundaryGeoJson, second.boundaryGeoJson)) continue;
-          if (isPermittedNestedParcelOverlap(first, second, serviceType)) continue;
+          if (isPermittedNestedServiceZoneOverlap(first, second, serviceType)) continue;
           const affectsCurrentService = Boolean(
             eligibleForGeographicComparison(assessed[i]) &&
             eligibleForGeographicComparison(assessed[j])
@@ -281,7 +273,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           if (i === j || !assessed[j].isActive || !eligibleForGeographicComparison(assessed[j])) continue;
           const activeZone = zones[j];
           if (!serviceZoneBoundariesOverlapValidated(candidate.boundaryGeoJson, activeZone.boundaryGeoJson)) continue;
-          if (isPermittedNestedParcelOverlap(candidate, activeZone, serviceType)) continue;
+          if (isPermittedNestedServiceZoneOverlap(candidate, activeZone, serviceType)) continue;
           activationConflictsByZoneId.get(candidate.id).push({
             id: activeZone.id,
             code: activeZone.code,
