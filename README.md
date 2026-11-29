@@ -50,6 +50,8 @@ The platform coordinates the shipment lifecycle: booking, route and capacity che
 
 ## ADM-11B — Independent partner-agreement approval
 
+- **ADM-11B2 — Concurrent rate-card version allocation:** [parent-row locking, uniqueness constraints and regression coverage](docs/ADM-11B2-concurrent-rate-card-version-allocation.md).
+
 - [ADM-11B approval separation](docs/ADM-11B-agreement-approval-separation.md) — blocks agreement creator self-approval using immutable creation audit provenance; distinct Admin approval remains subject to existing eligibility checks.
 
 ## Administration implementation
