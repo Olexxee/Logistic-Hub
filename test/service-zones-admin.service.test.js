@@ -18,6 +18,7 @@ function fixture({
   overlappingZones = [],
   canonicalLgaBoundary = worldBoundary,
   verifiedDataset = true,
+  canonicalSnapshotDigest = null,
 } = {}) {
   const zone = {
     id: "zone-1", stateId: "state-1", lgaId, code: "ZONE1", name: "Central Zone", isActive: zoneActive,
@@ -49,7 +50,7 @@ function fixture({
     administrativeBoundaryDataset: { findFirst: async () => verifiedDataset ? ({
       id: "verified-dataset", sourceVersion: "grid3-test-v1", verificationStatus: "VERIFIED",
       verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
-      verificationCanonicalSnapshotDigest: nigeriaCanonicalGeographySnapshotDigest({ canonicalStates }),
+      verificationCanonicalSnapshotDigest: canonicalSnapshotDigest ?? nigeriaCanonicalGeographySnapshotDigest({ canonicalStates }),
     }) : null },
     administrativeBoundaryFeature: { findMany: async ({ where }) => [
       { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalLgaBoundary },
@@ -115,6 +116,15 @@ test("activation rejects enabled service availability outside its effective wind
   const f = fixture({ zoneActive: false, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: new Date("2026-11-01T00:00:00.000Z"), endsAt: null }] });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "SERVICE_AVAILABILITY_INACTIVE", statusCode: 409 });
   assert.equal(f.updateCalls, 0);
+});
+
+test("parcel LGA activation fails closed when canonical geography changed after attestation", async () => {
+  const f = fixture({ zoneActive: false, lgaId: "lga-1", canonicalSnapshotDigest: "0".repeat(64) });
+  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), {
+    code: "CANONICAL_GEOGRAPHY_SNAPSHOT_STALE", statusCode: 409,
+  });
+  assert.equal(f.updateCalls, 0);
+  assert.equal(f.auditEvents.length, 0);
 });
 
 test("parcel zone activation does not require a corridor tariff", async () => {
