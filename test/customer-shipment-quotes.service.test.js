@@ -46,10 +46,16 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
         ].filter(zone => !where?.id?.in || where.id.in.includes(zone.id));
       },
     },
+    state: { findMany: async () => [{
+      id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", isActive: true,
+      country: { code: "NG" },
+      lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }],
+    }] },
     administrativeBoundaryDataset: { findFirst: async () => ({
       id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
       sourceVersion: "2026.06", verificationStatus: "VERIFIED",
       verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
+      verificationCanonicalSnapshotDigest: "6ce8617835b725c7bca8284738858adb1895576c7aee5b32f4c02bda49687051",
     }) },
     administrativeBoundaryFeature: { findMany: async ({ where }) => [
       { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1",

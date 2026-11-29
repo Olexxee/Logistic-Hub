@@ -14,6 +14,7 @@ function snapshot() {
     sourceVersion: "grid3-ride",
     verificationStatus: "VERIFIED",
     verificationReportSha256: "c".repeat(64),
+      verificationCanonicalSnapshotDigest: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     verifiedAt: new Date("2026-11-21T00:00:00.000Z"),
   };
   const key = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;

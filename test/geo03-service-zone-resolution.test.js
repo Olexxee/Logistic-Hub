@@ -32,6 +32,7 @@ function administrativeSnapshot() {
     sourceVersion: "grid3-test-v1",
     verificationStatus: "VERIFIED",
     verificationReportSha256: "a".repeat(64),
+    verificationCanonicalSnapshotDigest: "fbab0ff3a8faa1357bf1055fec066a092309172fbc2fd7fa4bf3df4c072c1d82",
     verifiedAt: new Date("2026-11-01T00:00:00.000Z"),
   };
   const canonicalStates = [

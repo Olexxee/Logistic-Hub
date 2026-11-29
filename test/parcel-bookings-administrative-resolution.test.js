@@ -34,6 +34,7 @@ function verifiedSnapshot() {
     verificationStatus: "VERIFIED",
     verifiedAt: new Date("2026-11-20T12:00:00.000Z"),
     verificationReportSha256: "a".repeat(64),
+    verificationCanonicalSnapshotDigest: "5b0080d07e07e4654511634629f9f618549048dc12dfa7b817ce8194be7876b3",
   };
   return {
     dataset,

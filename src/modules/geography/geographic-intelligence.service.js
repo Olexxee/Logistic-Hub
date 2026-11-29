@@ -21,6 +21,7 @@ function failure(code, reason, details = {}) {
 }
 
 function mapPreparationFailure(reason) {
+  if (reason === "CANONICAL_GEOGRAPHY_SNAPSHOT_STALE") return "ADMIN_BOUNDARY_STALE";
   if (reason === "DATASET_NOT_FOUND" || reason === "DATASET_VERIFICATION_REQUIRED") {
     return "ADMIN_BOUNDARY_UNAVAILABLE";
   }

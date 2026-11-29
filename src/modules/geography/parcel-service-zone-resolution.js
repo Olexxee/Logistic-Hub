@@ -44,7 +44,7 @@ async function loadVerifiedAdministrativeSnapshot(tx) {
     orderBy: [{ verifiedAt: "desc" }, { createdAt: "desc" }],
   });
   if (!dataset) return null;
-  const [features, stateMappings, lgaMappings] = await Promise.all([
+  const [features, stateMappings, lgaMappings, canonicalStates] = await Promise.all([
     tx.administrativeBoundaryFeature.findMany({
       where: { datasetId: dataset.id },
       select: { id: true, datasetId: true, level: true, sourceFeatureId: true, sourceCode: true, parentSourceCode: true, geometry: true },
@@ -57,8 +57,17 @@ async function loadVerifiedAdministrativeSnapshot(tx) {
       where: { datasetId: dataset.id },
       select: { id: true, datasetId: true, featureId: true, stateId: true, lgaId: true, reviewStatus: true, canonicalSnapshotKey: true },
     }),
+    tx.state.findMany({
+      where: { country: { code: "NG" } },
+      select: {
+        id: true, countryId: true, code: true, name: true, isActive: true,
+        country: { select: { code: true } },
+        lgas: { select: { id: true, stateId: true, code: true, name: true } },
+      },
+      orderBy: { id: "asc" },
+    }),
   ]);
-  return { dataset, features, stateMappings, lgaMappings };
+  return { dataset, features, stateMappings, lgaMappings, canonicalStates };
 }
 
 function requireAdministrativePoint(prepared, coordinates, label) {

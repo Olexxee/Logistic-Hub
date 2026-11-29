@@ -22,7 +22,7 @@ The attestation endpoint requires the exact report digest returned by the report
 - The report must have outcome `READY_FOR_HUMAN_ATTESTATION`; any finding blocks approval.
 - The dataset must still be `PENDING`.
 - The reviewer must be an active `ADMIN`; route middleware is not the only authorization check.
-- The report digest is recomputed inside the transaction. The dataset update also uses a conditional revision/timestamp/status predicate.
+- The report digest is recomputed inside the transaction. The dataset update also uses a conditional revision/timestamp/status predicate. The canonical State/LGA snapshot digest is persisted separately and rechecked by the runtime resolver; see GEO-08C.
 - Dataset status mutation and immutable operational audit event commit together.
 - Attestation does not certify legal boundaries, prove full polygon topology, change canonical State/LGA records, approve identity mappings, activate service zones, create service availability, or change pricing.
 - Existing verified releases cannot be re-attested through this endpoint. A separate invalidation/supersession workflow is required for any future correction.

@@ -6834,7 +6834,26 @@ paths:
                 reportSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
       responses:
         '200':
-          description: Dataset marked VERIFIED against the reviewed report digest.
+          description: Dataset marked VERIFIED against the reviewed report digest and canonical geography snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [datasetId, sourceVersion, verificationStatus, verificationReportSha256, verificationCanonicalSnapshotDigest, verifiedAt, verifiedByUserId, serviceZonesModified]
+                    properties:
+                      datasetId: { type: string }
+                      sourceVersion: { type: string }
+                      verificationStatus: { type: string, const: VERIFIED }
+                      verificationReportSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                      verificationCanonicalSnapshotDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+                      verifiedAt: { type: string, format: date-time }
+                      verifiedByUserId: { type: string }
+                      serviceZonesModified: { type: boolean, const: false }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
