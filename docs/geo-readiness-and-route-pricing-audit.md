@@ -15,7 +15,9 @@ The report summary also exposes platform-wide corridor counts. These metrics are
 
 ## Admin information architecture
 - Service Areas: service-zone records, boundaries, availability and activation.
-- Geography: canonical reference geography and administrative-boundary verification.
+- Geography: canonical reference geography and administrative-boundary verification and attestation report.
+- Route Availability: directed corridor enablement and effective availability windows, independent of tariffs.
+- Dispatch Coverage: driver-to-zone service coverage assignments, independent of route availability and tariff configuration.
 - Platform Route Pricing: directed route tariffs, weight bands, publication and retirement.
 - Operations Readiness: consolidated status with drill-down to the owning feature page.
 
@@ -28,6 +30,9 @@ Use modals only for focused inspection and contextual actions. Full workflows re
 - Draft, retired, expired, or unpublished tariffs do not count as effective pricing.
 - Route availability is assessed independently from tariff existence.
 - Driver coverage is not inferred from route pricing or route availability.
+
+## Attestation report contract
+The read-only Nigeria attestation report now includes the persisted source-feature record ID on every review row so an Admin review client can address the exact feature record. This does not grant approval or alter mappings. Attestation remains gated by a current report digest, a pending dataset, a zero-finding report and an active Admin actor.
 
 ## Validation
 Run focused service-zone admin tests, then the complete backend suite and OpenAPI/route parity checks. Frontend validation includes TypeScript, build, responsive inspection and authenticated admin QA.
