@@ -295,7 +295,7 @@ test("enabling a parcel corridor still rejects overlapping same-level zones", as
   };
   const overlapping = {
     id: "lga-b", code: "LGA-B", stateId: "state-a", lgaId: "lga-b", isActive: true,
-    boundaryGeoJson: { type: "Polygon", coordinates: [[[0.5, 0.5], [1.5, 0.5], [1.5, 1.5], [0.5, 1.5], [0.5, 0.5]]] },
+    boundaryGeoJson: { type: "Polygon", coordinates: [[[3.5, 6.5], [4.5, 6.5], [4.5, 7.5], [3.5, 7.5], [3.5, 6.5]]] },
     state: { id: "state-a", isActive: true, country: { isActive: true } },
   };
   const service = createPlatformRoutePricingService({
