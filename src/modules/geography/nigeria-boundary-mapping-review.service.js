@@ -112,7 +112,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           source: {
             datasetKey: dataset.sourceKey,
             featureId: feature.sourceFeatureId,
-            code: feature.sourceCode ?? feature.sourceFeatureId,
+            code: feature.sourceCode ?? "",
             name: feature.sourceName,
             ...(level === "LGA" ? {
               parentFeatureId: sourceParentFeature.sourceFeatureId,
@@ -124,7 +124,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
             corroboratingSource: {
               datasetKey: corroboratingDataset.sourceKey,
               featureId: corroboratingFeature.sourceFeatureId,
-              code: corroboratingFeature.sourceCode ?? corroboratingFeature.sourceFeatureId,
+              code: corroboratingFeature.sourceCode ?? "",
               name: corroboratingFeature.sourceName,
               ...(level === "LGA" ? {
                 parentFeatureId: corroboratingParentFeatures[0].sourceFeatureId,
