@@ -6794,6 +6794,90 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+  /geography/admin/boundary-identity-mappings/{level}/review:
+    post:
+      tags: [Geography administration]
+      operationId: reviewNigeriaBoundaryIdentityMapping
+      summary: Review a source-to-canonical State or LGA identity mapping
+      description: Persists an approved mapping or records a rejected candidate in the immutable operational audit log. Requires an active ADMIN reviewer, an approved parent-State mapping for LGA approval, current canonical snapshot evidence, and a structurally valid adjudication decision.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: level
+          required: true
+          schema: { type: string, enum: [STATE, LGA] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [datasetId, featureId, reviewStatus, classification, spatialAssessment, rationale]
+              properties:
+                datasetId: { type: string, minLength: 1, maxLength: 128 }
+                featureId: { type: string, minLength: 1, maxLength: 128 }
+                corroboratingDatasetId: { type: string, minLength: 1, maxLength: 128 }
+                corroboratingFeatureId: { type: string, minLength: 1, maxLength: 128 }
+                stateId: { type: string, minLength: 1, maxLength: 128 }
+                lgaId: { type: string, minLength: 1, maxLength: 128 }
+                reviewStatus: { type: string, enum: [APPROVED, REJECTED] }
+                classification: { type: string, enum: [EXACT_NAME_AND_HIERARCHY, NAME_VARIANT, STATUTORY_CHANGE, SPATIAL_CONFLICT, UNRESOLVED_IDENTITY] }
+                spatialAssessment:
+                  type: object
+                  additionalProperties: false
+                  required: [status]
+                  properties:
+                    status: { type: string, enum: [NOT_ASSESSED, CONSISTENT, MATERIAL_DIVERGENCE, POSSIBLE_LABEL_INVERSION, NOT_COMPARABLE] }
+                    overlapRatio: { type: number, minimum: 0, maximum: 1 }
+                    findingReference: { type: string }
+                    rationale: { type: string }
+                nameVariants:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [value, languageTag, publisher, sourceUrl]
+                    properties:
+                      value: { type: string }
+                      languageTag: { type: string }
+                      script: { type: string }
+                      publisher: { type: string }
+                      sourceUrl: { type: string, format: uri }
+                evidence:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [title, publisher, url, evidenceType, supports, relevanceRationale]
+                    properties:
+                      title: { type: string }
+                      publisher: { type: string }
+                      url: { type: string, format: uri }
+                      evidenceType: { type: string }
+                      supports: { type: array, items: { type: string, enum: [IDENTITY, PARENT_STATE, LEGAL_EFFECT, SPATIAL_CONTEXT] }, minItems: 1 }
+                      relevanceRationale: { type: string }
+                statutoryChange:
+                  type: object
+                  additionalProperties: false
+                  required: [instrumentTitle, sourceUrl, effectiveDate, rationale]
+                  properties:
+                    instrumentTitle: { type: string }
+                    sourceUrl: { type: string, format: uri }
+                    effectiveDate: { type: string }
+                    rationale: { type: string }
+                spatialConflictDisposition: { type: string, nullable: true, enum: [AUTHORITATIVE_EVIDENCE_RESOLVES_IDENTITY, DOCUMENTED_SOURCE_VINTAGE_DIFFERENCE, null] }
+                rationale: { type: string, minLength: 10, maxLength: 2000 }
+      responses:
+        '200':
+          description: Mapping decision recorded. Rejected candidates are retained in audit history and are not persisted as canonical mappings.
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /geography/admin/countries:
     get:
       tags: [Geography administration]
