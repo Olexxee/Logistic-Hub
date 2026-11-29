@@ -170,11 +170,21 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
             lgaName: canonicalLga.name,
           };
 
-          const parentMapping = await tx.administrativeBoundaryStateMapping.findUnique({
-            where: { datasetId_featureId: { datasetId: dataset.id, featureId: sourceParentFeature.id } },
-          });
-          if (!parentMapping || parentMapping.reviewStatus !== "APPROVED" || parentMapping.stateId !== stateId) {
-            throw conflict("LGA_PARENT_STATE_MAPPING_NOT_APPROVED", "LGA mapping requires an approved parent-State mapping to the same canonical State.");
+          if (reviewStatus === "APPROVED") {
+            const parentMapping = await tx.administrativeBoundaryStateMapping.findUnique({
+              where: { datasetId_featureId: { datasetId: dataset.id, featureId: sourceParentFeature.id } },
+            });
+            if (!parentMapping || parentMapping.reviewStatus !== "APPROVED" || parentMapping.stateId !== stateId) {
+              throw conflict("LGA_PARENT_STATE_MAPPING_NOT_APPROVED", "LGA mapping requires an approved source parent-State mapping to the same canonical State.");
+            }
+            if (corroboratingFeature) {
+              const corroboratingParentMapping = await tx.administrativeBoundaryStateMapping.findUnique({
+                where: { datasetId_featureId: { datasetId: corroboratingDataset.id, featureId: corroboratingParentFeatures[0].id } },
+              });
+              if (!corroboratingParentMapping || corroboratingParentMapping.reviewStatus !== "APPROVED" || corroboratingParentMapping.stateId !== stateId) {
+                throw conflict("CORROBORATING_LGA_PARENT_STATE_MAPPING_NOT_APPROVED", "LGA approval requires the corroborating source parent-State mapping to resolve to the same canonical State.");
+              }
+            }
           }
         }
 
