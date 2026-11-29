@@ -40,7 +40,7 @@ Provide an authenticated application path for reviewing a source administrative-
 Run:
 
 ```powershell
-npm test -- --test-name-pattern="controlled boundary mapping review"
+npm run test -- test/nigeria-boundary-mapping-review.test.js
 npm run db:validate
 npm run api:validate
 ```
