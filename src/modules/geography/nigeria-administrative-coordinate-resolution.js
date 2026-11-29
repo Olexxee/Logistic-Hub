@@ -1,3 +1,4 @@
+import { nigeriaCanonicalGeographySnapshotDigest } from "./nigeria-boundary-attestation.js";
 import {
   classifyPointInValidatedServiceZoneBoundary,
   validateServiceZoneBoundary,
@@ -19,6 +20,7 @@ export function prepareNigeriaAdministrativeBoundaries({
   features = [],
   stateMappings = [],
   lgaMappings = [],
+  canonicalStates = [],
   expectedCanonicalSnapshotKey,
 }) {
   if (!dataset?.id) return invalid("dataset-unavailable", "DATASET_NOT_FOUND");
@@ -29,6 +31,11 @@ export function prepareNigeriaAdministrativeBoundaries({
   }
   if (!expectedCanonicalSnapshotKey) {
     return invalid("configuration-invalid", "CANONICAL_SNAPSHOT_KEY_REQUIRED");
+  }
+  const canonicalSnapshotDigest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  if (!dataset.verificationCanonicalSnapshotDigest ||
+      dataset.verificationCanonicalSnapshotDigest !== canonicalSnapshotDigest) {
+    return invalid("canonical-snapshot-stale", "CANONICAL_GEOGRAPHY_SNAPSHOT_STALE");
   }
 
   const datasetFeatures = features.filter(row => row.datasetId === dataset.id);
@@ -108,6 +115,7 @@ export function prepareNigeriaAdministrativeBoundaries({
     datasetId: dataset.id,
     sourceVersion: dataset.sourceVersion,
     canonicalSnapshotKey: expectedCanonicalSnapshotKey,
+    canonicalSnapshotDigest,
     states: preparedStates,
     lgas: preparedLgas,
   };
