@@ -152,6 +152,7 @@ export function createPartnerPricingAdminController({ prismaClient }) {
         if (result.notFound) return failure(res, "NOT_FOUND", "Partner agreement not found.", 404);
         const errors = {
           NOT_DRAFT: ["AGREEMENT_NOT_DRAFT", "Only draft agreements can be activated."],
+          AGREEMENT_CREATOR_CANNOT_APPROVE: ["AGREEMENT_CREATOR_CANNOT_APPROVE", "The administrator who created this agreement cannot activate it. A different administrator must review and approve it."],
           PARTNER_NOT_ELIGIBLE: ["PARTNER_NOT_ELIGIBLE", "The partner must be active and verified."],
           VERIFIED_BENEFICIARY_REQUIRED: ["VERIFIED_BENEFICIARY_REQUIRED", "A separately verified legal beneficiary identity must exist before the agreement can be activated."],
           OUTSIDE_EFFECTIVE_DATES: ["AGREEMENT_OUTSIDE_EFFECTIVE_DATES", "The agreement is not currently within its effective dates."],
