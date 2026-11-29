@@ -467,3 +467,48 @@ test("hub activation requires at least one configured operating time window", as
     "hub-1", "ACTIVE", "admin-1", "Attempting activation with no published operating hours",
   ), { code: "HUB_OPERATIONAL_DETAILS_REQUIRED", statusCode: 409 });
 });
+
+
+test("hub activation revalidates the hub coordinates against the current service-zone boundary", async () => {
+  const hub = readyHub();
+  hub.serviceZone.boundaryGeoJson = {
+    type: "Polygon",
+    coordinates: [[[3.6, 6.5], [3.7, 6.5], [3.7, 6.7], [3.6, 6.7], [3.6, 6.5]]],
+  };
+  let updateCalled = false;
+  let auditCalled = false;
+  const prismaClient = prismaFor(hub);
+  prismaClient.$transaction = async callback => callback({
+    hubPoint: {
+      findUnique: async () => hub,
+      update: async ({ data }) => { updateCalled = true; return { ...hub, ...data }; },
+    },
+    hubPointOperator: { count: async () => 1 },
+    operationalAuditEvent: { create: async () => { auditCalled = true; return { id: "audit-1" }; } },
+  });
+  const service = createHubPointsAdminService({ prismaClient });
+  await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), {
+    code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409,
+  });
+  assert.equal(updateCalled, false);
+  assert.equal(auditCalled, false);
+});
+
+test("hub activation rejects a missing or invalid current service-zone boundary", async () => {
+  const hub = readyHub();
+  hub.serviceZone.boundaryGeoJson = null;
+  let updateCalled = false;
+  const prismaClient = prismaFor(hub);
+  prismaClient.$transaction = async callback => callback({
+    hubPoint: {
+      findUnique: async () => hub,
+      update: async ({ data }) => { updateCalled = true; return { ...hub, ...data }; },
+    },
+    hubPointOperator: { count: async () => 1 },
+  });
+  const service = createHubPointsAdminService({ prismaClient });
+  await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), {
+    code: "HUB_SERVICE_ZONE_BOUNDARY_INVALID", statusCode: 409,
+  });
+  assert.equal(updateCalled, false);
+});
