@@ -227,6 +227,14 @@ export function createPartnerPricingAdminService({ prismaClient, clock = () => n
         await tx.$queryRaw`SELECT "id" FROM "transport_partners" WHERE "id" = ${agreement.partnerId} FOR UPDATE`;
         const now = clock();
         if (agreement.status !== "DRAFT") return { blocker: "NOT_DRAFT" };
+        const creationEvent = await tx.operationalAuditEvent.findFirst({
+          where: { entityType: "PARTNER_AGREEMENT", entityId: agreement.id, action: "PARTNER_AGREEMENT_CREATED" },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: { actorUserId: true },
+        });
+        if (!creationEvent?.actorUserId || creationEvent.actorUserId === actorUserId) {
+          return { blocker: "AGREEMENT_CREATOR_CANNOT_APPROVE" };
+        }
         if (agreement.partner.status !== "ACTIVE" || agreement.partner.verificationStatus !== "VERIFIED") return { blocker: "PARTNER_NOT_ELIGIBLE" };
         if (agreement.effectiveFrom > now || (agreement.effectiveUntil && agreement.effectiveUntil <= now)) return { blocker: "OUTSIDE_EFFECTIVE_DATES" };
         const beneficiary = await tx.partnerBeneficiaryIdentityRevision.findFirst({
