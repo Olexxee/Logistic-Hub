@@ -148,3 +148,25 @@ test("service rejects package selectors on driver-assignment rates", async () =>
   });
   assert.equal(result.blocker, "PACKAGE_SELECTOR_NOT_ALLOWED");
 });
+
+
+test("hub-service rate-card version allocation locks its agreement before reading the latest version", async () => {
+  const calls = [];
+  let created;
+  const tx = {
+    $queryRaw: async () => { calls.push("lock"); return [{ id: "agreement-1" }]; },
+    partnerAgreement: { findUnique: async () => { calls.push("agreement"); return agreement; } },
+    partnerHubServiceRateCard: {
+      findFirst: async () => { calls.push("latest"); return { version: 7 }; },
+      create: async ({ data }) => { calls.push("create"); created = data; return { id: "hub-card-8", ...data }; },
+    },
+    operationalAuditEvent: { create: async ({ data }) => { calls.push("audit"); return data; } },
+  };
+  const result = await fakeService(tx).createCard({
+    agreementId: "agreement-1", actorUserId: "admin-1",
+    input: { effectiveFrom: new Date("2026-11-01T00:00:00Z") },
+  });
+  assert.equal(result.rateCard.version, 8);
+  assert.equal(created.version, 8);
+  assert.deepEqual(calls, ["lock", "agreement", "latest", "create", "audit"]);
+});
