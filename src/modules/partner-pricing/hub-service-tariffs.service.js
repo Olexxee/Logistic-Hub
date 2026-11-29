@@ -72,6 +72,9 @@ export function createHubServiceTariffsService({ prismaClient, clock = () => new
     },
     async createCard({ agreementId, input, actorUserId }) {
       return serializable(prismaClient, async tx => {
+        // All hub-service tariff versions for an agreement share this parent-row
+        // lock; the database unique index remains the final integrity barrier.
+        await tx.$queryRaw`SELECT "id" FROM "partner_agreements" WHERE "id" = ${agreementId} FOR UPDATE`;
         const agreement = await repository.findAgreement(agreementId, tx);
         if (!agreement) return { notFound: true };
         if (!["DRAFT", "ACTIVE"].includes(agreement.status)) return { blocker: "AGREEMENT_NOT_EDITABLE" };
