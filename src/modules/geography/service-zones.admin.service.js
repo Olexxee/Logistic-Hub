@@ -91,12 +91,6 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     throw conflict("PRICING_UNAVAILABLE", "No effective pricing is configured for " + serviceType + " in this service zone.");
   }
   const activeZones = await repository.listActiveZonesForService({ excludeZoneId: zone.id, serviceType });
-  const overlapsPotentialLgaZone = activeZones.some(candidate => {
-    if (!candidate.lgaId || !candidate.state?.isActive || !candidate.state?.country?.isActive) return false;
-    if (!availabilityIsEffective(candidate.availability[0], now) || !candidate.boundaryGeoJson) return false;
-    if (!validateServiceZoneBoundary(candidate.boundaryGeoJson).valid) return false;
-    return serviceZoneBoundariesOverlapValidated(zone.boundaryGeoJson, candidate.boundaryGeoJson);
-  });
   const canonicalBoundaries = serviceType === "PARCEL_DELIVERY"
     ? await loadCanonicalAdministrativeBoundaries(repository)
     : null;
