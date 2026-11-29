@@ -17,7 +17,8 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     sourceVersion: "2026.06",
     verificationStatus: administrativeVerificationStatus,
     verifiedAt: new Date("2026-11-01T00:00:00Z"),
-    verificationReportSha256: "a".repeat(64),
+    verificationReportSha256: "a"
+      verificationCanonicalSnapshotDigest: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",.repeat(64),
   };
   const polygon = (west, south, east, north) => ({
     type: "Polygon",
@@ -81,6 +82,7 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
       create: async ({ data }) => { state.idempotency.push(data); return data; },
     },
     integrationBillingAgreement: { findFirst: async () => agreement },
+    state: { findMany: async () => [] },
     administrativeBoundaryDataset: { findFirst: async ({ where }) => administrativeDatasetAvailable
       && administrativeDataset.sourceKey === where.sourceKey
       && administrativeDataset.verificationStatus === where.verificationStatus
