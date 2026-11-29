@@ -288,6 +288,9 @@ export function createPartnerPricingAdminService({ prismaClient, clock = () => n
     },
     async createRateCard({ agreementId, input, actorUserId }) {
       return serializableTransaction(prismaClient, async tx => {
+        // Serialize version allocation on the parent agreement row. The unique
+        // (agreementId, version) index remains the final integrity barrier.
+        await tx.$queryRaw`SELECT "id" FROM "partner_agreements" WHERE "id" = ${agreementId} FOR UPDATE`;
         const agreement = await tx.partnerAgreement.findUnique({ where: { id: agreementId } });
         if (!agreement) return { notFound: true };
         if (!["DRAFT", "ACTIVE"].includes(agreement.status)) return { blocker: "AGREEMENT_NOT_EDITABLE" };
