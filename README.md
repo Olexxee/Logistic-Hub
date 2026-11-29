@@ -48,6 +48,10 @@ Logistic Hub is a Nigeria-focused logistics platform for coordinating local parc
 
 The platform coordinates the shipment lifecycle: booking, route and capacity checks, quotation, customer acceptance, payment verification, dispatch, custody transfers, delivery confirmation and financial reconciliation. It is designed to expand across Nigerian states through configurable geography, partner agreements and service coverage rather than one-off code changes.
 
+## ADM-11B — Independent partner-agreement approval
+
+- [ADM-11B approval separation](docs/ADM-11B-agreement-approval-separation.md) — blocks agreement creator self-approval using immutable creation audit provenance; distinct Admin approval remains subject to existing eligibility checks.
+
 ## Administration implementation
 
 - [ADM-01 Admin Authorization Foundation](docs/ADM-01-admin-authorization-foundation.md) — source-backed design for ADMIN permission bundles, separate PLATFORM_OWNER governance, authorization freshness, bootstrap/transfer/recovery, route cutover and adversarial test gates. Design only; runtime authorization is not yet changed.
