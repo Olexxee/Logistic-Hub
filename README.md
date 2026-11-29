@@ -31,6 +31,7 @@
 - [GEO-08A Controlled administrative identity mapping](docs/geo-08a-controlled-administrative-identity-mapping.md) — adds active-Admin-only transactional review for source-to-canonical State/LGA mappings, parent-State enforcement, canonical snapshot checks and immutable audit history. No candidate is auto-approved.
 - [GEO-08B Controlled boundary-dataset attestation](docs/geo-08b-controlled-dataset-attestation.md) — digest-bound human attestation for the pinned GRID3 release; it is not legal certification or service-zone activation.
 - [GEO-08C Attested canonical-snapshot freshness](docs/geo-08c-attestation-snapshot-freshness.md) — persists and rechecks the canonical State/LGA snapshot digest at runtime so post-attestation canonical identity changes fail closed.
+- [GEO-09 Controlled operational service-zone activation](docs/geo-09-controlled-operational-zone-activation.md) — retains explicit single-Admin audited activation, adds whole-polygon containment for both LGA-specific and State-wide parcel zones, and keeps dataset attestation separate from operational availability.
 
 ## Identity and workspace authorization
 
