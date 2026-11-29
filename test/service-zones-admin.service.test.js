@@ -17,6 +17,7 @@ function fixture({
   pricingRules = [{ id: "pricing-1", serviceZoneId: "zone-1" }],
   overlappingZones = [],
   canonicalLgaBoundary = worldBoundary,
+  canonicalStateBoundary = worldBoundary,
   verifiedDataset = true,
   canonicalSnapshotDigest = null,
 } = {}) {
@@ -53,7 +54,7 @@ function fixture({
       verificationCanonicalSnapshotDigest: canonicalSnapshotDigest ?? nigeriaCanonicalGeographySnapshotDigest({ canonicalStates }),
     }) : null },
     administrativeBoundaryFeature: { findMany: async ({ where }) => [
-      { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalLgaBoundary },
+      { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalStateBoundary },
       { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: canonicalLgaBoundary },
     ] },
     administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
@@ -206,6 +207,21 @@ test("activation fails closed when verified canonical administrative boundaries 
   await assert.rejects(
     f.service.setActive("zone-1", true, "admin-1"),
     { code: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED", statusCode: 409 },
+  );
+  assert.equal(f.updateCalls, 0);
+  assert.equal(f.auditEvents.length, 0);
+});
+
+test("state-wide parcel activation rejects a boundary protruding outside its canonical State", async () => {
+  const f = fixture({
+    zoneActive: false,
+    lgaId: null,
+    boundaryGeoJson: square,
+    canonicalStateBoundary: { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] },
+  });
+  await assert.rejects(
+    f.service.setActive("zone-1", true, "admin-1"),
+    { code: "SERVICE_ZONE_BOUNDARY_OUTSIDE_CANONICAL_STATE", statusCode: 409 },
   );
   assert.equal(f.updateCalls, 0);
   assert.equal(f.auditEvents.length, 0);
