@@ -165,3 +165,62 @@ test("blocks LGA mapping until the source parent State is approved to the same c
   );
   assert.equal(lgaMappingCreated, false);
 });
+
+
+test("rejects canonical State targets outside Nigeria", async () => {
+  const dataset = { id: "dataset-1", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES", verificationStatus: "PENDING", verificationRevision: 0, updatedAt: new Date() };
+  const sourceFeature = { id: "feature-1", datasetId: dataset.id, level: "STATE", sourceFeatureId: "source-state-1", sourceCode: "SRC-1", sourceName: "Osun", validationStatus: "STRUCTURE_VALIDATED" };
+  const corroboratingFeature = { id: "feature-2", datasetId: "dataset-2", level: "STATE", sourceFeatureId: "source-state-2", sourceCode: "SRC-2", sourceName: "Osun", validationStatus: "STRUCTURE_VALIDATED" };
+  const tx = {
+    user: { findUnique: async () => ({ id: "admin-1", role: "ADMIN", status: "ACTIVE" }) },
+    administrativeBoundaryDataset: {
+      findUnique: async ({ where }) => where.id === dataset.id ? dataset : ({ id: "dataset-2", sourceKey: "OCHA_NGA_COD_AB" }),
+    },
+    administrativeBoundaryFeature: {
+      findFirst: async ({ where }) => where.id === sourceFeature.id ? sourceFeature : corroboratingFeature,
+    },
+    state: {
+      findMany: async () => [],
+      findUnique: async () => ({ id: "state-foreign", name: "Foreign State", country: { code: "US" } }),
+    },
+  };
+  const service = createNigeriaBoundaryMappingReviewService({ prismaClient: { $transaction: async callback => callback(tx) } });
+  await assert.rejects(
+    service.review({ actorUserId: "admin-1", level: "STATE", input: baseInput }),
+    error => error.code === "CANONICAL_STATE_OUTSIDE_NIGERIA" && error.statusCode === 409,
+  );
+});
+
+test("rejects canonical LGA targets outside Nigeria", async () => {
+  const dataset = { id: "dataset-1", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES", verificationStatus: "PENDING", verificationRevision: 0, updatedAt: new Date() };
+  const sourceFeature = { id: "feature-1", datasetId: dataset.id, level: "LGA", sourceFeatureId: "source-lga-1", sourceCode: "SRC-LGA-1", sourceName: "Ife Central", validationStatus: "STRUCTURE_VALIDATED", parentSourceCode: "SRC-STATE-1", parentSourceName: "Osun" };
+  const corroboratingFeature = { id: "feature-2", datasetId: "dataset-2", level: "LGA", sourceFeatureId: "source-lga-2", sourceCode: "SRC-LGA-2", sourceName: "Ife Central", validationStatus: "STRUCTURE_VALIDATED", parentSourceCode: "SRC-STATE-2", parentSourceName: "Osun" };
+  const foreignState = { id: "state-foreign", name: "Foreign State", country: { code: "US" } };
+  const tx = {
+    user: { findUnique: async () => ({ id: "admin-1", role: "ADMIN", status: "ACTIVE" }) },
+    administrativeBoundaryDataset: {
+      findUnique: async ({ where }) => where.id === dataset.id ? dataset : ({ id: "dataset-2", sourceKey: "OCHA_NGA_COD_AB" }),
+    },
+    administrativeBoundaryFeature: {
+      findFirst: async ({ where }) => where.id === sourceFeature.id ? sourceFeature : corroboratingFeature,
+      findMany: async ({ where }) => [{ id: `parent-${where.datasetId}`, sourceFeatureId: `parent-source-${where.datasetId}` }],
+    },
+    state: { findMany: async () => [] },
+    lGA: { findUnique: async () => ({ id: "lga-foreign", name: "Foreign LGA", state: foreignState }) },
+  };
+  const service = createNigeriaBoundaryMappingReviewService({ prismaClient: { $transaction: async callback => callback(tx) } });
+  await assert.rejects(
+    service.review({
+      actorUserId: "admin-1",
+      level: "LGA",
+      input: {
+        ...baseInput,
+        stateId: undefined,
+        lgaId: "lga-foreign",
+        featureId: sourceFeature.id,
+        corroboratingFeatureId: corroboratingFeature.id,
+      },
+    }),
+    error => error.code === "CANONICAL_LGA_OUTSIDE_NIGERIA" && error.statusCode === 409,
+  );
+});

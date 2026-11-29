@@ -16,8 +16,9 @@ Provide an authenticated application path for reviewing a source administrative-
 
 ## Approval invariants
 
-- State mappings can target only an existing canonical State.
-- LGA mappings can target only an existing canonical LGA. Its parent State is derived from the canonical LGA, never accepted from the client.
+- State mappings can target only an existing canonical State whose country code is `NG`.
+- LGA mappings can target only an existing canonical LGA whose parent State belongs to country code `NG`. Its parent State is derived from the canonical LGA, never accepted from the client.
+- The canonical geography snapshot used by this workflow is scoped to Nigerian States and their LGAs; foreign canonical geography cannot be introduced into a Nigeria boundary mapping decision.
 - An LGA approval requires exactly one source parent-State feature and an already approved mapping of that feature to the same canonical State.
 - Canonical snapshot digest is recomputed from the live canonical State/LGA inventory in the transaction.
 - A source feature can have only one mapping in a dataset; a canonical target cannot be assigned to multiple source features in that dataset.
@@ -40,9 +41,10 @@ Provide an authenticated application path for reviewing a source administrative-
 Run:
 
 ```powershell
-npm run test -- test/nigeria-boundary-mapping-review.test.js
+node --test test/nigeria-boundary-mapping-review.test.js
 npm run db:validate
 npm run api:validate
+npm test
 ```
 
-The test-name filter is optional; run the complete suite before merge. Confirm the route/OpenAPI parity check and inspect the audit event behavior before release.
+The full `npm test` suite is required before merge. Focused tests cover the Nigeria-only canonical State/LGA restriction in addition to reviewer authorization and LGA parent-State approval.
