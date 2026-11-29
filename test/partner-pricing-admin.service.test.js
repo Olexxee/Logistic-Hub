@@ -145,3 +145,74 @@ test("an active partner cannot be moved backwards to PENDING", async () => {
   assert.equal(result.blocker, "PARTNER_INVALID_STATUS_TRANSITION");
   assert.equal(updateCalled, false);
 });
+
+
+test("agreement creator cannot activate their own agreement", async () => {
+  let agreementUpdated = false;
+  let revisionCreated = false;
+  let auditCreated = false;
+  const tx = {
+    $queryRaw: async () => [],
+    partnerAgreement: {
+      findUnique: async () => ({
+        id: "agreement-1", partnerId: "partner-1", status: "DRAFT",
+        effectiveFrom: new Date("2026-10-01T00:00:00.000Z"), effectiveUntil: null,
+        reference: "AGR-001", currency: "NGN", volumeCommitment: null,
+        serviceStandards: null, custodyClaimsTerms: null,
+        partner: { status: "ACTIVE", verificationStatus: "VERIFIED" },
+      }),
+      update: async () => { agreementUpdated = true; },
+      findFirst: async () => null,
+    },
+    operationalAuditEvent: {
+      findFirst: async () => ({ actorUserId: "admin-creator" }),
+      create: async () => { auditCreated = true; },
+    },
+    partnerAgreementRevision: { create: async () => { revisionCreated = true; } },
+  };
+  const result = await serviceWith(tx).activateAgreement({
+    agreementId: "agreement-1", actorUserId: "admin-creator", reason: "Review",
+  });
+  assert.equal(result.blocker, "AGREEMENT_CREATOR_CANNOT_APPROVE");
+  assert.equal(agreementUpdated, false);
+  assert.equal(revisionCreated, false);
+  assert.equal(auditCreated, false);
+});
+
+test("a different administrator may activate an agreement created by another administrator", async () => {
+  const events = [];
+  let updated = false;
+  const tx = {
+    $queryRaw: async () => [],
+    partnerAgreement: {
+      findUnique: async () => ({
+        id: "agreement-1", partnerId: "partner-1", status: "DRAFT",
+        effectiveFrom: new Date("2026-10-01T00:00:00.000Z"), effectiveUntil: null,
+        reference: "AGR-001", currency: "NGN", volumeCommitment: null,
+        serviceStandards: null, custodyClaimsTerms: null,
+        partner: { status: "ACTIVE", verificationStatus: "VERIFIED" },
+      }),
+      findFirst: async () => null,
+      update: async ({ data }) => { updated = true; return { id: "agreement-1", status: data.status, approvedAt: data.approvedAt }; },
+    },
+    operationalAuditEvent: {
+      findFirst: async () => ({ actorUserId: "admin-creator" }),
+      create: async ({ data }) => { events.push(data); },
+    },
+    partnerBeneficiaryIdentityRevision: {
+      findFirst: async () => ({
+        id: "beneficiary-1", revision: 1, beneficiaryType: "REGISTERED_ENTITY",
+        legalName: "Example Ltd", registrationType: "RC", registrationReference: "123",
+        verificationEvidenceReference: "evidence-1", verifiedAt: new Date("2026-10-01T00:00:00Z"),
+      }),
+    },
+    partnerAgreementRevision: { create: async ({ data }) => ({ id: "revision-1", ...data }) },
+  };
+  const result = await serviceWith(tx).activateAgreement({
+    agreementId: "agreement-1", actorUserId: "admin-reviewer", reason: "Independent approval",
+  });
+  assert.equal(updated, true);
+  assert.equal(result.agreement.status, "ACTIVE");
+  assert.equal(result.revision.approvedByUserId, "admin-reviewer");
+  assert.equal(events.some(event => event.action === "PARTNER_AGREEMENT_ACTIVATED" && event.actorUserId === "admin-reviewer"), true);
+});
