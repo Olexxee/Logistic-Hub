@@ -6779,6 +6779,76 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /geography/admin/boundary-datasets/nigeria/attestation-report:
+    get:
+      tags: [Geography administration]
+      operationId: getNigeriaBoundaryAttestationReport
+      summary: Generate the current read-only Nigerian boundary attestation report
+      description: Verifies the pinned GRID3 release, imported features, approved identity mappings and canonical geography. Does not mutate the dataset or certify legal boundaries.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Read-only attestation report and stable report digest.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [report, reportSha256, approvalAllowed]
+                    properties:
+                      report: { type: object, additionalProperties: true }
+                      reportSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                      approvalAllowed: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: The pinned source release is unavailable or fails integrity validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /geography/admin/boundary-datasets/nigeria/attest:
+    post:
+      tags: [Geography administration]
+      operationId: attestNigeriaBoundaryDataset
+      summary: Attest the exact reviewed Nigerian boundary dataset snapshot
+      description: Requires an active ADMIN and the SHA-256 digest returned by the current attestation report. Recomputes the report in a Serializable transaction and records the dataset verification plus immutable audit event atomically. Does not activate service zones or certify legal boundaries.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reportSha256]
+              properties:
+                reportSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '200':
+          description: Dataset marked VERIFIED against the reviewed report digest.
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Report is stale, findings remain, or the dataset is no longer pending.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The pinned source release is unavailable or fails integrity validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /health/live:
     get:
       tags: [Health]

@@ -1,0 +1,186 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
+import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
+import { prisma as defaultPrisma } from "../../db/prisma.js";
+import { prepareNigeriaBoundaryImport } from "./nigeria-boundary-import.js";
+import {
+  buildNigeriaBoundaryAttestationReport,
+  nigeriaBoundaryAttestationReportDigest,
+} from "./nigeria-boundary-attestation.js";
+
+const SOURCE_KEY = "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES";
+const DATA_DIRECTORY = resolve(process.cwd(), "data/reference/nigeria");
+const conflict = (code, message) => Object.assign(new Error(message), { statusCode: 409, code });
+const notFound = (code, message) => Object.assign(new Error(message), { statusCode: 404, code });
+const unavailable = (code, message) => Object.assign(new Error(message), { statusCode: 503, code });
+
+async function loadSourceRelease() {
+  try {
+    const [statesRaw, lgasRaw, manifestRaw] = await Promise.all([
+      readFile(resolve(DATA_DIRECTORY, "grid3-nigeria-states.geojson"), "utf8"),
+      readFile(resolve(DATA_DIRECTORY, "grid3-nigeria-lgas.geojson"), "utf8"),
+      readFile(resolve(DATA_DIRECTORY, "manifest.json"), "utf8"),
+    ]);
+    const manifest = JSON.parse(manifestRaw);
+    return prepareNigeriaBoundaryImport({ statesRaw, lgasRaw, manifest });
+  } catch (error) {
+    throw unavailable(
+      "BOUNDARY_SOURCE_RELEASE_UNAVAILABLE",
+      `The pinned Nigerian boundary source release is unavailable or failed integrity validation: ${error.message}`,
+    );
+  }
+}
+
+async function readReportContext(client, sourceRelease) {
+  const dataset = await client.administrativeBoundaryDataset.findUnique({
+    where: {
+      sourceKey_sourceVersion: {
+        sourceKey: SOURCE_KEY,
+        sourceVersion: sourceRelease.dataset.sourceVersion,
+      },
+    },
+  });
+  if (!dataset) throw notFound("BOUNDARY_DATASET_NOT_FOUND", "The exact pinned GRID3 release has not been imported.");
+  const [features, stateMappings, lgaMappings, canonicalStates] = await Promise.all([
+    client.administrativeBoundaryFeature.findMany({ where: { datasetId: dataset.id } }),
+    client.administrativeBoundaryStateMapping.findMany({ where: { datasetId: dataset.id } }),
+    client.administrativeBoundaryLgaMapping.findMany({ where: { datasetId: dataset.id } }),
+    client.state.findMany({
+      where: { country: { code: "NG" } },
+      include: { lgas: true, country: { select: { code: true } } },
+      orderBy: { id: "asc" },
+    }),
+  ]);
+  const canonicalLgas = canonicalStates.flatMap(state => state.lgas);
+  const expectedCanonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
+  const report = buildNigeriaBoundaryAttestationReport({
+    dataset, features, sourceFeatures: sourceRelease.features,
+    stateMappings, lgaMappings, canonicalStates, canonicalLgas,
+    expectedCanonicalSnapshotKey,
+  });
+  return { dataset, report, reportSha256: nigeriaBoundaryAttestationReportDigest(report) };
+}
+
+async function serializable(client, callback) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await client.$transaction(callback, { isolationLevel: "Serializable", timeout: 15000 });
+    } catch (error) {
+      if (error?.code !== "P2034" || attempt >= 2) throw error;
+    }
+  }
+}
+
+export function createNigeriaBoundaryAttestationService({ prismaClient = defaultPrisma, sourceReleaseLoader = loadSourceRelease } = {}) {
+  if (!prismaClient) throw new TypeError("A Prisma client is required.");
+  return {
+    async getReport() {
+      const sourceRelease = await sourceReleaseLoader();
+      const context = await readReportContext(prismaClient, sourceRelease);
+      return {
+        report: context.report,
+        reportSha256: context.reportSha256,
+        approvalAllowed: context.report.outcome === "READY_FOR_HUMAN_ATTESTATION"
+          && context.dataset.verificationStatus === "PENDING",
+      };
+    },
+
+    async attest({ actorUserId, reportSha256 }) {
+      const sourceRelease = await sourceReleaseLoader();
+      const current = await readReportContext(prismaClient, sourceRelease);
+      if (reportSha256 !== current.reportSha256) {
+        throw conflict("ATTESTATION_REPORT_STALE", "The supplied report digest does not match the current dataset, mapping and canonical geography snapshot. Reload and review the report.");
+      }
+      if (current.report.outcome !== "READY_FOR_HUMAN_ATTESTATION") {
+        throw conflict("BOUNDARY_DATASET_REVIEW_REQUIRED", "The dataset has unresolved attestation findings and cannot be verified.");
+      }
+      if (current.dataset.verificationStatus !== "PENDING") {
+        throw conflict("BOUNDARY_DATASET_NOT_PENDING", "Only a pending boundary dataset can be attested.");
+      }
+
+      return serializable(prismaClient, async tx => {
+        const reviewer = await tx.user.findFirst({
+          where: { id: actorUserId, role: "ADMIN", status: "ACTIVE" },
+          select: { id: true },
+        });
+        if (!reviewer) {
+          throw Object.assign(new Error("An active administrator is required to attest a boundary dataset."), {
+            statusCode: 403, code: "ADMIN_ATTESTER_REQUIRED",
+          });
+        }
+
+        const fresh = await readReportContext(tx, sourceRelease);
+        if (fresh.reportSha256 !== reportSha256) {
+          throw conflict("ATTESTATION_REPORT_STALE", "The dataset, identity mappings or canonical geography changed after report review. Reload and review the report.");
+        }
+        if (fresh.report.outcome !== "READY_FOR_HUMAN_ATTESTATION") {
+          throw conflict("BOUNDARY_DATASET_REVIEW_REQUIRED", "The dataset has unresolved attestation findings and cannot be verified.");
+        }
+        if (fresh.dataset.verificationStatus !== "PENDING") {
+          throw conflict("BOUNDARY_DATASET_NOT_PENDING", "Only a pending boundary dataset can be attested.");
+        }
+
+        const now = new Date();
+        const result = await tx.administrativeBoundaryDataset.updateMany({
+          where: {
+            id: fresh.dataset.id,
+            sourceVersion: fresh.dataset.sourceVersion,
+            updatedAt: fresh.dataset.updatedAt,
+            verificationRevision: fresh.dataset.verificationRevision,
+            verificationStatus: "PENDING",
+          },
+          data: {
+            verificationStatus: "VERIFIED",
+            verificationReportSha256: reportSha256,
+            verifiedAt: now,
+            verifiedByUserId: reviewer.id,
+          },
+        });
+        if (result.count !== 1) {
+          throw conflict("BOUNDARY_DATASET_CHANGED", "The dataset changed during attestation. Reload and review the report.");
+        }
+
+        await writeOperationalAuditEvent(tx, {
+          actorUserId: reviewer.id,
+          entityType: "ADMIN_BOUNDARY_DATASET",
+          entityId: fresh.dataset.id,
+          action: "NIGERIA_BOUNDARY_DATASET_ATTESTED",
+          reason: "Human attestation of the pinned GRID3 Nigeria administrative-boundary release.",
+          before: {
+            verificationStatus: fresh.dataset.verificationStatus,
+            verificationRevision: fresh.dataset.verificationRevision,
+            verificationReportSha256: fresh.dataset.verificationReportSha256,
+          },
+          after: {
+            verificationStatus: "VERIFIED",
+            verificationRevision: fresh.dataset.verificationRevision,
+            verificationReportSha256: reportSha256,
+            verifiedAt: now,
+            verifiedByUserId: reviewer.id,
+          },
+          metadata: {
+            sourceKey: fresh.dataset.sourceKey,
+            sourceVersion: fresh.dataset.sourceVersion,
+            reportSha256,
+            canonicalSnapshotDigest: fresh.report.canonicalSnapshotDigest,
+            datasetDigest: fresh.report.datasetDigest,
+            featureCounts: fresh.report.counts,
+            legalBoundaryStatus: "NOT_CERTIFIED",
+            serviceZonesModified: false,
+          },
+        });
+
+        return {
+          datasetId: fresh.dataset.id,
+          sourceVersion: fresh.dataset.sourceVersion,
+          verificationStatus: "VERIFIED",
+          verificationReportSha256: reportSha256,
+          verifiedAt: now,
+          verifiedByUserId: reviewer.id,
+          serviceZonesModified: false,
+        };
+      });
+    },
+  };
+}
