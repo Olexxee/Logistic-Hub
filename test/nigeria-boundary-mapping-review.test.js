@@ -83,7 +83,7 @@ test("blocks LGA mapping until the source parent State is approved to the same c
     name: "Osun",
     lgas: [],
   };
-  const dataset = { id: "dataset-grid3", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES", sourceVersion: "v1", verificationRevision: 0, updatedAt: now };
+  const dataset = { id: "dataset-grid3", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES", sourceVersion: "v1", verificationStatus: "PENDING", verificationRevision: 0, updatedAt: now };
   const sourceFeature = {
     id: "feature-ife",
     datasetId: dataset.id,
@@ -91,6 +91,7 @@ test("blocks LGA mapping until the source parent State is approved to the same c
     sourceFeatureId: "grid3-ife",
     sourceName: "Ife Central",
     sourceCode: "GRID3-IFE",
+    validationStatus: "STRUCTURE_VALIDATED",
     parentSourceCode: "GRID3-OS",
     parentSourceName: "Osun",
   };
@@ -101,6 +102,7 @@ test("blocks LGA mapping until the source parent State is approved to the same c
     sourceFeatureId: "ocha-ife",
     sourceName: "Ife Central",
     sourceCode: "OCHA-IFE",
+    validationStatus: "STRUCTURE_VALIDATED",
     parentSourceCode: "OCHA-OS",
     parentSourceName: "Osun",
   };
