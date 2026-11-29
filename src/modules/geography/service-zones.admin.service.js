@@ -62,7 +62,9 @@ function canonicalAdministrativeContainment(zone, prepared) {
   return {
     valid: contained,
     status: contained ? "VALID" : `OUTSIDE_CANONICAL_${level}`,
-    reason: contained ? null : `SERVICE_ZONE_BOUNDARY_OUTSIDE_CANONICAL_${level}`,
+    reason: contained ? null : (isLgaSpecific
+      ? "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL"
+      : "SERVICE_ZONE_STATE_BOUNDARY_OUTSIDE_CANONICAL"),
     administrativeLevel: level,
   };
 }
@@ -104,8 +106,17 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     const candidateBoundary = validateServiceZoneBoundary(candidate.boundaryGeoJson);
     return candidateBoundary.valid && serviceZoneBoundariesOverlapValidated(zone.boundaryGeoJson, candidate.boundaryGeoJson);
   });
+  const overlappingZone = overlappingZones.find(candidate =>
+    !isPermittedNestedServiceZoneOverlap(zone, candidate, serviceType)
+  );
+  if (overlappingZone) {
+    throw conflict("ACTIVE_ZONE_BOUNDARY_OVERLAP", "This boundary overlaps active service zone " + overlappingZone.code + " for " + serviceType + ". Resolve the overlap before activation.");
+  }
+  // Only permitted nested overlaps need legacy-zone canonical validation.
+  // Same-level/cross-State conflicts retain the established overlap error precedence.
   if (serviceType === "PARCEL_DELIVERY") {
     const invalidCanonicalZone = overlappingZones.find(candidate =>
+      isPermittedNestedServiceZoneOverlap(zone, candidate, serviceType) &&
       !canonicalAdministrativeContainment(candidate, canonicalBoundaries).valid
     );
     if (invalidCanonicalZone) {
@@ -115,12 +126,6 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
       throw conflict(code,
         "An overlapping active parcel zone is not contained by its verified canonical administrative boundary. Correct or deactivate " + invalidCanonicalZone.code + " before activation.");
     }
-  }
-  const overlappingZone = overlappingZones.find(candidate =>
-    !isPermittedNestedServiceZoneOverlap(zone, candidate, serviceType)
-  );
-  if (overlappingZone) {
-    throw conflict("ACTIVE_ZONE_BOUNDARY_OVERLAP", "This boundary overlaps active service zone " + overlappingZone.code + " for " + serviceType + ". Resolve the overlap before activation.");
   }
   return {
     serviceType,
@@ -144,9 +149,6 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async listRoutePricingOptions(serviceType = "PARCEL_DELIVERY") {
       const now = clock();
       const zones = await read.listRoutePricingOptions({ serviceType });
-      const canonicalBoundaries = serviceType === "PARCEL_DELIVERY" && zones.length > 0
-        ? await loadCanonicalAdministrativeBoundaries(read)
-        : null;
       return zones.map(zone => {
         const boundary = zone.boundaryGeoJson == null
           ? { status: "MISSING", issues: ["A service-zone boundary has not been configured."] }
@@ -157,8 +159,11 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const availability = zone.availability[0] ?? null;
         const availabilityEffective = availabilityIsEffective(availability, now);
         const geographyActive = Boolean(zone.state?.isActive && zone.state?.country?.isActive);
+        // This endpoint supplies draft tariff selectors, not activation/readiness
+        // authorization. Canonical containment is assessed by the readiness and
+        // activation paths, so listing draft options must not require a verified snapshot.
         const canonicalContainment = serviceType === "PARCEL_DELIVERY"
-          ? canonicalAdministrativeContainment(zone, canonicalBoundaries)
+          ? { valid: null, status: "NOT_ASSESSED" }
           : { valid: true, status: "NOT_APPLICABLE" };
         return {
           id: zone.id,
@@ -171,8 +176,8 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           canonicalAdministrativeContainment: canonicalContainment,
           canonicalLgaContainment: zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
           parcelAvailabilityEffective: availabilityEffective,
-          draftEligible: boundary.status === "VALID" && canonicalContainment.valid,
-          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && boundary.status === "VALID" && canonicalContainment.valid && availabilityEffective),
+          draftEligible: boundary.status === "VALID",
+          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && boundary.status === "VALID" && canonicalContainment.valid === true && availabilityEffective),
         };
       });
     },
