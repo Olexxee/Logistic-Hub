@@ -236,7 +236,20 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           },
         });
 
-        return { mapping: mappingSummary(saved), canonicalSnapshotKey, datasetVerificationRevision: dataset.verificationRevision + 1 };
+        if (reviewStatus === "REJECTED") {
+          if (level === "STATE") {
+            await tx.administrativeBoundaryStateMapping.delete({ where: { id: saved.id } });
+          } else {
+            await tx.administrativeBoundaryLgaMapping.delete({ where: { id: saved.id } });
+          }
+        }
+
+        return {
+          mapping: mappingSummary(saved),
+          persisted: reviewStatus === "APPROVED",
+          canonicalSnapshotKey,
+          datasetVerificationRevision: dataset.verificationRevision + 1,
+        };
       });
     },
   };
