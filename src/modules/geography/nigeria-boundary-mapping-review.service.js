@@ -180,10 +180,12 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           throw conflict("MAPPING_ALREADY_REVIEWED", "A final mapping decision already exists. Re-review requires a separate controlled supersession workflow.");
         }
 
-        const targetConflict = level === "STATE"
-          ? await tx.administrativeBoundaryStateMapping.findFirst({ where: { datasetId: dataset.id, stateId, featureId: { not: feature.id } } })
-          : await tx.administrativeBoundaryLgaMapping.findFirst({ where: { datasetId: dataset.id, lgaId, featureId: { not: feature.id } } });
-        if (targetConflict) throw conflict("CANONICAL_TARGET_ALREADY_MAPPED", "The canonical target is already assigned to another source feature in this dataset.");
+        if (reviewStatus === "APPROVED") {
+          const targetConflict = level === "STATE"
+            ? await tx.administrativeBoundaryStateMapping.findFirst({ where: { datasetId: dataset.id, stateId, featureId: { not: feature.id } } })
+            : await tx.administrativeBoundaryLgaMapping.findFirst({ where: { datasetId: dataset.id, lgaId, featureId: { not: feature.id } } });
+          if (targetConflict) throw conflict("CANONICAL_TARGET_ALREADY_MAPPED", "The canonical target is already assigned to another source feature in this dataset.");
+        }
 
         const data = {
           datasetId: dataset.id,
@@ -203,13 +205,15 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
         };
 
         const before = mappingSummary(existing);
-        const saved = level === "STATE"
-          ? existing
-            ? await tx.administrativeBoundaryStateMapping.update({ where: { id: existing.id }, data })
-            : await tx.administrativeBoundaryStateMapping.create({ data })
-          : existing
-            ? await tx.administrativeBoundaryLgaMapping.update({ where: { id: existing.id }, data })
-            : await tx.administrativeBoundaryLgaMapping.create({ data });
+        const saved = reviewStatus === "REJECTED"
+          ? { id: existing?.id ?? feature.id, ...data }
+          : level === "STATE"
+            ? existing
+              ? await tx.administrativeBoundaryStateMapping.update({ where: { id: existing.id }, data })
+              : await tx.administrativeBoundaryStateMapping.create({ data })
+            : existing
+              ? await tx.administrativeBoundaryLgaMapping.update({ where: { id: existing.id }, data })
+              : await tx.administrativeBoundaryLgaMapping.create({ data });
 
         const revision = await tx.administrativeBoundaryDataset.updateMany({
           where: { id: dataset.id, verificationRevision: dataset.verificationRevision, updatedAt: dataset.updatedAt },
@@ -236,11 +240,11 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           },
         });
 
-        if (reviewStatus === "REJECTED") {
+        if (reviewStatus === "REJECTED" && existing) {
           if (level === "STATE") {
-            await tx.administrativeBoundaryStateMapping.delete({ where: { id: saved.id } });
+            await tx.administrativeBoundaryStateMapping.delete({ where: { id: existing.id } });
           } else {
-            await tx.administrativeBoundaryLgaMapping.delete({ where: { id: saved.id } });
+            await tx.administrativeBoundaryLgaMapping.delete({ where: { id: existing.id } });
           }
         }
 
