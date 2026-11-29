@@ -26,11 +26,11 @@ test("nearby hub query requires paired valid coordinates and bounds the radius",
 });
 
 test("public parcel service configuration requires explicit customer actions", () => {
-  const valid = { isDiscoverable: true, acceptsDropOff: true, supportsCollection: false };
+  const valid = { reason: "Update public parcel service configuration", isDiscoverable: true, acceptsDropOff: true, supportsCollection: false };
   assert.equal(hubPublicServiceAdminSchema.safeParse(valid).success, true);
   assert.equal(hubPublicServiceAdminSchema.safeParse({ ...valid, acceptsDropOff: false }).success, false);
   assert.equal(hubPublicServiceAdminSchema.safeParse({ ...valid, unavailableFrom: "2026-11-18T10:00:00.000Z", unavailableUntil: "2026-11-18T09:00:00.000Z" }).success, false);
-  assert.equal(hubPublicServiceAdminSchema.safeParse({ isDiscoverable: false, acceptsDropOff: false, supportsCollection: false }).success, true);
+  assert.equal(hubPublicServiceAdminSchema.safeParse({ reason: "Disable public parcel service", isDiscoverable: false, acceptsDropOff: false, supportsCollection: false }).success, true);
 });
 
 

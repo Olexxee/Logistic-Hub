@@ -1,5 +1,7 @@
 # Logistic Hub
 
+- [Backend validation repair — partner membership and hub-point contracts](docs/backend-validation-repair-2026-11-29.md) — deterministic test fixtures, required mutation-reason fixtures, and shared OpenAPI conflict responses; no production behavior changes.
+
 ## Geography and serviceability
 
 - [Sender-to-Delivery Workflow](docs/sender-to-delivery-workflow-readme.md) — end-to-end operating model from Admin geography/service configuration through sender location capture, quoting, dispatch, custody, delivery, exceptions and financial close-out. SFW-01 public read-only State/LGA lookup, SFW-02 sender State/LGA capture, and SFW-03 sender-geography assertions are merged across the backend/frontend. SFW-04D pricing contract is documented. SFW-05 quote-acceptance/stale-state verification is merged; SFW-06 operational acceptance and SFW-07 staging/release acceptance remain.
