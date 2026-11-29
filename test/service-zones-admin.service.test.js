@@ -347,3 +347,62 @@ test("admin route pricing options expose valid inactive zones for draft setup on
   assert.equal(zone.isActive, false);
   assert.equal(zone.parcelAvailabilityEffective, false);
 });
+
+
+test("parcel readiness reports published effective corridor pricing separately from route availability", async () => {
+  const canonicalStates = [{
+    id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State",
+    country: { code: "NG" }, lgas: [],
+  }];
+  const digest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  const zone = {
+    id: "zone-1", stateId: "state-1", lgaId: null, code: "ZONE1", name: "Central Zone",
+    isActive: true, boundaryGeoJson: square,
+    state: { id: "state-1", code: "NG-XX", name: "Test State", isActive: true, country: { id: "country-1", isActive: true } },
+    lga: null,
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
+    coverage: [{ id: "coverage-1" }],
+    pricingRules: [],
+  };
+  const route = {
+    originServiceZoneId: "zone-1", destinationServiceZoneId: "zone-2",
+    parcelCategory: "documents", minWeightGrams: 1, maxWeightGrams: 1000,
+  };
+  const prismaClient = {
+    serviceZone: { findMany: async () => [zone] },
+    pricingRule: { findMany: async () => [] },
+    platformRouteRate: { findMany: async () => [
+      { ...route, id: "effective", status: "ACTIVE", publishedAt: now, effectiveFrom: new Date("2026-10-01T00:00:00.000Z"), effectiveUntil: null },
+      { ...route, id: "draft", status: "DRAFT", publishedAt: null, effectiveFrom: new Date("2026-10-01T00:00:00.000Z"), effectiveUntil: null },
+      { ...route, id: "expired", status: "ACTIVE", publishedAt: now, effectiveFrom: new Date("2026-09-01T00:00:00.000Z"), effectiveUntil: new Date("2026-10-01T00:00:00.000Z") },
+    ] },
+    platformRouteAvailability: { findMany: async () => [{
+      id: "availability-1", originServiceZoneId: "zone-1", destinationServiceZoneId: "zone-2",
+      isEnabled: true, startsAt: null, endsAt: null,
+    }] },
+    administrativeBoundaryDataset: { findFirst: async () => ({
+      id: "verified-dataset", sourceVersion: "grid3-test-v1", verificationStatus: "VERIFIED",
+      verifiedAt: now, verificationReportSha256: "a".repeat(64),
+      verificationCanonicalSnapshotDigest: digest,
+    }) },
+    administrativeBoundaryFeature: { findMany: async ({ where }) => [{
+      id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: worldBoundary,
+    }] },
+    administrativeBoundaryStateMapping: { findMany: async ({ where }) => [{
+      id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1",
+      reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+    }] },
+    administrativeBoundaryLgaMapping: { findMany: async () => [] },
+    state: { findMany: async () => canonicalStates.map(item => ({ ...item, isActive: true })) },
+  };
+  const service = createServiceZonesAdminService({ prismaClient, clock: () => now });
+  const report = await service.listReadiness("PARCEL_DELIVERY");
+  assert.equal(report.zones[0].corridorPricing.totalRateRecords, 3);
+  assert.equal(report.zones[0].corridorPricing.draftRateRecords, 1);
+  assert.equal(report.zones[0].corridorPricing.publishedEffectiveRateRecords, 1);
+  assert.equal(report.zones[0].corridorPricing.corridorsWithEffectivePricing, 1);
+  assert.equal(report.zones[0].corridorPricing.corridorsWithEffectiveAvailability, 1);
+  assert.equal(report.zones[0].corridorPricing.availableCorridorsWithoutEffectivePricing, 0);
+  assert.equal(report.summary.corridorsWithEffectivePricing, 1);
+  assert.equal(report.zones[0].zoneActivationReady, true);
+});
