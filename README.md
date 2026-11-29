@@ -49,6 +49,7 @@ Logistic Hub is a Nigeria-focused logistics platform for coordinating local parc
 The platform coordinates the shipment lifecycle: booking, route and capacity checks, quotation, customer acceptance, payment verification, dispatch, custody transfers, delivery confirmation and financial reconciliation. It is designed to expand across Nigerian states through configurable geography, partner agreements and service coverage rather than one-off code changes.
 
 ## Administration implementation
+- **ADM-10I — Hub activation boundary revalidation:** [current service-zone boundary enforcement and regression coverage](./docs/ADM-10I-hub-activation-boundary-revalidation.md).
 
 - [ADM-01 Admin Authorization Foundation](docs/ADM-01-admin-authorization-foundation.md) — source-backed design for ADMIN permission bundles, separate PLATFORM_OWNER governance, authorization freshness, bootstrap/transfer/recovery, route cutover and adversarial test gates. Design only; runtime authorization is not yet changed.
 
