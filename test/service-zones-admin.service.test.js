@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServiceZonesAdminService } from "../src/modules/geography/service-zones.admin.service.js";
+import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 
 const now = new Date("2026-10-31T12:00:00.000Z");
 const square = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
@@ -24,6 +25,7 @@ function fixture({
     state: { id: "state-1", isActive: true, country: { id: "country-1", isActive: true } },
     availability,
   };
+  const canonicalStates = [{ id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", country: { code: "NG" }, lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }] }];
   let updatedZone = null;
   let upsertedAvailability = null;
   const auditEvents = [];
@@ -47,6 +49,7 @@ function fixture({
     administrativeBoundaryDataset: { findFirst: async () => verifiedDataset ? ({
       id: "verified-dataset", sourceVersion: "grid3-test-v1", verificationStatus: "VERIFIED",
       verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
+      verificationCanonicalSnapshotDigest: nigeriaCanonicalGeographySnapshotDigest({ canonicalStates }),
     }) : null },
     administrativeBoundaryFeature: { findMany: async ({ where }) => [
       { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalLgaBoundary },
@@ -58,7 +61,7 @@ function fixture({
     administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [
       { id: "lga-map", datasetId: where.datasetId, featureId: "lga-feature", stateId: "state-1", lgaId: "lga-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
     ] },
-    state: { findMany: async () => [{ id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", isActive: true, country: { code: "NG" }, lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }] }] },
+    state: { findMany: async () => canonicalStates.map(state => ({ ...state, isActive: true })) },
     operationalAuditEvent: { create: async ({ data }) => { auditEvents.push(data); return { id: "audit-1", ...data }; } },
   };
   const prismaClient = {
