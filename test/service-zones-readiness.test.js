@@ -68,6 +68,7 @@ function serviceFor(zones, globalPricingRules = [], canonicalLgaBoundary = {"typ
       administrativeBoundaryDataset: { findFirst: async () => ({
         id: "verified-dataset", sourceVersion: "grid3-test-v1", verificationStatus: "VERIFIED",
         verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
+        verificationCanonicalSnapshotDigest: "6ce8617835b725c7bca8284738858adb1895576c7aee5b32f4c02bda49687051",
       }) },
       administrativeBoundaryFeature: { findMany: async ({ where }) => [
         { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalLgaBoundary },
