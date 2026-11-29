@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 import {
   prepareNigeriaAdministrativeBoundaries,
   resolveNigeriaAdministrativePoint,
@@ -15,11 +16,17 @@ const polygon = (west, south, east, north) => ({
 
 function fixture(overrides = {}) {
   const { dataset: datasetOverrides, ...otherOverrides } = overrides;
+  const canonicalStates = [{
+    id: "canonical-state-1", countryId: "country-ng", country: { code: "NG" },
+    code: "NG-XX", name: "Example State",
+    lgas: [{ id: "canonical-lga-1", stateId: "canonical-state-1", code: "NG001001", name: "Example LGA" }],
+  }];
   const dataset = {
     id: "dataset-1",
     sourceVersion: "grid3-v1",
     verificationStatus: "VERIFIED",
     verificationReportSha256: "a".repeat(64),
+    verificationCanonicalSnapshotDigest: nigeriaCanonicalGeographySnapshotDigest({ canonicalStates }),
     verifiedAt: new Date("2026-11-21T00:00:00.000Z"),
     ...datasetOverrides,
   };
@@ -45,6 +52,7 @@ function fixture(overrides = {}) {
   }];
   return {
     dataset, features, stateMappings, lgaMappings,
+    canonicalStates,
     expectedCanonicalSnapshotKey: "canonical-v1",
     ...otherOverrides,
   };
@@ -62,6 +70,17 @@ test("resolves coordinates to canonical State and LGA identities", () => {
   assert.equal(result.status, "resolved");
   assert.equal(result.stateId, "canonical-state-1");
   assert.equal(result.lgaId, "canonical-lga-1");
+});
+
+test("refuses a dataset when canonical geography changed after attestation", () => {
+  const input = fixture();
+  input.canonicalStates[0].name = "Renamed State";
+  assert.equal(prepareNigeriaAdministrativeBoundaries(input).reason, "CANONICAL_GEOGRAPHY_SNAPSHOT_STALE");
+});
+
+test("refuses legacy verified datasets without a canonical snapshot digest", () => {
+  const input = fixture({ dataset: { verificationCanonicalSnapshotDigest: null } });
+  assert.equal(prepareNigeriaAdministrativeBoundaries(input).reason, "CANONICAL_GEOGRAPHY_SNAPSHOT_STALE");
 });
 
 test("refuses pending or stale identity mappings", () => {
