@@ -87,7 +87,7 @@ export function createNigeriaBoundaryAttestationService({ prismaClient = default
     },
 
     async attest({ actorUserId, reportSha256 }) {
-      const sourceRelease = await loadSourceRelease();
+      const sourceRelease = await sourceReleaseLoader();
       const current = await readReportContext(prismaClient, sourceRelease);
       if (reportSha256 !== current.reportSha256) {
         throw conflict("ATTESTATION_REPORT_STALE", "The supplied report digest does not match the current dataset, mapping and canonical geography snapshot. Reload and review the report.");
