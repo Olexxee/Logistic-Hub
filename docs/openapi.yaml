@@ -4499,7 +4499,7 @@ paths:
                         type: object
                         required: [status, packageCount, reason, assessedAt]
                         properties:
-                          status: { type: string, enum: [REQUIRES_MEASUREMENT, REQUIRES_OPERATIONAL_PRICING, NO_COVERAGE, PRICING_AMBIGUOUS, SERVICE_UNAVAILABLE] }
+                          status: { type: string, enum: [REQUIRES_MEASUREMENT, REQUIRES_OPERATIONAL_PRICING, NO_COVERAGE, PRICING_AMBIGUOUS, SERVICE_UNAVAILABLE, UNAVAILABLE] }
                           routeMode: { type: [string, 'null'] }
                           packageCount: { type: integer, minimum: 1 }
                           reason: { type: string }
