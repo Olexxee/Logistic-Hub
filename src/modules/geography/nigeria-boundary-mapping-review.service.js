@@ -35,7 +35,8 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
   return {
     async review({ actorUserId, level, input }) {
       if (!["STATE", "LGA"].includes(level)) throw badRequest("MAPPING_LEVEL_INVALID", "Mapping level must be STATE or LGA.");
-      return serializable(prismaClient, async tx => {
+      try {
+        return await serializable(prismaClient, async tx => {
         const actor = await tx.user.findUnique({ where: { id: actorUserId }, select: { id: true, role: true, status: true } });
         if (!actor || actor.role !== "ADMIN" || actor.status !== "ACTIVE") {
           throw Object.assign(new Error("An active administrator is required to review administrative identity mappings."), { statusCode: 403, code: "ADMIN_REVIEWER_REQUIRED" });
@@ -254,7 +255,13 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           canonicalSnapshotKey,
           datasetVerificationRevision: dataset.verificationRevision + 1,
         };
-      });
+        });
+      } catch (error) {
+        if (error?.code === "P2002") {
+          throw conflict("MAPPING_UNIQUENESS_CONFLICT", "Another review assigned this source feature or canonical target concurrently. Reload the mapping report.");
+        }
+        throw error;
+      }
     },
   };
 }
