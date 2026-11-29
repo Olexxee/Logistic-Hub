@@ -4895,7 +4895,8 @@ paths:
         '401': { description: Authentication required. }
         '403': { description: Administrator access required. }
         '404': { description: Partner not found. }
-        '409': { description: Membership target is ineligible, including a global platform administrator account. }
+        '409':
+          $ref: '#/components/responses/Conflict'
   /admin/transport-partners/{partnerId}/members/{memberId}:
     patch:
       tags: [Partner execution, Admin]
@@ -4931,7 +4932,8 @@ paths:
         '401': { description: Authentication required. }
         '403': { description: Administrator access required. }
         '404': { description: Membership not found. }
-        '409': { description: Membership target is ineligible, including a global platform administrator account; a conflicting administrator membership may only be deactivated. }
+        '409':
+          $ref: '#/components/responses/Conflict'
   /admin/delivery-legs/{legId}/request-matching:
     post:
       tags: [Dispatch, Admin]
