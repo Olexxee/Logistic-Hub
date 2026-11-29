@@ -109,7 +109,7 @@ function createSharedTx({ rates = createRates(), pricingRules = [{
       id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
       sourceVersion: "2026.06", verificationStatus: "VERIFIED",
       verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a"
-      verificationCanonicalSnapshotDigest: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",.repeat(64),
+      verificationCanonicalSnapshotDigest: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     }) },
     administrativeBoundaryFeature: { findMany: async ({ where }) => [
       { id: "state-a-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-A",
