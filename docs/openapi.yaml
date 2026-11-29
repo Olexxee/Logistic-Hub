@@ -11640,7 +11640,11 @@ components:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '503': { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The pinned source release is unavailable or fails integrity validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /geography/admin/boundary-datasets/nigeria/attest:
     post:
       tags: [Geography administration]
@@ -16504,7 +16508,11 @@ components:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
-        '503': { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The pinned source release is unavailable or fails integrity validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /health/live:
     get:
       tags: [Health]
