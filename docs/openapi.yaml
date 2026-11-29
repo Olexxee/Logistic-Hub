@@ -7407,7 +7407,7 @@ paths:
       tags: [Service zones]
       operationId: listAdminRoutePricingZoneOptions
       summary: List service zones eligible for direct-route tariff setup
-      description: Returns Nigeria service zones for admin route-pricing selectors. Valid inactive zones can be used for draft tariffs only; route availability requires active zones with effective parcel-delivery availability.
+      description: Returns Nigeria service zones for admin route-pricing selectors. Parcel zones must be wholly contained by their mapped canonical State or LGA boundary. Valid inactive zones can be used for draft tariffs only; route availability requires active zones with effective parcel-delivery availability.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -7438,6 +7438,8 @@ paths:
                             state: { type: object, additionalProperties: true }
                             geographyActive: { type: boolean }
                             boundary: { type: object, additionalProperties: true }
+                            canonicalAdministrativeContainment: { type: object, additionalProperties: true }
+                            canonicalLgaContainment: { type: object, additionalProperties: true }
                             parcelAvailabilityEffective: { type: boolean }
                             draftEligible: { type: boolean }
                             routeAvailabilityEligible: { type: boolean }
@@ -7448,7 +7450,7 @@ paths:
       tags: [Service zones]
       operationId: getServiceZoneReadinessAdmin
       summary: Audit service-zone readiness and active boundary overlaps
-      description: Reports booking blockers for each zone, configured driver-coverage counts, and active zone boundary overlaps. An overlap is blocking for the requested service only when both zones currently have effective availability.
+      description: Reports booking blockers for each zone, canonical administrative containment, configured driver-coverage counts, and active zone boundary overlaps. For parcel zones, State-wide boundaries are checked against canonical State geometry and LGA-specific boundaries against canonical LGA geometry. An overlap is blocking for the requested service only when both zones currently have effective availability. This assessment does not activate a zone.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -7487,7 +7489,7 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, code, name, isActive, geographyActive, boundary, availability, pricingConfigured, enabledDriverCoverageCount, bookingReady, zoneActivationReady, corridorPricingRequired, corridorPricingConfigured, dispatchCoverageConfigured, blockers]
+                          required: [id, code, name, isActive, geographyActive, boundary, canonicalAdministrativeContainment, canonicalLgaContainment, availability, pricingConfigured, enabledDriverCoverageCount, bookingReady, zoneActivationReady, corridorPricingRequired, corridorPricingConfigured, dispatchCoverageConfigured, blockers]
                           properties:
                             id: { type: string }
                             code: { type: string }
@@ -7500,6 +7502,8 @@ paths:
                               properties:
                                 status: { type: string, enum: [MISSING, INVALID, VALID] }
                                 issues: { type: array, items: { type: string } }
+                            canonicalAdministrativeContainment: { type: object, additionalProperties: true }
+                            canonicalLgaContainment: { type: object, additionalProperties: true }
                             availability: { type: [object, 'null'], additionalProperties: true }
                             pricingConfigured: { type: boolean }
                             enabledDriverCoverageCount: { type: integer, minimum: 0 }
@@ -7729,6 +7733,7 @@ paths:
       tags: [Service zones]
       operationId: setServiceZoneActive
       summary: Activate or deactivate a service zone
+      description: An authenticated ADMIN explicitly activates or deactivates the zone. Activation revalidates all enabled services, canonical parcel-zone containment, availability, pricing prerequisites and overlaps inside a Serializable transaction, then records the status change and readiness snapshot in the operational audit log. No second-person approval is required.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
