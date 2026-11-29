@@ -4488,8 +4488,13 @@ paths:
                   success: { const: true }
                   data:
                     type: object
-                    required: [assessment, quote]
+                    required: [assessment, assessmentGroupId, options, quote]
                     properties:
+                      assessmentGroupId: { type: string }
+                      options:
+                        type: array
+                        description: Empty when the latest assessment cannot produce a selectable quote.
+                        items: { $ref: '#/components/schemas/ShipmentQuoteResource' }
                       assessment:
                         type: object
                         required: [status, packageCount, reason, assessedAt]
