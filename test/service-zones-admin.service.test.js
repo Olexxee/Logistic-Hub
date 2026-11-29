@@ -221,7 +221,7 @@ test("state-wide parcel activation rejects a boundary protruding outside its can
   });
   await assert.rejects(
     f.service.setActive("zone-1", true, "admin-1"),
-    { code: "SERVICE_ZONE_BOUNDARY_OUTSIDE_CANONICAL_STATE", statusCode: 409 },
+    { code: "SERVICE_ZONE_STATE_BOUNDARY_OUTSIDE_CANONICAL", statusCode: 409 },
   );
   assert.equal(f.updateCalls, 0);
   assert.equal(f.auditEvents.length, 0);
@@ -341,6 +341,9 @@ test("admin route pricing options expose valid inactive zones for draft setup on
   assert.equal(zone.draftEligible, true);
   assert.equal(zone.routeAvailabilityEligible, false);
   assert.equal(zone.boundary.status, "VALID");
+  assert.equal(zone.canonicalAdministrativeContainment.status, "NOT_ASSESSED");
+  assert.equal(zone.draftEligible, true);
+  assert.equal(zone.routeAvailabilityEligible, false);
   assert.equal(zone.isActive, false);
   assert.equal(zone.parcelAvailabilityEffective, false);
 });
