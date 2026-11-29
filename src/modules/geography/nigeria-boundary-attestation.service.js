@@ -72,11 +72,11 @@ async function serializable(client, callback) {
   }
 }
 
-export function createNigeriaBoundaryAttestationService({ prismaClient = defaultPrisma } = {}) {
+export function createNigeriaBoundaryAttestationService({ prismaClient = defaultPrisma, sourceReleaseLoader = loadSourceRelease } = {}) {
   if (!prismaClient) throw new TypeError("A Prisma client is required.");
   return {
     async getReport() {
-      const sourceRelease = await loadSourceRelease();
+      const sourceRelease = await sourceReleaseLoader();
       const context = await readReportContext(prismaClient, sourceRelease);
       return {
         report: context.report,
