@@ -99,6 +99,7 @@ async function serializable(prismaClient, work) {
 function customerQuoteAssessmentView(assessment) {
   if (!assessment || typeof assessment !== "object") return null;
   return {
+    ...(assessment.assessmentGroupId ? { assessmentGroupId: assessment.assessmentGroupId } : {}),
     status: assessment.status === "DECLARED" ? "QUOTED" : assessment.status,
     ...(assessment.source ? { source: assessment.source } : {}),
     ...(assessment.routeMode ? { routeMode: assessment.routeMode } : {}),
@@ -132,8 +133,8 @@ function customerDeliveryPlanView(plan) {
   };
 }
 
-async function persistLatestCustomerAssessment(tx, booking, userId, assessment, now) {
-  const latestQuoteAssessment = customerQuoteAssessmentView(assessment);
+async function persistLatestCustomerAssessment(tx, booking, userId, assessment, now, assessmentGroupId) {
+  const latestQuoteAssessment = customerQuoteAssessmentView({ ...assessment, assessmentGroupId });
   const currentSnapshot = booking.pricingSnapshot && typeof booking.pricingSnapshot === "object" && !Array.isArray(booking.pricingSnapshot)
     ? booking.pricingSnapshot
     : {};
@@ -216,7 +217,7 @@ export function createCustomerShipmentQuotesService({
               assessedAt: operational.assessedAt,
               handling: operational.handling,
             };
-            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, unavailableAssessment, now);
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, unavailableAssessment, now, assessmentGroupId);
             if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
             return { assessment: unavailableAssessment, quote: null };
           }
@@ -262,7 +263,7 @@ export function createCustomerShipmentQuotesService({
           assessment = { ...result.assessment, routeMode: route.routeMode };
           if (result.status !== "QUOTED") {
             assessment = { ...assessment, status: result.status };
-            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now, assessmentGroupId);
             if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
             return { assessment, quote: null };
           }
@@ -305,7 +306,7 @@ export function createCustomerShipmentQuotesService({
               routeSnapshot,
               assessedAt: now.toISOString(),
             };
-            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now, assessmentGroupId);
             if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
             return { assessment, quote: null };
           }
@@ -354,12 +355,12 @@ export function createCustomerShipmentQuotesService({
             routeSnapshot,
             assessedAt: now.toISOString(),
           };
-          const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+          const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now, assessmentGroupId);
           if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
           return { assessment, assessmentGroupId, options: [], quote: null };
         }
 
-        const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now);
+        const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now, assessmentGroupId);
         if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
 
         const previous = await tx.shipmentQuote.findFirst({
@@ -438,9 +439,17 @@ export function createCustomerShipmentQuotesService({
       const quotes = await prismaClient.shipmentQuote.findMany({ where: { parcelBookingId: bookingId }, orderBy: { version: "desc" } });
       const persistedAssessment = booking.pricingSnapshot?.latestQuoteAssessment;
       const quoteAssessment = quotes[0]?.inputSnapshot?.assessmentSnapshot;
+      const latestAssessment = customerQuoteAssessmentView(persistedAssessment ?? quoteAssessment);
+      const currentAssessmentGroupId = latestAssessment?.assessmentGroupId ?? quotes[0]?.assessmentGroupId ?? null;
+      const currentGroupQuotes = currentAssessmentGroupId
+        ? quotes.filter(quote => quote.assessmentGroupId === currentAssessmentGroupId)
+        : quotes.slice(0, 1);
+      const currentOptions = currentGroupQuotes.map(customerQuoteView);
       return {
         items: quotes.map(customerQuoteView),
-        latestAssessment: customerQuoteAssessmentView(persistedAssessment ?? quoteAssessment),
+        currentAssessmentGroupId,
+        currentOptions,
+        latestAssessment,
       };
     },
     async rejectQuote({ bookingId, quoteId, userId }) {
