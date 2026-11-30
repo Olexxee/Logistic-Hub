@@ -20,7 +20,7 @@ This is not a waiver of geometry validation, point-in-polygon uniqueness, parent
 
 Both LGA candidates are `P2_MODERATE_IOU_EXACT_NAME`, have exact normalized-name counterparts, and have no reciprocal different-name conflict. They are not legal boundary certifications. Their IoU values are retained in the provisional crosswalk and mapping evidence.
 
-No other Osun LGA is operationally resolvable through the provisional path. No other Nigerian State is operationally resolvable through the provisional path. The remaining 35 States and 28 other Osun LGAs are deliberately outside this launch scope.
+No other Osun LGA is operationally resolvable through the provisional path. No other Nigerian State is operationally resolvable through the provisional path. The remaining 36 State/FCT administrative units and 28 other Osun LGAs are deliberately outside this launch scope.
 
 ## Runtime controls
 
