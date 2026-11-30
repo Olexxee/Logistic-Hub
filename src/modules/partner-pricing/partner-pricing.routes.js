@@ -224,6 +224,18 @@ export function createPartnerPricingRouter({
             partnerRateId: rate?.id ?? null, partnerRateCardVersion: rate?.rateCard.version ?? null,
             partnerAgreementId, partnerId,
             manualQuoteReason: rate ? null : input.reason,
+            partnerRateSnapshot: rate ? {
+              rateId: rate.id,
+              rateCardId: rate.rateCardId,
+              rateCardVersion: rate.rateCard.version,
+              partnerAgreementId: rate.rateCard.agreementId,
+              partnerId: rate.rateCard.agreement.partnerId,
+              parcelCategory: rate.parcelCategory,
+              minWeightGrams: rate.minWeightGrams,
+              maxWeightGrams: rate.maxWeightGrams,
+              transportChargeMinor: rate.transportChargeMinor.toString(),
+              estimatedTransitMinutes: rate.estimatedTransitMinutes,
+            } : null,
           },
           expiresAt: new Date(now.getTime() + input.expiresInMinutes * 60_000),
         } });
