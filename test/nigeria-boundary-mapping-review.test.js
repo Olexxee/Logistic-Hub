@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { nigeriaBoundaryMappingReviewSchema } from "../src/modules/geography/nigeria-boundary-mapping-review.validator.js";
 import { createNigeriaBoundaryMappingReviewService } from "../src/modules/geography/nigeria-boundary-mapping-review.service.js";
+import { NIGERIA_CANONICAL_SNAPSHOT_DIGEST } from "../src/modules/geography/nigeria-canonical-snapshot-contract.js";
+
+const digestCanonicalSnapshot = () => NIGERIA_CANONICAL_SNAPSHOT_DIGEST;
 
 const baseInput = {
   datasetId: "dataset-1",
@@ -48,7 +51,7 @@ test("requires an active ADMIN reviewer before reading or mutating mapping recor
   const prismaClient = {
     $transaction: async callback => callback(tx),
   };
-  const service = createNigeriaBoundaryMappingReviewService({ prismaClient });
+  const service = createNigeriaBoundaryMappingReviewService({ prismaClient, digestCanonicalSnapshot });
   await assert.rejects(
     service.review({ actorUserId: "reviewer-1", level: "STATE", input: baseInput }),
     error => error.code === "ADMIN_REVIEWER_REQUIRED" && error.statusCode === 403,
@@ -184,7 +187,7 @@ test("rejects canonical State targets outside Nigeria", async () => {
       findUnique: async () => ({ id: "state-foreign", name: "Foreign State", country: { code: "US" } }),
     },
   };
-  const service = createNigeriaBoundaryMappingReviewService({ prismaClient: { $transaction: async callback => callback(tx) } });
+  const service = createNigeriaBoundaryMappingReviewService({ prismaClient: { $transaction: async callback => callback(tx) }, digestCanonicalSnapshot });
   await assert.rejects(
     service.review({ actorUserId: "admin-1", level: "STATE", input: baseInput }),
     error => error.code === "CANONICAL_STATE_OUTSIDE_NIGERIA" && error.statusCode === 409,
