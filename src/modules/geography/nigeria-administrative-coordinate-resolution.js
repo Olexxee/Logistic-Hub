@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { nigeriaCanonicalGeographySnapshotDigest } from "./nigeria-boundary-attestation.js";
 import {
   classifyPointInValidatedServiceZoneBoundary,
@@ -10,6 +11,12 @@ export const NIGERIA_PROVISIONAL_CROSSWALK_SHA256 = "3623be28514832b80d81a040841
 export const NIGERIA_PROVISIONAL_SOURCE_VERSION = "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4-e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9";
 const PROVISIONAL_MAPPING_METHOD = "PROVISIONAL_CROSSWALK_V1";
 const PROVISIONAL_STATE_CODE_ALLOWLIST = new Set(["NG-OS"]);
+const sha256 = value => createHash("sha256").update(value).digest("hex");
+const stableStringify = value => {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
 
 function invalid(status, reason) {
   return { status, reason };
@@ -137,7 +144,8 @@ function prepareProvisionalScopedSnapshot({
         stateMapping.canonicalSnapshotKey !== expectedCanonicalSnapshotKey ||
         stateMapping.evidence?.crosswalkSha256 !== scope.crosswalkSha256 ||
         stateMapping.evidence?.provisionalOperationalUse !== true ||
-        !validateServiceZoneBoundary(stateFeature.geometry).valid) {
+        !validateServiceZoneBoundary(stateFeature.geometry).valid ||
+        sha256(stableStringify(stateFeature.geometry)) !== stateFeature.geometrySha256) {
       return invalid("provisional-state-mapping-invalid", "PROVISIONAL_STATE_MAPPING_EVIDENCE_INVALID");
     }
     if (usedStateFeatures.has(stateFeature.id)) return invalid("provisional-state-mapping-invalid", "PROVISIONAL_STATE_FEATURE_REUSED");
@@ -165,7 +173,8 @@ function prepareProvisionalScopedSnapshot({
           mapping.evidence?.provisionalOperationalUse !== true ||
           usedLgaFeatures.has(feature.id) || usedCanonicalLgas.has(mapping.lgaId) ||
           feature.validationStatus !== "STRUCTURE_VALIDATED" ||
-          !validateServiceZoneBoundary(feature.geometry).valid) {
+          !validateServiceZoneBoundary(feature.geometry).valid ||
+          sha256(stableStringify(feature.geometry)) !== feature.geometrySha256) {
         return invalid("provisional-lga-mapping-invalid", "PROVISIONAL_LGA_MAPPING_EVIDENCE_INVALID");
       }
       usedLgaFeatures.add(feature.id);
