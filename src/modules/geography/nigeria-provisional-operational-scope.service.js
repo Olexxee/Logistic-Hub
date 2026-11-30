@@ -67,7 +67,7 @@ async function serializable(prisma, callback) {
   }
 }
 
-export function createNigeriaProvisionalOperationalScopeService({ prismaClient }) {
+export function createNigeriaProvisionalOperationalScopeService({ prismaClient, digestCanonicalSnapshot = nigeriaCanonicalGeographySnapshotDigest }) {
   if (!prismaClient) throw new TypeError("A Prisma client is required.");
   return {
     async enable({ actorUserId, stateCode, crosswalkSha256, reason }) {
@@ -99,7 +99,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
           include: { country: { select: { code: true } }, lgas: true },
           orderBy: { id: "asc" },
         });
-        const canonicalSnapshotDigest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+        const canonicalSnapshotDigest = digestCanonicalSnapshot({ canonicalStates });
         const canonicalState = canonicalStates.find(state => state.code === stateCode);
         if (!canonicalState || canonicalState.country?.code !== "NG") {
           throw conflict("CANONICAL_OSUN_STATE_NOT_FOUND", "The canonical Osun State record is missing.");
@@ -326,7 +326,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
           });
           const snapshot = verifyNigeriaCanonicalSnapshotContract({
             canonicalStates,
-            digestSnapshot: nigeriaCanonicalGeographySnapshotDigest,
+            digestSnapshot: digestCanonicalSnapshot,
           });
           const canonicalState = canonicalStates.find(state => state.code === stateCode);
           if (!canonicalState || canonicalState.country?.code !== "NG") {
