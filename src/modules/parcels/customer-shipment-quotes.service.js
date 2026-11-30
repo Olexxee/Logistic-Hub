@@ -602,7 +602,11 @@ export function createCustomerShipmentQuotesService({
             || snapshot?.rateCardVersion !== rate.rateCard.version
             || snapshot?.partnerAgreementId !== agreement.id
             || snapshot?.partnerId !== agreement.partnerId
+            || snapshot?.parcelCategory !== rate.parcelCategory
+            || snapshot?.minWeightGrams !== rate.minWeightGrams
+            || snapshot?.maxWeightGrams !== rate.maxWeightGrams
             || snapshot?.transportChargeMinor !== rate.transportChargeMinor.toString()
+            || snapshot?.estimatedTransitMinutes !== rate.estimatedTransitMinutes
             || quote.transportChargeMinor !== rate.transportChargeMinor) {
             return conflict("PARTNER_RATE_CHANGED", "The selected partner rate, card, agreement or package eligibility changed after this quote was issued. Request a fresh quote.");
           }
@@ -637,7 +641,12 @@ export function createCustomerShipmentQuotesService({
             || snapshot.partnerId !== manualAgreement.partnerId
             || typeof snapshot.manualQuoteReason !== "string"
             || !snapshot.manualQuoteReason.trim()
-            || snapshot.manualQuoteReason !== quote.chargeBreakdown?.manualQuoteReason) {
+            || snapshot.manualQuoteReason !== quote.chargeBreakdown?.manualQuoteReason
+            || quote.chargeBreakdown?.transportChargeMinor !== quote.transportChargeMinor.toString()
+            || quote.chargeBreakdown?.platformChargeMinor !== quote.platformChargeMinor.toString()
+            || quote.totalCustomerChargeMinor !== quote.transportChargeMinor + quote.collectionChargeMinor
+              + quote.hubHandlingChargeMinor + quote.destinationDeliveryChargeMinor
+              + quote.platformChargeMinor + quote.otherChargesMinor) {
             return conflict("PARTNER_AGREEMENT_CHANGED", "The approved partner agreement or manual quote authorization changed after this quote was issued. Request a fresh quote.");
           }
           packageRateSnapshot = {
