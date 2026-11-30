@@ -93,7 +93,7 @@ test("Osun provisional scope rejects incomplete source-feature coverage", async 
   input.features.pop();
   const prepared = prepareOsunProvisionalAdministrativeBoundaries(input);
   assert.equal(prepared.status, "unavailable");
-  assert.equal(prepared.reason, "OSUN_SOURCE_LGA_FEATURE_NOT_UNIQUE_OR_VALID");
+  assert.equal(prepared.reason, "OSUN_SOURCE_LGA_FEATURE_COUNT_MISMATCH");
 });
 
 test("Osun provisional scope rejects canonical targets outside Osun", async () => {
