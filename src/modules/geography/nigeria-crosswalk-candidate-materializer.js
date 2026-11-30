@@ -350,8 +350,11 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
   const exactLgaSpatial = new Map((lgaAudit.exactNamePairRows ?? []).map(row =>
     [key(normalizeAdministrativeLabel(row.grid3_state ?? row.state), normalizeAdministrativeLabel(row.grid3_lga ?? row.name)), row]));
   const highestOverlapRows = lgaAudit.highestOverlapCandidateRows ?? [];
+  const highestOverlapRowsOcha = lgaAudit.highestOverlapCandidateRowsOcha ?? highestOverlapRows;
   const highestOverlapByGrid3Code = new Map(highestOverlapRows.map(row =>
     [String(row.grid3_lgacode), row]));
+  const highestOverlapByOchaCode = new Map(highestOverlapRowsOcha.map(row =>
+    [String(row.ocha_pcode), row]));
   const reciprocalRows = lgaAudit.reciprocalDifferentNamePairs ?? [];
   const reciprocalByGrid3Code = new Map();
   const reciprocalByOchaCode = new Map();
@@ -455,7 +458,7 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
     }));
   }
   for (const row of unmatchedOchaLgas) {
-    const diagnostic = highestOverlapRows.find(item => String(item.ocha_pcode) === row.identity.code);
+    const diagnostic = highestOverlapByOchaCode.get(row.identity.code);
     entries.push(makeUnmatchedEntry({
       level: "LGA",
       row,
