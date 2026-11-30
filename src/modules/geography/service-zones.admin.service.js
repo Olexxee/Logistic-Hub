@@ -107,7 +107,7 @@ function canonicalAdministrativeContainment(zone, prepared) {
   const contained = serviceZoneBoundaryContainsValidated(canonicalFeature.geometry, zone.boundaryGeoJson);
   return {
     valid: contained,
-    status: contained ? "VALID" : `OUTSIDE_CANONICAL_${level}`,
+    status: contained ? (prepared.trustLevel === "PROVISIONAL" ? "VALID_PROVISIONAL" : "VALID") : `OUTSIDE_CANONICAL_${level}`,
     reason: contained ? null : (isLgaSpecific
       ? "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL"
       : "SERVICE_ZONE_STATE_BOUNDARY_OUTSIDE_CANONICAL"),
