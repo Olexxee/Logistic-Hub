@@ -32,7 +32,7 @@ The OSGOF evidence request remains open. Its eventual response is reconciled as 
 An active ADMIN calls:
 
 ```http
-POST /api/v1/admin/geography/boundary-datasets/nigeria/provisional-operational-scopes
+POST /api/v1/geography/admin/boundary-datasets/nigeria/provisional-operational-scopes
 Content-Type: application/json
 ```
 
