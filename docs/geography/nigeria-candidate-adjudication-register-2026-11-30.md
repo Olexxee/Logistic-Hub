@@ -17,6 +17,7 @@ The initial join left 44 OSGOF features unmatched because their parent State str
 
 - 42 of the 44 have unique normalized-name candidates after State alias normalization.
 - 2 require spatial-only review: `Nasarawa` and `Nasarawa-Eggon`.
+- One of the 42 name matches, Keffi, has IoU 0.4846 and is elevated to P1 geometry review despite its name match.
 - The corrected OSGOF candidate set has 774 distinct OCHA comparison codes, with no duplicate target codes in this pass.
 
 This fixes a search constraint; it does not prove identity or approve the crosswalk.
@@ -45,7 +46,7 @@ GRID3 has 774 distinct candidate OCHA comparison codes in this pass, but uniquen
 1. P0: 73 GRID3 reciprocal different-name leads.
 2. P0: 16 OSGOF spatial-only candidates.
 3. P0/P1: 2 OSGOF State-alias spatial-only candidates.
-4. P1: 35 GRID3 low-IoU exact-name cases.
+4. P1: 35 GRID3 low-IoU exact-name cases plus the OSGOF Keffi alias/name match (IoU 0.4846).
 5. P2: remaining name-and-geometry cases and OSGOF lineage review.
 6. Separate priority cluster: Osun, where both source datasets partition their own State polygons but cross-source LGA allocations differ materially.
 
