@@ -111,3 +111,11 @@ test("Osun provisional scope rejects an altered manifest integrity record", asyn
   assert.equal(prepared.status, "unavailable");
   assert.equal(prepared.reason, "OSUN_PROVISIONAL_CROSSWALK_INTEGRITY_INVALID");
 });
+
+test("Osun provisional scope rejects altered crosswalk bytes even with an unchanged manifest", async () => {
+  const input = await fixture();
+  input.artifacts.csv = input.artifacts.csv.replace("Osogbo", "Altered");
+  const prepared = prepareOsunProvisionalAdministrativeBoundaries(input);
+  assert.equal(prepared.status, "unavailable");
+  assert.equal(prepared.reason, "OSUN_PROVISIONAL_CROSSWALK_CSV_HASH_MISMATCH");
+});
