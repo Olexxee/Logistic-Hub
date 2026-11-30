@@ -57,7 +57,7 @@ function serializeCached(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-export function createIntegrationQuoteService({ prismaClient, clock = () => new Date() }) {
+export function createIntegrationQuoteService({ prismaClient, clock = () => new Date(), resolveServiceZones = resolveParcelServiceZonesByCoordinates }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
   async function replayOrConflict(tx, clientId, operation, key, payloadHash) {
@@ -302,7 +302,7 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           const replay = await replayOrConflict(tx, client.id, operation, idempotencyKey, payloadHash);
           if (replay) return replay;
           const agreement = await activeAgreement(tx, client.id, input.billingAgreementReference, now);
-          const resolvedZones = await resolveParcelServiceZonesByCoordinates(tx, {
+          const resolvedZones = await resolveServiceZones(tx, {
             pickup: input.pickup,
             destination: input.destination,
             pickupZoneHint: input.pickupServiceZoneId,
