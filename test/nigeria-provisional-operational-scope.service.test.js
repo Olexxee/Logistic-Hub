@@ -289,7 +289,7 @@ async function reviewedFixture({ missingLga = false, duplicateTarget = false, st
   });
   if (wrongParent && lgaMappings[0]) lgaMappings[0].stateId = "other-state";
   f.setReviewedMappings(stateMapping, lgaMappings);
-  return { ...f, stateMapping, lgaMappings };
+  return { ...f, get featureFindManyArgs() { return f.featureFindManyArgs; }, stateMapping, lgaMappings };
 }
 
 test("reviewed Osun mode consumes 1 approved State and 30 approved LGAs without changing mappings", async () => {
