@@ -1,0 +1,59 @@
+name: Nigeria spatial diagnostics (isolated)
+
+on:
+  push:
+    branches:
+      - ops/nigeria-spatial-diagnostics-runner
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nigeria-spatial-diagnostics-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  spatial-diagnostics:
+    name: Read-only polygon boundary diagnostics
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout pinned repository revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Record input snapshot hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum \
+            data/reference/nigeria/manifest.json \
+            data/reference/nigeria/grid3-nigeria-states.geojson \
+            data/reference/nigeria/ocha-cod-ab/manifest.json \
+            data/reference/nigeria/ocha-cod-ab/ocha-nigeria-states.geojson \
+            data/reference/nigeria/osgof/osgof-reference-a67a3add567c5ee1ee7bc8411992b385c589d2c1d0294fe3487d8bb1bccecbe0.geojson \
+            > /tmp/nigeria-spatial-input-sha256.txt
+          cat /tmp/nigeria-spatial-input-sha256.txt
+
+      - name: Run diagnostic tests
+        run: node --test test/nigeria-polygon-boundary-diagnostics.test.js
+
+      - name: Generate read-only spatial diagnostic
+        run: node scripts/diagnose-nigeria-polygon-boundaries.js --output=/tmp/nigeria-three-source-polygon-boundary-diagnostics.json
+
+      - name: Upload diagnostic report and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: nigeria-three-source-spatial-diagnostics
+          path: |
+            /tmp/nigeria-three-source-polygon-boundary-diagnostics.json
+            /tmp/nigeria-spatial-input-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
