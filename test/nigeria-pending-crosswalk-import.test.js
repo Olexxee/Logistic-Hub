@@ -11,6 +11,13 @@ test("pending crosswalk importer parses as valid Node ESM", () => {
   assert.equal(result.status, 0, result.stderr || result.stdout);
 });
 
+
+test("import actor validation uses only roles defined by the Prisma UserRole enum", () => {
+  assert.match(source, /where: \{ id: actorUserId, role: "ADMIN", status: "ACTIVE" \}/);
+  assert.doesNotMatch(source, /PLATFORM_OWNER/);
+  assert.match(source, /mapping actor must be an active ADMIN user/i);
+});
+
 test("pending crosswalk importer cannot enable an operational scope", () => {
   assert.match(source, /reviewStatus: "PENDING"/);
   assert.match(source, /operationalUseAllowed: false/);
