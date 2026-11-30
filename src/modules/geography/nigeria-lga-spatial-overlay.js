@@ -61,7 +61,7 @@ function indexFeatures(features, side) {
     const name = String((side === "GRID3" ? p.lganame : p.adm2_name ?? p.adm2_en) ?? "").trim();
     const parentCode = String((side === "GRID3" ? p.statecode : p.adm1_pcode) ?? "").trim();
     const parentName = String((side === "GRID3" ? p.statename : p.adm1_name ?? p.adm1_en) ?? "").trim();
-    if (!id || !code || !name || !parentCode || !parentName) throw new Error(side + ": incomplete LGA identity at " + index);
+    if (!id || !code || !name || !parentCode || !parentName) throw new Error(side + ": incomplete LGA identity at " + index + " (id=" + Boolean(id) + ", code=" + Boolean(code) + ", name=" + Boolean(name) + ", parentCode=" + Boolean(parentCode) + ", parentName=" + Boolean(parentName) + "; availableProperties=" + Object.keys(p).sort().join(",") + ").");
     if (seen.has(code)) throw new Error(side + ": duplicate LGA code " + code);
     seen.add(code);
     const geometry = geometryPolygons(feature.geometry, side + " " + code);
