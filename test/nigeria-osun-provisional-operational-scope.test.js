@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   loadOsunProvisionalCrosswalkArtifacts,
   OSUN_PROVISIONAL_SCOPE,
@@ -10,6 +11,12 @@ const polygon = {
   type: "Polygon",
   coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]],
 };
+const stable = value => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+const geometrySha256 = createHash("sha256").update(stable(polygon)).digest("hex");
 
 async function fixture() {
   const artifacts = await loadOsunProvisionalCrosswalkArtifacts();
@@ -20,17 +27,26 @@ async function fixture() {
     sourceKey: OSUN_PROVISIONAL_SCOPE.sourceKey,
     sourceVersion: OSUN_PROVISIONAL_SCOPE.sourceVersion,
     verificationStatus: "PENDING",
+    license: "CC BY 4.0",
+    attribution: "GRID3 Nigeria",
+    retrievedAt: new Date("2026-11-01T00:00:00.000Z"),
+    manifest: {
+      files: {
+        states: { sha256: OSUN_PROVISIONAL_SCOPE.sourceVersion.split("-")[0] },
+        lgas: { sha256: OSUN_PROVISIONAL_SCOPE.sourceVersion.split("-")[1] },
+      },
+    },
   };
   const features = [
     {
       id: "osun-state-feature", datasetId: dataset.id, level: "STATE",
       sourceFeatureId: stateRow.source_feature_id, sourceCode: "OS",
-      validationStatus: "STRUCTURE_VALIDATED", geometry: polygon,
+      validationStatus: "STRUCTURE_VALIDATED", geometry: polygon, geometrySha256,
     },
     ...lgaRows.map((row, index) => ({
       id: `osun-lga-feature-${index}`, datasetId: dataset.id, level: "LGA",
       sourceFeatureId: row.source_feature_id, sourceCode: row.source_code,
-      parentSourceCode: "OS", validationStatus: "STRUCTURE_VALIDATED", geometry: polygon,
+      parentSourceCode: "OS", validationStatus: "STRUCTURE_VALIDATED", geometry: polygon, geometrySha256,
     })),
   ];
   const canonicalStates = [{
@@ -41,7 +57,7 @@ async function fixture() {
       code: row.canonical_code, name: row.canonical_name,
     })),
   }];
-  return { dataset, features, canonicalStates, artifacts };
+  return { dataset, features, canonicalStates, artifacts: { ...artifacts, manifest: structuredClone(artifacts.manifest), rows: artifacts.rows } };
 }
 
 test("Osun provisional scope prepares exactly one State and 30 canonical LGA mappings", async () => {
