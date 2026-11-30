@@ -111,11 +111,11 @@ export async function createProvisionalOsunSnapshot() {
     id: "osun-map", datasetId: dataset.id, featureId: "osun-source", stateId: "osun-state",
     reviewStatus: "PENDING", canonicalSnapshotKey,
     mappingMethod: "PROVISIONAL_CROSSWALK_V1",
-    evidence: evidence({ candidateBasis: "LEGACY_NORMALIZED_STATE_NAME_MATCH" }),
+    evidence: evidence({ candidateBasis: "LEGACY_NORMALIZED_STATE_NAME_MATCH", canonicalSnapshotDigest: dataset.manifest.provisionalOperational.canonicalSnapshotDigest }),
   }];
   const lgaMappings = [
-    { id: "ife-map", datasetId: dataset.id, featureId: "ife-source", stateId: "osun-state", lgaId: "ife-central", reviewStatus: "PENDING", canonicalSnapshotKey, mappingMethod: "PROVISIONAL_CROSSWALK_V1", evidence: evidence({ spatialReviewPriority: "P2_MODERATE_IOU_EXACT_NAME", reciprocalDifferentNameLead: false }) },
-    { id: "osogbo-map", datasetId: dataset.id, featureId: "osogbo-source", stateId: "osun-state", lgaId: "osogbo", reviewStatus: "PENDING", canonicalSnapshotKey, mappingMethod: "PROVISIONAL_CROSSWALK_V1", evidence: evidence({ spatialReviewPriority: "P2_MODERATE_IOU_EXACT_NAME", reciprocalDifferentNameLead: false }) },
+    { id: "ife-map", datasetId: dataset.id, featureId: "ife-source", stateId: "osun-state", lgaId: "ife-central", reviewStatus: "PENDING", canonicalSnapshotKey, mappingMethod: "PROVISIONAL_CROSSWALK_V1", evidence: evidence({ candidateBasis: "LEGACY_NORMALIZED_PARENT_AND_LGA_NAME_MATCH", spatialReviewPriority: "P2_MODERATE_IOU_EXACT_NAME", reciprocalDifferentNameLead: false, intersectionOverUnion: 0.6550599966084658, sourceAreaCoverage: 0.7017872843549102, canonicalSnapshotDigest: dataset.manifest.provisionalOperational.canonicalSnapshotDigest }) },
+    { id: "osogbo-map", datasetId: dataset.id, featureId: "osogbo-source", stateId: "osun-state", lgaId: "osogbo", reviewStatus: "PENDING", canonicalSnapshotKey, mappingMethod: "PROVISIONAL_CROSSWALK_V1", evidence: evidence({ candidateBasis: "LEGACY_NORMALIZED_PARENT_AND_LGA_NAME_MATCH", spatialReviewPriority: "P2_MODERATE_IOU_EXACT_NAME", reciprocalDifferentNameLead: false, intersectionOverUnion: 0.5285557435665762, sourceAreaCoverage: 0.5722125743575498, canonicalSnapshotDigest: dataset.manifest.provisionalOperational.canonicalSnapshotDigest }) },
   ];
   return { dataset, features, stateMappings, lgaMappings, canonicalStates, expectedCanonicalSnapshotKey: canonicalSnapshotKey };
 }
