@@ -170,7 +170,7 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
     assert.deepEqual(acceptedReplay.json.data.routePlan.legs, []);
 
     const persistedBooking = await prisma.parcelBooking.findUnique({ where: { id: booking.id } });
-    assert.equal(persistedBooking.status, "AWAITING_PAYMENT");
+    assert.equal(persistedBooking.status, "AWAITING_PARTNER_ASSIGNMENT");
     assert.equal(persistedBooking.driverFareMinor, null);
     assert.equal(persistedBooking.customerPayableMinor, 1500n);
     const persistedEvent = await prisma.bookingEvent.findFirst({
@@ -183,7 +183,7 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
     assert.ok(acceptedEvent);
     assert.equal(acceptedEvent.actorUserId, sender.id);
     assert.equal(acceptedEvent.fromStatus, "DRAFT");
-    assert.equal(acceptedEvent.toStatus, "AWAITING_PAYMENT");
+    assert.equal(acceptedEvent.toStatus, "AWAITING_PARTNER_ASSIGNMENT");
     assert.equal(acceptedEvent.metadata.quoteId, latestQuote.id);
     assert.equal(acceptedEvent.metadata.totalCustomerChargeMinor, "1500");
   } finally {
