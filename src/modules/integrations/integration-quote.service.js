@@ -470,7 +470,7 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           }));
           const pickup = { latitude: Number(session.pickupLatitude), longitude: Number(session.pickupLongitude) };
           const destination = { latitude: Number(session.destinationLatitude), longitude: Number(session.destinationLongitude) };
-          const resolvedZones = await resolveParcelServiceZonesByCoordinates(tx, {
+          const resolvedZones = await resolveServiceZones(tx, {
             pickup, destination,
             pickupZoneHint: session.pickupServiceZoneId,
             destinationZoneHint: session.destinationServiceZoneId,
