@@ -53,6 +53,7 @@ async function fixture({ existingScope = null } = {}) {
     verificationStatus: "PENDING", verificationRevision: 0, updatedAt: new Date("2026-11-30T00:00:00.000Z"),
   };
   const writes = { stateMappings: [], lgaMappings: [], scope: null, scopeUpdate: null, audit: null, datasetUpdate: null };
+  let featureFindManyArgs = null;
   let approvedStateMapping = null;
   let approvedLgaMappings = [];
   const tx = {
@@ -65,7 +66,7 @@ async function fixture({ existingScope = null } = {}) {
       updateMany: async args => { writes.datasetUpdate = args; return { count: 1 }; },
     },
     state: { findMany: async () => [state], findFirst: async () => state },
-    administrativeBoundaryFeature: { findMany: async () => features },
+    administrativeBoundaryFeature: { findMany: async args => { featureFindManyArgs = args; return features; } },
     administrativeBoundaryStateMapping: {
       findFirst: async () => null,
       findUnique: async () => approvedStateMapping,
@@ -95,6 +96,7 @@ async function fixture({ existingScope = null } = {}) {
   return {
     service: createNigeriaProvisionalOperationalScopeService({ prismaClient, digestCanonicalSnapshot: () => NIGERIA_CANONICAL_SNAPSHOT_DIGEST }),
     writes, state, csv, tx, features, dataset,
+    get featureFindManyArgs() { return featureFindManyArgs; },
     setReviewedMappings: (stateMapping, lgaMappings) => { approvedStateMapping = stateMapping; approvedLgaMappings = lgaMappings; },
   };
 }
@@ -304,6 +306,7 @@ test("reviewed Osun mode consumes 1 approved State and 30 approved LGAs without 
   });
   assert.equal(result.status, "ENABLED");
   assert.equal(result.expectedLgaCount, 30);
+  assert.equal(f.featureFindManyArgs.select.parentSourceName, true);
   assert.equal(result.reviewedMappingsPreserved, true);
   assert.equal(result.nationalDatasetVerificationStatus, "PENDING");
   assert.equal(result.serviceZonesModified, false);
