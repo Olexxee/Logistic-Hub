@@ -361,6 +361,9 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
           const stateMapping = await tx.administrativeBoundaryStateMapping.findUnique({
             where: { datasetId_featureId: { datasetId: dataset.id, featureId: stateFeature.id } },
           });
+          const stateTargetMappings = await tx.administrativeBoundaryStateMapping.findMany({
+            where: { datasetId: dataset.id, stateId: canonicalState.id },
+          });
           const validReviewedMapping = mapping => {
             const decision = mapping?.evidence?.decision;
             const review = decision?.decision;
@@ -390,7 +393,8 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
               ["CONSISTENT", "MATERIAL_DIVERGENCE"].includes(spatialStatus) &&
               (spatialStatus !== "MATERIAL_DIVERGENCE" || Boolean(spatialConflictDisposition));
           };
-          if (!stateMapping || stateMapping.stateId !== canonicalState.id || !validReviewedMapping(stateMapping)) {
+          if (!stateMapping || stateTargetMappings.length !== 1 || stateTargetMappings[0].id !== stateMapping.id ||
+              stateMapping.stateId !== canonicalState.id || !validReviewedMapping(stateMapping)) {
             throw conflict("REVIEWED_OSUN_STATE_MAPPING_INVALID", "Osun requires one approved State mapping with matching snapshot evidence, rationale, reviewer identity, and review timestamp.");
           }
 
