@@ -27,6 +27,14 @@ The OSGOF evidence request remains open. Its eventual response is reconciled as 
 - Parcel service-zone activation and booking-time coordinate resolution both use this same scoped resolver.
 - Canonical State/LGA snapshot drift invalidates the operational scope until it is reconciled.
 
+## Deployment prerequisite
+
+The additive migration is `prisma/migrations/20261130130000_provisional_admin_operational_scopes/migration.sql`. It must be applied to the production database before the scope endpoint can create the operational-scope record.
+
+The production Render service was observed with build command `yarn` and start command `npm run start`; unlike staging, it does not currently run `prisma migrate deploy` during build. Do not assume a source deployment applies this migration. Until the migration is applied, the shared resolver deliberately preserves the previous fail-closed behavior and the scope endpoint returns `PROVISIONAL_SCOPE_SCHEMA_MIGRATION_REQUIRED`.
+
+Apply the migration through an explicitly approved production migration step, verify `prisma migrate status`, then deploy/restart the API before invoking the scope endpoint. The separate production database backup/restore workflow is not a schema-migration workflow.
+
 ## Enabling the Osun scope
 
 An active ADMIN calls:
