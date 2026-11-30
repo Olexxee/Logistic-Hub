@@ -131,7 +131,10 @@ test("prepares only the authorized provisional Osun launch scope", async () => {
   assert.equal(prepared.trustLevel, "PROVISIONAL");
   assert.deepEqual(prepared.provisionalScope.lgaCodes, ["NG030011", "NG030030"]);
   assert.equal(prepared.lgas.length, 2);
-  const [longitude, latitude] = findInteriorPoint(snapshot.features.find(row => row.id === "ife-source").geometry);
+  const [longitude, latitude] = findInteriorPoint(
+    snapshot.features.find(row => row.id === "ife-source").geometry,
+    [snapshot.features.find(row => row.id === "osogbo-source").geometry],
+  );
   const result = resolveNigeriaAdministrativePoint(prepared, { longitude, latitude });
   assert.equal(result.status, "resolved");
   assert.equal(result.lgaId, "ife-central");
