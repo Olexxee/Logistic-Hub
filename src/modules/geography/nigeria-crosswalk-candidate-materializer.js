@@ -344,14 +344,15 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
     if (!candidate) throw new Error(`GRID3 feature ${row.identity.featureId} has no canonical candidate draft row.`);
   }
 
+  const lgaAudit = spatialAudit.lgaComparison ?? spatialAudit;
   const stateSpatial = new Map((spatialAudit.stateComparison?.rows ?? []).map(row =>
     [normalizeAdministrativeLabel(row.state), row]));
-  const exactLgaSpatial = new Map((spatialAudit.lgaComparison?.exactNamePairRows ?? []).map(row =>
-    [key(normalizeAdministrativeLabel(row.state), normalizeAdministrativeLabel(row.name)), row]));
-  const highestOverlapRows = spatialAudit.lgaComparison?.highestOverlapCandidateRows ?? [];
+  const exactLgaSpatial = new Map((lgaAudit.exactNamePairRows ?? []).map(row =>
+    [key(normalizeAdministrativeLabel(row.grid3_state ?? row.state), normalizeAdministrativeLabel(row.grid3_lga ?? row.name)), row]));
+  const highestOverlapRows = lgaAudit.highestOverlapCandidateRows ?? [];
   const highestOverlapByGrid3Code = new Map(highestOverlapRows.map(row =>
     [String(row.grid3_lgacode), row]));
-  const reciprocalRows = spatialAudit.lgaComparison?.reciprocalDifferentNamePairs ?? [];
+  const reciprocalRows = lgaAudit.reciprocalDifferentNamePairs ?? [];
   const reciprocalByGrid3Code = new Map();
   const reciprocalByOchaCode = new Map();
   const reciprocalByStateAndGrid3Name = new Map(reciprocalRows.map(row =>
@@ -393,12 +394,11 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
     const right = ochaStateGroups.get(normalizedName);
     if (left.length === 1 && right?.length === 1) {
       const grid3 = left[0], ocha = right[0];
-      const spatial = stateSpatial.get(normalizedName);
-      if (!spatial) throw new Error(`Missing State spatial comparison for ${grid3.identity.name}.`);
+      const spatial = stateSpatial.get(normalizedName) ?? null;
       const candidate = candidateByGrid3Feature.get(`STATE:${grid3.identity.featureId}`);
       entries.push(makePairedEntry({
         level: "STATE", grid3, ocha, canonicalCandidate: candidate,
-        overlap: spatial.iou, reference: `state:${normalizedName}`,
+        overlap: spatial?.iou ?? null, reference: `state:${normalizedName}`,
       }));
       consumedGrid3States.add(grid3.identity.featureId);
       consumedOchaStates.add(ocha.identity.featureId);
