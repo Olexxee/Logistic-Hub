@@ -250,7 +250,7 @@ export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, och
   }
   const grid3Features = indexFeatures(grid3.features.filter(f => normalize(f.properties?.statename) === "osun"), "GRID3");
   const ochaFeatures = indexFeatures(ocha.features.filter(f => normalize(f.properties?.adm1_name ?? f.properties?.adm1_en) === "osun"), "OCHA");
-  if (grid3Features.length !== 24 || ochaFeatures.length !== 24) {
+  if (grid3Features.length !== 30 || ochaFeatures.length !== 30) {
     throw new Error("Expected exactly 30 Osun LGA features from each source.");
   }
   const grid3StateFeature = grid3States.features.find(f => normalize(f.properties?.statename) === "osun");
