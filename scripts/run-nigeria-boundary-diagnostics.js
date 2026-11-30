@@ -5,6 +5,12 @@ import { PrismaClient } from "@prisma/client";
 
 const REPORT_DIR = resolve(process.cwd(), "artifacts", "nigeria-boundary-diagnostics");
 const REQUIRED_ROLE = "nigeria_boundary_diagnostics_ro";
+// Pin this workflow to the production Neon endpoint. The diagnostic snapshot has
+// the same role name, so role-only validation is not sufficient.
+const REQUIRED_DATABASE_HOSTS = new Set([
+  "ep-spring-cherry-bed8sm3w.c-9.us-east-2.aws.neon.tech",
+  "ep-spring-cherry-bed8sm3w-pooler.c-9.us-east-2.aws.neon.tech",
+]);
 const prisma = new PrismaClient();
 
 const checks = [
@@ -18,6 +24,16 @@ const checks = [
 ];
 
 async function assertReadOnlyDatabase() {
+  let databaseUrl;
+  try {
+    databaseUrl = new URL(process.env.DATABASE_URL);
+  } catch {
+    throw new Error("DATABASE_URL is not a valid PostgreSQL connection URL.");
+  }
+  if (!REQUIRED_DATABASE_HOSTS.has(databaseUrl.hostname)) {
+    throw new Error(`Refusing non-production Neon endpoint "${databaseUrl.hostname}". Expected the pinned production endpoint.`);
+  }
+
   const [session] = await prisma.$queryRaw`
     SELECT
       current_user AS role_name,
