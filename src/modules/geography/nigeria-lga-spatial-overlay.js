@@ -274,8 +274,28 @@ export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, och
   if (!grid3StateFeature || !ochaStateFeature) throw new Error("Could not identify Osun parent-state polygons in both sources.");
   const grid3Partition = sourcePartitionSummary(grid3Features, grid3StateFeature, "GRID3");
   const ochaPartition = sourcePartitionSummary(ochaFeatures, ochaStateFeature, "OCHA");
+  const grid3StateGeometry = geometryPolygons(grid3StateFeature.geometry, "GRID3 Osun state comparison");
+  const ochaStateGeometry = geometryPolygons(ochaStateFeature.geometry, "OCHA Osun state comparison");
+  const stateIntersectionArea = area(polygonClipping.intersection(grid3StateGeometry, ochaStateGeometry));
+  const stateUnionArea = grid3Partition.stateAreaKm2 * KM2 + ochaPartition.stateAreaKm2 * KM2 - stateIntersectionArea;
+  const crossSourceStateComparison = {
+    grid3StateAreaKm2: grid3Partition.stateAreaKm2,
+    ochaStateAreaKm2: ochaPartition.stateAreaKm2,
+    intersectionAreaKm2: stateIntersectionArea / KM2,
+    grid3StateAreaCoveredByOchaPercent: stateIntersectionArea / (grid3Partition.stateAreaKm2 * KM2) * 100,
+    ochaStateAreaCoveredByGrid3Percent: stateIntersectionArea / (ochaPartition.stateAreaKm2 * KM2) * 100,
+    intersectionOverUnion: stateUnionArea > 0 ? stateIntersectionArea / stateUnionArea : 0,
+    ochaMinusGrid3AreaKm2: ochaPartition.stateAreaKm2 - grid3Partition.stateAreaKm2,
+  };
   const grid3ToOcha = crossSourceAllocationRows(grid3Features, ochaFeatures, "GRID3", "OCHA");
   const ochaToGrid3 = crossSourceAllocationRows(ochaFeatures, grid3Features, "OCHA", "GRID3");
+  const summarizeAllocation = rows => ({
+    medianSameNameCoveragePercent: rows.map(row => row.sameNameCoveragePercent).sort((a,b)=>a-b)[Math.floor(rows.length/2)],
+    lgasWithSameNameCoverageBelow50Percent: rows.filter(row => row.sameNameCoveragePercent < 50).length,
+    lgasWithSameNameCoverageBelow75Percent: rows.filter(row => row.sameNameCoveragePercent < 75).length,
+    lgasWithOtherNameCoverageAbove5Percent: rows.filter(row => row.otherNameCoveragePercent > 5).length,
+    lgasWithOtherNameCoverageAbove25Percent: rows.filter(row => row.otherNameCoveragePercent > 25).length,
+  });
   const rankOtherNameRows = rows => rows.map(row => ({
     lga: row.lga,
     sourceCode: row.sourceCode,
@@ -305,6 +325,11 @@ export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, och
       ochaLgasWithOtherNameGrid3Overlap: ochaToGrid3.filter(row => row.otherNameIntersectionAreaKm2 > 0.1).length,
     },
     sourcePartitions: { grid3: grid3Partition, ocha: ochaPartition },
+    crossSourceStateComparison,
+    crossSourceSummary: {
+      grid3ToOcha: summarizeAllocation(grid3ToOcha),
+      ochaToGrid3: summarizeAllocation(ochaToGrid3),
+    },
     crossSourceAllocation: { grid3ToOcha, ochaToGrid3 },
     strongestOtherNameAllocationLeads: {
       grid3ToOcha: rankOtherNameRows(grid3ToOcha).sort((a,b) => b.otherNameCoveragePercent - a.otherNameCoveragePercent),
