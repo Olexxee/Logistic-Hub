@@ -33,7 +33,19 @@ The additive migration is `prisma/migrations/20261130130000_provisional_admin_op
 
 The production Render service was observed with build command `yarn` and start command `npm run start`; unlike staging, it does not currently run `prisma migrate deploy` during build. Do not assume a source deployment applies this migration. Until the migration is applied, the shared resolver deliberately preserves the previous fail-closed behavior and the scope endpoint returns `PROVISIONAL_SCOPE_SCHEMA_MIGRATION_REQUIRED`.
 
-Apply the migration through an explicitly approved production migration step, verify `prisma migrate status`, then deploy/restart the API before invoking the scope endpoint. The separate production database backup/restore workflow is not a schema-migration workflow.
+Apply the migration through the guarded option now included in the existing **Logistic Hub production database migration** GitHub Actions workflow:
+
+1. Open [the production migration workflow](https://github.com/Olexxee/Logistic-Hub/actions/workflows/production-neon-migration.yml).
+2. Choose **Run workflow** on `main`.
+3. Leave `restore_to_neon` set to `false`.
+4. Set `apply_schema_migrations` to `true`.
+5. Enter exactly `APPLY-PRODUCTION-SCHEMA-MIGRATIONS` in `confirm_schema_migrations`.
+6. Leave the restore target at its default; it is not used when restore is disabled.
+
+The workflow first creates and uploads the encrypted production backup. Before running Prisma, it compares the local migration directories with `_prisma_migrations` and refuses to proceed unless the only pending migration is `20261130130000_provisional_admin_operational_scopes`. It then applies that migration, verifies `prisma migrate status`, and confirms the new table exists. It does not create an operational scope or activate service zones.
+
+The workflow uses the existing `SOURCE_DATABASE_URL` secret and the protected `production-migration` GitHub environment. The assistant cannot dispatch this workflow through the connected GitHub actions; it must be manually dispatched by a repository operator.
+
 
 ## Enabling the Osun scope
 
