@@ -4,6 +4,10 @@ import { serviceZoneBoundaryContainsValidated } from "../geography/geojson-bound
 import {
   prepareNigeriaAdministrativeBoundaries,
 } from "../geography/nigeria-administrative-coordinate-resolution.js";
+import {
+  loadOsunProvisionalCrosswalkArtifacts,
+  prepareOsunProvisionalAdministrativeBoundaries,
+} from "../geography/nigeria-osun-provisional-operational-scope.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { createGeographicIntelligenceService } from "../geography/geographic-intelligence.service.js";
 
@@ -40,22 +44,34 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
     throw new ConflictError("The supplied destination zone no longer matches the server-resolved coordinate.", "SERVICE_ZONE_RESOLUTION_MISMATCH");
   }
 
-  const snapshot = await db.findVerifiedNigeriaAdministrativeBoundarySnapshot();
-  if (!snapshot) {
-    throw new ConflictError(
-      "Administrative boundary verification is not complete. Booking location validation is temporarily unavailable.",
-      "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
-    );
-  }
+  const verifiedSnapshot = await db.findVerifiedNigeriaAdministrativeBoundarySnapshot();
   const expectedCanonicalSnapshotKey =
     `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
-  const preparedAdministrativeBoundaries = prepareNigeriaAdministrativeBoundaries({
-    ...snapshot,
-    expectedCanonicalSnapshotKey,
-  });
+  let snapshot = verifiedSnapshot;
+  let preparedAdministrativeBoundaries;
+  if (verifiedSnapshot) {
+    preparedAdministrativeBoundaries = prepareNigeriaAdministrativeBoundaries({
+      ...verifiedSnapshot,
+      expectedCanonicalSnapshotKey,
+    });
+  } else {
+    snapshot = await db.findOsunProvisionalAdministrativeBoundarySnapshot?.();
+    if (!snapshot) {
+      throw new ConflictError(
+        "Administrative boundary verification is not complete. Booking location validation is unavailable outside an accepted provisional scope.",
+        "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
+      );
+    }
+    try {
+      const artifacts = await loadOsunProvisionalCrosswalkArtifacts();
+      preparedAdministrativeBoundaries = prepareOsunProvisionalAdministrativeBoundaries({ ...snapshot, artifacts });
+    } catch {
+      preparedAdministrativeBoundaries = { status: "unavailable", reason: "OSUN_PROVISIONAL_CROSSWALK_ARTIFACTS_UNAVAILABLE" };
+    }
+  }
   if (preparedAdministrativeBoundaries.status !== "ready") {
     throw new ConflictError(
-      "The verified administrative boundary dataset is not usable for booking location validation.",
+      "The available administrative boundary scope is not usable for booking location validation.",
       preparedAdministrativeBoundaries.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
     );
   }
@@ -68,11 +84,12 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
     ],
     inputSource: "BOOKING_REQUEST",
     snapshot,
+    preparedAdministrativeBoundaries,
   });
   if (administrativeBatch.status !== "RESOLVED") {
     const firstFailure = administrativeBatch.failures?.[0] ?? administrativeBatch;
     throw new ConflictError(
-      "The booking coordinates could not be resolved to one verified Nigerian State and LGA.",
+      "The booking coordinates could not be resolved to one accepted Nigerian State and LGA boundary scope.",
       firstFailure.code ?? "ADMIN_BOUNDARY_POINT_UNRESOLVED",
     );
   }
@@ -86,6 +103,8 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
       datasetId: point.provenance.datasetId,
       sourceVersion: point.provenance.datasetVersion,
       canonicalSnapshotKey: point.provenance.canonicalSnapshotKey,
+      resolutionStatus: point.administrative.status,
+      operationalScope: point.provenance.operationalScope ?? null,
     };
   }
   const pickupAdministrativeLocation = administrativeLocation(administrativeBatch.points.pickup);
