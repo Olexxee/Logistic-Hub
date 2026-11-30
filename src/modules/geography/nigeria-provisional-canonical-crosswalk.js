@@ -9,7 +9,8 @@ const required = (value, label) => {
 };
 
 export function parseNigeriaCrosswalkCsv(input) {
-  const source = String(input ?? "").replace(/^\\uFEFF/, "");
+  const rawSource = String(input ?? "");
+  const source = rawSource.charCodeAt(0) === 0xFEFF ? rawSource.slice(1) : rawSource;
   const rows = [];
   let row = [];
   let field = "";
