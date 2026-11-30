@@ -38,7 +38,7 @@ const hashes = {
   ochaStates: await sha(paths.ochaStates),
   osgofLgas: await sha(paths.osgofLgas),
 };
-const osgofFilenameHash = paths.osgofLgas.match(/osgof-reference-([a-f0-9]{64})\\.geojson$/)?.[1];
+const osgofFilenameHash = paths.osgofLgas.match(/osgof-reference-([a-f0-9]{64})\.geojson$/)?.[1];
 if (!osgofFilenameHash || osgofFilenameHash !== hashes.osgofLgas) {
   throw new Error("OSGOF reference filename/hash mismatch: expected=" + osgofFilenameHash + " actual=" + hashes.osgofLgas);
 }
@@ -268,6 +268,7 @@ const summary = {
     "Exact normalized name matching does not establish administrative identity.",
     "The OCHA historical acquisition manifest is absent from the pinned repository snapshot.",
     "GRID3 service data-edit metadata does not identify which features changed.",
+    "OSGOF reference geometry is included for visual comparison only; its source independence and historical acquisition lineage are unverified.",
     "Review decisions require independent source evidence and named human reviewers.",
   ],
 };
@@ -277,11 +278,14 @@ This package is a GIS review aid, not an approved administrative crosswalk.
 
 ## Load in QGIS or ArcGIS
 
-1. Load \`grid3-state-review.geojson\` and \`ocha-state-review.geojson\` to inspect all 37 State outlines from both sources. The three-source proximity report compares these with an OSGOF outline reconstructed from LGA polygons; that outline is not authoritative.\n2. Load \`osgof-lga-reference-review.geojson\` as a third LGA reference layer only. Its lineage is unverified and it must not be treated as independent corroboration.\n3. Load \`grid3-lga-review.geojson\` and \`ocha-lga-review.geojson\` as separate polygon layers.\n2. Load \`grid3-lga-review.geojson\` and \`ocha-lga-review.geojson\` as separate polygon layers.
-3. Use distinct outline styles and no opaque fill so coincident and diverging edges remain visible.
-4. Filter or symbolize by \`_humanReview.reviewPriority\`.
-5. Use \`positive-area-overlap-candidates.csv\` to inspect all positive-area cross-source intersections and directional coverage.
-6. Use \`feature-review-register.csv\` as the review log. Record decisions only after consulting source evidence.
+1. Load \`grid3-state-review.geojson\` and \`ocha-state-review.geojson\` to inspect all 37 State outlines from both sources. The three-source proximity report compares these with an OSGOF outline reconstructed from LGA polygons; that outline is not authoritative.
+2. Load \`osgof-lga-reference-review.geojson\` as a third LGA reference layer only. Its lineage is unverified and it must not be treated as independent corroboration.
+3. Load \`grid3-lga-review.geojson\` and \`ocha-lga-review.geojson\` as separate polygon layers.
+4. Use distinct outline styles and no opaque fill so coincident and diverging edges remain visible.
+5. Filter or symbolize LGA layers by \`_humanReview.reviewPriority\`.
+6. Use \`positive-area-overlap-candidates.csv\` to inspect all positive-area GRID3–OCHA LGA intersections and directional coverage.
+7. Use \`feature-review-register.csv\` as the LGA review log and \`state-review-register.csv\` as the State-name candidate log. Record decisions only after consulting source evidence.
+8. Inspect \`state-boundary-proximity-diagnostics.json\` for the 37 State three-source sampled-boundary comparisons.
 
 ## Review priority
 
