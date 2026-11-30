@@ -233,7 +233,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
             throw conflict("HUB_SERVICE_ZONE_BOUNDARY_INVALID", "A hub can only be activated when its current service-zone boundary is valid.");
           }
           const hubLocation = classifyPointInValidatedServiceZoneBoundary(
-            current.serviceZone.boundaryGeoJson, [current.longitude, current.latitude],
+            current.serviceZone.boundaryGeoJson, [Number(current.longitude), Number(current.latitude)],
           );
           if (hubLocation !== "inside" && hubLocation !== "boundary") {
             throw conflict("HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", "The hub coordinates must fall inside the current service-zone boundary before activation.");
