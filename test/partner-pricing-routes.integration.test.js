@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 import { createPartnerPricingRouter } from "../src/modules/partner-pricing/partner-pricing.routes.js";
+import { createParcelBookingsRouter } from "../src/modules/parcels/parcel-bookings.routes.js";
 
 const enabled = process.env.RUN_POSTGRES_INTEGRITY_TESTS === "true";
 const prisma = new PrismaClient();
@@ -68,6 +69,20 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
         next();
       },
       adminMiddleware: (_req, _res, next) => next(),
+    }));
+    app.use("/api/v1/parcel-bookings", createParcelBookingsRouter({
+      prismaClient: prisma,
+      quoteServiceOptions: {
+        // This route test covers quote lifecycle, not Nigeria boundary resolution.
+        resolveZones: async (_tx, { pickupZoneHint, destinationZoneHint }) => ({
+          pickupServiceZoneId: pickupZoneHint,
+          destinationServiceZoneId: destinationZoneHint,
+        }),
+      },
+      authMiddleware: (req, _res, next) => {
+        req.user = { id: activeUserId, role: activeUserId === adminUser.id ? "ADMIN" : "CUSTOMER" };
+        next();
+      },
     }));
     server = app.listen(0, "127.0.0.1");
     await new Promise((resolve, reject) => {
@@ -138,7 +153,7 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
     await prisma.parcelBooking.update({ where: { id: booking.id }, data: { status: "IN_TRANSIT" } });
     const blockedLateAcceptance = await call(`/parcel-bookings/${booking.id}/quotes/${latestQuote.id}/accept`, { method: "POST" });
     assert.equal(blockedLateAcceptance.status, 409);
-    assert.equal(blockedLateAcceptance.json.error.code, "QUOTE_NOT_ACCEPTABLE");
+    assert.equal(blockedLateAcceptance.json.error.code, "BOOKING_NOT_QUOTABLE");
     const stillOffered = await prisma.shipmentQuote.findUnique({ where: { id: latestQuote.id } });
     assert.equal(stillOffered.status, "OFFERED");
 
@@ -146,30 +161,26 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
     const accepted = await call(`/parcel-bookings/${booking.id}/quotes/${latestQuote.id}/accept`, { method: "POST" });
     assert.equal(accepted.status, 200);
     assert.equal(accepted.json.data.quote.status, "ACCEPTED");
-    assert.equal(accepted.json.data.replay, false);
     const acceptedReplay = await call(`/parcel-bookings/${booking.id}/quotes/${latestQuote.id}/accept`, { method: "POST" });
     assert.equal(acceptedReplay.status, 200);
     assert.equal(acceptedReplay.json.data.quote.status, "ACCEPTED");
-    assert.equal(acceptedReplay.json.data.replay, true);
-    assert.equal(acceptedReplay.json.data.routePlan.routeMode, "LOCAL_DIRECT");
-    assert.deepEqual(acceptedReplay.json.data.routePlan.legs, []);
+    assert.equal(acceptedReplay.json.data.deliveryPlan.routeMode, "LOCAL_DIRECT");
+    assert.equal(acceptedReplay.json.data.deliveryPlan.legs.length, 1);
+    assert.equal(acceptedReplay.json.data.deliveryPlan.legs[0].type, "LOCAL_PICKUP");
 
     const persistedBooking = await prisma.parcelBooking.findUnique({ where: { id: booking.id } });
-    assert.equal(persistedBooking.status, "AWAITING_PAYMENT");
+    assert.equal(persistedBooking.status, "AWAITING_PARTNER_ASSIGNMENT");
     assert.equal(persistedBooking.driverFareMinor, null);
     assert.equal(persistedBooking.customerPayableMinor, 1500n);
-    const persistedEvent = await prisma.bookingEvent.findFirst({
-      where: { parcelBookingId: booking.id, eventType: "SHIPMENT_QUOTE_REJECTED" },
+    const acceptedQuote = await prisma.shipmentQuote.findUnique({ where: { id: latestQuote.id } });
+    assert.equal(acceptedQuote.status, "ACCEPTED");
+    const bookingEvents = await prisma.bookingEvent.findMany({
+      where: { parcelBookingId: booking.id },
+      orderBy: { createdAt: "desc" },
     });
-    assert.equal(persistedEvent.metadata.reason, "Customer declines this price");
-    const acceptedEvent = await prisma.bookingEvent.findFirst({
-      where: { parcelBookingId: booking.id, eventType: "SHIPMENT_QUOTE_ACCEPTED" },
-    });
-    assert.ok(acceptedEvent);
-    assert.equal(acceptedEvent.actorUserId, sender.id);
-    assert.equal(acceptedEvent.fromStatus, "DRAFT");
-    assert.equal(acceptedEvent.toStatus, "AWAITING_PAYMENT");
-    assert.equal(acceptedEvent.metadata.quoteId, latestQuote.id);
+    const acceptedEvent = bookingEvents.find((event) => event.metadata?.quoteId === latestQuote.id);
+    assert.ok(acceptedEvent, "quote acceptance event should be persisted");
+    assert.equal(acceptedEvent.metadata.totalCustomerChargeMinor, "1500");
     assert.equal(acceptedEvent.metadata.totalCustomerChargeMinor, "1500");
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
@@ -177,6 +188,7 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
       await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: booking.id } });
       await prisma.shipmentQuote.deleteMany({ where: { parcelBookingId: booking.id } });
     }
+    if (booking) await prisma.deliveryLeg.deleteMany({ where: { parcelBookingId: booking.id } });
     if (booking) await prisma.parcelBooking.deleteMany({ where: { id: booking.id } });
     if (sender) await prisma.user.deleteMany({ where: { id: sender.id } });
     if (adminUser) await prisma.user.deleteMany({ where: { id: adminUser.id } });

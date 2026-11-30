@@ -8,11 +8,11 @@ import { createCustomerShipmentQuotesService } from "./customer-shipment-quotes.
 import { createParcelBookingsController } from "./parcel-bookings.controller.js";
 import { validateAssessParcelBookingLocations, validateCreateParcelBooking, validateListParcelBookings, validateParcelBookingId, validateParcelBookingIdempotencyRecovery, validateCustomerQuoteParams, validateCreateCustomerQuote } from "./parcel-bookings.validators.js";
 
-export function createParcelBookingsRouter({ prismaClient = prisma, authMiddleware = requireAuth } = {}) {
+export function createParcelBookingsRouter({ prismaClient = prisma, authMiddleware = requireAuth, quoteServiceOptions = {} } = {}) {
   const router = Router();
   const service = createParcelBookingsService({ prismaClient });
   const notifications = createNotificationsService({ prismaClient });
-  const quoteService = createCustomerShipmentQuotesService({ prismaClient });
+  const quoteService = createCustomerShipmentQuotesService({ prismaClient, ...quoteServiceOptions });
   const controller = createParcelBookingsController({ service, notifications, quoteService });
   router.get("/", authMiddleware, validateListParcelBookings, asyncWrapper(controller.list));
   router.get("/idempotency-recovery", authMiddleware, validateParcelBookingIdempotencyRecovery, asyncWrapper(controller.getByIdempotencyKey));

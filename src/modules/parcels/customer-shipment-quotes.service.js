@@ -3,7 +3,7 @@ import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js
 import { createMultiLegPlan } from "../delivery-legs/delivery-plan.service.js";
 import { ConflictError } from "../../shared/http/app-error.js";
 import { resolveParcelServiceZonesByCoordinates } from "../geography/parcel-service-zone-resolution.js";
-import { assessPlatformRouteTariffs } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
+import { assessPlatformRouteTariffs, rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
 import { assessEndToEndPartnerRates } from "../partner-pricing/end-to-end-partner-rate-assessment.service.js";
 import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
 import { buildOperationalTripRouteSnapshot, validateOperationalTripQuote } from "../partner-pricing/operational-trip-pricing.service.js";
@@ -13,7 +13,7 @@ function conflict(code, message) {
   return { conflict: { code, message } };
 }
 
-function routeSnapshotFor(booking, route) {
+export function routeSnapshotFor(booking, route) {
   return {
     routeMode: route.routeMode,
     origin: route.origin,
@@ -569,6 +569,92 @@ export function createCustomerShipmentQuotesService({
             return conflict("OPERATIONAL_TRIP_CHANGED", "The operational route, package facts, hub eligibility or partner agreement changed after this quote was issued. Request a fresh operational quote.");
           }
           packageRateSnapshot = quote.inputSnapshot.operationalLegs;
+        } else if (quote.inputSnapshot?.source === "ADMIN_PARTNER_RATE_QUOTE") {
+          if (route.routeMode === "HUB_ASSISTED") {
+            return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
+          }
+          const rate = await tx.partnerRate.findUnique({
+            where: { id: quote.partnerRateId },
+            include: { rateCard: { include: { agreement: { include: { partner: true } } } } },
+          });
+          const snapshot = quote.inputSnapshot.partnerRateSnapshot;
+          const agreement = rate?.rateCard?.agreement;
+          const packages = packageFacts(booking);
+          if (!rate || !agreement || packages.length !== 1
+            || !rate.isActive
+            || rate.originServiceZoneId !== booking.pickupServiceZoneId
+            || rate.destinationServiceZoneId !== booking.destinationServiceZoneId
+            || rate.serviceType !== "PARCEL_DELIVERY"
+            || !rateFitsPackage(rate, packages[0])
+            || rate.rateCard.status !== "ACTIVE"
+            || rate.rateCard.currency !== booking.currency
+            || rate.rateCard.effectiveFrom > now
+            || (rate.rateCard.effectiveUntil && rate.rateCard.effectiveUntil <= now)
+            || agreement.id !== quote.partnerAgreementId
+            || agreement.status !== "ACTIVE"
+            || agreement.currency !== booking.currency
+            || agreement.effectiveFrom > now
+            || (agreement.effectiveUntil && agreement.effectiveUntil <= now)
+            || agreement.partner.status !== "ACTIVE"
+            || agreement.partner.verificationStatus !== "VERIFIED"
+            || snapshot?.rateId !== rate.id
+            || snapshot?.rateCardId !== rate.rateCardId
+            || snapshot?.rateCardVersion !== rate.rateCard.version
+            || snapshot?.partnerAgreementId !== agreement.id
+            || snapshot?.partnerId !== agreement.partnerId
+            || snapshot?.parcelCategory !== rate.parcelCategory
+            || snapshot?.minWeightGrams !== rate.minWeightGrams
+            || snapshot?.maxWeightGrams !== rate.maxWeightGrams
+            || snapshot?.transportChargeMinor !== rate.transportChargeMinor.toString()
+            || snapshot?.estimatedTransitMinutes !== rate.estimatedTransitMinutes
+            || quote.transportChargeMinor !== rate.transportChargeMinor) {
+            return conflict("PARTNER_RATE_CHANGED", "The selected partner rate, card, agreement or package eligibility changed after this quote was issued. Request a fresh quote.");
+          }
+          packageRateSnapshot = [{
+            packageSequence: 1,
+            packageId: packages[0].id ?? null,
+            packageRef: packages[0].externalPackageRef ?? "package-1",
+            externalPackageRef: packages[0].externalPackageRef ?? null,
+            packageCategory: packages[0].packageCategory,
+            weightGrams: packages[0].weightGrams,
+            rateId: rate.id,
+            transportChargeMinor: rate.transportChargeMinor.toString(),
+            estimatedTransitMinutes: rate.estimatedTransitMinutes,
+          }];
+        } else if (quote.inputSnapshot?.source === "ADMIN_MANUAL_PARTNER_QUOTE") {
+          if (route.routeMode === "HUB_ASSISTED") {
+            return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
+          }
+          const manualAgreement = await tx.partnerAgreement.findUnique({
+            where: { id: quote.partnerAgreementId },
+            include: { partner: true },
+          });
+          const snapshot = quote.inputSnapshot;
+          if (!manualAgreement
+            || manualAgreement.status !== "ACTIVE"
+            || manualAgreement.partner.status !== "ACTIVE"
+            || manualAgreement.partner.verificationStatus !== "VERIFIED"
+            || manualAgreement.currency !== booking.currency
+            || manualAgreement.effectiveFrom > now
+            || (manualAgreement.effectiveUntil && manualAgreement.effectiveUntil <= now)
+            || snapshot.partnerAgreementId !== manualAgreement.id
+            || snapshot.partnerId !== manualAgreement.partnerId
+            || typeof snapshot.manualQuoteReason !== "string"
+            || !snapshot.manualQuoteReason.trim()
+            || snapshot.manualQuoteReason !== quote.chargeBreakdown?.manualQuoteReason
+            || quote.chargeBreakdown?.transportChargeMinor !== quote.transportChargeMinor.toString()
+            || quote.chargeBreakdown?.platformChargeMinor !== quote.platformChargeMinor.toString()
+            || quote.totalCustomerChargeMinor !== quote.transportChargeMinor + quote.collectionChargeMinor
+              + quote.hubHandlingChargeMinor + quote.destinationDeliveryChargeMinor
+              + quote.platformChargeMinor + quote.otherChargesMinor) {
+            return conflict("PARTNER_AGREEMENT_CHANGED", "The approved partner agreement or manual quote authorization changed after this quote was issued. Request a fresh quote.");
+          }
+          packageRateSnapshot = {
+            source: "ADMIN_MANUAL_PARTNER_QUOTE",
+            partnerAgreementId: manualAgreement.id,
+            partnerId: manualAgreement.partnerId,
+            manualQuoteReason: snapshot.manualQuoteReason,
+          };
         } else if (route.routeMode === "HUB_ASSISTED") {
           return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
         } else if (quote.inputSnapshot?.source === "PLATFORM_ROUTE_RATE") {
