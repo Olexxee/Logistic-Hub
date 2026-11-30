@@ -146,7 +146,7 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
     await prisma.parcelBooking.update({ where: { id: booking.id }, data: { status: "IN_TRANSIT" } });
     const blockedLateAcceptance = await call(`/parcel-bookings/${booking.id}/quotes/${latestQuote.id}/accept`, { method: "POST" });
     assert.equal(blockedLateAcceptance.status, 409);
-    assert.equal(blockedLateAcceptance.json.error.code, "QUOTE_NOT_ACCEPTABLE");
+    assert.equal(blockedLateAcceptance.json.error.code, "BOOKING_NOT_QUOTABLE");
     const stillOffered = await prisma.shipmentQuote.findUnique({ where: { id: latestQuote.id } });
     assert.equal(stillOffered.status, "OFFERED");
 
