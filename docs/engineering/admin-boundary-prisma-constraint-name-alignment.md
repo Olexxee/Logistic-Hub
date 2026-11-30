@@ -30,3 +30,14 @@ The pull request must pass:
 6. The downstream API and PostgreSQL integrity tests that were previously skipped after schema drift failed.
 
 No production database, migration history, canonical geography, or service-zone record was changed.
+
+## Integration-suite fixture corrections exposed by enabling the full job
+
+The schema-drift check previously stopped the CI job before the PostgreSQL integration suite ran. Once the physical constraint names were aligned, four latent test failures became visible. The fixtures were corrected without weakening runtime safeguards:
+
+- Partner-agreement integration now uses a different administrator to approve agreements created by the first administrator, preserving the anti-self-approval rule.
+- Partner quote lifecycle integration now mounts the actual customer parcel-bookings router rather than only the admin partner-pricing router.
+- The integration quote concurrency test injects a deterministic service-zone resolver because it tests PostgreSQL quote concurrency, not canonical geography resolution. Geographic coordinate resolution and attestation remain covered by dedicated tests.
+- Hub discovery integration seeds an already-active zone fixture directly because its subject is public discovery; zone activation readiness remains separately guarded by verified canonical-boundary attestation.
+
+These changes alter tests and an optional service dependency-injection seam only. The default production resolver is unchanged.
