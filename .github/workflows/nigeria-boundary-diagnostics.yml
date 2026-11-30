@@ -1,6 +1,11 @@
 name: Nigeria boundary read-only diagnostics
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/nigeria-boundary-diagnostics.yml"
+      - "scripts/run-nigeria-boundary-diagnostics.js"
+      - "test/nigeria-boundary-diagnostics.test.js"
   workflow_dispatch:
     inputs:
       confirmation:
@@ -16,8 +21,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --check scripts/run-nigeria-boundary-diagnostics.js
+      - run: node --test test/nigeria-boundary-diagnostics.test.js
+
   diagnostics:
-    if: ${{ inputs.confirmation == 'RUN_READ_ONLY_DIAGNOSTICS' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirmation == 'RUN_READ_ONLY_DIAGNOSTICS' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
