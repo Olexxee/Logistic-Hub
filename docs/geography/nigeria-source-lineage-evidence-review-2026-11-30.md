@@ -214,3 +214,24 @@ The existing controlled mapping, attestation and service-zone activation gates r
 - UN Geospatial Nigeria administrative units catalogue: https://www.un.org/geospatial/en/data/nga
 - OSGOF / Office of the Secretary to the Government of the Federation circular, 24 January 2024: https://www.osgf.gov.ng/wp-content/uploads/2024/02/COLLABORATION-WITH-NATIONAL-POPULATION-COMMISSION-ON-GEO-SPATIAL-REPOSITORY-ELECTRONIC-PORTAL-IMPLEMENTATION.pdf
 - PR #367 human-review package: https://github.com/Olexxee/Logistic-Hub/pull/367
+
+
+## Additional official-catalogue checks (30 November 2026)
+
+### UN Geospatial catalogue record
+
+The UN Geospatial Nigeria country page currently identifies the Office of the Surveyor General of the Federation / Federal Surveys of Nigeria as the national geospatial information authority. Its administrative-units polygon entry is marked **Validated** and reports temporal validity from 1 January 2000 through a last update of 8 August 2024. The catalogue advertises CSV, Excel, GeoJSON, Shapefile, REST API and map-viewer access.
+
+This is a material lead, not a geometry we have independently inspected. The country page returned HTTP 403 when opened through the available retrieval path, so the underlying dataset, metadata, download URL, feature count, hash, lineage and legal basis were not obtained or verified in this review. Do not treat the word “Validated” as a substitute for the validation standard, named validating authority, or feature-level lineage. Request the actual release and its supporting metadata from OSGOF / the UN Geospatial contact.
+
+### OSGOF institutional mandate versus dataset authority
+
+OSGOF's published institutional introduction describes it as the national apex authority in surveying and mapping and lists responsibilities that include defining internal boundaries and serving as a national repository of geospatial data and metadata. This supports treating OSGOF as a primary source owner to contact. It does **not** establish that any particular OSGOF-branded or OSGOF-contributed file is the current legally controlling LGA boundary layer.
+
+The 24 January 2024 SGF circular directs Federal MDAs to liaise with NPC and use the National Geospatial Repository as baseline data for mapping. The circular is a government policy direction to the named MDA class; Logistic Hub is not thereby established as an MDA or made directly subject to that instruction. For this project, the circular is strong provenance evidence that the repository should be requested and assessed before we select a baseline—not a legal shortcut that lets us skip source validation.
+
+### Access outcome and current blocker
+
+No publicly retrievable, feature-level National Geospatial Repository export with its metadata and lineage was obtained in this pass. The public UN catalogue record points to an OSGOF-owned validated administrative polygon dataset, but the download could not be independently retrieved. The OSGOF circular identifies NPC as the collaboration channel and OSGOF as a relevant MDA; OSGOF's published mandate makes it the appropriate technical authority to approach.
+
+**Required next evidence package:** (1) actual 37-State/774-LGA repository export; (2) dataset identifier, version, publication and effective dates; (3) source agency and survey/legal basis; (4) per-feature stable IDs and code/name dictionary; (5) change log and validation method; (6) CRS, positional accuracy and topology specification; (7) explicit statement of whether OCHA COD-AB or GRID3 geometries were reused, transformed or replaced. Until received, National Geospatial Repository lineage remains **unverified / access pending**.
