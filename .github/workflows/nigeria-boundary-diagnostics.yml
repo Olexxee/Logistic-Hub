@@ -1,6 +1,9 @@
 name: Nigeria boundary read-only diagnostics
 
 on:
+  push:
+    branches:
+      - "chore/nigeria-boundary-diagnostics"
   pull_request:
     paths:
       - ".github/workflows/nigeria-boundary-diagnostics.yml"
@@ -22,7 +25,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
