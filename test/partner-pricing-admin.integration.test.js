@@ -22,6 +22,8 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
   let destinationZone;
   let partner;
   let adminUser;
+  let reviewerAdminUser;
+  let activeAdminUserId;
   let ownerUser;
   let ownerMembership;
   let agreement;
@@ -36,13 +38,15 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     destinationZone = await prisma.serviceZone.create({ data: { stateId: state.id, code: `D${tag}`, name: `Admin Test Destination Zone ${tag}`, isActive: true } });
 
     adminUser = await prisma.user.create({ data: { fullName: `Partner Admin ${tag}`, role: "ADMIN", status: "ACTIVE" } });
+    reviewerAdminUser = await prisma.user.create({ data: { fullName: `Partner Reviewer ${tag}`, role: "ADMIN", status: "ACTIVE" } });
+    activeAdminUserId = adminUser.id;
 
     const app = express();
     app.use(express.json());
     app.use("/api/v1", createPartnerPricingRouter({
       prismaClient: prisma,
       authMiddleware: (req, _res, next) => {
-        req.user = { id: adminUser.id, role: "ADMIN" };
+        req.user = { id: activeAdminUserId, role: "ADMIN" };
         next();
       },
       adminMiddleware: (_req, _res, next) => next(),
@@ -103,11 +107,13 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     });
     assert.equal(blockedAgreementResult.status, 201);
     blockedAgreement = blockedAgreementResult.json.data.agreement;
+    activeAdminUserId = reviewerAdminUser.id;
     const missingBeneficiaryActivation = await call(`/admin/partner-agreements/${blockedAgreement.id}/activate`, {
       method: "POST", body: { reason: "Must fail without legal beneficiary identity." },
     });
     assert.equal(missingBeneficiaryActivation.status, 409);
     assert.equal(missingBeneficiaryActivation.json.error.code, "VERIFIED_BENEFICIARY_REQUIRED");
+    activeAdminUserId = adminUser.id;
     await prisma.partnerAgreement.delete({ where: { id: blockedAgreement.id } });
     blockedAgreement = null;
 
@@ -137,7 +143,9 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     agreement = agreementResult.json.data.agreement;
     assert.equal(agreement.status, "DRAFT");
 
+    activeAdminUserId = reviewerAdminUser.id;
     const activatedAgreement = await call(`/admin/partner-agreements/${agreement.id}/activate`, { method: "POST", body: { reason: "Agreement terms reviewed and approved." } });
+    activeAdminUserId = adminUser.id;
     assert.equal(activatedAgreement.status, 200);
     assert.equal(activatedAgreement.json.data.agreement.status, "ACTIVE");
     assert.equal(activatedAgreement.json.data.revision.commissionBps, 500);
@@ -270,6 +278,7 @@ test("partner, agreement, and rate-card administration enforces publish prerequi
     if (agreement) await prisma.partnerAgreement.deleteMany({ where: { id: agreement.id } });
     if (partner) await prisma.transportPartner.deleteMany({ where: { id: partner.id } });
     if (adminUser) await prisma.user.deleteMany({ where: { id: adminUser.id } });
+    if (reviewerAdminUser) await prisma.user.deleteMany({ where: { id: reviewerAdminUser.id } });
     if (destinationZone) await prisma.serviceZone.deleteMany({ where: { id: destinationZone.id } });
     if (zone) await prisma.serviceZone.deleteMany({ where: { id: zone.id } });
     if (state) await prisma.state.deleteMany({ where: { id: state.id } });
