@@ -71,10 +71,11 @@ test("does not infer a GRID3 parent State from names or ambiguous source codes",
 
 function osunFixture({ missingLga = false, duplicateTarget = false, wrongParent = false, staleDigest = false } = {}) {
   const osun = { id: "osun-state", code: "NG-OS", name: "Osun" };
-  const stateSource = { id: "osun-source-state", datasetId: dataset.id, level: "STATE", sourceFeatureId: "grid3-osun", sourceCode: "OS" };
+  const geometry = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
+  const stateSource = { id: "osun-source-state", datasetId: dataset.id, level: "STATE", sourceFeatureId: "grid3-osun", sourceCode: "OS", sourceName: "Osun", geometry, geometrySha256: "a".repeat(64), validationStatus: "STRUCTURE_VALIDATED" };
   const osunLgas = Array.from({ length: 30 }, (_, index) => ({
     id: `osun-source-lga-${index + 1}`, datasetId: dataset.id, level: "LGA",
-    sourceFeatureId: `grid3-osun-lga-${index + 1}`, sourceCode: `SRC-${index + 1}`, parentSourceCode: "OS",
+    sourceFeatureId: `grid3-osun-lga-${index + 1}`, sourceCode: `SRC-${index + 1}`, sourceName: `Osun LGA ${index + 1}`, parentSourceCode: "OS", parentSourceName: "Osun", geometry, geometrySha256: "b".repeat(64), validationStatus: "STRUCTURE_VALIDATED",
   }));
   const canonicalLgas = Array.from({ length: 30 }, (_, index) => ({
     id: `canonical-osun-lga-${index + 1}`, stateId: wrongParent && index === 0 ? "other-state" : osun.id,
@@ -107,6 +108,7 @@ test("verifies Osun independently while leaving the national dataset pending", (
   const report = buildNigeriaBoundaryIdentityMappingReport(osunFixture());
   assert.equal(report.outcome, "OSUN_SCOPE_VERIFIED");
   assert.equal(report.nationalDatasetOutcome, "NATIONAL_DATASET_REVIEW_REQUIRED");
+  assert.equal(report.geometryIssues.length, 0);
   assert.equal(report.counts.stateFeatures, 1);
   assert.equal(report.counts.lgaFeatures, 30);
 });
