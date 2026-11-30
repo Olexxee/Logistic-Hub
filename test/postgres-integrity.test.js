@@ -1242,13 +1242,19 @@ test("PostgreSQL serializes concurrent partner and hub tariff rate-card versions
     assert.deepEqual(persistedPartnerCards.map(card => card.version), [1, 2]);
     assert.deepEqual(persistedHubCards.map(card => card.version), [1, 2]);
   } finally {
-    const cardIds = [...partnerCards, ...hubCards];
-    if (cardIds.length) {
-      await prisma.operationalAuditEvent.deleteMany({ where: { entityId: { in: cardIds } } });
+    if (agreement) {
+      const [persistedPartnerCards, persistedHubCards] = await Promise.all([
+        prisma.partnerRateCard.findMany({ where: { agreementId: agreement.id }, select: { id: true } }),
+        prisma.partnerHubServiceRateCard.findMany({ where: { agreementId: agreement.id }, select: { id: true } }),
+      ]);
+      const cardIds = [...persistedPartnerCards, ...persistedHubCards].map(card => card.id);
+      if (cardIds.length) {
+        await prisma.operationalAuditEvent.deleteMany({ where: { entityId: { in: cardIds } } });
+      }
+      await prisma.partnerRateCard.deleteMany({ where: { agreementId: agreement.id } });
+      await prisma.partnerHubServiceRateCard.deleteMany({ where: { agreementId: agreement.id } });
+      await prisma.partnerAgreement.deleteMany({ where: { id: agreement.id } });
     }
-    if (partnerCards.length) await prisma.partnerRateCard.deleteMany({ where: { id: { in: partnerCards } } });
-    if (hubCards.length) await prisma.partnerHubServiceRateCard.deleteMany({ where: { id: { in: hubCards } } });
-    if (agreement) await prisma.partnerAgreement.deleteMany({ where: { id: agreement.id } });
     if (partner) await prisma.transportPartner.deleteMany({ where: { id: partner.id } });
     if (admin) await prisma.user.deleteMany({ where: { id: admin.id } });
   }
