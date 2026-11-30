@@ -43,16 +43,18 @@ export function buildNigeriaBoundaryIdentityMappingReport({
   let nationalIntegrityFindings = [];
   if (stateCode) {
     if (stateCode !== "NG-OS") addFinding(findings, "ERROR", "SCOPED_STATE_NOT_IN_ROLLOUT", { stateCode, allowedStateCode: "NG-OS" });
-    const sourceStateMatches = allStates.filter(feature => feature.sourceCode === stateCode);
+    const canonicalStateMatches = canonicalStates.filter(state => state.code === stateCode);
+    if (canonicalStateMatches.length !== 1) addFinding(findings, "ERROR", "SCOPED_CANONICAL_STATE_NOT_UNIQUE", { stateCode, matches: canonicalStateMatches.length });
+    scopedStateId = canonicalStateMatches[0]?.id ?? null;
+    const scopedStateMappingRows = allStateMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.stateId === scopedStateId);
+    const scopedStateFeatureIds = new Set(scopedStateMappingRows.map(mapping => mapping.featureId));
+    const sourceStateMatches = allStates.filter(feature => scopedStateFeatureIds.has(feature.id));
     if (sourceStateMatches.length !== 1) addFinding(findings, "ERROR", "SCOPED_SOURCE_STATE_NOT_UNIQUE", { stateCode, matches: sourceStateMatches.length });
     const sourceState = sourceStateMatches[0];
     rows = sourceState ? [sourceState, ...allLgas.filter(feature => feature.parentSourceCode === sourceState.sourceCode)] : [];
     states = rows.filter(feature => feature.level === "STATE");
     lgas = rows.filter(feature => feature.level === "LGA");
-    const canonicalStateMatches = canonicalStates.filter(state => state.code === stateCode);
-    if (canonicalStateMatches.length !== 1) addFinding(findings, "ERROR", "SCOPED_CANONICAL_STATE_NOT_UNIQUE", { stateCode, matches: canonicalStateMatches.length });
-    scopedStateId = canonicalStateMatches[0]?.id ?? null;
-    stateMappings = stateMappings.filter(mapping => states.some(feature => feature.id === mapping.featureId));
+    stateMappings = scopedStateMappingRows;
     lgaMappings = lgaMappings.filter(mapping => lgas.some(feature => feature.id === mapping.featureId));
     canonicalStates = canonicalStateMatches;
     canonicalLgas = canonicalLgas.filter(lga => lga.stateId === scopedStateId);
