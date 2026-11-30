@@ -34,6 +34,8 @@ export function buildNigeriaBoundaryIdentityMappingReport({
   const allRows = features.filter((feature) => feature.datasetId === dataset.id);
   const allStates = allRows.filter((feature) => feature.level === "STATE");
   const allLgas = allRows.filter((feature) => feature.level === "LGA");
+  const allStateMappings = stateMappings;
+  const allLgaMappings = lgaMappings;
   let rows = allRows;
   let states = allStates;
   let lgas = allLgas;
@@ -149,8 +151,8 @@ export function buildNigeriaBoundaryIdentityMappingReport({
   }
 
   const nationalDatasetOutcome = allStates.length === 37 && allLgas.length === 774 &&
-    stateMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 37 &&
-    lgaMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 774
+    allStateMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 37 &&
+    allLgaMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 774
       ? "VERIFIED" : "NATIONAL_DATASET_REVIEW_REQUIRED";
   const scopedPassed = findings.length === 0 && approvedStateMappings === expected.states && approvedLgaMappings === expected.lgas;
   const outcome = stateCode
