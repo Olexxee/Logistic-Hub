@@ -6795,7 +6795,7 @@ paths:
       tags: [Geography administration]
       operationId: enableNigeriaProvisionalOperationalScope
       summary: Enable the pinned provisional Osun geography scope for operational resolution
-      description: Requires an active ADMIN. Validates the pinned GRID3 release, the v1 crosswalk SHA-256, all 31 Osun source features, all 30 canonical LGA targets and the current canonical snapshot. Creates pending identity mappings plus an audited Osun-only operational scope in one Serializable transaction. Does not attest legal boundaries, approve identity mappings, activate service zones, or enable other States.
+      description: Requires an active ADMIN or PLATFORM_OWNER. Validates the pinned GRID3 release, the v1 crosswalk SHA-256, all 31 Osun source features, all 30 canonical LGA targets and the current canonical snapshot. Creates pending identity mappings plus an audited Osun-only operational scope in one Serializable transaction. Does not attest legal boundaries, approve identity mappings, activate service zones, or enable other States.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
