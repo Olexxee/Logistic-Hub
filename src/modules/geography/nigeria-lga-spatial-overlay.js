@@ -289,13 +289,20 @@ export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, och
   };
   const grid3ToOcha = crossSourceAllocationRows(grid3Features, ochaFeatures, "GRID3", "OCHA");
   const ochaToGrid3 = crossSourceAllocationRows(ochaFeatures, grid3Features, "OCHA", "GRID3");
-  const summarizeAllocation = rows => ({
-    medianSameNameCoveragePercent: rows.map(row => row.sameNameCoveragePercent).sort((a,b)=>a-b)[Math.floor(rows.length/2)],
+  const summarizeAllocation = rows => {
+    const sortedSameNameCoverage = rows.map(row => row.sameNameCoveragePercent).sort((a,b)=>a-b);
+    const middle = Math.floor(sortedSameNameCoverage.length / 2);
+    const medianSameNameCoveragePercent = sortedSameNameCoverage.length % 2
+      ? sortedSameNameCoverage[middle]
+      : (sortedSameNameCoverage[middle - 1] + sortedSameNameCoverage[middle]) / 2;
+    return {
+    medianSameNameCoveragePercent,
     lgasWithSameNameCoverageBelow50Percent: rows.filter(row => row.sameNameCoveragePercent < 50).length,
     lgasWithSameNameCoverageBelow75Percent: rows.filter(row => row.sameNameCoveragePercent < 75).length,
     lgasWithOtherNameCoverageAbove5Percent: rows.filter(row => row.otherNameCoveragePercent > 5).length,
     lgasWithOtherNameCoverageAbove25Percent: rows.filter(row => row.otherNameCoveragePercent > 25).length,
-  });
+    };
+  };
   const rankOtherNameRows = rows => rows.map(row => ({
     lga: row.lga,
     sourceCode: row.sourceCode,
