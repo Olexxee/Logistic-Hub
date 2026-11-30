@@ -212,7 +212,13 @@ export function buildNigeriaBoundaryIdentityMappingReport({
       interpretation: "Research priority only; not a confirmed identity error and not an approval.",
     }];
   });
-  const nationalDatasetOutcome = nationalIntegrityFindings.length === 0 && allStates.length === 37 && allLgas.length === 774 &&
+  const nationalDatasetAttested = dataset.verificationStatus === "VERIFIED" &&
+    Boolean(dataset.verifiedAt) &&
+    Boolean(dataset.verifiedByUserId) &&
+    Boolean(dataset.verificationReportSha256) &&
+    Boolean(dataset.verificationCanonicalSnapshotDigest);
+  const nationalDatasetOutcome = nationalDatasetAttested &&
+    nationalIntegrityFindings.length === 0 && allStates.length === 37 && allLgas.length === 774 &&
     allStateMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 37 &&
     allLgaMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 774
       ? "VERIFIED" : "NATIONAL_DATASET_REVIEW_REQUIRED";
