@@ -242,6 +242,8 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         assessmentOnly: true,
         endpointsCovered: true,
         assessedAt: now.toISOString(),
+        geographyTrust: pickupAdministrativeLocation.trustLevel,
+        ...(pickupAdministrativeLocation.provisionalCrosswalkSha256 ? { provisionalCrosswalkSha256: pickupAdministrativeLocation.provisionalCrosswalkSha256 } : {}),
         pickup: {
           stateId: pickupAdministrativeLocation.stateId,
           lgaId: pickupAdministrativeLocation.lgaId,
@@ -368,17 +370,23 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
                 datasetId: snapshot.dataset.id,
                 sourceVersion: snapshot.dataset.sourceVersion,
                 canonicalSnapshotKey: expectedCanonicalSnapshotKey,
+                trustLevel: pickupAdministrativeLocation.trustLevel,
+                provisionalCrosswalkSha256: pickupAdministrativeLocation.provisionalCrosswalkSha256,
                 pickup: {
                   stateId: pickupAdministrativeLocation.stateId,
                   lgaId: pickupAdministrativeLocation.lgaId,
                   stateFeatureId: pickupAdministrativeLocation.stateFeatureId,
                   lgaFeatureId: pickupAdministrativeLocation.lgaFeatureId,
+                  trustLevel: pickupAdministrativeLocation.trustLevel,
+                  provisionalCrosswalkSha256: pickupAdministrativeLocation.provisionalCrosswalkSha256,
                 },
                 destination: {
                   stateId: destinationAdministrativeLocation.stateId,
                   lgaId: destinationAdministrativeLocation.lgaId,
                   stateFeatureId: destinationAdministrativeLocation.stateFeatureId,
                   lgaFeatureId: destinationAdministrativeLocation.lgaFeatureId,
+                  trustLevel: destinationAdministrativeLocation.trustLevel,
+                  provisionalCrosswalkSha256: destinationAdministrativeLocation.provisionalCrosswalkSha256,
                 },
               },
             };
