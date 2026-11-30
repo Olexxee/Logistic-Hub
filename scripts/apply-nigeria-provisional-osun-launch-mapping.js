@@ -12,9 +12,9 @@ const directory = resolve(process.cwd(), "data/reference/nigeria/provisional");
 const CROSSWALK_SHA256 = "3623be28514832b80d81a040841973ae72abfeffae494c77c085937c9812b47e";
 const SCOPE_VERSION = "OSUN_IFE_CENTRAL_OSOGBO_V1";
 const EXPECTED = [
-  { level: "STATE", sourceFeatureId: "1156", sourceCode: "OS", sourceName: "Osun", canonicalCode: "NG-OS" },
-  { level: "LGA", sourceFeatureId: "28583", sourceCode: "30011", sourceName: "Ife Central", canonicalCode: "NG030011", spatialReviewPriority: "P2_MODERATE_IOU_EXACT_NAME" },
-  { level: "LGA", sourceFeatureId: "28654", sourceCode: "30030", sourceName: "Osogbo", canonicalCode: "NG030030", spatialReviewPriority: "P2_MODERATE_IOU_EXACT_NAME" },
+  { level: "STATE", sourceFeatureId: "1156", sourceCode: "OS", sourceName: "Osun", canonicalCode: "NG-OS", geometrySha256: "01e5ac085fb8696edd2ca58a3760a2fc35ef91f346001e35dba17ead8cfad725" },
+  { level: "LGA", sourceFeatureId: "28583", sourceCode: "30011", sourceName: "Ife Central", canonicalCode: "NG030011", geometrySha256: "340348fdfcdc221fc8a74a43a6062b4b69cba67f761790ce17d04c28f6db55f0", spatialReviewPriority: "P2_MODERATE_IOU_EXACT_NAME" },
+  { level: "LGA", sourceFeatureId: "28654", sourceCode: "30030", sourceName: "Osogbo", canonicalCode: "NG030030", geometrySha256: "af43868efc6f84e8a3b004997f491c53dca8b9dba69f0caf559cae15b35ddb7c", spatialReviewPriority: "P2_MODERATE_IOU_EXACT_NAME" },
 ];
 const args = new Set(process.argv.slice(2));
 const actorArg = process.argv.find(value => value.startsWith("--actor-user-id="));
@@ -88,7 +88,7 @@ async function main() {
     const feature = featureBySourceId.get(expected.sourceFeatureId);
     if (!feature || feature.level !== expected.level || feature.sourceCode !== expected.sourceCode ||
         feature.sourceName !== expected.sourceName || feature.validationStatus !== "STRUCTURE_VALIDATED" ||
-        sha(stable(feature.geometry)) !== feature.geometrySha256) {
+        feature.geometrySha256 !== expected.geometrySha256 || sha(stable(feature.geometry)) !== feature.geometrySha256) {
       throw new Error(`Imported source feature failed identity/geometry integrity checks: ${expected.sourceName}.`);
     }
   }
