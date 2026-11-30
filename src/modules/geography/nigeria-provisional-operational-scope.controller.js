@@ -36,7 +36,10 @@ export function createNigeriaProvisionalOperationalScopeController({ prismaClien
         });
       }
       try {
-        const data = await service.enable({ actorUserId: req.user.id, ...parsed.data });
+        const { mode, ...input } = parsed.data;
+        const data = mode === "REVIEWED"
+          ? await service.enableReviewed({ actorUserId: req.user.id, ...input })
+          : await service.enable({ actorUserId: req.user.id, ...input });
         return res.status(data.idempotent ? 200 : 201).json({ success: true, data });
       } catch (error) {
         return next(error);
