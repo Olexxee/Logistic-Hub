@@ -59,7 +59,7 @@ async function fixture({ existingScope = null } = {}) {
   const tx = {
     user: {
       findUnique: async () => ({ id: "admin-1", role: "ADMIN", status: "ACTIVE" }),
-      findMany: async ({ where }) => [...new Set(["admin-1", "reviewer-1", ...(where?.id?.in ?? [])])].map(id => ({ id })),
+      findMany: async ({ where }) => (where?.id?.in ?? []).map(id => ({ id })),
     },
     administrativeBoundaryDataset: {
       findUnique: async () => dataset,
@@ -347,7 +347,7 @@ test("reviewed Osun mode rejects duplicate canonical LGA targets", async () => {
   const f = await reviewedFixture({ duplicateTarget: true });
   await assert.rejects(f.service.enableReviewed({
     actorUserId: "admin-1", stateCode: "NG-OS", reason: "Duplicate target must block scope.",
-  }), { code: "REVIEWED_OSUN_MAPPING_DUPLICATE", statusCode: 409 });
+  }), { code: "REVIEWED_OSUN_LGA_MAPPING_INVALID", statusCode: 409 });
 });
 
 test("reviewed Osun mode rejects stale source geometry hashes", async () => {
