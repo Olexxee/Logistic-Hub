@@ -110,7 +110,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
           where: { datasetId: dataset.id, sourceFeatureId: { in: sourceFeatureIds } },
           select: {
             id: true, level: true, sourceFeatureId: true, sourceName: true,
-            sourceCode: true, parentSourceCode: true, geometry: true, geometrySha256: true, validationStatus: true,
+            sourceCode: true, parentSourceCode: true, parentSourceName: true, geometry: true, geometrySha256: true, validationStatus: true,
           },
         });
         const featureByKey = new Map(features.map(feature => [`${feature.level}:${feature.sourceFeatureId}`, feature]));
