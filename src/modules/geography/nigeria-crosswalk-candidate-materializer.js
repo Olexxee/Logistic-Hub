@@ -154,10 +154,19 @@ function requireIou(value, reference) {
 }
 
 function makePairedEntry({ level, grid3, ocha, canonicalCandidate, overlap, reference, reciprocalSpatialCandidate = null }) {
-  overlap = requireIou(overlap, reference);
+  const hasSpatialMetric = typeof overlap === "number" && Number.isFinite(overlap);
+  if (level === "LGA") overlap = requireIou(overlap, reference);
   const possibleLabelInversion = reciprocalSpatialCandidate?.possibleLabelInversion === true;
-  const spatiallyConsistent = overlap >= SPATIAL_CONSISTENCY_IOU && !possibleLabelInversion;
-  const spatialAssessment = possibleLabelInversion
+  const spatiallyConsistent = hasSpatialMetric && overlap >= SPATIAL_CONSISTENCY_IOU && !possibleLabelInversion;
+  const spatialAssessment = !hasSpatialMetric
+    ? {
+        status: "NOT_ASSESSED",
+        overlapRatio: null,
+        metric: null,
+        findingReference: reference,
+        rationale: "The current pinned overlay audit does not provide a State polygon IoU. State identity remains a pending name-based candidate and requires separate human evidence and spatial assessment.",
+      }
+    : possibleLabelInversion
     ? {
         status: "POSSIBLE_LABEL_INVERSION",
         overlapRatio: overlap,
@@ -171,21 +180,19 @@ function makePairedEntry({ level, grid3, ocha, canonicalCandidate, overlap, refe
         overlapRatio: overlap,
         metric: "INTERSECTION_OVER_UNION",
         findingReference: reference,
-        rationale: `GRID3/OCHA polygon IoU is ${overlap.toFixed(6)}. This is a screening signal, not proof of legal or geographic identity.`,
+        rationale: "GRID3/OCHA polygon IoU is " + overlap.toFixed(6) + ". This is a screening signal, not proof of legal or geographic identity.",
       }
     : {
         status: "MATERIAL_DIVERGENCE",
         overlapRatio: overlap,
         metric: "INTERSECTION_OVER_UNION",
         findingReference: reference,
-        rationale: typeof overlap === "number"
-          ? `Same normalized name and parent, but polygon IoU ${overlap.toFixed(6)} is below the ${SPATIAL_CONSISTENCY_IOU.toFixed(2)} screening threshold. Human adjudication required.`
-          : "No comparable polygon-overlap metric was supplied. Human adjudication required.",
+        rationale: "Same normalized name and parent, but polygon IoU " + overlap.toFixed(6) + " is below the " + SPATIAL_CONSISTENCY_IOU.toFixed(2) + " screening threshold. Human adjudication required.",
       };
   return {
     schemaVersion: 1,
     level,
-    classification: spatiallyConsistent ? "EXACT_NAME_AND_HIERARCHY" : "SPATIAL_CONFLICT",
+    classification: spatiallyConsistent || !hasSpatialMetric ? "EXACT_NAME_AND_HIERARCHY" : "SPATIAL_CONFLICT",
     source: grid3.identity,
     corroboratingSource: ocha.identity,
     canonical: canonicalFor(canonicalCandidate),
@@ -195,7 +202,7 @@ function makePairedEntry({ level, grid3, ocha, canonicalCandidate, overlap, refe
     decision: pendingDecision(),
     researchNotes: {
       pairingBasis: level === "STATE" ? "NORMALIZED_STATE_NAME" : "NORMALIZED_PARENT_STATE_AND_LGA_NAME",
-      spatialScreeningThresholdIou: SPATIAL_CONSISTENCY_IOU,
+      spatialScreeningThresholdIou: hasSpatialMetric ? SPATIAL_CONSISTENCY_IOU : null,
       reciprocalSpatialCandidate,
       noIdentityClaim: true,
     },
