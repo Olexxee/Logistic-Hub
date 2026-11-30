@@ -116,11 +116,11 @@ async function osunProvisionalFixtureData() {
   const hash = createHash("sha256").update(stable(worldBoundary)).digest("hex");
   const features = [
     { id: "osun-state-feature", datasetId: dataset.id, level: "STATE",
-      sourceFeatureId: stateRow.source_feature_id, sourceCode: "OS", geometry: worldBoundary,
+      sourceFeatureId: stateRow.source_feature_id, sourceCode: "OS", sourceName: stateRow.source_name, geometry: worldBoundary,
       geometrySha256: hash, validationStatus: "STRUCTURE_VALIDATED" },
     ...lgaRows.map((row, index) => ({
       id: `osun-lga-${index}`, datasetId: dataset.id, level: "LGA",
-      sourceFeatureId: row.source_feature_id, sourceCode: row.source_code, parentSourceCode: "OS",
+      sourceFeatureId: row.source_feature_id, sourceCode: row.source_code, sourceName: row.source_name, parentSourceCode: "OS",
       geometry: worldBoundary, geometrySha256: hash, validationStatus: "STRUCTURE_VALIDATED",
     })),
   ];
