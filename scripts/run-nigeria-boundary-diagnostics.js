@@ -49,6 +49,7 @@ async function assertReadOnlyDatabase() {
   `;
 
   if (!session) throw new Error("Unable to identify the connected database role.");
+  if (session.database_name !== "neondb") throw new Error(`Refusing database "${session.database_name}". Required: "neondb".`);
   if (session.role_name !== REQUIRED_ROLE) {
     throw new Error(`Refusing database role "${session.role_name}". Required: "${REQUIRED_ROLE}".`);
   }
