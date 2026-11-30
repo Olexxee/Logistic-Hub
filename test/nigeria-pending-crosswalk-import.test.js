@@ -16,6 +16,8 @@ test("pending crosswalk importer cannot enable an operational scope", () => {
   assert.match(source, /operationalUseAllowed: false/);
   assert.match(source, /approvalEligible: false/);
   assert.match(source, /operationalScopeEnabled: false/);
+  assert.match(source, /manifest.controls\?\.allMappingsPending !== true/);
+  assert.match(source, /importedSourceVersion !== EXPECTED_SOURCE_VERSION/);
   assert.doesNotMatch(source, /OPERATIONAL_FEATURES|OPERATIONAL_SCOPE|provisionalOperationalScope|provisionalOperational:/);
   assert.doesNotMatch(source, /serviceZone\.(create|update|upsert)|serviceAvailability\.(create|update|upsert)/);
 });
