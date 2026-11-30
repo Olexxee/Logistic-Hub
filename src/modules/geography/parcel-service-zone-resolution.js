@@ -226,7 +226,7 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
       });
   if (administrative.status !== "ready") {
     throw new ConflictError(
-      "The verified administrative boundary dataset is not usable for parcel quote validation.",
+      "The verified or explicitly scoped provisional administrative boundary dataset is not usable for parcel quote validation.",
       administrative.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
     );
   }
