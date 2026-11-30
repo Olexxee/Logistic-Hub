@@ -37,6 +37,9 @@ test("Osun partition audit detects cross-source overlap assigned to a differentl
   assert.equal(report.counts.ochaOsunLgas, 30);
   assert.ok(report.crossSourceAllocation.grid3ToOcha[0].otherNameCoveragePercent > 99.9);
   assert.equal(report.sourcePartitions.grid3.pairwisePositiveAreaOverlapCount, 0);
+  assert.ok(report.crossSourceStateComparison.intersectionOverUnion > 0);
+  assert.ok(report.crossSourceStateComparison.intersectionOverUnion <= 1);
+  assert.ok(report.crossSourceSummary.grid3ToOcha.medianSameNameCoveragePercent > 0);
   assert.equal(report.sourcePartitions.ocha.pairwisePositiveAreaOverlapCount, 0);
   assert.ok(report.sourcePartitions.grid3.stateMinusLgaUnionAreaKm2 < 1e-8);
   assert.equal(report.safety.mappingsApproved, false);
