@@ -37,7 +37,7 @@ Apply the migration through an explicitly approved production migration step, ve
 
 ## Enabling the Osun scope
 
-An active ADMIN calls:
+An active ADMIN or PLATFORM_OWNER calls:
 
 ```http
 POST /api/v1/geography/admin/boundary-datasets/nigeria/provisional-operational-scopes
