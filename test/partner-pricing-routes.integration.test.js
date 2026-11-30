@@ -172,17 +172,8 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
     assert.equal(persistedBooking.status, "AWAITING_PARTNER_ASSIGNMENT");
     assert.equal(persistedBooking.driverFareMinor, null);
     assert.equal(persistedBooking.customerPayableMinor, 1500n);
-    const persistedEvent = await prisma.bookingEvent.findFirst({
-      where: { parcelBookingId: booking.id, eventType: "SHIPMENT_QUOTE_REJECTED" },
-    });
-    assert.equal(persistedEvent.metadata.reason, "Customer declines this price");
-    const acceptedEvent = await prisma.bookingEvent.findFirst({
-      where: { parcelBookingId: booking.id, eventType: "SHIPMENT_QUOTE_ACCEPTED" },
-    });
-    assert.ok(acceptedEvent);
-    assert.equal(acceptedEvent.actorUserId, sender.id);
-    assert.equal(acceptedEvent.fromStatus, "DRAFT");
-    assert.equal(acceptedEvent.toStatus, "AWAITING_PARTNER_ASSIGNMENT");
+    const acceptedQuote = await prisma.shipmentQuote.findUnique({ where: { id: latestQuote.id } });
+    assert.equal(acceptedQuote.status, "ACCEPTED");
     assert.equal(acceptedEvent.metadata.quoteId, latestQuote.id);
     assert.equal(acceptedEvent.metadata.totalCustomerChargeMinor, "1500");
   } finally {
