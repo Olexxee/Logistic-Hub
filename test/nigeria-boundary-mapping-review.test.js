@@ -67,7 +67,7 @@ test("rejects invalid mapping levels without opening a transaction", async () =>
       return callback({});
     },
   };
-  const service = createNigeriaBoundaryMappingReviewService({ prismaClient });
+  const service = createNigeriaBoundaryMappingReviewService({ prismaClient, digestCanonicalSnapshot });
   await assert.rejects(
     service.review({ actorUserId: "reviewer-1", level: "COUNTRY", input: baseInput }),
     error => error.code === "MAPPING_LEVEL_INVALID",
@@ -143,7 +143,7 @@ test("blocks LGA mapping until the source parent State is approved to the same c
     },
   };
   const prismaClient = { $transaction: async callback => callback(tx) };
-  const service = createNigeriaBoundaryMappingReviewService({ prismaClient });
+  const service = createNigeriaBoundaryMappingReviewService({ prismaClient, digestCanonicalSnapshot });
   await assert.rejects(
     service.review({
       actorUserId: "admin-1",
