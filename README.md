@@ -40,11 +40,11 @@ This is a status summary, not a release certification.
 
 | Evidence area | Current recorded position |
 |---|---|
-| Backend source | The latest main commit observed during this documentation audit is `eb2d7d2c2ba00c0b6b095d4b0821bb826ac25ecb`. |
+| Backend source | The latest main commit observed during this documentation audit is `af1e8c71993ab44dbf89c6071fd527caf8cf4696`. |
 | Production deployment | The 29 November read-only production audit identified deployed commit `c10de7340e6c1c82c5203b7380144d6cdca53ab6`. Do not assume production is running the latest main commit. |
 | Automated tests | The latest user-shared run on 29 November reported 1,350 tests, 1,333 passed, 0 failed and 17 skipped. This README records the supplied result; it is not a fresh execution by this documentation change. |
 | Prisma validation | The recent user-shared validation output reported the Prisma schema valid. |
-| Open pull requests | PRs [#361](https://github.com/Olexxee/Logistic-Hub/pull/361), [#362](https://github.com/Olexxee/Logistic-Hub/pull/362), [#363](https://github.com/Olexxee/Logistic-Hub/pull/363) and [#364](https://github.com/Olexxee/Logistic-Hub/pull/364) were subsequently merged by the repository owner on 30 November. Their diagnostic outputs do not approve mappings or attest boundaries. |
+| Open pull requests | PRs [#361](https://github.com/Olexxee/Logistic-Hub/pull/361), [#362](https://github.com/Olexxee/Logistic-Hub/pull/362), [#363](https://github.com/Olexxee/Logistic-Hub/pull/363), [#364](https://github.com/Olexxee/Logistic-Hub/pull/364), [#368](https://github.com/Olexxee/Logistic-Hub/pull/368) and [#369](https://github.com/Olexxee/Logistic-Hub/pull/369) were merged on 30 November. The latter adds the 811-row provisional crosswalk artifact; it does not itself import operational mappings or attest boundaries. |
 | Production boundary readiness | Last confirmed production audit (29 November): GRID3 dataset PENDING, 811 State/LGA mappings missing, no dataset attestation. A scoped provisional runtime path is being added for Osun / Ife Central / Osogbo only; it is not active in production until its PR passes CI, deploys, and the three-row audited mapping import is explicitly applied. Nationwide activation remains gated. |
 | Payments and external transfers | Payment initialization remains disabled. Internal payable, earning and reconciliation records do not initiate external transfers. Refund provider submission and external payouts remain separately gated. |
 | End-to-end acceptance | Passing source tests do not establish production data correctness, deployed API compatibility, browser acceptance, staging acceptance or live operational readiness. |
