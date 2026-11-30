@@ -5,6 +5,7 @@ import {
   resolveNigeriaAdministrativePoint,
 } from "./nigeria-administrative-coordinate-resolution.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
+import { loadOsunProvisionalCrosswalkArtifacts, OSUN_PROVISIONAL_SCOPE, prepareOsunProvisionalAdministrativeBoundaries } from "./nigeria-osun-provisional-operational-scope.js";
 import { ConflictError } from "../../shared/http/app-error.js";
 import { activeServiceAvailabilityWhere } from "./service-availability.js";
 
@@ -70,11 +71,42 @@ async function loadVerifiedAdministrativeSnapshot(tx) {
   return { dataset, features, stateMappings, lgaMappings, canonicalStates };
 }
 
+async function loadOsunProvisionalAdministrativeSnapshot(tx) {
+  const dataset = await tx.administrativeBoundaryDataset.findFirst({
+    where: {
+      sourceKey: OSUN_PROVISIONAL_SCOPE.sourceKey,
+      sourceVersion: OSUN_PROVISIONAL_SCOPE.sourceVersion,
+      verificationStatus: "PENDING",
+    },
+    orderBy: [{ retrievedAt: "desc" }, { createdAt: "desc" }],
+  });
+  if (!dataset) return null;
+  const [features, canonicalStates] = await Promise.all([
+    tx.administrativeBoundaryFeature.findMany({
+      where: { datasetId: dataset.id },
+      select: {
+        id: true, datasetId: true, level: true, sourceFeatureId: true,
+        sourceCode: true, parentSourceCode: true, geometry: true, validationStatus: true,
+      },
+    }),
+    tx.state.findMany({
+      where: { country: { code: "NG" } },
+      select: {
+        id: true, countryId: true, code: true, name: true, isActive: true,
+        country: { select: { code: true } },
+        lgas: { select: { id: true, stateId: true, code: true, name: true } },
+      },
+      orderBy: { id: "asc" },
+    }),
+  ]);
+  return { dataset, features, canonicalStates };
+}
+
 function requireAdministrativePoint(prepared, coordinates, label) {
   const result = resolveNigeriaAdministrativePoint(prepared, coordinates);
   if (result.status !== "resolved") {
     throw new ConflictError(
-      "The " + label + " coordinates could not be resolved to one verified Nigerian State and LGA.",
+      "The " + label + " coordinates could not be resolved to one accepted Nigerian State and LGA boundary scope.",
       result.reason ?? "ADMIN_BOUNDARY_POINT_UNRESOLVED",
     );
   }
@@ -99,7 +131,7 @@ function assertZoneAdministrativeConsistency(zone, resolved, prepared, label) {
     if (!canonicalLga || canonicalLga.stateId !== zone.state.id
       || !serviceZoneBoundaryContainsValidated(canonicalLga.geometry, zone.boundaryGeoJson)) {
       throw new ConflictError(
-        "The " + label + " parcel service-zone boundary is not fully contained by its verified canonical LGA boundary.",
+        "The " + label + " parcel service-zone boundary is not fully contained by its accepted canonical LGA boundary.",
         "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH",
       );
     }
@@ -157,21 +189,32 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
     );
   }
 
-  const snapshot = await loadVerifiedAdministrativeSnapshot(tx);
-  if (!snapshot) {
-    throw new ConflictError(
-      "Administrative boundary verification is not complete. Parcel quote validation is temporarily unavailable.",
-      "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
-    );
+  const verifiedSnapshot = await loadVerifiedAdministrativeSnapshot(tx);
+  let administrative;
+  if (verifiedSnapshot) {
+    const canonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
+    administrative = prepareNigeriaAdministrativeBoundaries({
+      ...verifiedSnapshot,
+      expectedCanonicalSnapshotKey: canonicalSnapshotKey,
+    });
+  } else {
+    const provisionalSnapshot = await loadOsunProvisionalAdministrativeSnapshot(tx);
+    if (!provisionalSnapshot) {
+      throw new ConflictError(
+        "Administrative boundary verification is not complete. Parcel quote validation is temporarily unavailable outside an accepted provisional scope.",
+        "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
+      );
+    }
+    try {
+      const artifacts = await loadOsunProvisionalCrosswalkArtifacts();
+      administrative = prepareOsunProvisionalAdministrativeBoundaries({ ...provisionalSnapshot, artifacts });
+    } catch {
+      administrative = { status: "unavailable", reason: "OSUN_PROVISIONAL_CROSSWALK_ARTIFACTS_UNAVAILABLE" };
+    }
   }
-  const canonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
-  const administrative = prepareNigeriaAdministrativeBoundaries({
-    ...snapshot,
-    expectedCanonicalSnapshotKey: canonicalSnapshotKey,
-  });
   if (administrative.status !== "ready") {
     throw new ConflictError(
-      "The verified administrative boundary dataset is not usable for parcel quote validation.",
+      "The available administrative boundary scope is not usable for parcel quote validation.",
       administrative.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
     );
   }
