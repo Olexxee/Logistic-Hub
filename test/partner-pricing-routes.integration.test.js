@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 import { createPartnerPricingRouter } from "../src/modules/partner-pricing/partner-pricing.routes.js";
+import { createParcelBookingsRouter } from "../src/modules/parcels/parcel-bookings.routes.js";
 
 const enabled = process.env.RUN_POSTGRES_INTEGRITY_TESTS === "true";
 const prisma = new PrismaClient();
@@ -68,6 +69,13 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
         next();
       },
       adminMiddleware: (_req, _res, next) => next(),
+    }));
+    app.use("/api/v1/parcel-bookings", createParcelBookingsRouter({
+      prismaClient: prisma,
+      authMiddleware: (req, _res, next) => {
+        req.user = { id: activeUserId, role: activeUserId === adminUser.id ? "ADMIN" : "CUSTOMER" };
+        next();
+      },
     }));
     server = app.listen(0, "127.0.0.1");
     await new Promise((resolve, reject) => {
