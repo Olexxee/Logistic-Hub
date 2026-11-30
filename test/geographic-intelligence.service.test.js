@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createGeographicIntelligenceService } from "../src/modules/geography/geographic-intelligence.service.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
 import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
+import { NIGERIA_PROVISIONAL_CROSSWALK_SHA256, NIGERIA_PROVISIONAL_SOURCE_VERSION } from "../src/modules/geography/nigeria-administrative-coordinate-resolution.js";
 
 const polygon = (west, south, east, north) => ({
   type: "Polygon",
@@ -173,4 +175,78 @@ test("returns not-found for coordinates outside the verified administrative snap
     inputSource: "DEVICE_GPS",
   });
   assert.equal(result.code, "ADMIN_LOCATION_NOT_FOUND");
+});
+
+test("labels Osun provisional coordinate resolution and preserves its crosswalk provenance", async () => {
+  const stable = value => {
+    if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+    if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+    return JSON.stringify(value);
+  };
+  const hashGeometry = geometry => createHash("sha256").update(stable(geometry)).digest("hex");
+  const canonicalState = {
+    id: "osun-state", countryId: "country-ng", country: { code: "NG" },
+    code: "NG-OS", name: "Osun", lgas: [],
+  };
+  for (let i = 1; i <= 30; i += 1) {
+    canonicalState.lgas.push({
+      id: `osun-lga-${i}`, stateId: canonicalState.id,
+      code: `NG030${String(i).padStart(3, "0")}`, name: `Osun LGA ${i}`,
+    });
+  }
+  const canonicalStates = [canonicalState];
+  const canonicalSnapshotDigest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  const dataset = {
+    id: "grid3-osun-pending", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+    sourceVersion: NIGERIA_PROVISIONAL_SOURCE_VERSION, verificationStatus: "PENDING",
+    verifiedAt: null, verificationReportSha256: null, verificationCanonicalSnapshotDigest: null,
+  };
+  const stateGeometry = polygon(0, 0, 10, 10);
+  const stateFeature = {
+    id: "osun-state-feature", datasetId: dataset.id, level: "STATE",
+    sourceCode: "OS", geometry: stateGeometry, geometrySha256: hashGeometry(stateGeometry),
+    validationStatus: "STRUCTURE_VALIDATED",
+  };
+  const features = [stateFeature];
+  const lgaMappings = [];
+  for (let i = 1; i <= 30; i += 1) {
+    const col = (i - 1) % 6, row = Math.floor((i - 1) / 6);
+    const geometry = polygon(col * 1.5 + 0.1, row * 1.5 + 0.1, col * 1.5 + 1.1, row * 1.5 + 1.1);
+    const featureId = `osun-lga-feature-${i}`;
+    features.push({
+      id: featureId, datasetId: dataset.id, level: "LGA",
+      sourceCode: `300${String(i).padStart(2, "0")}`, parentSourceCode: "OS",
+      geometry, geometrySha256: hashGeometry(geometry), validationStatus: "STRUCTURE_VALIDATED",
+    });
+    lgaMappings.push({
+      id: `osun-lga-map-${i}`, datasetId: dataset.id, featureId,
+      stateId: canonicalState.id, lgaId: canonicalState.lgas[i - 1].id,
+      reviewStatus: "PENDING", mappingMethod: "PROVISIONAL_CROSSWALK_V1",
+      canonicalSnapshotKey: `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`,
+      evidence: { provisionalOperationalUse: true, crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256 },
+    });
+  }
+  const snapshotValue = {
+    dataset, features, canonicalStates, lgaMappings,
+    stateMappings: [{
+      id: "osun-state-map", datasetId: dataset.id, featureId: stateFeature.id,
+      stateId: canonicalState.id, reviewStatus: "PENDING", mappingMethod: "PROVISIONAL_CROSSWALK_V1",
+      canonicalSnapshotKey: `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`,
+      evidence: { provisionalOperationalUse: true, crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256 },
+    }],
+    operationalScopes: [{
+      id: "osun-scope", datasetId: dataset.id, stateId: canonicalState.id, status: "ENABLED",
+      crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+      canonicalSnapshotDigest, expectedLgaCount: 30,
+    }],
+  };
+  const result = await serviceWith(snapshotValue).resolveCoordinates({
+    coordinates: { latitude: 0.5, longitude: 0.5 },
+    inputSource: "MAP_PIN",
+  });
+  assert.equal(result.status, "RESOLVED");
+  assert.equal(result.point.administrative.status, "PROVISIONAL");
+  assert.equal(result.point.provenance.operationalMode, "PROVISIONAL_SCOPED");
+  assert.equal(result.point.provenance.crosswalkSha256, NIGERIA_PROVISIONAL_CROSSWALK_SHA256);
+  assert.deepEqual(result.point.provenance.provisionalScopeIds, ["osun-scope"]);
 });
