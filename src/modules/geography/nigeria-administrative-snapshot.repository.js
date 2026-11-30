@@ -43,7 +43,7 @@ export async function loadOperationalNigeriaAdministrativeBoundarySnapshot(prism
       select: {
         id: true, datasetId: true, level: true, sourceFeatureId: true,
         sourceCode: true, parentSourceCode: true, geometry: true,
-        sourceName: true, validationStatus: true,
+        sourceName: true, geometrySha256: true, validationStatus: true,
       },
     }),
     prismaClient.administrativeBoundaryStateMapping.findMany({
