@@ -168,3 +168,36 @@ The scoped report requires one Osun State source feature and 30 child LGA featur
 The review service pins the canonical snapshot key (`NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06`) independently from its SHA-256 digest. Review rejects canonical snapshot drift. The digest is retained under mapping evidence as `canonicalSnapshot.digest` and included separately in audit metadata.
 
 This is repository-side verification only. It does not approve mappings, attest the national dataset, enable an operational scope, or alter service zones, availability, or tariffs. Production verification requires confirmed access to the exact PostgreSQL database used by the deployed production service.
+
+
+## Osun adjudication and reviewed operational-scope workflow
+
+The nationwide adjudication register must be built from the pinned GRID3/OCHA source artifacts and spatial audit before generating the Osun-only worklist:
+
+```bash
+npm run db:build:nigeria-crosswalk-adjudication-register
+npm run db:build:nigeria-crosswalk-adjudication-review -- --state-code=NG-OS
+```
+
+The scoped review-plan command validates the complete nationwide register first, then emits a State-scoped Osun worklist containing one State and 30 GRID3 LGA identities. Each item includes source feature IDs/codes, source geometry hashes, canonical candidate IDs/codes, parent relationships, spatial findings, name evidence, duplicate/conflict flags, evidence references, and pending review status. Candidate confidence is explicitly `NOT_SCORED`; neither name similarity nor IoU grants approval. The builder requires the candidate draft's canonical snapshot digest to match the current pinned 2026.06 digest.
+
+The review endpoint remains the sole human decision path. Review the Osun State first. Approve dependent LGAs only after the State mapping is approved, with distinct authoritative evidence, a spatial assessment, rationale, reviewer identity, and timestamp. Final decisions cannot be silently overwritten; a separate audited supersession workflow is required.
+
+The existing operational-scope enable endpoint supports two explicit modes:
+
+- `mode: "PROVISIONAL"` (default): preserves the legacy pending-only workflow and requires the pinned crosswalk SHA-256.
+- `mode: "REVIEWED"`: requires one approved Osun State mapping and exactly 30 approved Osun LGA mappings. It verifies the current canonical snapshot, source version, source geometry hashes, unique source/target identities, parent hierarchy, reviewer identity/timestamp, rationale, and independent evidence. It never updates mapping rows or falls back to provisional mode.
+
+Reviewed-mode request body:
+
+```json
+{
+  "stateCode": "NG-OS",
+  "mode": "REVIEWED",
+  "reason": "Enable Osun only after all 31 mapping decisions have passed independent human review."
+}
+```
+
+Both modes remain Osun-only. The reviewed operation creates or updates only the operational-scope record and its audit event. It does not attest the nationwide dataset, enable another State, or modify service zones, availability, or tariffs. It is not to be invoked in production without separate explicit authorization.
+
+The production read-only findings and exact inventory are recorded in [the 2026-11-30 production crosswalk audit](docs/geography/nigeria-production-crosswalk-audit-2026-11-30.md). The operational-scope migration is present in the repository but was not applied in production during that audit.
