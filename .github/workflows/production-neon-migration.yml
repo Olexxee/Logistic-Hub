@@ -218,16 +218,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t local_migrations < <(find prisma/migrations -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | sort)
+          mapfile -t local_migrations < <(find prisma/migrations -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
           mapfile -t applied_migrations < <(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name')
-          mapfile -t pending_migrations < <(comm -23 <(printf '%s\\n' "${local_migrations[@]}") <(printf '%s\\n' "${applied_migrations[@]}"))
+          mapfile -t pending_migrations < <(comm -23 <(printf '%s\n' "${local_migrations[@]}") <(printf '%s\n' "${applied_migrations[@]}"))
           if (( ${#pending_migrations[@]} > 1 )) || { (( ${#pending_migrations[@]} == 1 )) && [[ "${pending_migrations[0]}" != "20261130130000_provisional_admin_operational_scopes" ]]; }; then
-            printf 'Unexpected pending migrations:\\n%s\\n' "${pending_migrations[*]}"
+            printf 'Unexpected pending migrations:\n%s\n' "${pending_migrations[*]}"
             echo "::error::Refusing to apply unrelated pending production migrations."
             exit 1
           fi
-          printf 'Approved pending migration count: %s\\n' "${#pending_migrations[@]}"
-          printf '%s\\n' "${pending_migrations[@]}"
+          printf 'Approved pending migration count: %s\n' "${#pending_migrations[@]}"
+          printf '%s\n' "${pending_migrations[@]}"
 
       - name: Apply the approved additive Prisma migration
         if: ${{ inputs.apply_schema_migrations }}
@@ -309,8 +309,8 @@ jobs:
             echo "## Logistic Hub database migration"
             echo ""
             echo "- Target: `$TARGET`"
-            echo "- Restore requested: `$RESTORE_TO_NEON`
-            echo "- Production schema migration requested: `$APPLY_SCHEMA_MIGRATIONS`""
+            echo "- Restore requested: \`$RESTORE_TO_NEON\`"
+            echo "- Production schema migration requested: \`$APPLY_SCHEMA_MIGRATIONS\`"
             echo "- Source writes frozen: `$SOURCE_WRITES_FROZEN`"
             echo "- Source table count at preflight: `${{ steps.preflight.outputs.source_tables || 'not available' }}`"
             echo "- Production DATABASE_URL changed: **No**"
