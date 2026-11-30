@@ -95,6 +95,8 @@ function prepareProvisionalScopedSnapshot({
   dataset, features, stateMappings, lgaMappings, canonicalStates,
   operationalScopes, expectedCanonicalSnapshotKey, canonicalSnapshotDigest,
 }) {
+  const enabledScopes = operationalScopes.filter(scope => scope.datasetId === dataset.id && scope.status === "ENABLED");
+  if (!enabledScopes.length) return invalid("dataset-unverified", "DATASET_VERIFICATION_REQUIRED");
   if (dataset.verificationStatus !== "PENDING" || dataset.verifiedAt ||
       dataset.verificationReportSha256 || dataset.verificationCanonicalSnapshotDigest) {
     return invalid("provisional-dataset-state-invalid", "PROVISIONAL_DATASET_MUST_REMAIN_UNVERIFIED");
@@ -103,8 +105,6 @@ function prepareProvisionalScopedSnapshot({
       dataset.sourceVersion !== NIGERIA_PROVISIONAL_SOURCE_VERSION) {
     return invalid("provisional-source-version-invalid", "PROVISIONAL_SOURCE_VERSION_UNSUPPORTED");
   }
-  const enabledScopes = operationalScopes.filter(scope => scope.datasetId === dataset.id && scope.status === "ENABLED");
-  if (!enabledScopes.length) return invalid("operational-scope-unavailable", "PROVISIONAL_OPERATIONAL_SCOPE_REQUIRED");
   const stateById = new Map(canonicalStates.map(state => [state.id, state]));
   const selectedScopes = [];
   for (const scope of enabledScopes) {
