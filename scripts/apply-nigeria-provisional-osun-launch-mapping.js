@@ -100,6 +100,7 @@ async function main() {
   const canonicalSnapshotDigest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
   const stateMappingData = [];
   const lgaMappingData = [];
+  const stateCandidateByCanonicalCode = new Map(stateRows.map(row => [row.canonical_code, row]));
   for (const row of crosswalkRows) {
     const feature = featureBySourceId.get(row.source_feature_id);
     if (!feature || feature.level !== row.level || feature.sourceCode !== row.source_code ||
@@ -161,10 +162,11 @@ async function main() {
       });
     } else {
       const canonicalLga = lgaByCode.get(row.canonical_code);
+      const parentCandidate = stateCandidateByCanonicalCode.get(row.canonical_parent_state_code);
       if (!canonicalLga || canonicalLga.stateId !== state.id ||
           canonicalLga.state.code !== row.canonical_parent_state_code ||
           canonicalLga.name !== row.canonical_name ||
-          row.source_parent_state_code !== "OS" && !row.canonical_parent_state_code) {
+          !parentCandidate || parentCandidate.source_code !== row.source_parent_state_code) {
         throw new Error(`Canonical LGA or parent-State target mismatch for ${row.source_name}.`);
       }
       lgaMappingData.push({
@@ -198,7 +200,10 @@ async function main() {
       return existing?.reviewStatus === "PENDING" &&
         existing?.stateId === expected.stateId &&
         existing?.mappingMethod === expected.mappingMethod &&
-        existing?.evidence?.provisionalCrosswalkSha256 === CROSSWALK_SHA256;
+        existing?.evidence?.provisionalCrosswalkSha256 === CROSSWALK_SHA256 &&
+        existing?.evidence?.provisionalOperational === expected.evidence.provisionalOperational &&
+        existing?.evidence?.candidateBasis === expected.evidence.candidateBasis &&
+        existing?.evidence?.canonicalSnapshotDigest === canonicalSnapshotDigest;
     }) &&
     lgaMappingData.every(expected => {
       const existing = existingLgaMappings.find(row => row.featureId === expected.featureId);
@@ -207,7 +212,13 @@ async function main() {
         existing?.lgaId === expected.lgaId &&
         existing?.mappingMethod === expected.mappingMethod &&
         existing?.evidence?.provisionalCrosswalkSha256 === CROSSWALK_SHA256 &&
-        existing?.evidence?.provisionalOperational === expected.evidence.provisionalOperational;
+        existing?.evidence?.provisionalOperational === expected.evidence.provisionalOperational &&
+        existing?.evidence?.candidateBasis === expected.evidence.candidateBasis &&
+        existing?.evidence?.spatialReviewPriority === expected.evidence.spatialReviewPriority &&
+        existing?.evidence?.reciprocalDifferentNameLead === expected.evidence.reciprocalDifferentNameLead &&
+        existing?.evidence?.intersectionOverUnion === expected.evidence.intersectionOverUnion &&
+        existing?.evidence?.sourceAreaCoverage === expected.evidence.sourceAreaCoverage &&
+        existing?.evidence?.canonicalSnapshotDigest === canonicalSnapshotDigest;
     }) &&
     dataset.manifest?.provisionalOperational?.scopeVersion === SCOPE_VERSION &&
     dataset.manifest?.provisionalOperational?.crosswalkSha256 === CROSSWALK_SHA256 &&
