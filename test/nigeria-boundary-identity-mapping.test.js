@@ -1,13 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNigeriaBoundaryIdentityMappingReport } from "../src/modules/geography/nigeria-boundary-identity-mapping.js";
+import { NIGERIA_CANONICAL_SNAPSHOT_DIGEST } from "../src/modules/geography/nigeria-canonical-snapshot-contract.js";
 
 const dataset = { id: "dataset-1", sourceKey: "GRID3", sourceVersion: "snapshot-1" };
 const stateFeature = { id: "sf-1", datasetId: dataset.id, level: "STATE", sourceFeatureId: "state-src-1", sourceCode: "SRC-STATE-1" };
 const lgaFeature = { id: "lf-1", datasetId: dataset.id, level: "LGA", sourceFeatureId: "lga-src-1", sourceCode: "SRC-LGA-1", parentSourceCode: "SRC-STATE-1" };
 const state = { id: "state-1", code: "NG-XX", name: "Canonical State" };
 const lga = { id: "lga-1", stateId: state.id, code: "NG001001", name: "Canonical LGA" };
-const reviewed = { reviewStatus: "APPROVED", mappingMethod: "AUTHORITATIVE_CROSSWALK", evidence: { reference: "official-crosswalk.pdf" }, reviewedByUserId: "reviewer-1", reviewedAt: new Date("2026-11-21T00:00:00Z"), canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" };
+const reviewed = { reviewStatus: "APPROVED", mappingMethod: "AUTHORITATIVE_CROSSWALK", evidence: { reference: "official-crosswalk.pdf", canonicalSnapshot: { key: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06", digest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST } }, reviewedByUserId: "reviewer-1", reviewedAt: new Date("2026-11-21T00:00:00Z"), canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" };
 const stateMapping = { id: "sm-1", datasetId: dataset.id, featureId: stateFeature.id, stateId: state.id, ...reviewed };
 const lgaMapping = { id: "lm-1", datasetId: dataset.id, featureId: lgaFeature.id, stateId: state.id, lgaId: lga.id, ...reviewed };
 const build = (overrides = {}) => buildNigeriaBoundaryIdentityMappingReport({
@@ -66,4 +67,71 @@ test("does not infer a GRID3 parent State from names or ambiguous source codes",
   const duplicateParent = { ...stateFeature, id: "sf-2" };
   const report = build({ features: [stateFeature, duplicateParent, lgaFeature] });
   assert.ok(report.findings.some((finding) => finding.code === "LGA_PARENT_STATE_SOURCE_AMBIGUOUS"));
+});
+
+function osunFixture({ missingLga = false, duplicateTarget = false, wrongParent = false, staleDigest = false } = {}) {
+  const osun = { id: "osun-state", code: "NG-OS", name: "Osun" };
+  const stateSource = { id: "osun-source-state", datasetId: dataset.id, level: "STATE", sourceFeatureId: "grid3-osun", sourceCode: "NG-OS" };
+  const osunLgas = Array.from({ length: 30 }, (_, index) => ({
+    id: `osun-source-lga-${index + 1}`, datasetId: dataset.id, level: "LGA",
+    sourceFeatureId: `grid3-osun-lga-${index + 1}`, sourceCode: `SRC-${index + 1}`, parentSourceCode: "NG-OS",
+  }));
+  const canonicalLgas = Array.from({ length: 30 }, (_, index) => ({
+    id: `canonical-osun-lga-${index + 1}`, stateId: wrongParent && index === 0 ? "other-state" : osun.id,
+    code: `NGOS-${index + 1}`, name: `Osun LGA ${index + 1}`,
+  }));
+  const snapshotEvidence = { canonicalSnapshot: {
+    key: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+    digest: staleDigest ? "0".repeat(64) : NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
+  } };
+  const stateMap = { id: "osun-state-map", datasetId: dataset.id, featureId: stateSource.id, stateId: osun.id,
+    reviewStatus: "APPROVED", mappingMethod: "AUTHORITATIVE", evidence: snapshotEvidence,
+    reviewedByUserId: "reviewer", reviewedAt: new Date() ,
+    canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" };
+  const lgaMaps = osunLgas.slice(0, missingLga ? 29 : 30).map((feature, index) => ({
+    id: `osun-lga-map-${index + 1}`, datasetId: dataset.id, featureId: feature.id,
+    stateId: osun.id, lgaId: duplicateTarget && index === 1 ? canonicalLgas[0].id : canonicalLgas[index].id,
+    reviewStatus: "APPROVED", mappingMethod: "AUTHORITATIVE", evidence: snapshotEvidence,
+    reviewedByUserId: "reviewer", reviewedAt: new Date(),
+    canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+  }));
+  return {
+    dataset, features: [stateSource, ...osunLgas], stateMappings: [stateMap], lgaMappings: lgaMaps,
+    canonicalStates: [osun], canonicalLgas,
+    expectedCanonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+    expectedCanonicalSnapshotDigest: staleDigest ? "0".repeat(64) : NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
+    stateCode: "NG-OS",
+  };
+}
+
+test("verifies Osun independently while leaving the national dataset pending", () => {
+  const report = buildNigeriaBoundaryIdentityMappingReport(osunFixture());
+  assert.equal(report.outcome, "OSUN_SCOPE_VERIFIED");
+  assert.equal(report.nationalDatasetOutcome, "NATIONAL_DATASET_REVIEW_REQUIRED");
+  assert.equal(report.counts.stateFeatures, 1);
+  assert.equal(report.counts.lgaFeatures, 30);
+});
+
+test("Osun scoped verification rejects a missing LGA", () => {
+  const report = buildNigeriaBoundaryIdentityMappingReport(osunFixture({ missingLga: true }));
+  assert.equal(report.outcome, "OSUN_REVIEW_REQUIRED");
+  assert.ok(report.findings.some(finding => finding.code === "LGA_FEATURE_COUNT_MISMATCH"));
+});
+
+test("Osun scoped verification rejects duplicate canonical targets", () => {
+  const report = buildNigeriaBoundaryIdentityMappingReport(osunFixture({ duplicateTarget: true }));
+  assert.equal(report.outcome, "OSUN_REVIEW_REQUIRED");
+  assert.ok(report.findings.some(finding => finding.code === "CANONICAL_LGA_MAPPED_MORE_THAN_ONCE"));
+});
+
+test("Osun scoped verification rejects an LGA mapped outside Osun", () => {
+  const report = buildNigeriaBoundaryIdentityMappingReport(osunFixture({ wrongParent: true }));
+  assert.equal(report.outcome, "OSUN_REVIEW_REQUIRED");
+  assert.ok(report.findings.some(finding => finding.code === "CANONICAL_LGA_PARENT_STATE_MISMATCH"));
+});
+
+test("Osun scoped verification rejects stale snapshot digest evidence", () => {
+  const report = buildNigeriaBoundaryIdentityMappingReport(osunFixture({ staleDigest: true }));
+  assert.equal(report.outcome, "OSUN_REVIEW_REQUIRED");
+  assert.ok(report.findings.some(finding => finding.code === "CANONICAL_SNAPSHOT_DIGEST_MISMATCH"));
 });
