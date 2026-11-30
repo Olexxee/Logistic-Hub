@@ -53,12 +53,12 @@
     "service_zones_changed": false
   },
   "integrity": {
-    "v1_register_sha256": "489ab7c76e5de1e27bb073c1a544a66a5758be2012829961d08f3401e0019d68",
-    "alias_recheck_sha256": "eeddf68aada059641548aafd58a97b07909a1c1b67bb19809037ef03199587dd",
-    "v2_register_sha256": "be3108f12088f9facf773635f3d209f7b392a1b281c970766d6b37e3ca03ba35",
-    "priority_queue_sha256": "4e627f8a4b4ce9b7ee68a1d6964f84ffba261d844923b224a0e51f743bb5856f",
-    "batch_01_sha256": "ff51e14ae81ac3c7b2e260f66593fde96e59b3388d5766846d8761812ea83e58",
-    "osun_review_sha256": "e58c97e92d823368f5f10bbaa3f5ab1226b8473b9f2062b964ccb4b54faa68fd"
+    "algorithm": "SHA-256 over exact UTF-8 file content retrieved from the committed Git blobs",
+    "register_v2": "6318225becc7d45cde93cee860de86d16f076238c3552a777bb4f96867850e75",
+    "priority_queue_v2": "b16d0720e6f68c946b17538d672474b88a40f0869fc3fa8645c2c993d3084d1e",
+    "batch_01": "bf5ccdacf8bc6dcd41a3855baa8c232e701acb4f37289d23abcbc2a0059ded9f",
+    "osun_review": "46313e222a6dfee36f9f14e934a7e596b6067f9232ebccaef033326c40ab4455",
+    "osgof_state_alias_recheck": "a4382b7792bb13fd71980f6f9da84871d297e02452b3c3f280a0c9990145487b"
   },
   "caveats": [
     "OCHA remains comparison anchor only, not approved legal authority.",
