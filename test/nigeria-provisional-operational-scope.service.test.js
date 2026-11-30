@@ -21,7 +21,11 @@ const geometrySha256 = createHash("sha256").update(stable(polygon)).digest("hex"
 
 async function fixture() {
   const directory = resolve(process.cwd(), "data/reference/nigeria/provisional");
-  const csv = await readFile(resolve(directory, "grid3-to-canonical-provisional-crosswalk-v1.csv"), "utf8");
+  const [csv, manifestRaw] = await Promise.all([
+    readFile(resolve(directory, "grid3-to-canonical-provisional-crosswalk-v1.csv"), "utf8"),
+    readFile(resolve(directory, "manifest-v1.json"), "utf8"),
+  ]);
+  const crosswalkManifest = JSON.parse(manifestRaw);
   const rows = parseNigeriaCrosswalkCsv(csv);
   const stateRow = rows.find(row => row.level === "STATE" && row.canonical_code === "NG-OS");
   const lgaRows = rows.filter(row => row.level === "LGA" && row.canonical_parent_state_code === "NG-OS");
@@ -46,8 +50,10 @@ async function fixture() {
     administrativeBoundaryDataset: {
       findUnique: async () => ({
         id: "dataset-1", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
-        sourceVersion: NIGERIA_PROVISIONAL_SOURCE_VERSION, verificationStatus: "PENDING",
-        verificationRevision: 0, updatedAt: new Date("2026-11-30T00:00:00.000Z"),
+        sourceVersion: NIGERIA_PROVISIONAL_SOURCE_VERSION,
+        manifest: { files: { states: { sha256: crosswalkManifest.source.hashes.states }, lgas: { sha256: crosswalkManifest.source.hashes.lgas } } },
+        license: "CC BY 4.0", attribution: "GRID3 Nigeria Operational Administrative Boundaries",
+        verificationStatus: "PENDING", verificationRevision: 0, updatedAt: new Date("2026-11-30T00:00:00.000Z"),
       }),
       updateMany: async args => { writes.datasetUpdate = args; return { count: 1 }; },
     },
