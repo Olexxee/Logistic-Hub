@@ -32,9 +32,13 @@ The spatial overlay has already identified exact-name pairs, reciprocal differen
 
 - The pinned OCHA COD-AB repository manifest has no historical acquisition manifest. Obtain OCHA/OSGOF confirmation of the exact source snapshot and whether the 2025 review resulted in geometry corrections.
 - GRID3's pinned LGA service metadata records a 30 April 2024 data edit, but does not identify affected features or whether the edit changed geometry, labels or attributes. Obtain GRID3 release/change history.
-- GRID3's public catalogue still lists the national LGA and State boundary products as December 2020 releases. The later service edit timestamp must not be treated as a new dataset release.
-- OSGOF is named among the source contributors to the OCHA COD-AB dataset. A second publication channel or dataset citing OSGOF is not automatically an independent geometry source; lineage must be established before treating it as corroboration.
+- GRID3's public catalogue still lists the national LGA and State boundary products as December 2020 releases; its ArcGIS layer description says the LGA layer was released in March 2021. The pinned LGA service metadata records a 30 April 2024 data edit, but the public catalogue does not identify a new LGA release or describe which features changed. Preserve these as distinct release and service-edit facts. Sources: [GRID3 Nigeria catalogue](https://grid3.org/geospatial-data-nigeria) and [GRID3 LGA FeatureServer](https://services3.arcgis.com/BU6Aadhn6tbBEdyk/ArcGIS/rest/services/NGA_LGA_Boundaries_2/FeatureServer).
+- OSGOF is named among the source contributors to the OCHA COD-AB dataset. The UN Geospatial Nigeria page also identifies OSGOF as the National Geospatial Information Authority and lists an administrative-units polygon dataset marked validated, with temporal validity from 2000-01-01 to 2024-08-08. This is a valuable candidate for a third comparison, but it is not automatically independent of OCHA because OSGOF is already in the COD-AB source lineage. Obtain the UN/OSGOF raw dataset, metadata and acquisition evidence; compare feature codes, geometry hashes and lineage before counting it as independent corroboration. Sources: [UN Geospatial Nigeria](https://www.un.org/geospatial/en/data/nga) and [OCHA COD-AB guidance](https://humanitarian.atlassian.net/wiki/spaces/imtoolbox/pages/2557378679/).
 - The 73 reciprocal different-name leads and the Osun allocation mismatches are not approved identity swaps.
+
+## Source governance context
+
+OCHA describes COD-AB datasets as reflecting the country's administrative hierarchy and being adopted by the country or regional Information Management Working Group. OCHA's guidance calls for periodic 12-month review; a review may conclude that a dataset needs updating, contains errors, can be improved, or requires no change. A review timestamp alone therefore does not prove a geometry update. See [OCHA COD-AB guidance](https://humanitarian.atlassian.net/wiki/spaces/imtoolbox/pages/2557378679/).
 
 ## Decision boundary
 
