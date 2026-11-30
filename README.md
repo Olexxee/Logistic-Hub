@@ -1,5 +1,7 @@
 # Logistic Hub
 
+- [Nigeria boundary diagnostics runbook](docs/nigeria-boundary-diagnostics-runbook.md) — manual GitHub Actions diagnostics against an isolated Neon snapshot, guarded by a dedicated read-only PostgreSQL role; no approval, attestation, activation or deployment actions.
+
 - [GEO readiness and Admin operations pages](docs/geo-readiness-and-route-pricing-audit.md) — separates parcel corridor pricing, route availability, dispatch coverage and zone activation; preserves human-reviewed boundary attestation gates.
 
 - [ADM-01B platform administrator account protection](docs/ADM-01B-platform-admin-account-protection.md) — protects ADMIN and future PLATFORM_OWNER identities from ordinary Admin status changes and bulk session revocation; does not introduce the Owner role or governance lifecycle.
