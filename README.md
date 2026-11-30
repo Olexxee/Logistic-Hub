@@ -57,6 +57,7 @@ The historical [21 November implementation-status record](docs/current-implement
 - [GEO readiness and route-pricing audit](docs/geo-readiness-and-route-pricing-audit.md)
 - [Nigeria reference geography](docs/nigeria-geography-reference-data.md)
 - [Administrative boundary reference roadmap](docs/sb-02-administrative-boundary-reference-roadmap.md)
+- [Nigeria candidate adjudication register — 30 November 2026](docs/geography/nigeria-candidate-adjudication-register-2026-11-30.md)
 - [Nigeria LGA geometry human-review protocol](docs/geography/nigeria-lga-human-review-protocol-2026-11-30.md)
 - [Nigeria source-lineage evidence review](docs/geography/nigeria-source-lineage-evidence-review-2026-11-30.md)
 - [Controlled identity mapping](docs/geo-08a-controlled-administrative-identity-mapping.md)
