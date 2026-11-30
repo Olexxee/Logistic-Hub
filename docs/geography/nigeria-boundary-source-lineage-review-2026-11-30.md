@@ -99,3 +99,12 @@ The reciprocal cross-label overlaps are strong enough to prioritize a source-lab
 ## 7. Safety and decision boundary
 
 This note is research only. It does not approve identity mappings, change canonical geography, create an adjudication register, attest a dataset, activate Delyx or Emerson, alter service-zone geometry, or write to production. No production database or Render action was performed.
+
+
+## 8. Osun source-partition versus cross-source allocation audit
+
+A subsequent exact-within-precision GRID3 state-minus-LGA overlay processed all 37 states and 774 LGAs using a 0.01 m precision grid in each state's UTM zone. For Osun, the GRID3 LGA union has no detected positive-area interior overlaps, no area outside the parent state, and no state-minus-LGA residual at the stated precision. This establishes internal partition consistency for the pinned GRID3 Osun state/LGA snapshot only; it does not establish that GRID3 matches OCHA or that either source is authoritative.
+
+A dedicated neighbour-aware comparison is now included in the audit branch. It processes all 30 Osun LGAs per source, checks each source's own LGA union against its own parent-state polygon, measures within-source positive-area overlap, and calculates the area each GRID3 LGA intersects with every OCHA LGA (and vice versa). Same-name and differently named overlap are reported separately. The resulting differently named overlaps are allocation leads only. They cannot approve a mapping or prove a label inversion.
+
+The new report remains pending until the workflow has completed successfully. No mapping, canonical geography, attestation, or service zone is changed.
