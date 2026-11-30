@@ -52,8 +52,12 @@ async function main() {
     throw new Error("The provisional crosswalk does not match its pinned SHA-256.");
   }
   const sourceVersion = manifest.source?.sourceVersion;
-  if (sourceVersion !== EXPECTED_SOURCE_VERSION || sourceVersion !== `${manifest.source?.hashes?.states ?? ""}-${manifest.source?.hashes?.lgas ?? ""}` || manifest.source?.sourceKey !== "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES") {
-    throw new Error("The provisional crosswalk source identity is invalid.");
+  if (sourceVersion !== EXPECTED_SOURCE_VERSION || sourceVersion !== `${manifest.source?.hashes?.states ?? ""}-${manifest.source?.hashes?.lgas ?? ""}` || manifest.source?.sourceKey !== "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES" ||
+      manifest.status !== "PROVISIONAL_NOT_APPROVED" || manifest.controls?.allMappingsPending !== true ||
+      manifest.controls?.allMappingsApprovalEligible !== false || manifest.controls?.operationalUseAllowed !== false ||
+      manifest.controls?.canonicalDatabaseModified !== false || manifest.controls?.sourceGeometryModified !== false ||
+      manifest.controls?.serviceZonesModified !== false || manifest.controls?.datasetAttested !== false) {
+    throw new Error("The provisional crosswalk source identity or non-operational policy manifest is invalid.");
   }
   const crosswalkRows = parseNigeriaCrosswalkCsv(csv);
   const stateRows = crosswalkRows.filter(row => row.level === "STATE");
@@ -71,8 +75,10 @@ async function main() {
     where: { sourceKey_sourceVersion: { sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES", sourceVersion } },
   });
   if (!dataset) throw new Error("The exact pinned GRID3 source release must be imported before provisional mapping.");
-  if (dataset.verificationStatus !== "PENDING" || dataset.verifiedAt || dataset.verificationReportSha256) {
-    throw new Error("Only an unattested PENDING GRID3 dataset can receive provisional crosswalk mappings.");
+  const importedSourceVersion = `${dataset.manifest?.files?.states?.sha256 ?? ""}-${dataset.manifest?.files?.lgas?.sha256 ?? ""}`;
+  if (dataset.verificationStatus !== "PENDING" || dataset.verifiedAt || dataset.verificationReportSha256 ||
+      importedSourceVersion !== EXPECTED_SOURCE_VERSION || dataset.license !== "CC BY 4.0" || !dataset.attribution) {
+    throw new Error("Only the exact, unattested PENDING GRID3 source release with expected license and attribution can receive provisional mappings.");
   }
   const [features, canonicalStates, existingStateMappings, existingLgaMappings] = await Promise.all([
     prisma.administrativeBoundaryFeature.findMany({ where: { datasetId: dataset.id } }),
