@@ -5,6 +5,7 @@ import { prepareNigeriaAdministrativeBoundaries } from "./nigeria-administrative
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { isServiceAvailabilityEffective } from "./service-availability.js";
 import { isPermittedNestedServiceZoneOverlap } from "./service-zone-resolution.js";
+import { loadOsunProvisionalCrosswalkArtifacts, prepareOsunProvisionalAdministrativeBoundaries } from "./nigeria-osun-provisional-operational-scope.js";
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
@@ -65,12 +66,22 @@ function assessZoneCorridorPricing(zoneId, rates, availabilities, now) {
 }
 
 async function loadCanonicalAdministrativeBoundaries(repository) {
-  const snapshot = await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
-  if (!snapshot) return { status: "unavailable", reason: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED" };
-  return prepareNigeriaAdministrativeBoundaries({
-    ...snapshot,
-    expectedCanonicalSnapshotKey: `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`,
-  });
+  const verifiedSnapshot = await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
+  if (verifiedSnapshot) {
+    return prepareNigeriaAdministrativeBoundaries({
+      ...verifiedSnapshot,
+      expectedCanonicalSnapshotKey: `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`,
+    });
+  }
+
+  const provisionalSnapshot = await repository.findOsunProvisionalAdministrativeBoundarySnapshot?.();
+  if (!provisionalSnapshot) return { status: "unavailable", reason: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED" };
+  try {
+    const artifacts = await loadOsunProvisionalCrosswalkArtifacts();
+    return prepareOsunProvisionalAdministrativeBoundaries({ ...provisionalSnapshot, artifacts });
+  } catch {
+    return { status: "unavailable", reason: "OSUN_PROVISIONAL_CROSSWALK_ARTIFACTS_UNAVAILABLE" };
+  }
 }
 
 function canonicalAdministrativeContainment(zone, prepared) {
@@ -80,6 +91,14 @@ function canonicalAdministrativeContainment(zone, prepared) {
   const zoneBoundary = validateServiceZoneBoundary(zone.boundaryGeoJson);
   if (!zoneBoundary.valid) {
     return { valid: false, status: "ZONE_BOUNDARY_INVALID", reason: "SERVICE_ZONE_BOUNDARY_INVALID" };
+  }
+  if (prepared.operationalScope && zone.stateId !== prepared.operationalScope.stateId) {
+    return {
+      valid: false,
+      status: "UNAVAILABLE",
+      reason: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
+      operationalScope: prepared.operationalScope,
+    };
   }
   const isLgaSpecific = Boolean(zone.lgaId);
   const canonicalFeature = isLgaSpecific
@@ -101,6 +120,7 @@ function canonicalAdministrativeContainment(zone, prepared) {
       ? "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL"
       : "SERVICE_ZONE_STATE_BOUNDARY_OUTSIDE_CANONICAL"),
     administrativeLevel: level,
+    ...(prepared.operationalScope ? { operationalScope: prepared.operationalScope } : {}),
   };
 }
 
@@ -170,6 +190,7 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     pricingConfiguredAtZoneLevel: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.some(rule => rule.serviceZoneId === zone.id),
     corridorTariffRequiredForActivation: false,
     overlappingZoneIds: [],
+    ...(canonicalBoundaries?.operationalScope ? { canonicalBoundaryScope: canonicalBoundaries.operationalScope } : {}),
     ...(serviceType === "PARCEL_DELIVERY" && zone.lgaId ? { canonicalLgaContainment: "VALID", overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE" } : {}),
   };
 }
