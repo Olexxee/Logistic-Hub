@@ -28,8 +28,9 @@
     "P2_NAME_AND_GEOMETRY_REVIEW": 350,
     "P1_LINEAGE_AND_IDENTITY_REVIEW": 364,
     "P0_SPATIAL_ONLY": 16,
-    "P2_STATE_ALIAS_NAME_AND_GEOMETRY_REVIEW": 42,
-    "P1_STATE_ALIAS_SPATIAL_REVIEW": 2
+    "P2_STATE_ALIAS_NAME_AND_GEOMETRY_REVIEW": 41,
+    "P1_STATE_ALIAS_SPATIAL_REVIEW": 2,
+    "P1_STATE_ALIAS_NAME_LOW_IOU_REVIEW": 1
   },
   "osgof_state_alias_recheck": {
     "features": 44,
@@ -54,9 +55,9 @@
   "integrity": {
     "v1_register_sha256": "489ab7c76e5de1e27bb073c1a544a66a5758be2012829961d08f3401e0019d68",
     "alias_recheck_sha256": "eeddf68aada059641548aafd58a97b07909a1c1b67bb19809037ef03199587dd",
-    "v2_register_sha256": "9fb0957e38e5940fc8eb5700c3f6fb9028fac8e31921d803cfdfa251d12b2427",
-    "priority_queue_sha256": "5f40ae1e05a29caf725988781032823def6fae31b710389a8b8c36251bed416d",
-    "batch_01_sha256": "28515a147867e93734cda73a4cb69d72a656c417e3d6133e2d5703aaebf2d7c6",
+    "v2_register_sha256": "be3108f12088f9facf773635f3d209f7b392a1b281c970766d6b37e3ca03ba35",
+    "priority_queue_sha256": "4e627f8a4b4ce9b7ee68a1d6964f84ffba261d844923b224a0e51f743bb5856f",
+    "batch_01_sha256": "ff51e14ae81ac3c7b2e260f66593fde96e59b3388d5766846d8761812ea83e58",
     "osun_review_sha256": "e58c97e92d823368f5f10bbaa3f5ab1226b8473b9f2062b964ccb4b54faa68fd"
   },
   "caveats": [
@@ -64,6 +65,7 @@
     "OSGOF source lineage and independence remain unverified.",
     "State alias normalization is a candidate discovery rule, not an identity adjudication.",
     "All candidates require human review; approval_eligible remains false.",
-    "GRID3 reciprocal best-overlap conflicts retain the exact-name alternative and the best-overlap alternative; neither is approved."
+    "GRID3 reciprocal best-overlap conflicts retain the exact-name alternative and the best-overlap alternative; neither is approved.",
+    "The OSGOF Keffi candidate has IoU 0.4846 despite a normalized-name match; it is elevated to P1 geometry review."
   ]
 }
