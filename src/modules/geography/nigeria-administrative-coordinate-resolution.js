@@ -162,3 +162,164 @@ export function resolveNigeriaAdministrativePoint(prepared, coordinates) {
     canonicalSnapshotKey: prepared.canonicalSnapshotKey,
   };
 }
+
+
+import { createHash } from "node:crypto";
+import { nigeriaCanonicalGeographySnapshotDigest } from "./nigeria-boundary-attestation.js";
+
+const PROVISIONAL_CROSSWALK_SHA256 = "3623be28514832b80d81a040841973ae72abfeffae494c77c085937c9812b47e";
+const PROVISIONAL_SCOPE_VERSION = "OSUN_IFE_CENTRAL_OSOGBO_V1";
+const PROVISIONAL_SCOPE = Object.freeze({
+  stateCode: "NG-OS",
+  stateSourceCode: "OS",
+  stateSourceFeatureId: "1156",
+  lgas: [
+    { code: "NG030011", sourceCode: "30011", sourceFeatureId: "28583", name: "Ife Central" },
+    { code: "NG030030", sourceCode: "30030", sourceFeatureId: "28654", name: "Osogbo" },
+  ],
+});
+
+function stableStringify(value) {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+const geometrySha256 = geometry => createHash("sha256").update(stableStringify(geometry)).digest("hex");
+const one = (rows, predicate) => {
+  const matches = rows.filter(predicate);
+  return matches.length === 1 ? matches[0] : null;
+};
+
+/**
+ * Prepare the narrowly scoped provisional launch resolver.
+ *
+ * This is intentionally separate from the verified resolver: only the two
+ * explicitly authorized Osun LGAs can resolve. All other provisional mappings
+ * remain non-operational until a later, separately scoped release.
+ */
+export function prepareNigeriaProvisionalAdministrativeBoundaries({
+  dataset,
+  features = [],
+  stateMappings = [],
+  lgaMappings = [],
+  canonicalStates = [],
+  expectedCanonicalSnapshotKey,
+}) {
+  if (!dataset?.id) return invalid("dataset-unavailable", "DATASET_NOT_FOUND");
+  if (dataset.sourceKey !== "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES" ||
+      dataset.verificationStatus !== "PENDING" ||
+      dataset.verifiedAt || dataset.verificationReportSha256) {
+    return invalid("dataset-unavailable", "PROVISIONAL_DATASET_NOT_ELIGIBLE");
+  }
+  if (!expectedCanonicalSnapshotKey) {
+    return invalid("configuration-invalid", "CANONICAL_SNAPSHOT_KEY_REQUIRED");
+  }
+
+  const manifest = dataset.manifest ?? {};
+  const operational = manifest.provisionalOperational ?? {};
+  const sourceVersion = `${manifest.files?.states?.sha256 ?? ""}-${manifest.files?.lgas?.sha256 ?? ""}`;
+  if (!manifest.files?.states?.sha256 || !manifest.files?.lgas?.sha256 ||
+      dataset.sourceVersion !== sourceVersion) {
+    return invalid("dataset-stale", "PROVISIONAL_SOURCE_VERSION_MISMATCH");
+  }
+  if (operational.scopeVersion !== PROVISIONAL_SCOPE_VERSION ||
+      operational.crosswalkSha256 !== PROVISIONAL_CROSSWALK_SHA256 ||
+      operational.sourceVersion !== sourceVersion ||
+      operational.canonicalSnapshotKey !== expectedCanonicalSnapshotKey ||
+      operational.stateCode !== PROVISIONAL_SCOPE.stateCode ||
+      JSON.stringify(operational.lgaCodes) !== JSON.stringify(PROVISIONAL_SCOPE.lgas.map(row => row.code))) {
+    return invalid("configuration-invalid", "PROVISIONAL_OPERATIONAL_SCOPE_INVALID");
+  }
+
+  const canonicalSnapshotDigest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  if (!operational.canonicalSnapshotDigest ||
+      operational.canonicalSnapshotDigest !== canonicalSnapshotDigest) {
+    return invalid("canonical-snapshot-stale", "CANONICAL_GEOGRAPHY_SNAPSHOT_STALE");
+  }
+
+  const rows = features.filter(row => row.datasetId === dataset.id);
+  const stateFeature = one(rows, row =>
+    row.level === "STATE" &&
+    row.sourceCode === PROVISIONAL_SCOPE.stateSourceCode &&
+    row.sourceFeatureId === PROVISIONAL_SCOPE.stateSourceFeatureId
+  );
+  if (!stateFeature || stateFeature.validationStatus !== "STRUCTURE_VALIDATED" ||
+      geometrySha256(stateFeature.geometry) !== stateFeature.geometrySha256 ||
+      !validateServiceZoneBoundary(stateFeature.geometry).valid) {
+    return invalid("geometry-invalid", "PROVISIONAL_STATE_FEATURE_INVALID");
+  }
+
+  const canonicalState = one(canonicalStates, row => row.code === PROVISIONAL_SCOPE.stateCode);
+  if (!canonicalState || canonicalState.country?.code !== "NG") {
+    return invalid("mapping-unavailable", "PROVISIONAL_CANONICAL_STATE_NOT_FOUND");
+  }
+  const stateMapping = one(stateMappings.filter(row => row.datasetId === dataset.id), row =>
+    row.featureId === stateFeature.id &&
+    row.reviewStatus === "PENDING" &&
+    row.stateId === canonicalState.id &&
+    row.canonicalSnapshotKey === expectedCanonicalSnapshotKey &&
+    row.mappingMethod === "PROVISIONAL_CROSSWALK_V1" &&
+    row.evidence?.provisionalOperational === true &&
+    row.evidence?.provisionalCrosswalkSha256 === PROVISIONAL_CROSSWALK_SHA256 &&
+    row.evidence?.provisionalScopeVersion === PROVISIONAL_SCOPE_VERSION
+  );
+  if (!stateMapping) return invalid("mapping-unavailable", "PROVISIONAL_STATE_MAPPING_NOT_ELIGIBLE");
+
+  const preparedLgas = [];
+  for (const scope of PROVISIONAL_SCOPE.lgas) {
+    const feature = one(rows, row =>
+      row.level === "LGA" &&
+      row.sourceCode === scope.sourceCode &&
+      row.sourceFeatureId === scope.sourceFeatureId &&
+      row.sourceName === scope.name &&
+      row.parentSourceCode === PROVISIONAL_SCOPE.stateSourceCode
+    );
+    if (!feature || feature.validationStatus !== "STRUCTURE_VALIDATED" ||
+        geometrySha256(feature.geometry) !== feature.geometrySha256 ||
+        !validateServiceZoneBoundary(feature.geometry).valid) {
+      return invalid("geometry-invalid", `PROVISIONAL_LGA_FEATURE_INVALID:${scope.code}`);
+    }
+    const canonicalLga = one(canonicalState.lgas ?? [], row => row.code === scope.code);
+    if (!canonicalLga || canonicalLga.stateId !== canonicalState.id || canonicalLga.name !== scope.name) {
+      return invalid("mapping-unavailable", `PROVISIONAL_CANONICAL_LGA_NOT_FOUND:${scope.code}`);
+    }
+    const mapping = one(lgaMappings.filter(row => row.datasetId === dataset.id), row =>
+      row.featureId === feature.id &&
+      row.reviewStatus === "PENDING" &&
+      row.stateId === canonicalState.id &&
+      row.lgaId === canonicalLga.id &&
+      row.canonicalSnapshotKey === expectedCanonicalSnapshotKey &&
+      row.mappingMethod === "PROVISIONAL_CROSSWALK_V1" &&
+      row.evidence?.provisionalOperational === true &&
+      row.evidence?.provisionalCrosswalkSha256 === PROVISIONAL_CROSSWALK_SHA256 &&
+      row.evidence?.provisionalScopeVersion === PROVISIONAL_SCOPE_VERSION &&
+      row.evidence?.spatialReviewPriority === "P2_MODERATE_IOU_EXACT_NAME" &&
+      row.evidence?.reciprocalDifferentNameLead === false
+    );
+    if (!mapping) return invalid("mapping-unavailable", `PROVISIONAL_LGA_MAPPING_NOT_ELIGIBLE:${scope.code}`);
+    preparedLgas.push({
+      featureId: feature.id,
+      stateId: canonicalState.id,
+      lgaId: canonicalLga.id,
+      geometry: feature.geometry,
+    });
+  }
+
+  return {
+    status: "ready",
+    trustLevel: "PROVISIONAL",
+    datasetId: dataset.id,
+    sourceVersion: dataset.sourceVersion,
+    canonicalSnapshotKey: expectedCanonicalSnapshotKey,
+    canonicalSnapshotDigest,
+    provisionalScope: {
+      scopeVersion: PROVISIONAL_SCOPE_VERSION,
+      stateCode: PROVISIONAL_SCOPE.stateCode,
+      lgaCodes: PROVISIONAL_SCOPE.lgas.map(row => row.code),
+    },
+    states: [{ featureId: stateFeature.id, stateId: canonicalState.id, geometry: stateFeature.geometry }],
+    lgas: preparedLgas,
+  };
+}
