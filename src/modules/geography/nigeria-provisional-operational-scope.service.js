@@ -292,5 +292,111 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
         throw error;
       }
     },
+    async disable({ actorUserId, stateCode, reason }) {
+      if (stateCode !== "NG-OS") {
+        throw badRequest("PROVISIONAL_STATE_NOT_ENABLED", "This rollout currently permits provisional operational geography only for Osun State (NG-OS).");
+      }
+      try {
+        return await serializable(prismaClient, async tx => {
+          const actor = await tx.user.findUnique({
+            where: { id: actorUserId },
+            select: { id: true, role: true, status: true },
+          });
+          if (!actor || !["ADMIN", "PLATFORM_OWNER"].includes(actor.role) || actor.status !== "ACTIVE") {
+            throw forbidden("ADMIN_SCOPE_APPROVER_REQUIRED", "An active ADMIN or PLATFORM_OWNER is required to disable provisional operational geography.");
+          }
+          const dataset = await tx.administrativeBoundaryDataset.findUnique({
+            where: { sourceKey_sourceVersion: { sourceKey: SOURCE_KEY, sourceVersion: NIGERIA_PROVISIONAL_SOURCE_VERSION } },
+          });
+          if (!dataset) {
+            throw notFound("BOUNDARY_DATASET_NOT_IMPORTED", "The pinned GRID3 dataset for the Osun operational scope was not found.");
+          }
+          const canonicalState = await tx.state.findFirst({
+            where: { country: { code: "NG" }, code: stateCode },
+            select: { id: true, code: true, name: true },
+          });
+          if (!canonicalState) {
+            throw notFound("CANONICAL_OSUN_STATE_NOT_FOUND", "The canonical Osun State record was not found.");
+          }
+          const scope = await tx.administrativeBoundaryOperationalScope.findUnique({
+            where: { datasetId_stateId: { datasetId: dataset.id, stateId: canonicalState.id } },
+          });
+          if (!scope || scope.status === "DISABLED") {
+            return {
+              id: scope?.id ?? null,
+              stateCode,
+              status: "DISABLED",
+              datasetId: dataset.id,
+              idempotent: true,
+            };
+          }
+
+          const disabledAt = new Date();
+          const updatedScope = await tx.administrativeBoundaryOperationalScope.update({
+            where: { datasetId_stateId: { datasetId: dataset.id, stateId: canonicalState.id } },
+            data: { status: "DISABLED", disabledAt },
+          });
+          const revision = await tx.administrativeBoundaryDataset.updateMany({
+            where: {
+              id: dataset.id,
+              verificationRevision: dataset.verificationRevision,
+              updatedAt: dataset.updatedAt,
+            },
+            data: { verificationRevision: { increment: 1 } },
+          });
+          if (revision.count !== 1) {
+            throw conflict("BOUNDARY_DATASET_CHANGED", "The source dataset changed while the provisional operational scope was being disabled.");
+          }
+
+          await writeOperationalAuditEvent(tx, {
+            actorUserId: actor.id,
+            entityType: "ADMIN_BOUNDARY_OPERATIONAL_SCOPE",
+            entityId: scope.id,
+            action: "NIGERIA_PROVISIONAL_OPERATIONAL_SCOPE_DISABLED",
+            reason,
+            before: {
+              status: scope.status,
+              crosswalkSha256: scope.crosswalkSha256,
+              canonicalSnapshotDigest: scope.canonicalSnapshotDigest,
+            },
+            after: {
+              status: updatedScope.status,
+              stateId: updatedScope.stateId,
+              crosswalkSha256: updatedScope.crosswalkSha256,
+              disabledAt: updatedScope.disabledAt,
+            },
+            metadata: {
+              datasetId: dataset.id,
+              sourceVersion: dataset.sourceVersion,
+              stateCode,
+              stateName: canonicalState.name,
+              mappingRowsRemainPending: true,
+              datasetAttested: false,
+              otherStatesEnabled: false,
+              serviceZonesModified: false,
+            },
+          });
+          return {
+            id: updatedScope.id,
+            stateCode,
+            stateName: canonicalState.name,
+            status: updatedScope.status,
+            datasetId: dataset.id,
+            sourceVersion: dataset.sourceVersion,
+            crosswalkSha256: updatedScope.crosswalkSha256,
+            expectedLgaCount: updatedScope.expectedLgaCount,
+            mappingRowsRemainPending: true,
+            datasetAttested: false,
+            serviceZonesModified: false,
+            idempotent: false,
+          };
+        });
+      } catch (error) {
+        if (error?.code === "P2021" || error?.code === "P2022") {
+          throw conflict("PROVISIONAL_SCOPE_SCHEMA_MIGRATION_REQUIRED", "Apply the provisional operational-scope database migration before disabling the Osun scope.");
+        }
+        throw error;
+      }
+    },
   };
 }
