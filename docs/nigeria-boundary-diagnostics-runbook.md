@@ -55,6 +55,23 @@ This workflow contains no mapping-review, dataset-attestation approval, import, 
 
 No production data is changed by the workflow. No production database credential is required or permitted.
 
-## Current blocker
+## Provisioned diagnostics snapshot
 
-A dedicated read-only PostgreSQL role and isolated Neon snapshot must exist before the first successful run. Creating the snapshot branch and provisioning credentials are separate infrastructure/database actions and require explicit authorization. Until then, do not add a production connection string as a workaround.
+The isolated snapshot and scoped diagnostics role have been provisioned:
+
+- Neon project: `icy-shape-05124971`
+- Snapshot branch: `nigeria-boundary-diagnostics` (`br-raspy-tooth-be71xfak`)
+- Parent: production (`br-dark-cake-beyrkkl6`)
+- Snapshot parent timestamp: `2026-11-30T05:57:50Z`
+- Database: `neondb`
+- Login role: `nigeria_boundary_diagnostics_ro`
+- Role access: Neon `read_only`, scoped to `neondb` / `public`
+- Role default: `default_transaction_read_only=on`
+
+The role was checked for superuser, database/role creation, replication, RLS bypass, inherited elevated memberships, relation write privileges, sequence write privileges, and public-schema CREATE. These checks found no such privileges. PostgreSQL TEMP privilege remains inherited from PUBLIC; the diagnostic runner does not create temporary objects.
+
+The snapshot is isolated from production. The workflow secret must contain the connection string for this branch and this role only. Do not use the production connection string. GitHub's connected repository integration does not expose Actions Secrets write operations, so an authorized repository administrator must add `NEON_DIAGNOSTICS_DATABASE_URL` manually under **Settings → Secrets and variables → Actions**. Do not commit the connection string or place it in PR comments.
+
+The workflow still fails closed unless the actual connection reports `transaction_read_only=on`. The Neon SQL inspection interface uses role switching for its role-scoped query path, so its `transaction_read_only=off` observation is not a valid test of a fresh direct login; the role-level setting is present in `pg_db_role_setting`. The first GitHub Actions run must confirm the actual login behavior before any report is trusted.
+
+No validator workflow has been run yet. No production data, mappings, attestations, or service-zone states were changed.
