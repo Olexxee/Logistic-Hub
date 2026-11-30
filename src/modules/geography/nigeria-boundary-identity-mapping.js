@@ -216,9 +216,10 @@ export function buildNigeriaBoundaryIdentityMappingReport({
     Boolean(dataset.verifiedAt) &&
     Boolean(dataset.verifiedByUserId) &&
     Boolean(dataset.verificationReportSha256) &&
-    Boolean(dataset.verificationCanonicalSnapshotDigest);
-  const nationalDatasetOutcome = nationalDatasetAttested &&
-    nationalIntegrityFindings.length === 0 && allStates.length === 37 && allLgas.length === 774 &&
+    dataset.verificationCanonicalSnapshotDigest === NIGERIA_CANONICAL_SNAPSHOT_DIGEST;
+  const nationalDatasetOutcome = !stateCode && nationalDatasetAttested &&
+    findings.length === 0 && nationalIntegrityFindings.length === 0 &&
+    allStates.length === 37 && allLgas.length === 774 &&
     allStateMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 37 &&
     allLgaMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 774
       ? "VERIFIED" : "NATIONAL_DATASET_REVIEW_REQUIRED";
