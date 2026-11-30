@@ -28,7 +28,7 @@ Apply only after review:
 npm run db:apply:nigeria-pending-crosswalk -- --apply --confirm-production --actor-user-id=<active-admin-id>
 ```
 
-Production execution requires explicit confirmation. The actor must be an active ADMIN or PLATFORM_OWNER.
+Production execution requires explicit confirmation. The actor must be an active user with the `ADMIN` role (the Prisma `UserRole` enum does not define `PLATFORM_OWNER`).
 
 ## Safety properties
 
