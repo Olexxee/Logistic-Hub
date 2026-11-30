@@ -7,6 +7,7 @@ import {
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { ConflictError } from "../../shared/http/app-error.js";
 import { activeServiceAvailabilityWhere } from "./service-availability.js";
+import { loadOperationalNigeriaAdministrativeBoundarySnapshot } from "./nigeria-administrative-snapshot.repository.js";
 
 const activeParcelAvailability = now => activeServiceAvailabilityWhere(now, "PARCEL_DELIVERY");
 
@@ -34,40 +35,8 @@ export async function assertParcelServiceableZoneIds(tx, zoneIds, now = new Date
 }
 
 async function loadVerifiedAdministrativeSnapshot(tx) {
-  const dataset = await tx.administrativeBoundaryDataset.findFirst({
-    where: {
-      sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
-      verificationStatus: "VERIFIED",
-      verifiedAt: { not: null },
-      verificationReportSha256: { not: null },
-    },
-    orderBy: [{ verifiedAt: "desc" }, { createdAt: "desc" }],
-  });
-  if (!dataset) return null;
-  const [features, stateMappings, lgaMappings, canonicalStates] = await Promise.all([
-    tx.administrativeBoundaryFeature.findMany({
-      where: { datasetId: dataset.id },
-      select: { id: true, datasetId: true, level: true, sourceFeatureId: true, sourceCode: true, parentSourceCode: true, geometry: true },
-    }),
-    tx.administrativeBoundaryStateMapping.findMany({
-      where: { datasetId: dataset.id },
-      select: { id: true, datasetId: true, featureId: true, stateId: true, reviewStatus: true, canonicalSnapshotKey: true },
-    }),
-    tx.administrativeBoundaryLgaMapping.findMany({
-      where: { datasetId: dataset.id },
-      select: { id: true, datasetId: true, featureId: true, stateId: true, lgaId: true, reviewStatus: true, canonicalSnapshotKey: true },
-    }),
-    tx.state.findMany({
-      where: { country: { code: "NG" } },
-      select: {
-        id: true, countryId: true, code: true, name: true, isActive: true,
-        country: { select: { code: true } },
-        lgas: { select: { id: true, stateId: true, code: true, name: true } },
-      },
-      orderBy: { id: "asc" },
-    }),
-  ]);
-  return { dataset, features, stateMappings, lgaMappings, canonicalStates };
+  return loadOperationalNigeriaAdministrativeBoundarySnapshot(tx);
+
 }
 
 function requireAdministrativePoint(prepared, coordinates, label) {
