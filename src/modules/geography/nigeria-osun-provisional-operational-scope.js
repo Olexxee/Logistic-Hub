@@ -86,7 +86,7 @@ export function prepareOsunProvisionalAdministrativeBoundaries({
       !dataset.attribution?.trim() || !dataset.retrievedAt) {
     return unavailable("OSUN_PROVISIONAL_DATABASE_MANIFEST_MISMATCH");
   }
-  if (!artifacts?.manifest || !Array.isArray(artifacts.rows)) {
+  if (!artifacts?.manifest || typeof artifacts.csv !== "string") {
     return unavailable("OSUN_PROVISIONAL_CROSSWALK_ARTIFACTS_UNAVAILABLE");
   }
   if (artifacts.manifest.source?.sourceVersion !== scope.sourceVersion ||
@@ -101,8 +101,12 @@ export function prepareOsunProvisionalAdministrativeBoundaries({
     return unavailable("OSUN_PROVISIONAL_CROSSWALK_INTEGRITY_INVALID");
   }
 
-  const stateRows = artifacts.rows.filter(row => row.level === "STATE" && row.source_code === scope.stateSourceCode);
-  const lgaRows = artifacts.rows.filter(row => row.level === "LGA" && row.source_parent_state_code === scope.stateSourceCode);
+  if (sha256(artifacts.csv) !== scope.crosswalkSha256) {
+    return unavailable("OSUN_PROVISIONAL_CROSSWALK_CSV_HASH_MISMATCH");
+  }
+  const crosswalkRows = parseNigeriaCrosswalkCsv(artifacts.csv);
+  const stateRows = crosswalkRows.filter(row => row.level === "STATE" && row.source_code === scope.stateSourceCode);
+  const lgaRows = crosswalkRows.filter(row => row.level === "LGA" && row.source_parent_state_code === scope.stateSourceCode);
   if (stateRows.length !== scope.expectedStates || lgaRows.length !== scope.expectedLgas) {
     return unavailable("OSUN_PROVISIONAL_CROSSWALK_COVERAGE_INCOMPLETE");
   }
