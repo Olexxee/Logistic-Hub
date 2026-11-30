@@ -242,6 +242,8 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         assessmentOnly: true,
         endpointsCovered: true,
         assessedAt: now.toISOString(),
+        geographyMode: pickupAdministrativeLocation.operationalMode,
+        crosswalkSha256: pickupAdministrativeLocation.crosswalkSha256,
         pickup: {
           stateId: pickupAdministrativeLocation.stateId,
           lgaId: pickupAdministrativeLocation.lgaId,
