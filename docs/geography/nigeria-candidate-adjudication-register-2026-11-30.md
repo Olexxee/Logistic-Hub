@@ -62,9 +62,12 @@ GRID3 has 774 distinct candidate OCHA comparison codes in this pass, but uniquen
 
 The associated working files produced for this pass are:
 
-- `nigeria-candidate-adjudication-register-v2.csv`
-- `nigeria-candidate-adjudication-priority-queue-v2.csv`
-- `nigeria-osgof-state-alias-adjudication-v1.csv`
-- `nigeria-candidate-adjudication-register-v2-manifest.json`
+- [Full three-source register](../../data/reference/nigeria/adjudication/nigeria-candidate-adjudication-register-v2.csv)
+- [Priority queue](../../data/reference/nigeria/adjudication/nigeria-candidate-adjudication-priority-queue-v2.csv)
+- [Batch 01 priority review](../../data/reference/nigeria/adjudication/nigeria-adjudication-batch-01-priority.csv)
+- [Osun focused review](../../data/reference/nigeria/adjudication/nigeria-osun-grid3-crosswalk-review.csv)
+- [OSGOF parent-State alias recheck](../../data/reference/nigeria/adjudication/nigeria-osgof-parent-state-alias-spatial-recheck.csv)
+- [Manifest](../../data/reference/nigeria/adjudication/manifest-v2.json)
+- [Artifact README](../../data/reference/nigeria/adjudication/README.md)
 
 These are working review artifacts. Before they become repository-controlled reference data, their exact file hashes, source manifests, generation procedure and review workflow must be committed together.
