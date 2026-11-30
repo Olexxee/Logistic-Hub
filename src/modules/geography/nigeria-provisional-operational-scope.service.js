@@ -38,6 +38,7 @@ async function loadProvisionalCrosswalk() {
       manifest.status !== "PROVISIONAL_NOT_APPROVED" ||
       manifest.source?.sourceKey !== SOURCE_KEY ||
       manifest.source?.sourceVersion !== NIGERIA_PROVISIONAL_SOURCE_VERSION ||
+      `${manifest.source?.hashes?.states ?? ""}-${manifest.source?.hashes?.lgas ?? ""}` !== NIGERIA_PROVISIONAL_SOURCE_VERSION ||
       manifest.controls?.allMappingsPending !== true ||
       manifest.controls?.operationalUseAllowed !== false) {
     throw conflict("PROVISIONAL_CROSSWALK_INTEGRITY_FAILED", "The pinned provisional crosswalk or manifest failed its integrity and policy checks.");
@@ -86,7 +87,9 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
           where: { sourceKey_sourceVersion: { sourceKey: SOURCE_KEY, sourceVersion: NIGERIA_PROVISIONAL_SOURCE_VERSION } },
         });
         if (!dataset) throw notFound("BOUNDARY_DATASET_NOT_IMPORTED", "The exact pinned GRID3 source release must be imported before enabling an operational scope.");
-        if (dataset.verificationStatus !== "PENDING" || dataset.verifiedAt || dataset.verificationReportSha256) {
+        const importedSourceVersion = `${dataset.manifest?.files?.states?.sha256 ?? ""}-${dataset.manifest?.files?.lgas?.sha256 ?? ""}`;
+        if (dataset.verificationStatus !== "PENDING" || dataset.verifiedAt || dataset.verificationReportSha256 ||
+            importedSourceVersion !== NIGERIA_PROVISIONAL_SOURCE_VERSION || dataset.license !== "CC BY 4.0" || !dataset.attribution) {
           throw conflict("PROVISIONAL_DATASET_NOT_PENDING", "Provisional operational scope can only be enabled against the exact unverified PENDING dataset release.");
         }
 
