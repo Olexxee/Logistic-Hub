@@ -110,7 +110,9 @@ async function main() {
   for (const row of crosswalkRows) {
     const feature = featureBySourceId.get(row.source_feature_id);
     if (!feature || feature.level !== row.level || feature.sourceCode !== row.source_code ||
-        feature.sourceName !== row.source_name || feature.validationStatus !== "STRUCTURE_VALIDATED" ||
+        feature.sourceName !== row.source_name ||
+        (row.level === "LGA" && feature.parentSourceCode !== row.source_parent_state_code) ||
+        feature.validationStatus !== "STRUCTURE_VALIDATED" ||
         sha(stable(feature.geometry)) !== feature.geometrySha256) {
       throw new Error(`Imported source feature identity or geometry hash mismatch: ${row.source_name} (${row.source_feature_id}).`);
     }
