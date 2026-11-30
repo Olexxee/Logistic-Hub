@@ -23,8 +23,8 @@ Every row is pending. The reviewer decision, rationale, evidence reference, revi
 ## Key findings
 
 - GRID3: 774 distinct candidate OCHA comparison codes. 73 reciprocal best-overlap conflicts require explicit adjudication. Two of those retain conflicting exact-name and best-overlap targets: Isiala-Ngwa North and Isiala-Ngwa South.
-- OSGOF: 774 distinct candidate OCHA comparison codes after parent-State alias normalization. The 44 apparent unmatched records were `Akwa lbom` (31) and `Nassarawa` (13); 42 yielded normalized-name candidates and 2 spatial-only candidates after correction.
-- The 16 original OSGOF spatial-only candidates remain unresolved identity decisions.
+- OSGOF: 774 distinct candidate OCHA comparison codes after parent-State alias normalization. The 44 apparent unmatched records were `Akwa lbom` (31) and `Nassarawa` (13); 42 yielded normalized-name candidates and 2 spatial-only candidates after correction. One normalized-name case, Keffi (IoU 0.4846), is separately elevated to P1 geometry review.
+- The 16 original OSGOF spatial-only candidates remain unresolved identity decisions. The 44 State-alias records include 41 P2 name/geometry reviews, one P1 low-IoU name match (Keffi), and two P1 spatial-only reviews.
 - The Osun subset contains 30 GRID3 LGAs: 6 reciprocal conflict leads, 7 low-IoU exact-name cases, and 17 moderate-IoU exact-name cases.
 
 ## Safety boundary
