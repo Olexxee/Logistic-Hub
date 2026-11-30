@@ -143,7 +143,7 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     const canonical = canonicalAdministrativeContainment(zone, canonicalBoundaries);
     if (!canonical.valid) {
       throw conflict(canonical.reason, canonical.status === "UNAVAILABLE"
-        ? "Verified canonical administrative boundaries are required before activating a parcel service zone."
+        ? "A verified or explicitly scoped provisional canonical administrative snapshot is required before activating a parcel service zone."
         : `The entire parcel service-zone boundary must lie inside its mapped canonical ${canonical.administrativeLevel ?? (zone.lgaId ? "LGA" : "State")} boundary.`);
     }
   }
@@ -172,7 +172,7 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
         ? "ACTIVE_ZONE_CANONICAL_LGA_INVALID"
         : "ACTIVE_ZONE_CANONICAL_STATE_INVALID";
       throw conflict(code,
-        "An overlapping active parcel zone is not contained by its verified canonical administrative boundary. Correct or deactivate " + invalidCanonicalZone.code + " before activation.");
+        "An overlapping active parcel zone is not contained by its mapped canonical administrative boundary. Correct or deactivate " + invalidCanonicalZone.code + " before activation.");
     }
   }
   return {
