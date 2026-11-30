@@ -11,6 +11,7 @@ The spatial overlay has already identified exact-name pairs, reciprocal differen
 ## Package contents
 
 - `grid3-state-review.geojson` and `ocha-state-review.geojson`: original State outlines from both sources for all 37 States. The separate three-source proximity report retains the OSGOF-derived outline caveats.
+- `osgof-lga-reference-review.geojson`: 774 OSGOF reference LGA polygons, explicitly marked reference-only because source independence and acquisition lineage are not verified.
 - `grid3-lga-review.geojson`: original GRID3 LGA geometries with per-feature review metadata.
 - `ocha-lga-review.geojson`: original OCHA LGA geometries with per-feature review metadata.
 - `positive-area-overlap-candidates.csv`: every positive-area cross-source candidate pair, not only the best match.
