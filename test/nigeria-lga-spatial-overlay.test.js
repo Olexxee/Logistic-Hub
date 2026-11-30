@@ -40,6 +40,14 @@ test("retains reciprocal different-name overlap as a lead, never an identity dec
   assert.equal(report.reciprocalDifferentNamePairs.length,1);
   assert.match(report.reciprocalDifferentNamePairs[0].interpretation,/not an identity assertion/);
 });
+test("OCHA reverse ranking breaks equal-IoU ties by GRID3 LGA code",()=>{
+  const input=fixtures();
+  input.grid3.features[1].geometry=structuredClone(input.grid3.features[0].geometry);
+  [input.grid3.features[0],input.grid3.features[1]]=[input.grid3.features[1],input.grid3.features[0]];
+  const report=buildNigeriaLgaSpatialOverlay(input);
+  const candidate=report.highestOverlapCandidateRowsOcha.find(row=>row.ocha_pcode==="O0-0");
+  assert.equal(candidate.grid3_lgacode,"G0-0");
+});
 test("rejects unclosed rings and wrong feature counts",()=>{
   const input=fixtures();
   input.grid3.features[0].geometry.coordinates[0].pop();
