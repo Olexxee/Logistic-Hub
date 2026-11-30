@@ -42,6 +42,7 @@ export function buildNigeriaBoundaryIdentityMappingReport({
   let scopedStateId = null;
   let nationalIntegrityFindings = [];
   if (stateCode) {
+    if (stateCode !== "NG-OS") addFinding(findings, "ERROR", "SCOPED_STATE_NOT_IN_ROLLOUT", { stateCode, allowedStateCode: "NG-OS" });
     const sourceStateMatches = allStates.filter(feature => feature.sourceCode === stateCode);
     if (sourceStateMatches.length !== 1) addFinding(findings, "ERROR", "SCOPED_SOURCE_STATE_NOT_UNIQUE", { stateCode, matches: sourceStateMatches.length });
     const sourceState = sourceStateMatches[0];
@@ -65,6 +66,10 @@ export function buildNigeriaBoundaryIdentityMappingReport({
   if (expectedCanonicalSnapshotDigest && expectedCanonicalSnapshotDigest !== NIGERIA_CANONICAL_SNAPSHOT_DIGEST) addFinding(findings, "ERROR", "CANONICAL_SNAPSHOT_DIGEST_MISMATCH", { expected: NIGERIA_CANONICAL_SNAPSHOT_DIGEST, actual: expectedCanonicalSnapshotDigest });
 
   const stateFeaturesBySourceCode = new Map();
+  const stateSourceIdentityCounts = countBy(states, "sourceFeatureId");
+  const lgaSourceIdentityCounts = countBy(lgas, "sourceFeatureId");
+  for (const [sourceFeatureId, count] of stateSourceIdentityCounts) if (count > 1) addFinding(findings, "ERROR", "DUPLICATE_STATE_SOURCE_IDENTITY", { sourceFeatureId, count });
+  for (const [sourceFeatureId, count] of lgaSourceIdentityCounts) if (count > 1) addFinding(findings, "ERROR", "DUPLICATE_LGA_SOURCE_IDENTITY", { sourceFeatureId, count });
   for (const feature of states) {
     if (!feature.sourceCode) continue;
     const entries = stateFeaturesBySourceCode.get(feature.sourceCode) ?? [];
