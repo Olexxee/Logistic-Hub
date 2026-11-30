@@ -5,6 +5,7 @@ import { nigeriaCanonicalGeographySnapshotDigest } from "../../src/modules/geogr
 
 export const PROVISIONAL_CROSSWALK_SHA256 = "3623be28514832b80d81a040841973ae72abfeffae494c77c085937c9812b47e";
 export const PROVISIONAL_SCOPE_VERSION = "OSUN_IFE_CENTRAL_OSOGBO_V1";
+export const GRID3_SOURCE_VERSION = "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4-e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9";
 export const PROVISIONAL_GEOMETRY_SHA256 = {
   state: "01e5ac085fb8696edd2ca58a3760a2fc35ef91f346001e35dba17ead8cfad725",
   ifeCentral: "340348fdfcdc221fc8a74a43a6062b4b69cba67f761790ce17d04c28f6db55f0",
@@ -62,6 +63,7 @@ export async function createProvisionalOsunSnapshot() {
     lgas: sourceManifest.files.lgas.sha256,
   };
   const sourceVersion = `${hashes.states}-${hashes.lgas}`;
+  if (sourceVersion !== GRID3_SOURCE_VERSION) throw new Error("Pinned GRID3 source version changed.");
   const canonicalSnapshotKey = "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06";
   const canonicalStates = [{
     id: "osun-state", countryId: "country-ng", country: { code: "NG" },
