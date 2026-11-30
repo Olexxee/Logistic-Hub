@@ -34,7 +34,7 @@ function mapPreparationFailure(reason) {
       reason?.includes("CONTRADICTS_STATE")) {
     return "ADMIN_MAPPING_UNVERIFIED";
   }
-  if (reason?.includes("GEOMETRY") || reason?.includes("BOUNDARY_INVALID")) {
+  if (reason?.includes("GEOMETRY") || reason?.includes("BOUNDARY_INVALID") || reason?.includes("FEATURE_INVALID")) {
     return "ADMIN_GEOMETRY_INVALID";
   }
   return "ADMIN_BOUNDARY_UNAVAILABLE";
@@ -98,8 +98,8 @@ function resolvePreparedPoint({ prepared, snapshot, coordinates, inputSource, cl
 }
 
 /**
- * Internal application service for resolving WGS84 points to verified
- * canonical Nigerian administrative identities. It deliberately knows
+ * Internal application service for resolving WGS84 points to verified or
+ * explicitly scoped provisional Nigerian administrative identities. It deliberately knows
  * nothing about ServiceZone, hub, partner, route or pricing decisions.
  */
 export function createGeographicIntelligenceService({
