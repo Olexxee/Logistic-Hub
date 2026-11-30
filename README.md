@@ -45,7 +45,7 @@ This is a status summary, not a release certification.
 | Automated tests | The latest user-shared run on 29 November reported 1,350 tests, 1,333 passed, 0 failed and 17 skipped. This README records the supplied result; it is not a fresh execution by this documentation change. |
 | Prisma validation | The recent user-shared validation output reported the Prisma schema valid. |
 | Open pull requests | PRs [#361](https://github.com/Olexxee/Logistic-Hub/pull/361), [#362](https://github.com/Olexxee/Logistic-Hub/pull/362), [#363](https://github.com/Olexxee/Logistic-Hub/pull/363) and [#364](https://github.com/Olexxee/Logistic-Hub/pull/364) were subsequently merged by the repository owner on 30 November. Their diagnostic outputs do not approve mappings or attest boundaries. |
-| Production boundary readiness | The 29 November read-only audit reported the GRID3 boundary dataset as PENDING, all 811 State/LGA identity mappings missing, and no completed dataset attestation. Parcel service-zone activation must remain blocked until the approved evidence and human-review workflow is completed. |
+| Production boundary readiness | Last confirmed production audit (29 November): GRID3 dataset PENDING, 811 State/LGA mappings missing, no dataset attestation. A scoped provisional runtime path is being added for Osun / Ife Central / Osogbo only; it is not active in production until its PR passes CI, deploys, and the three-row audited mapping import is explicitly applied. Nationwide activation remains gated. |
 | Payments and external transfers | Payment initialization remains disabled. Internal payable, earning and reconciliation records do not initiate external transfers. Refund provider submission and external payouts remain separately gated. |
 | End-to-end acceptance | Passing source tests do not establish production data correctness, deployed API compatibility, browser acceptance, staging acceptance or live operational readiness. |
 
@@ -60,12 +60,13 @@ The historical [21 November implementation-status record](docs/current-implement
 - [Nigeria candidate adjudication register — 30 November 2026](docs/geography/nigeria-candidate-adjudication-register-2026-11-30.md)
 - [Nigeria LGA geometry human-review protocol](docs/geography/nigeria-lga-human-review-protocol-2026-11-30.md)
 - [Nigeria source-lineage evidence review](docs/geography/nigeria-source-lineage-evidence-review-2026-11-30.md)
+- [Osun provisional parcel geography rollout](docs/geography/osun-provisional-parcel-geography-rollout-2026-11-30.md)
 - [Controlled identity mapping](docs/geo-08a-controlled-administrative-identity-mapping.md)
 - [Controlled boundary attestation](docs/geo-08b-controlled-dataset-attestation.md)
 - [Attested canonical-snapshot freshness](docs/geo-08c-attestation-snapshot-freshness.md)
 - [Operational service-zone activation](docs/geo-09-controlled-operational-zone-activation.md)
 
-Reference geography is not operational coverage. Boundary dataset verification, source-to-canonical identity mapping, human attestation, service-zone geometry, availability, route eligibility and pricing are distinct gates.
+Reference geography is not automatically operational coverage. Nationwide activation still requires the full verified identity-mapping and attestation gates. A separately controlled provisional exception is being implemented for Osun's Ife Central and Osogbo LGAs only; it preserves geometry, hierarchy, containment, availability, overlap and booking-time checks.
 
 ### Customer booking, pricing and delivery
 - [Sender-to-delivery workflow](docs/sender-to-delivery-workflow-readme.md)
@@ -109,10 +110,10 @@ Do not equate executor selection with automated dispatch. Readiness, executor se
 ## Geography evidence and service-region readiness
 
 - [Nigeria source-lineage and geometry evidence review](docs/geography/nigeria-source-lineage-evidence-review-2026-11-30.md) — diagnostic comparison, provenance limitations and human-review priorities; no identity approvals.
-- [Nigeria National Geospatial Repository evidence request](docs/geography/nigeria-national-geospatial-repository-evidence-request.md) — draft source-owner request and receipt/validation checklist; not yet sent.
+- [Nigeria National Geospatial Repository evidence request](docs/geography/nigeria-national-geospatial-repository-evidence-request.md) — source-owner request and receipt/validation checklist; sent to OSGOF on 30 November 2026, awaiting response.
 - [Nigeria boundary human-review package](https://github.com/Olexxee/Logistic-Hub/pull/367) — source geometry and review registers; diagnostic only.
 
-These records do not authorize canonical geography changes, dataset attestation or service-zone activation. Keep GEO-08A, GEO-08B and GEO-09 gates in force.
+These records do not authorize nationwide canonical geography changes or dataset attestation. The Osun provisional rollout is a deliberately scoped operational exception, documented separately; GEO-08A/GEO-08B/GEO-09 remain in force for all other States and LGAs.
 
 ## Runtime and deployment
 
