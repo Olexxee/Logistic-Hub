@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 import {
   NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
@@ -8,6 +9,12 @@ import {
   resolveNigeriaAdministrativePoint,
 } from "../src/modules/geography/nigeria-administrative-coordinate-resolution.js";
 
+const stableStringify = value => {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+const geometryHash = geometry => createHash("sha256").update(stableStringify(geometry)).digest("hex");
 const polygon = (west, south, east, north) => ({
   type: "Polygon",
   coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
@@ -32,6 +39,7 @@ const stateFeature = {
   sourceName: "Osun", sourceCode: "OS", validationStatus: "STRUCTURE_VALIDATED",
   geometry: polygon(0, 0, 10, 10),
 };
+stateFeature.geometrySha256 = geometryHash(stateFeature.geometry);
 const stateMapping = {
   id: "state-map", datasetId: dataset.id, featureId: stateFeature.id, stateId: canonicalState.id,
   reviewStatus: "PENDING", mappingMethod: "PROVISIONAL_CROSSWALK_V1",
@@ -51,6 +59,7 @@ for (let i = 1; i <= 30; i += 1) {
     validationStatus: "STRUCTURE_VALIDATED",
     geometry: polygon(column * 1.5 + 0.1, row * 1.5 + 0.1, column * 1.5 + 1.1, row * 1.5 + 1.1),
   };
+  feature.geometrySha256 = geometryHash(feature.geometry);
   lgaFeatures.push(feature);
   lgaMappings.push({
     id: `lga-map-${i}`, datasetId: dataset.id, featureId: id,
