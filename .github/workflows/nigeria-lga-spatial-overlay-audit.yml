@@ -11,6 +11,8 @@ on:
       - "test/nigeria-lga-spatial-overlay.test.js"
       - "test/nigeria-osun-neighbour-partition.test.js"
       - "scripts/audit-nigeria-osun-neighbour-partition.js"
+      - "scripts/build-nigeria-lga-human-review-package.js"
+      - "docs/geography/nigeria-lga-human-review-protocol-*.md"
       - "data/reference/nigeria/**"
       - "docs/geography/nigeria-lga-spatial-overlay-audit-*.md"
       - ".github/workflows/nigeria-lga-spatial-overlay-audit.yml"
@@ -38,10 +40,13 @@ jobs:
         run: node scripts/audit-nigeria-lga-spatial-overlay.js --output=/tmp/nigeria-lga-spatial-overlay-audit.json
       - name: Run Osun neighbour-aware partition audit
         run: node --test test/nigeria-osun-neighbour-partition.test.js && node scripts/audit-nigeria-osun-neighbour-partition.js --output=/tmp/nigeria-osun-neighbour-partition-audit.json
+      - name: Build GIS-ready human review package
+        run: node scripts/build-nigeria-lga-human-review-package.js --output-dir=/tmp/nigeria-lga-human-review-package
       - uses: actions/upload-artifact@v4
         with:
           name: nigeria-lga-spatial-overlay-audit
           path: |
             /tmp/nigeria-lga-spatial-overlay-audit.json
             /tmp/nigeria-osun-neighbour-partition-audit.json
+            /tmp/nigeria-lga-human-review-package/
           retention-days: 14
