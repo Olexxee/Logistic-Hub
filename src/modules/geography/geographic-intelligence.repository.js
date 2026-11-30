@@ -12,7 +12,7 @@ export function createGeographicIntelligenceRepository({ prismaClient }) {
         },
         orderBy: [{ verifiedAt: "desc" }, { createdAt: "desc" }],
       });
-      if (!dataset) return null;
+      if (!dataset || dataset.verificationStatus !== "VERIFIED" || !dataset.verifiedAt || !dataset.verificationReportSha256) return null;
 
       const [features, stateMappings, lgaMappings, canonicalStates] = await Promise.all([
         prismaClient.administrativeBoundaryFeature.findMany({
