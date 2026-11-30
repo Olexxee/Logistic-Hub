@@ -1173,98 +1173,81 @@ test("PostgreSQL serializes concurrent partner and hub tariff rate-card versions
   const tag = suffix();
   const now = new Date();
   const effectiveFrom = new Date(now.getTime() - 60_000);
-  let partner;
-  let agreement;
-  let admin;
-  const partnerCards = [];
-  const hubCards = [];
 
-  try {
-    partner = await prisma.transportPartner.create({
-      data: { displayName: `Rate Card Concurrency Partner ${tag}` },
-    });
-    agreement = await prisma.partnerAgreement.create({
-      data: {
-        partnerId: partner.id,
-        reference: `RATE-CARD-CONCURRENCY-${tag}`,
-        status: "DRAFT",
-        currency: "NGN",
-        effectiveFrom,
-      },
-    });
-    admin = await prisma.user.create({
-      data: { fullName: `Rate Card Concurrency Admin ${tag}`, role: "ADMIN", status: "ACTIVE" },
-    });
+  // CI supplies a fresh disposable PostgreSQL database for this suite.
+  // The existing hub-service rate-card trigger rejects DELETE even for DRAFT
+  // cards, so retain uniquely tagged fixtures instead of disabling the trigger
+  // or weakening the immutable-card database guard during test cleanup.
+  const partner = await prisma.transportPartner.create({
+    data: { displayName: `Rate Card Concurrency Partner ${tag}` },
+  });
+  const agreement = await prisma.partnerAgreement.create({
+    data: {
+      partnerId: partner.id,
+      reference: `RATE-CARD-CONCURRENCY-${tag}`,
+      status: "DRAFT",
+      currency: "NGN",
+      effectiveFrom,
+    },
+  });
+  const admin = await prisma.user.create({
+    data: { fullName: `Rate Card Concurrency Admin ${tag}`, role: "ADMIN", status: "ACTIVE" },
+  });
 
-    const partnerPricing = createPartnerPricingAdminService({ prismaClient: prisma, clock: () => now });
-    const hubTariffs = createHubServiceTariffsService({ prismaClient: prisma, clock: () => now });
+  const partnerPricing = createPartnerPricingAdminService({ prismaClient: prisma, clock: () => now });
+  const hubTariffs = createHubServiceTariffsService({ prismaClient: prisma, clock: () => now });
 
-    const [partnerA, partnerB, hubA, hubB] = await Promise.all([
-      partnerPricing.createRateCard({
-        agreementId: agreement.id,
-        input: { currency: "NGN", effectiveFrom },
-        actorUserId: admin.id,
-      }),
-      partnerPricing.createRateCard({
-        agreementId: agreement.id,
-        input: { currency: "NGN", effectiveFrom },
-        actorUserId: admin.id,
-      }),
-      hubTariffs.createCard({
-        agreementId: agreement.id,
-        input: { effectiveFrom },
-        actorUserId: admin.id,
-      }),
-      hubTariffs.createCard({
-        agreementId: agreement.id,
-        input: { effectiveFrom },
-        actorUserId: admin.id,
-      }),
-    ]);
+  // Await every concurrent operation before asserting so a rejection cannot
+  // leave another transaction running after this test has already failed.
+  const outcomes = await Promise.allSettled([
+    partnerPricing.createRateCard({
+      agreementId: agreement.id,
+      input: { currency: "NGN", effectiveFrom },
+      actorUserId: admin.id,
+    }),
+    partnerPricing.createRateCard({
+      agreementId: agreement.id,
+      input: { currency: "NGN", effectiveFrom },
+      actorUserId: admin.id,
+    }),
+    hubTariffs.createCard({
+      agreementId: agreement.id,
+      input: { effectiveFrom },
+      actorUserId: admin.id,
+    }),
+    hubTariffs.createCard({
+      agreementId: agreement.id,
+      input: { effectiveFrom },
+      actorUserId: admin.id,
+    }),
+  ]);
+  const rejected = outcomes.find(outcome => outcome.status === "rejected");
+  if (rejected) throw rejected.reason;
+  const [partnerA, partnerB, hubA, hubB] = outcomes.map(outcome => outcome.value);
 
-    assert.ok(partnerA.rateCard && partnerB.rateCard);
-    assert.ok(hubA.rateCard && hubB.rateCard);
-    partnerCards.push(partnerA.rateCard.id, partnerB.rateCard.id);
-    hubCards.push(hubA.rateCard.id, hubB.rateCard.id);
+  assert.ok(partnerA.rateCard && partnerB.rateCard);
+  assert.ok(hubA.rateCard && hubB.rateCard);
+  assert.deepEqual(
+    [partnerA.rateCard.version, partnerB.rateCard.version].sort((a, b) => a - b),
+    [1, 2],
+  );
+  assert.deepEqual(
+    [hubA.rateCard.version, hubB.rateCard.version].sort((a, b) => a - b),
+    [1, 2],
+  );
 
-    assert.deepEqual(
-      [partnerA.rateCard.version, partnerB.rateCard.version].sort((a, b) => a - b),
-      [1, 2],
-    );
-    assert.deepEqual(
-      [hubA.rateCard.version, hubB.rateCard.version].sort((a, b) => a - b),
-      [1, 2],
-    );
-
-    const [persistedPartnerCards, persistedHubCards] = await Promise.all([
-      prisma.partnerRateCard.findMany({
-        where: { agreementId: agreement.id },
-        orderBy: { version: "asc" },
-        select: { version: true },
-      }),
-      prisma.partnerHubServiceRateCard.findMany({
-        where: { agreementId: agreement.id },
-        orderBy: { version: "asc" },
-        select: { version: true },
-      }),
-    ]);
-    assert.deepEqual(persistedPartnerCards.map(card => card.version), [1, 2]);
-    assert.deepEqual(persistedHubCards.map(card => card.version), [1, 2]);
-  } finally {
-    if (agreement) {
-      const [persistedPartnerCards, persistedHubCards] = await Promise.all([
-        prisma.partnerRateCard.findMany({ where: { agreementId: agreement.id }, select: { id: true } }),
-        prisma.partnerHubServiceRateCard.findMany({ where: { agreementId: agreement.id }, select: { id: true } }),
-      ]);
-      const cardIds = [...persistedPartnerCards, ...persistedHubCards].map(card => card.id);
-      if (cardIds.length) {
-        await prisma.operationalAuditEvent.deleteMany({ where: { entityId: { in: cardIds } } });
-      }
-      await prisma.partnerRateCard.deleteMany({ where: { agreementId: agreement.id } });
-      await prisma.partnerHubServiceRateCard.deleteMany({ where: { agreementId: agreement.id } });
-      await prisma.partnerAgreement.deleteMany({ where: { id: agreement.id } });
-    }
-    if (partner) await prisma.transportPartner.deleteMany({ where: { id: partner.id } });
-    if (admin) await prisma.user.deleteMany({ where: { id: admin.id } });
-  }
+  const [persistedPartnerCards, persistedHubCards] = await Promise.all([
+    prisma.partnerRateCard.findMany({
+      where: { agreementId: agreement.id },
+      orderBy: { version: "asc" },
+      select: { version: true },
+    }),
+    prisma.partnerHubServiceRateCard.findMany({
+      where: { agreementId: agreement.id },
+      orderBy: { version: "asc" },
+      select: { version: true },
+    }),
+  ]);
+  assert.deepEqual(persistedPartnerCards.map(card => card.version), [1, 2]);
+  assert.deepEqual(persistedHubCards.map(card => card.version), [1, 2]);
 });
