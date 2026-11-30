@@ -75,6 +75,7 @@ function sourceSummary(source) {
     featureId: source.featureId ?? null,
     code: source.code ?? null,
     name: source.name ?? null,
+    geometrySha256: source.geometrySha256 ?? null,
     parentFeatureId: source.parentFeatureId ?? null,
     parentCode: source.parentCode ?? null,
     parentName: source.parentName ?? null,
@@ -129,6 +130,27 @@ function makeReviewItem(entry, index) {
     reciprocalSpatialCandidate: reciprocal,
     unmatchedSpatialCandidate: spatialCandidate,
     currentEvidenceCount: Array.isArray(entry.evidence) ? entry.evidence.length : 0,
+    candidateClassification: entry.classification ?? null,
+    candidateBasis: entry.researchNotes?.pairingBasis ?? null,
+    candidateConfidence: "NOT_SCORED",
+    nameEvidence: {
+      sourceName: source?.name ?? null,
+      corroboratingName: corroboratingSource?.name ?? null,
+      sourceParentName: source?.parentName ?? null,
+      corroboratingParentName: corroboratingSource?.parentName ?? null,
+      normalizedNamePairing: entry.researchNotes?.pairingBasis ?? null,
+      differentNameSpatialLead: Boolean(reciprocal || spatialCandidate),
+    },
+    evidenceReferences: {
+      spatialFindingReference: spatial.findingReference ?? null,
+      reciprocalSpatialCandidate: reciprocal,
+      unmatchedSpatialCandidate: spatialCandidate,
+      sourceFeatureIds: [source?.featureId, corroboratingSource?.featureId].filter(Boolean),
+    },
+    duplicateConflictFlags: {
+      sourceIdentityDuplicate: false,
+      canonicalTargetDuplicate: false,
+    },
     nameVariants: Array.isArray(entry.nameVariants) ? entry.nameVariants : [],
     statutoryChange: entry.statutoryChange ?? null,
     reviewRequirements: reviewRequirements(entry, queueKey),
@@ -149,7 +171,7 @@ function countBy(items, selector) {
   }, {});
 }
 
-export function buildNigeriaCrosswalkAdjudicationReview(register, { expectedInventory = EXPECTED_INVENTORY } = {}) {
+export function buildNigeriaCrosswalkAdjudicationReview(register, { expectedInventory = EXPECTED_INVENTORY, stateCode } = {}) {
   if (register?.reportType !== "NIGERIA_CROSSWALK_ADJUDICATION_REGISTER" ||
       register?.schemaVersion !== 1 || !Array.isArray(register.entries)) {
     throw new Error("Unsupported or incomplete Nigeria crosswalk adjudication register.");
@@ -175,7 +197,44 @@ export function buildNigeriaCrosswalkAdjudicationReview(register, { expectedInve
     throw new Error("Review report requires a read-only, unapproved adjudication register.");
   }
 
-  const items = register.entries.map(makeReviewItem);
+  if (stateCode && stateCode !== "NG-OS") {
+    throw new Error("Scoped adjudication review is currently restricted to Osun (NG-OS).");
+  }
+  const selectedEntries = stateCode
+    ? register.entries.filter(entry => entry.level === "STATE"
+      ? entry.canonical?.stateCode === stateCode
+      : entry.source?.parentCode === "OS" || entry.canonical?.stateCode === stateCode)
+    : register.entries;
+  const items = selectedEntries.map(makeReviewItem);
+  if (stateCode && (items.filter(item => item.level === "STATE").length !== 1 ||
+      items.filter(item => item.level === "LGA").length !== 30 || items.length !== 31)) {
+    throw new Error(`Osun adjudication worklist must contain exactly 1 State and 30 LGAs; received ${items.filter(item => item.level === "STATE").length} States and ${items.filter(item => item.level === "LGA").length} LGAs.`);
+  }
+  const sourceIdentityCounts = new Map();
+  const canonicalTargetCounts = new Map();
+  for (const item of items) {
+    for (const source of [item.source, item.corroboratingSource]) {
+      if (!source?.datasetKey || !source?.featureId) continue;
+      const key = `${source.datasetKey}:${source.featureId}`;
+      sourceIdentityCounts.set(key, (sourceIdentityCounts.get(key) ?? 0) + 1);
+    }
+    const targetId = item.level === "STATE"
+      ? item.canonicalCandidate.stateId
+      : item.canonicalCandidate.lgaId;
+    if (targetId) canonicalTargetCounts.set(targetId, (canonicalTargetCounts.get(targetId) ?? 0) + 1);
+  }
+  for (const item of items) {
+    const sourceKeys = [item.source, item.corroboratingSource]
+      .filter(source => source?.datasetKey && source?.featureId)
+      .map(source => `${source.datasetKey}:${source.featureId}`);
+    const targetId = item.level === "STATE"
+      ? item.canonicalCandidate.stateId
+      : item.canonicalCandidate.lgaId;
+    item.duplicateConflictFlags = {
+      sourceIdentityDuplicate: sourceKeys.some(key => sourceIdentityCounts.get(key) > 1),
+      canonicalTargetDuplicate: Boolean(targetId && canonicalTargetCounts.get(targetId) > 1),
+    };
+  }
   const queueCounts = countBy(items, item => item.queue);
   const statusCounts = countBy(items, item => item.status);
   const levelCounts = countBy(items, item => item.level);
@@ -208,6 +267,7 @@ export function buildNigeriaCrosswalkAdjudicationReview(register, { expectedInve
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
     outcome: "PENDING_HUMAN_ADJUDICATION",
+    scope: stateCode ? { stateCode, stateName: "Osun", independentSubset: true, nationalDatasetVerificationUnaffected: true } : { stateCode: null, independentSubset: false },
     sourceRegister: {
       reportType: register.reportType,
       schemaVersion: register.schemaVersion,
@@ -256,6 +316,7 @@ export function renderNigeriaCrosswalkAdjudicationReviewMarkdown(report) {
     "",
     `- Generated: ${report.generatedAt}`,
     `- Outcome: ${report.outcome}`,
+    ...(report.scope?.stateCode ? [`- Scope: ${report.scope.stateName} (${report.scope.stateCode}); nationwide dataset remains independently pending`] : []),
     `- Register decisions: ${report.counts.decisions}`,
     `- Pending: ${report.counts.pending}`,
     `- Structural validation: ${report.sourceRegister.validationOutcome}`,
