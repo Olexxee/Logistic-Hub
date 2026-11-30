@@ -10,6 +10,7 @@ import {
   NIGERIA_PROVISIONAL_SOURCE_VERSION,
 } from "../src/modules/geography/nigeria-administrative-coordinate-resolution.js";
 import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
+import { NIGERIA_CANONICAL_SNAPSHOT_DIGEST, NIGERIA_CANONICAL_SNAPSHOT_KEY } from "../src/modules/geography/nigeria-canonical-snapshot-contract.js";
 
 const polygon = { type: "Polygon", coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] };
 const stable = value => {
@@ -44,34 +45,43 @@ async function fixture({ existingScope = null } = {}) {
     sourceName: row.source_name, sourceCode: row.source_code, parentSourceCode: stateRow.source_code,
     validationStatus: "STRUCTURE_VALIDATED", geometry: polygon, geometrySha256,
   }))];
+  const dataset = {
+    id: "dataset-1", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+    sourceVersion: NIGERIA_PROVISIONAL_SOURCE_VERSION,
+    manifest: { files: { states: { sha256: crosswalkManifest.source.hashes.states }, lgas: { sha256: crosswalkManifest.source.hashes.lgas } } },
+    license: "CC BY 4.0", attribution: "GRID3 Nigeria Operational Administrative Boundaries",
+    verificationStatus: "PENDING", verificationRevision: 0, updatedAt: new Date("2026-11-30T00:00:00.000Z"),
+  };
   const writes = { stateMappings: [], lgaMappings: [], scope: null, scopeUpdate: null, audit: null, datasetUpdate: null };
+  let approvedStateMapping = null;
+  let approvedLgaMappings = [];
   const tx = {
-    user: { findUnique: async () => ({ id: "admin-1", role: "ADMIN", status: "ACTIVE" }) },
+    user: {
+      findUnique: async () => ({ id: "admin-1", role: "ADMIN", status: "ACTIVE" }),
+      findMany: async ({ where }) => [...new Set(["admin-1", "reviewer-1", ...(where?.id?.in ?? [])])].map(id => ({ id })),
+    },
     administrativeBoundaryDataset: {
-      findUnique: async () => ({
-        id: "dataset-1", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
-        sourceVersion: NIGERIA_PROVISIONAL_SOURCE_VERSION,
-        manifest: { files: { states: { sha256: crosswalkManifest.source.hashes.states }, lgas: { sha256: crosswalkManifest.source.hashes.lgas } } },
-        license: "CC BY 4.0", attribution: "GRID3 Nigeria Operational Administrative Boundaries",
-        verificationStatus: "PENDING", verificationRevision: 0, updatedAt: new Date("2026-11-30T00:00:00.000Z"),
-      }),
+      findUnique: async () => dataset,
       updateMany: async args => { writes.datasetUpdate = args; return { count: 1 }; },
     },
     state: { findMany: async () => [state], findFirst: async () => state },
     administrativeBoundaryFeature: { findMany: async () => features },
     administrativeBoundaryStateMapping: {
       findFirst: async () => null,
-      findUnique: async () => null,
+      findUnique: async () => approvedStateMapping,
+      findMany: async () => approvedStateMapping ? [approvedStateMapping] : [],
       upsert: async args => { writes.stateMappings.push(args); return { id: "state-map", ...args.create }; },
     },
     administrativeBoundaryLgaMapping: {
       findFirst: async () => null,
       findUnique: async () => null,
+      findMany: async () => approvedLgaMappings,
       upsert: async args => { writes.lgaMappings.push(args); return { id: `lga-map-${writes.lgaMappings.length}`, ...args.create }; },
     },
     administrativeBoundaryOperationalScope: {
       findUnique: async () => existingScope,
       upsert: async args => { writes.scope = args.create; return { id: "osun-scope", ...args.create }; },
+      create: async ({ data }) => { writes.scope = data; return { id: "osun-scope", ...data }; },
       update: async args => {
         writes.scopeUpdate = args;
         return { ...existingScope, ...args.data };
@@ -82,7 +92,11 @@ async function fixture({ existingScope = null } = {}) {
     },
   };
   const prismaClient = { $transaction: async callback => callback(tx) };
-  return { service: createNigeriaProvisionalOperationalScopeService({ prismaClient }), writes, state, csv };
+  return {
+    service: createNigeriaProvisionalOperationalScopeService({ prismaClient, digestCanonicalSnapshot: () => NIGERIA_CANONICAL_SNAPSHOT_DIGEST }),
+    writes, state, csv, tx, features, dataset,
+    setReviewedMappings: (stateMapping, lgaMappings) => { approvedStateMapping = stateMapping; approvedLgaMappings = lgaMappings; },
+  };
 }
 
 test("enables only the pinned Osun provisional scope and leaves all identity mappings pending", async () => {
