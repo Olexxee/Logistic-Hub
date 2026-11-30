@@ -217,15 +217,15 @@ const summary = {
     "Review decisions require independent source evidence and named human reviewers.",
   ],
 };
-const readme = `# Nigeria LGA geometry — human review package
+const readme = `# Nigeria administrative boundary geometry — human review package
 
 This package is a GIS review aid, not an approved administrative crosswalk.
 
 ## Load in QGIS or ArcGIS
 
 1. Load \`grid3-state-review.geojson\` and \`ocha-state-review.geojson\` to inspect all 37 State outlines from both sources. The three-source proximity report is separate and does not make the reconstructed OSGOF outline authoritative.\n2. Load \`grid3-lga-review.geojson\` and \`ocha-lga-review.geojson\` as separate polygon layers.
-2. Use distinct outline styles and no opaque fill so coincident and diverging edges remain visible.
-3. Filter or symbolize by \`_humanReview.reviewPriority\`.
+3. Use distinct outline styles and no opaque fill so coincident and diverging edges remain visible.
+4. Filter or symbolize by \`_humanReview.reviewPriority\`.
 5. Use \`positive-area-overlap-candidates.csv\` to inspect all positive-area cross-source intersections and directional coverage.
 6. Use \`feature-review-register.csv\` as the review log. Record decisions only after consulting source evidence.
 
