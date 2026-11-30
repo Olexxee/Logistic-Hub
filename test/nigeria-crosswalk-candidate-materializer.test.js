@@ -169,3 +169,76 @@ test("flags crosswise reciprocal spatial leads as possible label inversions, not
   assert.equal(register.validation.outcome, "REGISTER_STRUCTURE_VALID");
   assert.equal(register.validation.counts.approved, 0);
 });
+
+const CURRENT_SPATIAL_AUDIT_SHA256 = "e1e779fb8b4f4fccc2abb10ae5dffe6451098db3ceee3d77e6d107a7b62a8ef2";
+
+function currentAuditFixture() {
+  const input = fixture();
+  const changedCodes = new Set();
+  for (let global = 33; global < 71; global += 1) {
+    const feature = input.ochaLgas[global];
+    feature.properties.adm2_en = `OCHA alternate ${global}`;
+    changedCodes.add(String(10000 + global));
+  }
+  const legacy = input.spatialAudit.lgaComparison;
+  const exactNamePairRows = legacy.exactNamePairRows
+    .filter(row => !changedCodes.has(String(10000 + Number(row.name.replace("LGA ", "")))))
+    .map(row => ({
+      grid3_state: row.state,
+      grid3_lga: row.name,
+      grid3_lgacode: String(10000 + Number(row.name.replace("LGA ", ""))),
+      ocha_lga: row.name,
+      ocha_pcode: `NG-LGA-${Number(row.name.replace("LGA ", ""))}`,
+      ocha_state: row.state,
+      iou: row.iou,
+      grid3AreaCoveredByOcha: 0.8,
+      ochaAreaCoveredByGrid3: 0.8,
+    }));
+  const highestOverlapCandidateRows = legacy.highestOverlapCandidateRows.map(row => ({
+    ...row,
+    grid3_state: row.state,
+    ocha_lga: changedCodes.has(String(row.grid3_lgacode)) ? `OCHA alternate ${Number(row.grid3_lgacode) - 10000}` : row.ocha_lga,
+    same_normalized_name: !changedCodes.has(String(row.grid3_lgacode)),
+    candidateDirection: "GRID3_TO_OCHA",
+  }));
+  const reciprocalDifferentNamePairs = Array.from({ length: 73 }, (_, index) =>
+    legacy.reciprocalDifferentNamePairs[index] ?? {
+      state: "State 01",
+      grid3_state: "State 01",
+      grid3_lga: `Different GRID3 ${index}`,
+      grid3_lgacode: `DIFF-${index}`,
+      ocha_lga: `Different OCHA ${index}`,
+      ocha_pcode: `DIFF-OCHA-${index}`,
+      iou: 0.4,
+    });
+  input.spatialAudit = {
+    reportType: "NIGERIA_GRID3_OCHA_LGA_POLYGON_OVERLAY_AUDIT",
+    generatedAt: "2026-11-30T20:01:32.672Z",
+    sourceInventory: { grid3: { featureCount: 774 }, ocha: { featureCount: 774 } },
+    counts: { exactNormalizedParentAndNamePairs: 703, reciprocalDifferentNamePairs: 73 },
+    exactNamePairRows,
+    highestOverlapCandidateRows,
+    highestOverlapCandidateRowsOcha: highestOverlapCandidateRows,
+    positiveAreaCandidateRows: Array.from({ length: 3746 }, (_, index) => ({ candidateIndex: index })),
+    reciprocalDifferentNamePairs,
+    provenance: {
+      grid3: { manifestSha256: "d000a14136dc67e2267b4038cd6190811cc0a1d13d432d8c10fc3756e93768f8", dataSha256: HASHES.grid3.lgas },
+      ocha: { manifestSha256: "17cbc03d80e4c5eb08b033cc697f60d13fded97176b9dd7a28b3893a98581cf4", dataSha256: "f7f7150dca85ac2011d8cf290f16fa3250caf04a99af8dfc9ce20a22dea7aa3c" },
+    },
+    safety: { mappingApprovalsPerformed: false, productionDatabaseTouched: false },
+  };
+  input.spatialAuditSha256 = CURRENT_SPATIAL_AUDIT_SHA256;
+  return input;
+}
+
+test("accepts the current 2026 GRID3/OCHA overlay artifact and leaves State spatial status unassessed", () => {
+  const register = buildNigeriaCrosswalkAdjudicationRegister(currentAuditFixture());
+  assert.equal(register.counts.pairedStates, 37);
+  assert.equal(register.counts.pairedLgas, 703);
+  assert.equal(register.counts.oneSidedUnresolved, 142);
+  assert.ok(register.entries.filter(entry => entry.level === "STATE")
+    .every(entry => entry.spatialAssessment.status === "NOT_ASSESSED"));
+  assert.equal(register.validation.outcome, "REGISTER_STRUCTURE_VALID");
+  assert.equal(register.validation.counts.approved, 0);
+  assert.ok(register.entries.every(entry => entry.source.geometrySha256));
+});
