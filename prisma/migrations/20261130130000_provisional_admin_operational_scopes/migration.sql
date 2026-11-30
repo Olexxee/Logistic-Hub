@@ -2,7 +2,7 @@ CREATE TABLE "administrative_boundary_operational_scopes" (
     "id" TEXT NOT NULL,
     "datasetId" TEXT NOT NULL,
     "stateId" TEXT NOT NULL,
-    "status" TEXT NOT NULL DEFAULT 'ENABLED',
+    "status" TEXT NOT NULL DEFAULT 'DISABLED',
     "crosswalkSha256" TEXT NOT NULL,
     "canonicalSnapshotDigest" TEXT NOT NULL,
     "expectedLgaCount" INTEGER NOT NULL,
