@@ -59,7 +59,7 @@ async function fixture({ existingScope = null } = {}) {
   const tx = {
     user: {
       findUnique: async () => ({ id: "admin-1", role: "ADMIN", status: "ACTIVE" }),
-      findMany: async ({ where }) => (where?.id?.in ?? []).map(id => ({ id })),
+      findMany: async ({ where }) => (where?.id?.in ?? []).filter(Boolean).map(id => ({ id })),
     },
     administrativeBoundaryDataset: {
       findUnique: async () => dataset,
@@ -343,7 +343,7 @@ test("reviewed Osun mode rejects an incomplete 30-LGA mapping set", async () => 
   }), { code: "REVIEWED_OSUN_LGA_MAPPING_COUNT_INVALID", statusCode: 409 });
 });
 
-test("reviewed Osun mode rejects duplicate canonical LGA targets", async () => {
+test("reviewed Osun mode rejects a mapping that disagrees with the pinned canonical LGA target", async () => {
   const f = await reviewedFixture({ duplicateTarget: true });
   await assert.rejects(f.service.enableReviewed({
     actorUserId: "admin-1", stateCode: "NG-OS", reason: "Duplicate target must block scope.",
