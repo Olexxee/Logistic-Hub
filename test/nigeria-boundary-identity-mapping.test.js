@@ -84,8 +84,7 @@ function osunFixture({ missingLga = false, duplicateTarget = false, wrongParent 
     key: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
     digest: staleDigest ? "0".repeat(64) : NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
   } };
-  const stateMap = { id: "osun-state-map", datasetId: dataset.id, featureId: stateSource.id, stateId: osun.id,
-    stateId: osun.id, reviewStatus: "APPROVED", mappingMethod: "AUTHORITATIVE", evidence: snapshotEvidence,
+  const stateMap = { id: "osun-state-map", datasetId: dataset.id, featureId: stateSource.id, stateId: osun.id, reviewStatus: "APPROVED", mappingMethod: "AUTHORITATIVE", evidence: snapshotEvidence,
     reviewedByUserId: "reviewer", reviewedAt: new Date() ,
     canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" };
   const lgaMaps = osunLgas.slice(0, missingLga ? 29 : 30).map((feature, index) => ({
