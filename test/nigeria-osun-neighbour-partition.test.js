@@ -47,3 +47,14 @@ test("Osun partition audit fails closed for incomplete source feature counts", (
   input.ocha.features.pop();
   assert.throws(() => buildOsunNeighbourPartitionAudit(input), /exactly 30 Osun LGA features/);
 });
+
+
+test("Osun comparison treats known punctuation and spelling variants as same-name leads", () => {
+  const input = fixtures();
+  input.ocha.features[2].properties.adm2_name = "LGA-2";
+  const report = buildOsunNeighbourPartitionAudit(input);
+  const row = report.crossSourceAllocation.grid3ToOcha.find(item => item.lga === "LGA 2");
+  assert.ok(row);
+  assert.ok(row.sameNameCoveragePercent > 99.9);
+  assert.ok(row.otherNameCoveragePercent < 0.1);
+});
