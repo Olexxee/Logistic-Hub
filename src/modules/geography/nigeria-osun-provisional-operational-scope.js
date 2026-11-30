@@ -18,6 +18,12 @@ export const OSUN_PROVISIONAL_SCOPE = Object.freeze({
 });
 
 const sha256 = value => createHash("sha256").update(value).digest("hex");
+const stable = value => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+const geometrySha256 = geometry => sha256(stable(geometry));
 let artifactPromise;
 
 export async function loadOsunProvisionalCrosswalkArtifacts() {
@@ -31,7 +37,13 @@ export async function loadOsunProvisionalCrosswalkArtifacts() {
       if (sha256(csv) !== OSUN_PROVISIONAL_SCOPE.crosswalkSha256 ||
           manifest.integrity?.provisionalCrosswalkCsv !== OSUN_PROVISIONAL_SCOPE.crosswalkSha256 ||
           manifest.source?.sourceVersion !== OSUN_PROVISIONAL_SCOPE.sourceVersion ||
-          manifest.controls?.operationalUseAllowed !== false) {
+          manifest.controls?.operationalUseAllowed !== false ||
+          manifest.status !== "PROVISIONAL_NOT_APPROVED" ||
+          manifest.controls?.allMappingsPending !== true ||
+          manifest.controls?.allMappingsApprovalEligible !== false ||
+          manifest.controls?.canonicalDatabaseModified !== false ||
+          manifest.controls?.sourceGeometryModified !== false ||
+          manifest.controls?.datasetAttested !== false) {
         throw new Error("The pinned Osun provisional crosswalk artifacts failed integrity or safety validation.");
       }
       return { csv, manifest, rows: parseNigeriaCrosswalkCsv(csv) };
@@ -66,12 +78,26 @@ export function prepareOsunProvisionalAdministrativeBoundaries({
   if (dataset.verificationStatus !== "PENDING") {
     return unavailable("OSUN_PROVISIONAL_DATASET_STATUS_UNSUPPORTED");
   }
+  const manifestFiles = dataset.manifest?.files;
+  const databaseManifestVersion = manifestFiles?.states?.sha256 && manifestFiles?.lgas?.sha256
+    ? `${manifestFiles.states.sha256}-${manifestFiles.lgas.sha256}`
+    : null;
+  if (databaseManifestVersion !== scope.sourceVersion || dataset.license !== "CC BY 4.0" ||
+      !dataset.attribution?.trim() || !dataset.retrievedAt) {
+    return unavailable("OSUN_PROVISIONAL_DATABASE_MANIFEST_MISMATCH");
+  }
   if (!artifacts?.manifest || !Array.isArray(artifacts.rows)) {
     return unavailable("OSUN_PROVISIONAL_CROSSWALK_ARTIFACTS_UNAVAILABLE");
   }
   if (artifacts.manifest.source?.sourceVersion !== scope.sourceVersion ||
       artifacts.manifest.integrity?.provisionalCrosswalkCsv !== scope.crosswalkSha256 ||
-      artifacts.manifest.controls?.operationalUseAllowed !== false) {
+      artifacts.manifest.controls?.operationalUseAllowed !== false ||
+      artifacts.manifest.status !== "PROVISIONAL_NOT_APPROVED" ||
+      artifacts.manifest.controls?.allMappingsPending !== true ||
+      artifacts.manifest.controls?.allMappingsApprovalEligible !== false ||
+      artifacts.manifest.controls?.canonicalDatabaseModified !== false ||
+      artifacts.manifest.controls?.sourceGeometryModified !== false ||
+      artifacts.manifest.controls?.datasetAttested !== false) {
     return unavailable("OSUN_PROVISIONAL_CROSSWALK_INTEGRITY_INVALID");
   }
 
@@ -93,18 +119,22 @@ export function prepareOsunProvisionalAdministrativeBoundaries({
   const canonicalState = canonicalMatches[0];
   if (canonicalState.name !== "Osun") return unavailable("OSUN_CANONICAL_STATE_NAME_MISMATCH");
 
-  const stateFeatures = features.filter(feature =>
-    feature.datasetId === dataset.id && feature.level === "STATE" &&
-    feature.sourceFeatureId === stateRow.source_feature_id &&
-    feature.sourceCode === stateRow.source_code
+  const allOsunStateFeatures = features.filter(feature =>
+    feature.datasetId === dataset.id && feature.level === "STATE" && feature.sourceCode === scope.stateSourceCode
   );
-  if (stateFeatures.length !== 1 || stateFeatures[0].validationStatus !== "STRUCTURE_VALIDATED") {
+  const stateFeatures = allOsunStateFeatures.filter(feature =>
+    feature.sourceFeatureId === stateRow.source_feature_id
+  );
+  if (allOsunStateFeatures.length !== 1 || stateFeatures.length !== 1 ||
+      stateFeatures[0].validationStatus !== "STRUCTURE_VALIDATED" ||
+      stateFeatures[0].geometrySha256 !== geometrySha256(stateFeatures[0].geometry)) {
     return unavailable("OSUN_SOURCE_STATE_FEATURE_NOT_UNIQUE_OR_VALID");
   }
   const stateGeometry = validateServiceZoneBoundary(stateFeatures[0].geometry);
   if (!stateGeometry.valid) return unavailable("OSUN_SOURCE_STATE_GEOMETRY_INVALID");
 
   const canonicalLgas = canonicalState.lgas ?? [];
+  if (canonicalLgas.length !== scope.expectedLgas) return unavailable("OSUN_CANONICAL_LGA_COUNT_MISMATCH");
   const canonicalByCode = new Map();
   for (const lga of canonicalLgas) {
     if (!lga.code || canonicalByCode.has(lga.code)) return unavailable("OSUN_CANONICAL_LGA_CODES_NOT_UNIQUE");
@@ -112,6 +142,12 @@ export function prepareOsunProvisionalAdministrativeBoundaries({
   }
   const seenSourceCodes = new Set();
   const seenCanonicalCodes = new Set();
+  const osunSourceLgaFeatures = features.filter(feature =>
+    feature.datasetId === dataset.id && feature.level === "LGA" && feature.parentSourceCode === scope.stateSourceCode
+  );
+  if (osunSourceLgaFeatures.length !== scope.expectedLgas) {
+    return unavailable("OSUN_SOURCE_LGA_FEATURE_COUNT_MISMATCH");
+  }
   const preparedLgas = [];
   for (const row of lgaRows) {
     if (!row.source_code || seenSourceCodes.has(row.source_code) ||
@@ -129,7 +165,8 @@ export function prepareOsunProvisionalAdministrativeBoundaries({
       feature.sourceCode === row.source_code &&
       feature.parentSourceCode === scope.stateSourceCode
     );
-    if (sourceFeatures.length !== 1 || sourceFeatures[0].validationStatus !== "STRUCTURE_VALIDATED") {
+    if (sourceFeatures.length !== 1 || sourceFeatures[0].validationStatus !== "STRUCTURE_VALIDATED" ||
+        sourceFeatures[0].geometrySha256 !== geometrySha256(sourceFeatures[0].geometry)) {
       return unavailable("OSUN_SOURCE_LGA_FEATURE_NOT_UNIQUE_OR_VALID");
     }
     const canonicalLga = canonicalByCode.get(row.canonical_code);
