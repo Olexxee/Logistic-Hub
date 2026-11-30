@@ -101,6 +101,7 @@ function canonicalAdministrativeContainment(zone, prepared) {
       ? "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL"
       : "SERVICE_ZONE_STATE_BOUNDARY_OUTSIDE_CANONICAL"),
     administrativeLevel: level,
+    operationalMode: prepared.operationalMode ?? "VERIFIED",
   };
 }
 
@@ -170,7 +171,13 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     pricingConfiguredAtZoneLevel: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.some(rule => rule.serviceZoneId === zone.id),
     corridorTariffRequiredForActivation: false,
     overlappingZoneIds: [],
-    ...(serviceType === "PARCEL_DELIVERY" && zone.lgaId ? { canonicalLgaContainment: "VALID", overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE" } : {}),
+    ...(serviceType === "PARCEL_DELIVERY" ? {
+      canonicalGeographyMode: canonicalBoundaries.operationalMode ?? "VERIFIED",
+      provisionalOperationalScope: canonicalBoundaries.operationalMode === "PROVISIONAL_SCOPED"
+        ? canonicalBoundaries.provisionalScopes?.find(scope => scope.stateId === zone.stateId) ?? null
+        : null,
+      ...(zone.lgaId ? { canonicalLgaContainment: "VALID", overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE" } : {}),
+    } : {}),
   };
 }
 
