@@ -364,19 +364,31 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
           const validReviewedMapping = mapping => {
             const decision = mapping?.evidence?.decision;
             const review = decision?.decision;
+            const evidence = decision?.evidence;
+            const publishers = new Set((Array.isArray(evidence) ? evidence : [])
+              .filter(item => item?.publisher?.trim() && item?.url?.trim() &&
+                item?.evidenceType?.trim() && Array.isArray(item.supports) &&
+                item.supports.length > 0 && item?.relevanceRationale?.trim())
+              .map(item => item.publisher.trim().toLocaleLowerCase("en")));
+            const requiredPublishers = decision?.level === "LGA" ? 2 : 1;
+            const spatialStatus = decision?.spatialAssessment?.status;
+            const spatialConflictDisposition = review?.spatialConflictDisposition;
             return mapping?.reviewStatus === "APPROVED" &&
+              decision?.decision?.status === "APPROVED" &&
               mapping.canonicalSnapshotKey === snapshot.key &&
               mapping.evidence?.canonicalSnapshot?.key === snapshot.key &&
               mapping.evidence?.canonicalSnapshot?.digest === snapshot.digest &&
               Boolean(mapping.mappingMethod?.trim()) &&
               Boolean(mapping.reviewedByUserId) &&
               mapping.reviewedAt instanceof Date &&
-              Boolean(decision?.rationale || review?.rationale) &&
+              Boolean(review?.rationale?.trim()) &&
               Boolean(review?.reviewerUserId) &&
               review.reviewerUserId === mapping.reviewedByUserId &&
               Boolean(review?.reviewedAt) &&
               new Date(review.reviewedAt).toISOString() === mapping.reviewedAt.toISOString() &&
-              Array.isArray(decision?.evidence) && decision.evidence.length > 0;
+              publishers.size >= requiredPublishers &&
+              !["NOT_ASSESSED", "POSSIBLE_LABEL_INVERSION"].includes(spatialStatus) &&
+              (spatialStatus !== "MATERIAL_DIVERGENCE" || Boolean(spatialConflictDisposition));
           };
           if (!stateMapping || stateMapping.stateId !== canonicalState.id || !validReviewedMapping(stateMapping)) {
             throw conflict("REVIEWED_OSUN_STATE_MAPPING_INVALID", "Osun requires one approved State mapping with matching snapshot evidence, rationale, reviewer identity, and review timestamp.");
