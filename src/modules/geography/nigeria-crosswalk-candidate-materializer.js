@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { normalizeAdministrativeLabel } from "./grid3-ocha-inventory-comparison.js";
 import { validateNigeriaCrosswalkDecisionRegister } from "./nigeria-crosswalk-adjudication.js";
 
@@ -18,6 +19,12 @@ const EXPECTED = Object.freeze({
 });
 const SPATIAL_CONSISTENCY_IOU = 0.9;
 const EXPECTED_SPATIAL_AUDIT_SHA256 = "cfd0c7ff4795cc9e4662862d18a277ae6e27a1560ccde3fc2f59faa205f9045b";
+const stableStringify = value => {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+const geometrySha256 = geometry => createHash("sha256").update(stableStringify(geometry)).digest("hex");
 const get = (properties, field) => {
   const value = properties?.[field];
   return value === undefined || value === null || String(value).trim() === ""
@@ -71,6 +78,7 @@ function sourceIdentity(feature, datasetKey, level, fields, parent = null) {
     featureId: get(properties, fields.id),
     code: get(properties, fields.code),
     name: get(properties, fields.name),
+    geometrySha256: feature.geometry ? geometrySha256(feature.geometry) : null,
   };
   if (parent) {
     identity.parentFeatureId = get(parent.properties, parent.fields.id);
