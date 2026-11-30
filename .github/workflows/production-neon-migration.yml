@@ -46,7 +46,7 @@ concurrency:
 
 jobs:
   migrate:
-    name: Backup and optionally restore production snapshot
+    name: Backup, optionally restore, and optionally migrate production schema
     runs-on: ubuntu-latest
     environment: production-migration
     timeout-minutes: 180
@@ -314,7 +314,8 @@ jobs:
             echo "- Source writes frozen: `$SOURCE_WRITES_FROZEN`"
             echo "- Source table count at preflight: `${{ steps.preflight.outputs.source_tables || 'not available' }}`"
             echo "- Production DATABASE_URL changed: **No**"
-            echo "- Source database modified: **No**"
+            echo "- Source database schema migration requested: **$APPLY_SCHEMA_MIGRATIONS**"
+            echo "- Application data modified by migration step: **No**"
             echo ""
             echo "The encrypted backup artifact is retained for 30 days. Preserve it in approved long-term backup storage before its expiry."
           } >> "$GITHUB_STEP_SUMMARY"
