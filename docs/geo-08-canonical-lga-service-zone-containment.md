@@ -1,5 +1,8 @@
 # GEO-08 — Canonical LGA containment for parcel service zones
 
+> **Scoped launch exception (30 November 2026):** The general nationwide verified-dataset requirement remains in force. The only provisional operational exception is Osun State's Ife Central and Osogbo LGAs, under the exact crosswalk digest and fail-closed runtime scope documented in [the Osun provisional parcel geography rollout](geography/osun-provisional-parcel-geography-rollout-2026-11-30.md). No other State or LGA is eligible through this exception. This code path does not mark the source dataset VERIFIED or approve the underlying identity mappings.
+
+
 ## Policy
 
 A parcel ServiceZone with an assigned LGA is operational coverage, not an administrative boundary. Its full Polygon or MultiPolygon must be contained by the canonical LGA geometry in the latest verified Nigerian administrative-boundary dataset.
