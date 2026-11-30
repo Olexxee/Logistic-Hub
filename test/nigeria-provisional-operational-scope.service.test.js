@@ -314,7 +314,8 @@ test("reviewed Osun mode consumes 1 approved State and 30 approved LGAs without 
   assert.equal(result.tariffsModified, false);
   assert.equal(f.writes.stateMappings.length, 0);
   assert.equal(f.writes.lgaMappings.length, 0);
-  assert.equal(f.writes.datasetUpdate, null);
+  assert.equal(f.writes.datasetUpdate.data.verificationRevision.increment, 1);
+  assert.equal(result.datasetVerificationRevision, 1);
   assert.equal(JSON.stringify(f.stateMapping.evidence), stateEvidenceBefore);
   assert.equal(f.stateMapping.reviewedByUserId, stateReviewerBefore);
   assert.equal(f.stateMapping.reviewedAt.toISOString(), stateReviewedAtBefore);
@@ -323,6 +324,7 @@ test("reviewed Osun mode consumes 1 approved State and 30 approved LGAs without 
   assert.deepEqual(f.lgaMappings.map(mapping => mapping.reviewedAt.toISOString()), lgaReviewedAtBefore);
   assert.equal(f.writes.scope.status, "ENABLED");
   assert.equal(f.writes.audit.action, "NIGERIA_REVIEWED_OSUN_OPERATIONAL_SCOPE_ENABLED");
+  assert.equal(f.writes.audit.metadata.datasetVerificationRevision, 1);
   assert.equal(f.writes.audit.metadata.mappingRowsRemainApprovedAndUnchanged, true);
 });
 
