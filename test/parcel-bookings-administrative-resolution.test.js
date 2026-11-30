@@ -134,14 +134,14 @@ async function osunProvisionalBookingFixture() {
   };
   const features = [{
     id: "osun-state-feature", datasetId: dataset.id, level: "STATE",
-    sourceFeatureId: stateRow.source_feature_id, sourceCode: "OS",
+    sourceFeatureId: stateRow.source_feature_id, sourceCode: "OS", sourceName: stateRow.source_name,
     geometry: polygon(2.9, 5.9, 6.1, 6.2), validationStatus: "STRUCTURE_VALIDATED",
   }];
   const lgas = lgaRows.map((row, index) => {
     const west = 3 + index * 0.1;
     return {
       id: `osun-lga-feature-${index}`, datasetId: dataset.id, level: "LGA",
-      sourceFeatureId: row.source_feature_id, sourceCode: row.source_code, parentSourceCode: "OS",
+      sourceFeatureId: row.source_feature_id, sourceCode: row.source_code, sourceName: row.source_name, parentSourceCode: "OS",
       geometry: polygon(west, 6, west + 0.09, 6.1), validationStatus: "STRUCTURE_VALIDATED",
     };
   });
