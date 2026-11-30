@@ -57,7 +57,9 @@ The historical [21 November implementation-status record](docs/current-implement
 - [GEO readiness and route-pricing audit](docs/geo-readiness-and-route-pricing-audit.md)
 - [Nigeria reference geography](docs/nigeria-geography-reference-data.md)
 - [Administrative boundary reference roadmap](docs/sb-02-administrative-boundary-reference-roadmap.md)
+- [Nigeria candidate adjudication register — 30 November 2026](docs/geography/nigeria-candidate-adjudication-register-2026-11-30.md)
 - [Nigeria LGA geometry human-review protocol](docs/geography/nigeria-lga-human-review-protocol-2026-11-30.md)
+- [Nigeria source-lineage evidence review](docs/geography/nigeria-source-lineage-evidence-review-2026-11-30.md)
 - [Controlled identity mapping](docs/geo-08a-controlled-administrative-identity-mapping.md)
 - [Controlled boundary attestation](docs/geo-08b-controlled-dataset-attestation.md)
 - [Attested canonical-snapshot freshness](docs/geo-08c-attestation-snapshot-freshness.md)
@@ -103,6 +105,14 @@ Do not equate executor selection with automated dispatch. Readiness, executor se
 - [Database integrity and migration strategy](docs/database-integrity.md)
 - [Technical foundation](docs/technical-foundation.md)
 - [Current implementation status — historical 21 November checkpoint](docs/current-implementation-status.md)
+
+## Geography evidence and service-region readiness
+
+- [Nigeria source-lineage and geometry evidence review](docs/geography/nigeria-source-lineage-evidence-review-2026-11-30.md) — diagnostic comparison, provenance limitations and human-review priorities; no identity approvals.
+- [Nigeria National Geospatial Repository evidence request](docs/geography/nigeria-national-geospatial-repository-evidence-request.md) — draft source-owner request and receipt/validation checklist; not yet sent.
+- [Nigeria boundary human-review package](https://github.com/Olexxee/Logistic-Hub/pull/367) — source geometry and review registers; diagnostic only.
+
+These records do not authorize canonical geography changes, dataset attestation or service-zone activation. Keep GEO-08A, GEO-08B and GEO-09 gates in force.
 
 ## Runtime and deployment
 

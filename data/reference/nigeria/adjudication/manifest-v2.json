@@ -1,0 +1,71 @@
+{
+  "artifact": "NIGERIA_ADMIN_BOUNDARY_CANDIDATE_ADJUDICATION_REGISTER",
+  "version": 2,
+  "generated_date": "2026-11-30",
+  "status": "CANDIDATE_ONLY_PENDING_HUMAN_ADJUDICATION",
+  "row_count": 2322,
+  "source_feature_counts": {
+    "OCHA": 774,
+    "GRID3": 774,
+    "OSGOF_REFERENCE": 774
+  },
+  "candidate_classification_counts": {
+    "OCHA::REFERENCE_ONLY_NOT_CANONICAL_APPROVAL": 774,
+    "GRID3::NAME_MATCH_GEOMETRY_REVIEW": 608,
+    "GRID3::RECIPROCAL_BEST_OVERLAP_CONFLICT_REQUIRES_ADJUDICATION": 73,
+    "GRID3::NAME_MATCH_HIGH_OVERLAP_STILL_UNATTESTED": 93,
+    "OSGOF_REFERENCE::REFERENCE_NAME_MATCH_GEOMETRY_REVIEW": 350,
+    "OSGOF_REFERENCE::REFERENCE_NAME_MATCH_HIGH_OVERLAP_LINEAGE_UNVERIFIED": 364,
+    "OSGOF_REFERENCE::REFERENCE_SPATIAL_CANDIDATE_LINEAGE_UNVERIFIED": 16,
+    "OSGOF_REFERENCE::REFERENCE_STATE_ALIAS_NAME_MATCH_LINEAGE_UNVERIFIED": 42,
+    "OSGOF_REFERENCE::REFERENCE_STATE_ALIAS_SPATIAL_CANDIDATE_LINEAGE_UNVERIFIED": 2
+  },
+  "priority_counts": {
+    "P2_MODERATE_IOU_EXACT_NAME": 573,
+    "P1_LOW_IOU_EXACT_NAME": 35,
+    "P0_RECIPROCAL_DIFFERENT_NAME_LEAD": 73,
+    "P3_HIGH_IOU_EXACT_NAME": 93,
+    "P2_NAME_AND_GEOMETRY_REVIEW": 350,
+    "P1_LINEAGE_AND_IDENTITY_REVIEW": 364,
+    "P0_SPATIAL_ONLY": 16,
+    "P2_STATE_ALIAS_NAME_AND_GEOMETRY_REVIEW": 41,
+    "P1_STATE_ALIAS_SPATIAL_REVIEW": 2,
+    "P1_STATE_ALIAS_NAME_LOW_IOU_REVIEW": 1
+  },
+  "osgof_state_alias_recheck": {
+    "features": 44,
+    "matched_to_positive_area_candidate": 44,
+    "no_positive_area_candidate": 0,
+    "state_aliases": {
+      "Akwa lbom": "Akwa Ibom",
+      "Nassarawa": "Nasarawa"
+    },
+    "all_44_features_have_candidate": true,
+    "normalized_name_candidates_after_state_alias": 42,
+    "spatial_only_after_state_alias": 2,
+    "identity_approval": false
+  },
+  "controls": {
+    "canonical_geography_changed": false,
+    "mapping_approved": false,
+    "dataset_attested": false,
+    "production_database_touched": false,
+    "service_zones_changed": false
+  },
+  "integrity": {
+    "algorithm": "SHA-256 over exact UTF-8 file content retrieved from the committed Git blobs",
+    "register_v2": "6318225becc7d45cde93cee860de86d16f076238c3552a777bb4f96867850e75",
+    "priority_queue_v2": "b16d0720e6f68c946b17538d672474b88a40f0869fc3fa8645c2c993d3084d1e",
+    "batch_01": "bf5ccdacf8bc6dcd41a3855baa8c232e701acb4f37289d23abcbc2a0059ded9f",
+    "osun_review": "46313e222a6dfee36f9f14e934a7e596b6067f9232ebccaef033326c40ab4455",
+    "osgof_state_alias_recheck": "a4382b7792bb13fd71980f6f9da84871d297e02452b3c3f280a0c9990145487b"
+  },
+  "caveats": [
+    "OCHA remains comparison anchor only, not approved legal authority.",
+    "OSGOF source lineage and independence remain unverified.",
+    "State alias normalization is a candidate discovery rule, not an identity adjudication.",
+    "All candidates require human review; approval_eligible remains false.",
+    "GRID3 reciprocal best-overlap conflicts retain the exact-name alternative and the best-overlap alternative; neither is approved.",
+    "The OSGOF Keffi candidate has IoU 0.4846 despite a normalized-name match; it is elevated to P1 geometry review."
+  ]
+}
