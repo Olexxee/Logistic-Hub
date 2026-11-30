@@ -42,7 +42,7 @@ async function fixture({ existingScope = null } = {}) {
     validationStatus: "STRUCTURE_VALIDATED", geometry: polygon, geometrySha256,
   }, ...lgaRows.map((row, index) => ({
     id: `lga-feature-${index + 1}`, level: "LGA", sourceFeatureId: row.source_feature_id,
-    sourceName: row.source_name, sourceCode: row.source_code, parentSourceCode: stateRow.source_code,
+    sourceName: row.source_name, sourceCode: row.source_code, parentSourceCode: stateRow.source_code, parentSourceName: stateRow.source_name,
     validationStatus: "STRUCTURE_VALIDATED", geometry: polygon, geometrySha256,
   }))];
   const dataset = {
