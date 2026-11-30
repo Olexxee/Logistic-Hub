@@ -153,5 +153,22 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
   return {
     pickupServiceZoneId: pickupZone.id,
     destinationServiceZoneId: destinationZone.id,
+    administrativeLocationResolution: {
+      datasetId: snapshot.dataset.id,
+      sourceVersion: snapshot.dataset.sourceVersion,
+      canonicalSnapshotKey,
+      canonicalSnapshotDigest: administrative.canonicalSnapshotDigest ?? null,
+      operationalMode: administrative.operationalMode ?? "VERIFIED",
+      crosswalkSha256: administrative.provisionalScopes?.[0]?.crosswalkSha256 ?? null,
+      provisionalScopeIds: administrative.provisionalScopes?.map(scope => scope.id) ?? [],
+      pickup: {
+        stateId: pickupAdministrative.stateId, lgaId: pickupAdministrative.lgaId,
+        stateFeatureId: pickupAdministrative.stateFeatureId, lgaFeatureId: pickupAdministrative.lgaFeatureId,
+      },
+      destination: {
+        stateId: destinationAdministrative.stateId, lgaId: destinationAdministrative.lgaId,
+        stateFeatureId: destinationAdministrative.stateFeatureId, lgaFeatureId: destinationAdministrative.lgaFeatureId,
+      },
+    },
   };
 }
