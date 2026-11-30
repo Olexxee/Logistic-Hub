@@ -1,6 +1,9 @@
 name: Nigeria LGA spatial overlay audit
 
 on:
+  push:
+    branches:
+      - "ops/nigeria-lga-spatial-overlay-audit"
   pull_request:
     paths:
       - "src/modules/geography/nigeria-lga-spatial-overlay.js"
