@@ -1,0 +1,85 @@
+name: Nigeria boundary read-only diagnostics
+
+on:
+  push:
+    branches:
+      - "chore/nigeria-boundary-diagnostics"
+  pull_request:
+    paths:
+      - ".github/workflows/nigeria-boundary-diagnostics.yml"
+      - "scripts/run-nigeria-boundary-diagnostics.js"
+      - "test/nigeria-boundary-diagnostics.test.js"
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type RUN_READ_ONLY_DIAGNOSTICS to confirm this manual diagnostic run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nigeria-boundary-read-only-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --check scripts/run-nigeria-boundary-diagnostics.js
+      - run: node --test test/nigeria-boundary-diagnostics.test.js
+
+  diagnostics:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirmation == 'RUN_READ_ONLY_DIAGNOSTICS' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout selected commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Verify Prisma client generation
+        run: npx prisma generate
+
+      - name: Run guarded read-only diagnostics
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DIAGNOSTICS_DATABASE_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "NEON_DIAGNOSTICS_DATABASE_URL secret is not configured."
+            exit 1
+          fi
+          node scripts/run-nigeria-boundary-diagnostics.js
+
+      - name: Upload diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nigeria-boundary-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/nigeria-boundary-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
