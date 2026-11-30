@@ -359,16 +359,16 @@ export function buildNigeriaCrosswalkAdjudicationRegister({
   const reciprocalByGrid3Code = new Map();
   const reciprocalByOchaCode = new Map();
   const reciprocalByStateAndGrid3Name = new Map(reciprocalRows.map(row =>
-    [key(normalizeAdministrativeLabel(row.state), normalizeAdministrativeLabel(row.grid3_lga)), row]));
+    [key(normalizeAdministrativeLabel(row.grid3_state ?? row.state), normalizeAdministrativeLabel(row.grid3_lga)), row]));
   for (const row of reciprocalRows) {
     const reverse = reciprocalByStateAndGrid3Name.get(
-      key(normalizeAdministrativeLabel(row.state), normalizeAdministrativeLabel(row.ocha_lga)),
+      key(normalizeAdministrativeLabel(row.grid3_state ?? row.state), normalizeAdministrativeLabel(row.ocha_lga)),
     );
     const possibleLabelInversion = Boolean(reverse &&
       normalizeAdministrativeLabel(reverse.ocha_lga) === normalizeAdministrativeLabel(row.grid3_lga) &&
       String(reverse.grid3_lgacode) !== String(row.grid3_lgacode));
     const diagnostic = {
-      state: row.state,
+      state: row.grid3_state ?? row.state,
       grid3Name: row.grid3_lga,
       grid3Code: String(row.grid3_lgacode),
       ochaName: row.ocha_lga,
