@@ -173,6 +173,32 @@ function stateLayer(source, collection) {
 }
 const grid3StateLayer = stateLayer("GRID3", grid3States);
 const ochaStateLayer = stateLayer("OCHA", ochaStates);
+const normalizeState = value => {
+  const key = String(value ?? "").normalize("NFKC").trim().toLocaleLowerCase("en").replace(/[^a-z]/g, "");
+  return ["fct", "federalcapitalterritory", "abuja"].includes(key) ? "fct" : key;
+};
+const ochaStatesByName = new Map(ochaStates.features.map(feature => {
+  const p = feature.properties ?? {};
+  return [normalizeState(p.adm1_name ?? p.adm1_en), feature];
+}));
+const stateReviewRows = grid3States.features.map(feature => {
+  const p = feature.properties ?? {};
+  const name = String(p.statename ?? "");
+  const counterpart = ochaStatesByName.get(normalizeState(name));
+  const op = counterpart?.properties ?? {};
+  return {
+    grid3State: name,
+    grid3StateCode: String(p.statecode ?? ""),
+    ochaState: String(op.adm1_name ?? op.adm1_en ?? ""),
+    ochaStateCode: String(op.adm1_pcode ?? ""),
+    matchBasis: counterpart ? "NORMALIZED_STATE_NAME_CANDIDATE_ONLY" : "NO_NORMALIZED_NAME_CANDIDATE",
+    reviewerDecision: "",
+    evidenceReference: "",
+    reviewer: "",
+    reviewedAt: "",
+    rationale: "",
+  };
+});
 const summary = {
   reportType: "NIGERIA_ADMIN_BOUNDARY_GEOMETRY_HUMAN_REVIEW_PACKAGE",
   schemaVersion: 1,
@@ -188,6 +214,7 @@ const summary = {
     ochaReviewFeatures: ochaLayer.features.length,
     positiveAreaCandidatePairs: pairRows.length,
     featureReviewRegisterRows: registerRows.length,
+    stateReviewRegisterRows: stateReviewRows.length,
   },
   outputs: [
     "grid3-lga-review.geojson",
@@ -197,6 +224,7 @@ const summary = {
     "ocha-lga-review.geojson",
     "positive-area-overlap-candidates.csv",
     "feature-review-register.csv",
+    "state-review-register.csv",
     "review-manifest.json",
     "README.md",
   ],
@@ -255,6 +283,7 @@ await Promise.all([
   writeFile(resolve(outputDir, "ocha-lga-review.geojson"), JSON.stringify(ochaLayer)),
   writeFile(resolve(outputDir, "positive-area-overlap-candidates.csv"), csv(pairHeaders, pairRows)),
   writeFile(resolve(outputDir, "feature-review-register.csv"), csv(registerHeaders, registerRows)),
+  writeFile(resolve(outputDir, "state-review-register.csv"), csv(Object.keys(stateReviewRows[0]), stateReviewRows)),
   writeFile(resolve(outputDir, "review-manifest.json"), JSON.stringify(summary, null, 2) + "\n"),
   writeFile(resolve(outputDir, "README.md"), readme),
 ]);
