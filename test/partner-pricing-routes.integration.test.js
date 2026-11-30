@@ -165,7 +165,8 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
     assert.equal(acceptedReplay.status, 200);
     assert.equal(acceptedReplay.json.data.quote.status, "ACCEPTED");
     assert.equal(acceptedReplay.json.data.deliveryPlan.routeMode, "LOCAL_DIRECT");
-    assert.deepEqual(acceptedReplay.json.data.deliveryPlan.legs, []);
+    assert.equal(acceptedReplay.json.data.deliveryPlan.legs.length, 1);
+    assert.equal(acceptedReplay.json.data.deliveryPlan.legs[0].type, "LOCAL_PICKUP");
 
     const persistedBooking = await prisma.parcelBooking.findUnique({ where: { id: booking.id } });
     assert.equal(persistedBooking.status, "AWAITING_PARTNER_ASSIGNMENT");
