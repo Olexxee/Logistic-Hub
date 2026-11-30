@@ -172,7 +172,12 @@ This is repository-side verification only. It does not approve mappings, attest 
 
 ## Osun adjudication and reviewed operational-scope workflow
 
-The nationwide adjudication register must be built from the pinned GRID3/OCHA source artifacts and spatial audit before generating the Osun-only worklist:
+The nationwide adjudication register must be built from the pinned GRID3/OCHA source artifacts and the current spatial-overlay audit before generating the Osun-only worklist.
+
+1. Download the `nigeria-lga-spatial-overlay-audit.zip` artifact from [the pinned CI audit run](https://github.com/Olexxee/Logistic-Hub/actions/runs/46501545036).
+2. Extract `nigeria-lga-spatial-overlay-audit.json` to `data/reference/nigeria/nigeria-lga-spatial-overlay-audit.json`.
+3. Ensure the pinned GRID3 and OCHA GeoJSON source files and manifests are present locally.
+4. Run:
 
 ```bash
 npm run db:build:nigeria-crosswalk-adjudication-register
