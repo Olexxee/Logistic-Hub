@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { nigeriaCanonicalGeographySnapshotDigest } from "./nigeria-boundary-attestation.js";
 import {
   classifyPointInValidatedServiceZoneBoundary,
@@ -163,9 +164,6 @@ export function resolveNigeriaAdministrativePoint(prepared, coordinates) {
   };
 }
 
-
-import { createHash } from "node:crypto";
-import { nigeriaCanonicalGeographySnapshotDigest } from "./nigeria-boundary-attestation.js";
 
 const PROVISIONAL_CROSSWALK_SHA256 = "3623be28514832b80d81a040841973ae72abfeffae494c77c085937c9812b47e";
 const PROVISIONAL_SCOPE_VERSION = "OSUN_IFE_CENTRAL_OSOGBO_V1";
