@@ -363,7 +363,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
               status: updatedScope.status,
               stateId: updatedScope.stateId,
               crosswalkSha256: updatedScope.crosswalkSha256,
-              disabledAt: updatedScope.disabledAt,
+              disabledAt: updatedScope.disabledAt?.toISOString() ?? null,
             },
             metadata: {
               datasetId: dataset.id,
