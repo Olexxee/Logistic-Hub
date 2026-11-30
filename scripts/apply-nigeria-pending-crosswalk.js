@@ -193,6 +193,8 @@ async function main() {
         existing?.lgaId === expected.lgaId &&
         existing?.mappingMethod === expected.mappingMethod &&
         existing?.evidence?.provisionalCrosswalkSha256 === CROSSWALK_SHA256 &&
+        existing?.evidence?.operationalUseAllowed === false &&
+        existing?.evidence?.approvalEligible === false &&
         existing?.evidence?.candidateBasis === expected.evidence.candidateBasis &&
         existing?.evidence?.spatialReviewPriority === expected.evidence.spatialReviewPriority &&
         existing?.evidence?.reciprocalDifferentNameLead === expected.evidence.reciprocalDifferentNameLead &&
