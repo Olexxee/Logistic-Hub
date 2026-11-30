@@ -96,8 +96,8 @@ test("resolves only the 30 Osun LGAs from an explicitly enabled pending provisio
 
 test("does not use pending mappings when no operational scope is enabled", () => {
   const prepared = prepareNigeriaAdministrativeBoundaries(fixture({ operationalScopes: [] }));
-  assert.equal(prepared.status, "operational-scope-unavailable");
-  assert.equal(prepared.reason, "PROVISIONAL_OPERATIONAL_SCOPE_REQUIRED");
+  assert.equal(prepared.status, "dataset-unverified");
+  assert.equal(prepared.reason, "DATASET_VERIFICATION_REQUIRED");
 });
 
 test("rejects a provisional scope with a different crosswalk digest", () => {
