@@ -181,6 +181,8 @@ async function main() {
         existing?.stateId === expected.stateId &&
         existing?.mappingMethod === expected.mappingMethod &&
         existing?.evidence?.provisionalCrosswalkSha256 === CROSSWALK_SHA256 &&
+        existing?.evidence?.operationalUseAllowed === false &&
+        existing?.evidence?.approvalEligible === false &&
         existing?.evidence?.candidateBasis === expected.evidence.candidateBasis &&
         existing?.evidence?.canonicalSnapshotDigest === canonicalSnapshotDigest;
     }) &&
@@ -205,7 +207,8 @@ async function main() {
     lgaMappingData.every(expected => {
       const existing = existingLgaMappings.find(row => row.featureId === expected.featureId);
       return existing?.reviewedByUserId == null && existing?.reviewedAt == null;
-    });
+    }) &&
+    !dataset.manifest?.provisionalOperational;
 
   if (allExisting.length > 0 && !alreadyApplied) {
     throw new Error("The dataset has partial, reviewed or conflicting mapping rows. Reconcile them before applying the full provisional crosswalk; no rows were changed.");
