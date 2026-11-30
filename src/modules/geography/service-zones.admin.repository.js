@@ -91,6 +91,36 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
         availability: { where: { serviceType } },
       },
     }),
+    async findOsunProvisionalAdministrativeBoundarySnapshot() {
+      const dataset = await prismaClient.administrativeBoundaryDataset.findFirst({
+        where: {
+          sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+          sourceVersion: "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4-e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9",
+          verificationStatus: "PENDING",
+        },
+        orderBy: [{ retrievedAt: "desc" }, { createdAt: "desc" }],
+      });
+      if (!dataset) return null;
+      const [features, canonicalStates] = await Promise.all([
+        prismaClient.administrativeBoundaryFeature.findMany({
+          where: { datasetId: dataset.id },
+          select: {
+            id: true, datasetId: true, level: true, sourceFeatureId: true,
+            sourceCode: true, parentSourceCode: true, geometry: true, validationStatus: true,
+          },
+        }),
+        prismaClient.state.findMany({
+          where: { country: { code: "NG" } },
+          select: {
+            id: true, countryId: true, code: true, name: true, isActive: true,
+            country: { select: { code: true } },
+            lgas: { select: { id: true, stateId: true, code: true, name: true } },
+          },
+          orderBy: { id: "asc" },
+        }),
+      ]);
+      return { dataset, features, canonicalStates };
+    },
     async findVerifiedNigeriaAdministrativeBoundarySnapshot() {
       const dataset = await prismaClient.administrativeBoundaryDataset.findFirst({
         where: {
