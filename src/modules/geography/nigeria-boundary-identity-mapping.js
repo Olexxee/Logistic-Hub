@@ -1,3 +1,4 @@
+import { NIGERIA_CANONICAL_SNAPSHOT_DIGEST } from "./nigeria-canonical-snapshot-contract.js";
 const addFinding = (findings, severity, code, details = {}) => findings.push({ severity, code, ...details });
 const byId = (rows) => new Map((Array.isArray(rows) ? rows : []).map((row) => [row.id, row]));
 const countBy = (rows, key) => {
@@ -15,6 +16,8 @@ export function buildNigeriaBoundaryIdentityMappingReport({
   canonicalStates = [], canonicalLgas = [],
   expected = { states: 37, lgas: 774 },
   expectedCanonicalSnapshotKey,
+  expectedCanonicalSnapshotDigest,
+  stateCode,
 }) {
   const findings = [];
   if (!expectedCanonicalSnapshotKey) addFinding(findings, "ERROR", "CANONICAL_SNAPSHOT_KEY_REQUIRED");
@@ -28,11 +31,36 @@ export function buildNigeriaBoundaryIdentityMappingReport({
     };
   }
 
-  const rows = features.filter((feature) => feature.datasetId === dataset.id);
-  const states = rows.filter((feature) => feature.level === "STATE");
-  const lgas = rows.filter((feature) => feature.level === "LGA");
+  const allRows = features.filter((feature) => feature.datasetId === dataset.id);
+  const allStates = allRows.filter((feature) => feature.level === "STATE");
+  const allLgas = allRows.filter((feature) => feature.level === "LGA");
+  let rows = allRows;
+  let states = allStates;
+  let lgas = allLgas;
+  let scopedStateId = null;
+  let nationalIntegrityFindings = [];
+  if (stateCode) {
+    const sourceStateMatches = allStates.filter(feature => feature.sourceCode === stateCode);
+    if (sourceStateMatches.length !== 1) addFinding(findings, "ERROR", "SCOPED_SOURCE_STATE_NOT_UNIQUE", { stateCode, matches: sourceStateMatches.length });
+    const sourceState = sourceStateMatches[0];
+    rows = sourceState ? [sourceState, ...allLgas.filter(feature => feature.parentSourceCode === sourceState.sourceCode)] : [];
+    states = rows.filter(feature => feature.level === "STATE");
+    lgas = rows.filter(feature => feature.level === "LGA");
+    const canonicalStateMatches = canonicalStates.filter(state => state.code === stateCode);
+    if (canonicalStateMatches.length !== 1) addFinding(findings, "ERROR", "SCOPED_CANONICAL_STATE_NOT_UNIQUE", { stateCode, matches: canonicalStateMatches.length });
+    scopedStateId = canonicalStateMatches[0]?.id ?? null;
+    stateMappings = stateMappings.filter(mapping => states.some(feature => feature.id === mapping.featureId));
+    lgaMappings = lgaMappings.filter(mapping => lgas.some(feature => feature.id === mapping.featureId));
+    canonicalStates = canonicalStateMatches;
+    canonicalLgas = canonicalLgas.filter(lga => lga.stateId === scopedStateId);
+    expected = { states: 1, lgas: 30 };
+    if (allStates.length !== 37 || allLgas.length !== 774) {
+      nationalIntegrityFindings.push({ severity: "ERROR", code: "NATIONAL_SOURCE_FEATURE_INVENTORY_MISMATCH", expected: { states: 37, lgas: 774 }, actual: { states: allStates.length, lgas: allLgas.length } });
+    }
+  }
   if (states.length !== expected.states) addFinding(findings, "ERROR", "STATE_FEATURE_COUNT_MISMATCH", { expected: expected.states, actual: states.length });
   if (lgas.length !== expected.lgas) addFinding(findings, "ERROR", "LGA_FEATURE_COUNT_MISMATCH", { expected: expected.lgas, actual: lgas.length });
+  if (expectedCanonicalSnapshotDigest && expectedCanonicalSnapshotDigest !== NIGERIA_CANONICAL_SNAPSHOT_DIGEST) addFinding(findings, "ERROR", "CANONICAL_SNAPSHOT_DIGEST_MISMATCH", { expected: NIGERIA_CANONICAL_SNAPSHOT_DIGEST, actual: expectedCanonicalSnapshotDigest });
 
   const stateFeaturesBySourceCode = new Map();
   for (const feature of states) {
@@ -73,6 +101,7 @@ export function buildNigeriaBoundaryIdentityMappingReport({
       if (!mapping.reviewedByUserId || !mapping.reviewedAt) addFinding(findings, "ERROR", "APPROVED_STATE_MAPPING_MISSING_REVIEWER", { mappingId: mapping.id });
       if (!mapping.mappingMethod?.trim() || !mapping.evidence || typeof mapping.evidence !== "object" || Array.isArray(mapping.evidence) || Object.keys(mapping.evidence).length === 0) addFinding(findings, "ERROR", "APPROVED_STATE_MAPPING_MISSING_EVIDENCE", { mappingId: mapping.id });
       if (mapping.canonicalSnapshotKey !== expectedCanonicalSnapshotKey) addFinding(findings, "ERROR", "STATE_MAPPING_CANONICAL_SNAPSHOT_MISMATCH", { mappingId: mapping.id, actual: mapping.canonicalSnapshotKey, expected: expectedCanonicalSnapshotKey });
+      if (mapping.evidence?.canonicalSnapshot?.key !== expectedCanonicalSnapshotKey || mapping.evidence?.canonicalSnapshot?.digest !== NIGERIA_CANONICAL_SNAPSHOT_DIGEST) addFinding(findings, "ERROR", "STATE_MAPPING_CANONICAL_SNAPSHOT_EVIDENCE_INVALID", { mappingId: mapping.id });
       if (feature) stateMappingByFeature.set(feature.id, mapping);
     } else if (mapping.reviewStatus === "PENDING") pendingStateMappings += 1;
     else if (mapping.reviewStatus === "REJECTED") rejectedStateMappings += 1;
@@ -97,6 +126,7 @@ export function buildNigeriaBoundaryIdentityMappingReport({
       if (!mapping.reviewedByUserId || !mapping.reviewedAt) addFinding(findings, "ERROR", "APPROVED_LGA_MAPPING_MISSING_REVIEWER", { mappingId: mapping.id });
       if (!mapping.mappingMethod?.trim() || !mapping.evidence || typeof mapping.evidence !== "object" || Array.isArray(mapping.evidence) || Object.keys(mapping.evidence).length === 0) addFinding(findings, "ERROR", "APPROVED_LGA_MAPPING_MISSING_EVIDENCE", { mappingId: mapping.id });
       if (mapping.canonicalSnapshotKey !== expectedCanonicalSnapshotKey) addFinding(findings, "ERROR", "LGA_MAPPING_CANONICAL_SNAPSHOT_MISMATCH", { mappingId: mapping.id, actual: mapping.canonicalSnapshotKey, expected: expectedCanonicalSnapshotKey });
+      if (mapping.evidence?.canonicalSnapshot?.key !== expectedCanonicalSnapshotKey || mapping.evidence?.canonicalSnapshot?.digest !== NIGERIA_CANONICAL_SNAPSHOT_DIGEST) addFinding(findings, "ERROR", "LGA_MAPPING_CANONICAL_SNAPSHOT_EVIDENCE_INVALID", { mappingId: mapping.id });
       if (feature) {
         const parents = stateFeaturesBySourceCode.get(feature.parentSourceCode) ?? [];
         if (parents.length !== 1) addFinding(findings, "ERROR", "LGA_PARENT_STATE_SOURCE_AMBIGUOUS", { mappingId: mapping.id, parentSourceCode: feature.parentSourceCode ?? null, matches: parents.length });
@@ -118,17 +148,27 @@ export function buildNigeriaBoundaryIdentityMappingReport({
     else if (lgaMapRows.find((row) => row.featureId === feature.id)?.reviewStatus !== "APPROVED") addFinding(findings, "ERROR", "LGA_MAPPING_NOT_APPROVED", { featureId: feature.id, reviewStatus: lgaMapRows.find((row) => row.featureId === feature.id)?.reviewStatus ?? null });
   }
 
-  const outcome = findings.length === 0 &&
-    approvedStateMappings === expected.states &&
-    approvedLgaMappings === expected.lgas ? "VERIFIED" : "REVIEW_REQUIRED";
+  const nationalDatasetOutcome = allStates.length === 37 && allLgas.length === 774 &&
+    stateMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 37 &&
+    lgaMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 774
+      ? "VERIFIED" : "NATIONAL_DATASET_REVIEW_REQUIRED";
+  const scopedPassed = findings.length === 0 && approvedStateMappings === expected.states && approvedLgaMappings === expected.lgas;
+  const outcome = stateCode
+    ? (scopedPassed ? "OSUN_SCOPE_VERIFIED" : "OSUN_REVIEW_REQUIRED")
+    : (scopedPassed ? "VERIFIED" : "REVIEW_REQUIRED");
   return {
     reportType: "NIGERIA_ADMINISTRATIVE_BOUNDARY_IDENTITY_MAPPING",
     generatedAt: new Date().toISOString(),
     outcome,
     dataset: { id: dataset.id, sourceKey: dataset.sourceKey, sourceVersion: dataset.sourceVersion },
     canonicalSnapshotKey: expectedCanonicalSnapshotKey ?? null,
+    canonicalSnapshotDigest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
+    scopedStateCode: stateCode ?? null,
+    nationalDatasetOutcome,
+    nationalIntegrityFindings,
     counts: {
       stateFeatures: states.length, lgaFeatures: lgas.length,
+      nationalStateFeatures: allStates.length, nationalLgaFeatures: allLgas.length,
       stateMappings: stateMapRows.length, lgaMappings: lgaMapRows.length,
       approvedStateMappings, pendingStateMappings, rejectedStateMappings,
       approvedLgaMappings, pendingLgaMappings, rejectedLgaMappings,
