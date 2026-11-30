@@ -25,7 +25,7 @@ const mappingSummary = row => row ? ({
   stateId: row.stateId,
   lgaId: row.lgaId ?? null,
   canonicalSnapshotKey: row.canonicalSnapshotKey,
-  canonicalSnapshotDigest: row.evidence?.canonicalSnapshot?.digest ?? null,
+  canonicalSnapshotDigest: row.evidence?.canonicalSnapshot?.digest ?? row.evidence?.canonicalSnapshotDigest ?? null,
   mappingMethod: row.mappingMethod,
   reviewedByUserId: row.reviewedByUserId,
   reviewedAt: row.reviewedAt,
@@ -229,6 +229,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           reviewStatus,
           mappingMethod: input.classification,
           evidence: {
+            sourceCandidateEvidence: existing?.evidence ?? null,
             canonicalSnapshot: { key: canonicalSnapshotKey, digest: canonicalSnapshotDigest },
             adjudicationSchemaVersion: 1,
             corroboratingDatasetId: corroboratingDataset?.id ?? null,
