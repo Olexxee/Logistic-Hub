@@ -33,8 +33,8 @@ function fixtures() {
 test("Osun partition audit detects cross-source overlap assigned to a differently named neighbour", () => {
   const report = buildOsunNeighbourPartitionAudit(fixtures());
   assert.equal(report.reportType, "NIGERIA_OSUN_GRID3_OCHA_NEIGHBOUR_PARTITION_AUDIT");
-  assert.equal(report.counts.grid3OsunLgas, 24);
-  assert.equal(report.counts.ochaOsunLgas, 24);
+  assert.equal(report.counts.grid3OsunLgas, 30);
+  assert.equal(report.counts.ochaOsunLgas, 30);
   assert.ok(report.crossSourceAllocation.grid3ToOcha[0].otherNameCoveragePercent > 99.9);
   assert.equal(report.sourcePartitions.grid3.pairwisePositiveAreaOverlapCount, 0);
   assert.equal(report.sourcePartitions.ocha.pairwisePositiveAreaOverlapCount, 0);
