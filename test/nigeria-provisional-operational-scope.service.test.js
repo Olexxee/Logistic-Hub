@@ -140,7 +140,7 @@ test("disables the Osun provisional scope with a reason and immutable audit even
   assert.equal(f.writes.lgaMappings.length, 0);
 });
 
-test("disabling an already-disabled or absent Osun scope is idempotent", async () => {
+test("disabling an already-disabled Osun scope is idempotent", async () => {
   const f = await fixture({ existingScope: { id: "osun-scope", status: "DISABLED" } });
   const result = await f.service.disable({
     actorUserId: "admin-1", stateCode: "NG-OS",
@@ -160,4 +160,17 @@ test("disabling provisional operational geography is restricted to Osun", async 
     reason: "Attempt to disable a State outside the provisional allowlist.",
   }), { code: "PROVISIONAL_STATE_NOT_ENABLED", statusCode: 400 });
   assert.equal(f.writes.scopeUpdate, null);
+});
+
+test("disabling an absent Osun scope is idempotent and does not create a scope record", async () => {
+  const f = await fixture();
+  const result = await f.service.disable({
+    actorUserId: "admin-1", stateCode: "NG-OS",
+    reason: "Confirm there is no enabled Osun provisional scope.",
+  });
+  assert.equal(result.status, "DISABLED");
+  assert.equal(result.idempotent, true);
+  assert.equal(f.writes.scopeUpdate, null);
+  assert.equal(f.writes.datasetUpdate, null);
+  assert.equal(f.writes.audit, null);
 });
