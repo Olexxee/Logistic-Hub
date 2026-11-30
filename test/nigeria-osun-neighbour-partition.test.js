@@ -7,7 +7,7 @@ function polygon(x0, x1) {
 }
 function fixtures() {
   const grid3 = [], ocha = [];
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 30; i++) {
     grid3.push({
       type: "Feature", id: `g-${i}`,
       properties: { uniq_id: `g-${i}`, lgacode: `G${i}`, lganame: `LGA ${i}`, statename: "Osun", statecode: "OS" },
@@ -20,8 +20,8 @@ function fixtures() {
       geometry: polygon(i, i + 1),
     });
   }
-  const state = { type: "Feature", properties: { statename: "Osun" }, geometry: polygon(0,24) };
-  const ochaState = { type: "Feature", properties: { adm1_name: "Osun" }, geometry: polygon(0,24) };
+  const state = { type: "Feature", properties: { statename: "Osun" }, geometry: polygon(0,30) };
+  const ochaState = { type: "Feature", properties: { adm1_name: "Osun" }, geometry: polygon(0,30) };
   return {
     grid3: { type: "FeatureCollection", features: grid3 },
     ocha: { type: "FeatureCollection", features: ocha },
@@ -45,5 +45,5 @@ test("Osun partition audit detects cross-source overlap assigned to a differentl
 test("Osun partition audit fails closed for incomplete source feature counts", () => {
   const input = fixtures();
   input.ocha.features.pop();
-  assert.throws(() => buildOsunNeighbourPartitionAudit(input), /exactly 24 Osun LGA features/);
+  assert.throws(() => buildOsunNeighbourPartitionAudit(input), /exactly 30 Osun LGA features/);
 });
