@@ -44,7 +44,7 @@ async function loadVerifiedAdministrativeSnapshot(tx) {
     },
     orderBy: [{ verifiedAt: "desc" }, { createdAt: "desc" }],
   });
-  if (!dataset) return null;
+  if (!dataset || dataset.verificationStatus !== "VERIFIED" || !dataset.verifiedAt || !dataset.verificationReportSha256) return null;
   const [features, stateMappings, lgaMappings, canonicalStates] = await Promise.all([
     tx.administrativeBoundaryFeature.findMany({
       where: { datasetId: dataset.id },
@@ -82,7 +82,7 @@ async function loadProvisionalAdministrativeSnapshot(tx) {
     },
     orderBy: [{ createdAt: "desc" }],
   });
-  if (!dataset) return null;
+  if (!dataset?.manifest?.provisionalOperational?.crosswalkSha256) return null;
   const [features, stateMappings, lgaMappings, canonicalStates] = await Promise.all([
     tx.administrativeBoundaryFeature.findMany({
       where: { datasetId: dataset.id },
