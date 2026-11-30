@@ -10,6 +10,8 @@ const paths = {
   grid3Lgas: "data/reference/nigeria/grid3-nigeria-lgas.geojson",
   ochaManifest: "data/reference/nigeria/ocha-cod-ab/manifest.json",
   ochaLgas: "data/reference/nigeria/ocha-cod-ab/ocha-nigeria-lgas.geojson",
+  grid3States: "data/reference/nigeria/grid3-nigeria-states.geojson",
+  ochaStates: "data/reference/nigeria/ocha-cod-ab/ocha-nigeria-states.geojson",
 };
 const read = async path => JSON.parse(await readFile(resolve(root, path), "utf8"));
 const sha = async path => createHash("sha256").update(await readFile(resolve(root, path))).digest("hex");
@@ -22,18 +24,23 @@ const csv = (headers, rows) => [
   ...rows.map(row => headers.map(header => csvCell(row[header])).join(",")),
 ].join("\n") + "\n";
 
-const [gridManifest, grid3, ochaManifest, ocha] = await Promise.all([
+const [gridManifest, grid3, ochaManifest, ocha, grid3States, ochaStates] = await Promise.all([
   read(paths.grid3Manifest), read(paths.grid3Lgas), read(paths.ochaManifest), read(paths.ochaLgas),
+  read(paths.grid3States), read(paths.ochaStates),
 ]);
 const hashes = {
   grid3Manifest: await sha(paths.grid3Manifest),
   grid3Lgas: await sha(paths.grid3Lgas),
   ochaManifest: await sha(paths.ochaManifest),
   ochaLgas: await sha(paths.ochaLgas),
+  grid3States: await sha(paths.grid3States),
+  ochaStates: await sha(paths.ochaStates),
 };
 const expected = {
   grid3Lgas: gridManifest.files?.lgas?.sha256,
   ochaLgas: ochaManifest.files?.lgas?.sha256,
+  grid3States: gridManifest.files?.states?.sha256,
+  ochaStates: ochaManifest.files?.states?.sha256,
 };
 for (const key of Object.keys(expected)) {
   if (!expected[key] || expected[key] !== hashes[key]) {
@@ -135,22 +142,54 @@ const pairRows = [...report.positiveAreaCandidateRows].sort((a,b) =>
   a.ocha_pcode.localeCompare(b.ocha_pcode)
 );
 const registerHeaders = Object.keys(registerRows[0]);
+function stateLayer(source, collection) {
+  return {
+    type: "FeatureCollection",
+    name: source.toLowerCase() + "-state-human-review",
+    features: collection.features.map(feature => {
+      const p = feature.properties ?? {};
+      const code = String(source === "GRID3" ? p.statecode : p.adm1_pcode ?? "");
+      const name = String(source === "GRID3" ? p.statename : p.adm1_name ?? p.adm1_en ?? "");
+      return {
+        type: "Feature",
+        id: feature.id ?? code,
+        geometry: feature.geometry,
+        properties: {
+          ...p,
+          _humanReview: {
+            source,
+            sourceCode: code,
+            sourceName: name,
+            reviewPriority: "PENDING_THREE_SOURCE_STATE_GEOMETRY_AND_LINEAGE_REVIEW",
+          },
+        },
+      };
+    }),
+  };
+}
+const grid3StateLayer = stateLayer("GRID3", grid3States);
+const ochaStateLayer = stateLayer("OCHA", ochaStates);
 const summary = {
   reportType: "NIGERIA_LGA_GEOMETRY_HUMAN_REVIEW_PACKAGE",
   schemaVersion: 1,
   generatedAt: new Date().toISOString(),
   outcome: "DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW",
   sourceHashes: hashes,
-  sourceCounts: { grid3Lgas: grid3.features.length, ochaLgas: ocha.features.length },
+  sourceCounts: { grid3Lgas: grid3.features.length, ochaLgas: ocha.features.length, grid3States: grid3States.features.length, ochaStates: ochaStates.features.length },
   auditCounts: report.counts,
   exportedCounts: {
     grid3ReviewFeatures: gridLayer.features.length,
+    grid3StateReviewFeatures: grid3StateLayer.features.length,
+    ochaStateReviewFeatures: ochaStateLayer.features.length,
     ochaReviewFeatures: ochaLayer.features.length,
     positiveAreaCandidatePairs: pairRows.length,
     featureReviewRegisterRows: registerRows.length,
   },
   outputs: [
     "grid3-lga-review.geojson",
+    "grid3-state-review.geojson",
+    "ocha-state-review.geojson",
+    "state-boundary-proximity-diagnostics.json",
     "ocha-lga-review.geojson",
     "positive-area-overlap-candidates.csv",
     "feature-review-register.csv",
@@ -180,11 +219,11 @@ This package is a GIS review aid, not an approved administrative crosswalk.
 
 ## Load in QGIS or ArcGIS
 
-1. Load \`grid3-lga-review.geojson\` and \`ocha-lga-review.geojson\` as separate polygon layers.
+1. Load \`grid3-state-review.geojson\` and \`ocha-state-review.geojson\` to inspect all 37 State outlines from both sources. The three-source proximity report is separate and does not make the reconstructed OSGOF outline authoritative.\n2. Load \`grid3-lga-review.geojson\` and \`ocha-lga-review.geojson\` as separate polygon layers.
 2. Use distinct outline styles and no opaque fill so coincident and diverging edges remain visible.
 3. Filter or symbolize by \`_humanReview.reviewPriority\`.
-4. Use \`positive-area-overlap-candidates.csv\` to inspect all positive-area cross-source intersections and directional coverage.
-5. Use \`feature-review-register.csv\` as the review log. Record decisions only after consulting source evidence.
+5. Use \`positive-area-overlap-candidates.csv\` to inspect all positive-area cross-source intersections and directional coverage.
+6. Use \`feature-review-register.csv\` as the review log. Record decisions only after consulting source evidence.
 
 ## Review priority
 
@@ -207,6 +246,8 @@ The GeoJSON geometries are the original pinned source geometries; they are not m
 await mkdir(outputDir, { recursive: true });
 await Promise.all([
   writeFile(resolve(outputDir, "grid3-lga-review.geojson"), JSON.stringify(gridLayer)),
+  writeFile(resolve(outputDir, "grid3-state-review.geojson"), JSON.stringify(grid3StateLayer)),
+  writeFile(resolve(outputDir, "ocha-state-review.geojson"), JSON.stringify(ochaStateLayer)),
   writeFile(resolve(outputDir, "ocha-lga-review.geojson"), JSON.stringify(ochaLayer)),
   writeFile(resolve(outputDir, "positive-area-overlap-candidates.csv"), csv(pairHeaders, pairRows)),
   writeFile(resolve(outputDir, "feature-review-register.csv"), csv(registerHeaders, registerRows)),
