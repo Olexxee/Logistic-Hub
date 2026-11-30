@@ -36,7 +36,7 @@ For the 703 exact normalized name pairs, IoU ranged from **0.0156 to 0.9980**, w
 
 Osun is a priority for investigation: its 24 exact normalized name pairs had median IoU **0.589**, and all 24 were below 0.90. Oyo had 31 exact pairs, median IoU **0.684**, with 29 below 0.90.
 
-The reciprocal different-name leads had median IoU **0.7917**, ranging from **0.2909 to 0.9934**. Examples include the crosswise Abia Isiala-Ngwa North/South pairings. These are investigation leads, not identity decisions.
+The reciprocal different-name leads had median IoU **0.7917**, ranging from **0.2909 to 0.9934**. One crosswise two-feature pairing stands out in Abia: GRID3 Isiala-Ngwa South overlaps OCHA Isiala-Ngwa North at IoU 0.741, while GRID3 Isiala-Ngwa North overlaps OCHA Isiala-Ngwa South at IoU 0.744. The same-name pairings are much weaker (IoU 0.020 and 0.069). This is a strong label-inversion lead, but still not an identity decision. The other reciprocal leads also remain research-only.
 
 ## Interpretation and limitations
 
