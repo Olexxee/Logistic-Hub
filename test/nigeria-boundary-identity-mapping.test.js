@@ -4,8 +4,9 @@ import { buildNigeriaBoundaryIdentityMappingReport } from "../src/modules/geogra
 import { NIGERIA_CANONICAL_SNAPSHOT_DIGEST } from "../src/modules/geography/nigeria-canonical-snapshot-contract.js";
 
 const dataset = { id: "dataset-1", sourceKey: "GRID3", sourceVersion: "snapshot-1" };
-const stateFeature = { id: "sf-1", datasetId: dataset.id, level: "STATE", sourceFeatureId: "state-src-1", sourceCode: "SRC-STATE-1" };
-const lgaFeature = { id: "lf-1", datasetId: dataset.id, level: "LGA", sourceFeatureId: "lga-src-1", sourceCode: "SRC-LGA-1", parentSourceCode: "SRC-STATE-1" };
+const geometry = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
+const stateFeature = { id: "sf-1", datasetId: dataset.id, level: "STATE", sourceFeatureId: "state-src-1", sourceCode: "SRC-STATE-1", sourceName: "Source State", geometry, geometrySha256: "a".repeat(64), validationStatus: "STRUCTURE_VALIDATED" };
+const lgaFeature = { id: "lf-1", datasetId: dataset.id, level: "LGA", sourceFeatureId: "lga-src-1", sourceCode: "SRC-LGA-1", parentSourceCode: "SRC-STATE-1", parentSourceName: "Source State", geometry, geometrySha256: "b".repeat(64), validationStatus: "STRUCTURE_VALIDATED" };
 const state = { id: "state-1", code: "NG-XX", name: "Canonical State" };
 const lga = { id: "lga-1", stateId: state.id, code: "NG001001", name: "Canonical LGA" };
 const reviewed = { reviewStatus: "APPROVED", mappingMethod: "AUTHORITATIVE_CROSSWALK", evidence: { reference: "official-crosswalk.pdf", canonicalSnapshot: { key: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06", digest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST } }, reviewedByUserId: "reviewer-1", reviewedAt: new Date("2026-11-21T00:00:00Z"), canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" };
@@ -217,7 +218,7 @@ test("verifies Osun independently while leaving the national dataset pending", (
 test("Osun scoped verification rejects a missing LGA", () => {
   const report = buildNigeriaBoundaryIdentityMappingReport(osunFixture({ missingLga: true }));
   assert.equal(report.outcome, "OSUN_REVIEW_REQUIRED");
-  assert.ok(report.findings.some(finding => finding.code === "LGA_FEATURE_COUNT_MISMATCH"));
+  assert.ok(report.findings.some(finding => finding.code === "LGA_MAPPING_MISSING"));
 });
 
 test("Osun scoped verification rejects duplicate canonical targets", () => {
