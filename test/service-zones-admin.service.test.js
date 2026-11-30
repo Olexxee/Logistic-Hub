@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServiceZonesAdminService } from "../src/modules/geography/service-zones.admin.service.js";
 import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
+import { createProvisionalOsunSnapshot } from "./helpers/provisional-osun-snapshot.js";
 
 const now = new Date("2026-10-31T12:00:00.000Z");
 const square = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
@@ -410,4 +411,42 @@ test("parcel readiness reports published effective corridor pricing separately f
   assert.equal(report.zones[0].corridorPricing.availableCorridorsWithoutEffectivePricing, 0);
   assert.equal(report.summary.corridorsWithEffectivePricing, 1);
   assert.equal(report.zones[0].zoneActivationReady, true);
+});
+
+
+test("readiness permits only the scoped Osun provisional LGA boundary with explicit trust metadata", async () => {
+  const snapshot = await createProvisionalOsunSnapshot();
+  const ifeGeometry = snapshot.features.find(row => row.id === "ife-source").geometry;
+  const canonicalState = snapshot.canonicalStates[0];
+  const canonicalLga = canonicalState.lgas[0];
+  const zone = {
+    id: "ife-central-zone", stateId: canonicalState.id, lgaId: canonicalLga.id,
+    code: "IFE-CENTRAL", name: "Ife Central", isActive: false,
+    boundaryGeoJson: ifeGeometry,
+    state: { id: canonicalState.id, code: canonicalState.code, name: canonicalState.name, isActive: true, country: { code: "NG", isActive: true } },
+    lga: canonicalLga,
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
+    coverage: [], pricingRules: [],
+  };
+  const prismaClient = {
+    serviceZone: { findMany: async () => [zone] },
+    administrativeBoundaryDataset: {
+      findFirst: async ({ where }) => where.verificationStatus === "VERIFIED" ? null : snapshot.dataset,
+    },
+    administrativeBoundaryFeature: { findMany: async () => snapshot.features },
+    administrativeBoundaryStateMapping: { findMany: async () => snapshot.stateMappings },
+    administrativeBoundaryLgaMapping: { findMany: async () => snapshot.lgaMappings },
+    state: { findMany: async () => snapshot.canonicalStates },
+    pricingRule: { findMany: async () => [] },
+    platformRouteRate: { findMany: async () => [] },
+    platformRouteAvailability: { findMany: async () => [] },
+  };
+  const service = createServiceZonesAdminService({ prismaClient, clock: () => now });
+  const result = await service.listReadiness("PARCEL_DELIVERY");
+  assert.equal(result.length, 1);
+  assert.equal(result[0].canonicalAdministrativeContainment.valid, true);
+  assert.equal(result[0].canonicalGeographyTrust, "PROVISIONAL");
+  assert.deepEqual(result[0].provisionalGeographyScope.lgaCodes, ["NG030011", "NG030030"]);
+  assert.equal(result[0].zoneActivationReady, true);
+  assert.equal(result[0].bookingReady, false);
 });
