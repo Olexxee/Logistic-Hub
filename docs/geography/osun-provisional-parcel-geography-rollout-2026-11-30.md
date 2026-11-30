@@ -37,15 +37,15 @@ The provisional resolver is separate from the verified nationwide resolver. It a
 
 If any check fails, provisional resolution fails closed. A verified dataset, when present, takes precedence; a stale verified dataset does not silently fall back to provisional data.
 
-## Apply the three provisional mappings
+## Import the complete provisional crosswalk
 
-The crosswalk and geometry import must already exist in the target database. First run a dry-run:
+The crosswalk and geometry import must already exist in the target database. First run a dry-run to validate all 811 source-to-canonical assignments, including the unresolved conflict leads. The 808 non-launch mappings remain pending and non-operational:
 
 ```bash
 npm run db:apply:nigeria-provisional-osun-launch-mapping
 ```
 
-Review the dataset version, canonical snapshot digest, target IDs and exact three-row scope. Then apply with an active Admin actor:
+Review the dataset version, canonical snapshot digest, all 811 target IDs and the exact three-LGA operational scope. Then apply with an active Admin actor:
 
 ```bash
 npm run db:apply:nigeria-provisional-osun-launch-mapping -- --apply --confirm-production --actor-user-id=<ACTIVE_ADMIN_USER_ID>
@@ -53,12 +53,12 @@ npm run db:apply:nigeria-provisional-osun-launch-mapping -- --apply --confirm-pr
 
 The script:
 - verifies the crosswalk against its pinned SHA-256;
-- verifies the exact GRID3 source version and three imported feature geometry hashes;
+- verifies the exact GRID3 source version and every imported feature's stored geometry hash, plus pinned hashes for the three launch features;
 - resolves canonical targets by stable codes, not names;
 - refuses to overwrite an already approved or rejected mapping;
-- writes three mapping rows with `reviewStatus=PENDING`, no reviewer and no review timestamp;
+- writes all 37 State and 774 LGA mappings with `reviewStatus=PENDING`, no reviewer and no review timestamp; only Osun, Ife Central and Osogbo carry the provisional operational flag;
 - stores the exact provisional scope and canonical snapshot digest in the dataset manifest;
-- writes operational audit events;
+- writes one batch-level operational audit event;
 - does not set the dataset to `VERIFIED`, attest it, or modify service-zone records.
 
 Do not run the apply command against production until the dry-run output has been reviewed. A production apply requires the explicit confirmation flag and an active Admin actor ID.
