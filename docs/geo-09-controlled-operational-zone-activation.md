@@ -1,5 +1,8 @@
 # GEO-09 — Controlled operational service-zone activation
 
+> **Scoped launch exception (30 November 2026):** The general nationwide verified-dataset requirement remains in force. The only provisional operational exception is Osun State's Ife Central and Osogbo LGAs, under the exact crosswalk digest and fail-closed runtime scope documented in [the Osun provisional parcel geography rollout](geography/osun-provisional-parcel-geography-rollout-2026-11-30.md). No other State or LGA is eligible through this exception. This code path does not mark the source dataset VERIFIED or approve the underlying identity mappings.
+
+
 ## Governance decision
 
 Operational activation remains a single-authorized-Admin action. An active Admin explicitly changes a service zone from inactive to active through the dedicated status endpoint. The transition is not automatic after boundary-dataset attestation or readiness assessment.
