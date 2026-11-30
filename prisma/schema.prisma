@@ -940,13 +940,13 @@ model AdministrativeBoundaryOperationalScope {
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
-  dataset AdministrativeBoundaryDataset @relation(fields: [datasetId], references: [id], onDelete: Restrict)
-  state   State @relation(fields: [stateId], references: [id], onDelete: Restrict)
-  enabledBy User @relation("AdministrativeBoundaryOperationalScopeEnabler", fields: [enabledByUserId], references: [id], onDelete: Restrict)
+  dataset AdministrativeBoundaryDataset @relation(fields: [datasetId], references: [id], onDelete: Restrict, map: "ab_op_scope_dataset_fkey")
+  state   State @relation(fields: [stateId], references: [id], onDelete: Restrict, map: "ab_op_scope_state_fkey")
+  enabledBy User @relation("AdministrativeBoundaryOperationalScopeEnabler", fields: [enabledByUserId], references: [id], onDelete: Restrict, map: "ab_op_scope_enabler_fkey")
 
-  @@unique([datasetId, stateId])
-  @@index([datasetId, status])
-  @@index([stateId, status])
+  @@unique([datasetId, stateId], map: "ab_op_scope_dataset_state_key")
+  @@index([datasetId, status], map: "ab_op_scope_dataset_status_idx")
+  @@index([stateId, status], map: "ab_op_scope_state_status_idx")
   @@map("administrative_boundary_operational_scopes")
 }
 
