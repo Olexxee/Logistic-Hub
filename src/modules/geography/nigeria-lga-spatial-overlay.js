@@ -171,7 +171,7 @@ export function buildNigeriaLgaSpatialOverlay({ grid3, ocha, generatedAt = new D
 
 
 function normalizeCrossSourceLgaName(value) {
-  const key = normalizeRaw(value).replace(/[-\\s]+/g, " ");
+  const key = normalizeRaw(value).replace(/[-\s]+/g, " ");
   const aliases = {
     "ayedade": "aiyedade",
     "aiyedade": "aiyedade",
@@ -231,7 +231,7 @@ function crossSourceAllocationRows(left, right, leftLabel, rightLabel) {
     for (const b of right) {
       if (!intersectsBounds(a.bounds, b.bounds)) continue;
       const intersectionArea = area(polygonClipping.intersection(a.geometry, b.geometry));
-      if (intersectionArea > 1) intersections.push({
+      if (intersectionArea > 100_000) intersections.push({
         otherLga: b.name,
         otherCode: b.code,
         intersectionAreaKm2: intersectionArea / KM2,
@@ -281,7 +281,7 @@ export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, och
     sourceCode: row.sourceCode,
     otherNameCoveragePercent: row.otherNameCoveragePercent,
     candidates: row.highestOverlapCandidates.filter(candidate => !candidate.sameNormalizedName).slice(0, 3),
-  })).filter(row => row.candidates.length);
+  })).filter(row => row.candidates.some(candidate => candidate.intersectionAreaKm2 > 0.1));
   return {
     reportType: "NIGERIA_OSUN_GRID3_OCHA_NEIGHBOUR_PARTITION_AUDIT",
     schemaVersion: 1,
@@ -290,7 +290,8 @@ export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, och
     method: {
       inputCrs: "EPSG:4326",
       analysisCrs: "EPSG:6933",
-      minimumReportedIntersectionAreaSquareMeters: 1,
+      minimumReportedWithinSourceOverlapAreaSquareMeters: 1,
+      minimumReportedCrossSourceIntersectionAreaSquareMeters: 100_000,
       sourcePartition: "Union each source's 30 Osun LGA polygons and compare with that same source's Osun state polygon; calculate within-source positive-area overlaps.",
       crossSourceAllocation: "For each LGA, intersect against every LGA in the other source; report same-name and differently named overlap separately in both directions. Textual comparison normalizes case, whitespace and hyphen separators, and explicitly treats Aiyedade/Ayedade, Aiyedire/Ayedire, and Atakunmosa/Atakumosa East/West as spelling variants. This is screening normalization only, not an identity decision.",
       identityWarning: "Area transferred to a differently named neighbour is a research lead only; it does not establish legal identity or authorize a crosswalk.",
@@ -300,8 +301,8 @@ export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, och
       ochaOsunLgas: ochaFeatures.length,
       grid3WithinSourceOverlapPairs: grid3Partition.pairwisePositiveAreaOverlapCount,
       ochaWithinSourceOverlapPairs: ochaPartition.pairwisePositiveAreaOverlapCount,
-      grid3LgasWithOtherNameOchaOverlap: grid3ToOcha.filter(row => row.otherNameIntersectionAreaKm2 > 0).length,
-      ochaLgasWithOtherNameGrid3Overlap: ochaToGrid3.filter(row => row.otherNameIntersectionAreaKm2 > 0).length,
+      grid3LgasWithOtherNameOchaOverlap: grid3ToOcha.filter(row => row.otherNameIntersectionAreaKm2 > 0.1).length,
+      ochaLgasWithOtherNameGrid3Overlap: ochaToGrid3.filter(row => row.otherNameIntersectionAreaKm2 > 0.1).length,
     },
     sourcePartitions: { grid3: grid3Partition, ocha: ochaPartition },
     crossSourceAllocation: { grid3ToOcha, ochaToGrid3 },
