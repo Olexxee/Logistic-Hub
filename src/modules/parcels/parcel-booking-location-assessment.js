@@ -62,7 +62,7 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
       });
   if (preparedAdministrativeBoundaries.status !== "ready") {
     throw new ConflictError(
-      "The verified administrative boundary dataset is not usable for booking location validation.",
+      "The verified or explicitly scoped provisional administrative boundary dataset is not usable for booking location validation.",
       preparedAdministrativeBoundaries.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
     );
   }
