@@ -16,25 +16,28 @@ export async function loadOperationalNigeriaAdministrativeBoundarySnapshot(prism
   let operationalScopes = [];
   if (!dataset) {
     const provisional = await prismaClient.administrativeBoundaryDataset.findFirst({
-      where: {
-        sourceKey: SOURCE_KEY,
-        verificationStatus: "PENDING",
-        operationalScopes: { some: { status: "ENABLED" } },
-      },
+      where: { sourceKey: SOURCE_KEY, verificationStatus: "PENDING" },
       orderBy: [{ retrievedAt: "desc" }, { createdAt: "desc" }],
     });
-    if (!provisional) return null;
-    dataset = provisional;
-    operationalScopes = await prismaClient.administrativeBoundaryOperationalScope.findMany({
-      where: { datasetId: dataset.id, status: "ENABLED" },
-      select: {
-        id: true, datasetId: true, stateId: true, status: true,
-        canonicalSnapshotDigest: true, crosswalkSha256: true,
-        expectedLgaCount: true, enabledAt: true,
-      },
-      orderBy: { stateId: "asc" },
-    });
+    if (!provisional || !prismaClient.administrativeBoundaryOperationalScope?.findMany) return null;
+    try {
+      operationalScopes = await prismaClient.administrativeBoundaryOperationalScope.findMany({
+        where: { datasetId: provisional.id, status: "ENABLED" },
+        select: {
+          id: true, datasetId: true, stateId: true, status: true,
+          canonicalSnapshotDigest: true, crosswalkSha256: true,
+          expectedLgaCount: true, enabledAt: true,
+        },
+        orderBy: { stateId: "asc" },
+      });
+    } catch (error) {
+      // Deploying the API before the additive scope migration must preserve the
+      // previous fail-closed behavior, not turn parcel validation into a 500.
+      if (error?.code === "P2021" || error?.code === "P2022") return null;
+      throw error;
+    }
     if (!operationalScopes.length) return null;
+    dataset = provisional;
   }
 
   const [features, stateMappings, lgaMappings, canonicalStates] = await Promise.all([
