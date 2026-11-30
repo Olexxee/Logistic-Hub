@@ -364,7 +364,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
           const stateTargetMappings = await tx.administrativeBoundaryStateMapping.findMany({
             where: { datasetId: dataset.id, stateId: canonicalState.id },
           });
-          const validReviewedMapping = mapping => {
+          const validReviewedMapping = (mapping, feature, level, canonicalTarget, parentFeature = null) => {
             const decision = mapping?.evidence?.decision;
             const review = decision?.decision;
             const evidence = decision?.evidence;
@@ -373,15 +373,35 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
                 item?.evidenceType?.trim() && Array.isArray(item.supports) &&
                 item.supports.length > 0 && item?.relevanceRationale?.trim())
               .map(item => item.publisher.trim().toLocaleLowerCase("en")));
-            const requiredPublishers = decision?.level === "LGA" ? 2 : 1;
+            const requiredPublishers = level === "LGA" ? 2 : 1;
             const spatialStatus = decision?.spatialAssessment?.status;
             const spatialConflictDisposition = review?.spatialConflictDisposition;
+            const source = decision?.source;
+            const corroboratingSource = decision?.corroboratingSource;
             return mapping?.reviewStatus === "APPROVED" &&
+              decision?.schemaVersion === 1 &&
+              decision?.level === level &&
+              mapping.featureLevel === level &&
               decision?.decision?.status === "APPROVED" &&
+              mapping.mappingMethod === decision.classification &&
               mapping.canonicalSnapshotKey === snapshot.key &&
               mapping.evidence?.canonicalSnapshot?.key === snapshot.key &&
               mapping.evidence?.canonicalSnapshot?.digest === snapshot.digest &&
-              Boolean(mapping.mappingMethod?.trim()) &&
+              decision?.canonical?.stateId === mapping.stateId &&
+              decision?.canonical?.stateName === canonicalTarget?.name &&
+              (level !== "LGA" || (decision?.canonical?.lgaId === mapping.lgaId &&
+                decision?.canonical?.lgaName === canonicalTarget?.name &&
+                decision?.canonical?.parentStateId === canonicalState.id)) &&
+              source?.datasetKey === dataset.sourceKey &&
+              source?.featureId === feature?.sourceFeatureId &&
+              source?.code === feature?.sourceCode &&
+              source?.name === feature?.sourceName &&
+              (level !== "LGA" || (source?.parentFeatureId === parentFeature?.sourceFeatureId &&
+                source?.parentCode === feature?.parentSourceCode &&
+                source?.parentName === feature?.parentSourceName)) &&
+              Boolean(corroboratingSource?.datasetKey) &&
+              corroboratingSource.datasetKey !== dataset.sourceKey &&
+              Boolean(corroboratingSource?.featureId && corroboratingSource?.code && corroboratingSource?.name) &&
               Boolean(mapping.reviewedByUserId) &&
               mapping.reviewedAt instanceof Date &&
               Boolean(review?.rationale?.trim()) &&
@@ -394,7 +414,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
               (spatialStatus !== "MATERIAL_DIVERGENCE" || Boolean(spatialConflictDisposition));
           };
           if (!stateMapping || stateTargetMappings.length !== 1 || stateTargetMappings[0].id !== stateMapping.id ||
-              stateMapping.stateId !== canonicalState.id || !validReviewedMapping(stateMapping)) {
+              stateMapping.stateId !== canonicalState.id || !validReviewedMapping(stateMapping, stateFeature, "STATE", canonicalState)) {
             throw conflict("REVIEWED_OSUN_STATE_MAPPING_INVALID", "Osun requires one approved State mapping with matching snapshot evidence, rationale, reviewer identity, and review timestamp.");
           }
 
@@ -427,7 +447,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
               throw conflict("REVIEWED_OSUN_LGA_SOURCE_INVALID", `The source or canonical feature for ${row.source_name} is missing or inconsistent.`);
             }
             if (mapping.lgaId !== canonicalLga.id || mapping.stateId !== canonicalState.id ||
-                !validReviewedMapping(mapping)) {
+                !validReviewedMapping(mapping, feature, "LGA", canonicalLga, stateFeature)) {
               throw conflict("REVIEWED_OSUN_LGA_MAPPING_INVALID", `The approved mapping for ${row.source_name} does not match its canonical target, snapshot, reviewer, or evidence.`);
             }
             if (mappedFeatureIds.has(feature.id) || mappedCanonicalIds.has(canonicalLga.id)) {
