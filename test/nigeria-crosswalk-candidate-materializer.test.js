@@ -95,7 +95,7 @@ function fixture() {
     source: { sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES", hashes: HASHES.grid3 },
     counts: { stateCandidates: 37, lgaCandidates: 774 },
     candidates,
-    canonicalDatabaseSnapshot: { sha256: "snapshot-digest" },
+    canonicalDatabaseSnapshot: { sha256: "4251369b02a46a9b4919f530748a78486dc44f678ebf02f45e1d697b0d494dd1", counts: { states: 37, lgas: 774 } },
   };
   const spatialAudit = {
     reportType: "GRID3_OCHA_NIGERIA_SPATIAL_RECONCILIATION_AUDIT",
