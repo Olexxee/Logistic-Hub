@@ -128,6 +128,8 @@ test("materializes paired name leads and one-sided unresolved features without a
   assert.equal(register.counts.pairedLgas, 741);
   assert.equal(register.counts.oneSidedUnresolved, 66);
   assert.equal(register.counts.spatialConflicts, 371);
+  assert.match(register.entries[0].source.geometrySha256, /^[a-f0-9]{64}$/);
+  assert.match(register.entries[0].corroboratingSource.geometrySha256, /^[a-f0-9]{64}$/);
   assert.equal(register.validation.outcome, "REGISTER_STRUCTURE_VALID");
   assert.equal(register.validation.counts.approved, 0);
   assert.equal(register.safety.databaseMutationPerformed, false);
