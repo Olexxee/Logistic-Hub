@@ -368,17 +368,23 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
                 datasetId: snapshot.dataset.id,
                 sourceVersion: snapshot.dataset.sourceVersion,
                 canonicalSnapshotKey: expectedCanonicalSnapshotKey,
+                resolutionStatus: pickupAdministrativeLocation.resolutionStatus,
+                operationalScope: pickupAdministrativeLocation.operationalScope,
                 pickup: {
                   stateId: pickupAdministrativeLocation.stateId,
                   lgaId: pickupAdministrativeLocation.lgaId,
                   stateFeatureId: pickupAdministrativeLocation.stateFeatureId,
                   lgaFeatureId: pickupAdministrativeLocation.lgaFeatureId,
+                  resolutionStatus: pickupAdministrativeLocation.resolutionStatus,
+                  operationalScope: pickupAdministrativeLocation.operationalScope,
                 },
                 destination: {
                   stateId: destinationAdministrativeLocation.stateId,
                   lgaId: destinationAdministrativeLocation.lgaId,
                   stateFeatureId: destinationAdministrativeLocation.stateFeatureId,
                   lgaFeatureId: destinationAdministrativeLocation.lgaFeatureId,
+                  resolutionStatus: destinationAdministrativeLocation.resolutionStatus,
+                  operationalScope: destinationAdministrativeLocation.operationalScope,
                 },
               },
             };
