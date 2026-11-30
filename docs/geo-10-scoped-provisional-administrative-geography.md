@@ -77,6 +77,24 @@ Osun's 30-LGA review set includes:
 
 These are not silently resolved or reclassified. Their evidence remains in the provisional mapping rows and source crosswalk. This rollout accepts their use as provisional identity assignments for operational coverage; it does not claim that the source geometry is legally authoritative or that every polygon is an exact administrative boundary.
 
+## Disabling the Osun scope
+
+An active ADMIN or PLATFORM_OWNER can revoke provisional operational use without deleting mapping evidence:
+
+```http
+POST /api/v1/geography/admin/boundary-datasets/nigeria/provisional-operational-scopes/disable
+Content-Type: application/json
+```
+
+```json
+{
+  "stateCode": "NG-OS",
+  "reason": "Disable Osun provisional scope pending geometry reconciliation."
+}
+```
+
+The operation marks the scope `DISABLED`, increments the dataset verification revision, and writes an audit event. The 31 identity mappings remain `PENDING`; service zones, availability and pricing are not changed. Repeated disable requests are idempotent.
+
 ## Reconciliation
 
 When OSGOF responds:
