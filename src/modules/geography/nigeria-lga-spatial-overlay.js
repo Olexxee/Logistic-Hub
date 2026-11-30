@@ -1,0 +1,162 @@
+import polygonClipping from "polygon-clipping";
+
+const R = 6378137;
+const X = R * Math.cos(Math.PI / 6);
+const Y = R / Math.cos(Math.PI / 6);
+const KM2 = 1_000_000;
+const normalize = value => String(value ?? "").normalize("NFKC").trim().toLocaleLowerCase("en")
+  .replace(/[’‘\x60´]/g, "'").replace(/[‐-‒–—]/g, "-").replace(/\s+/g, " ");
+const project = ([lon, lat]) => {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
+    throw new Error("Invalid WGS84 coordinate in LGA overlay.");
+  }
+  const lambda = lon * Math.PI / 180, phi = lat * Math.PI / 180;
+  return [X * lambda, Y * Math.sin(phi)];
+};
+function geometryPolygons(geometry, label) {
+  if (!geometry || !["Polygon", "MultiPolygon"].includes(geometry.type)) throw new Error(label + ": unsupported geometry.");
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  if (!polygons.length) throw new Error(label + ": empty geometry.");
+  return polygons.map((polygon, pi) => {
+    if (!Array.isArray(polygon) || !polygon.length) throw new Error(label + ": polygon has no rings.");
+    return polygon.map((ring, ri) => {
+      if (!Array.isArray(ring) || ring.length < 4) throw new Error(label + ": ring has fewer than four positions.");
+      const points = ring.map(project);
+      const first = points[0], last = points[points.length - 1];
+      if (first[0] !== last[0] || first[1] !== last[1]) throw new Error(label + ": unclosed ring.");
+      return points;
+    });
+  });
+}
+function ringArea(ring) {
+  let sum = 0;
+  for (let i = 1; i < ring.length; i++) sum += ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1];
+  return Math.abs(sum) / 2;
+}
+function area(multi) {
+  return multi.reduce((total, polygon) => total + polygon.reduce((sum, ring, i) => sum + (i === 0 ? 1 : -1) * ringArea(ring), 0), 0);
+}
+function bounds(multi) {
+  const points = multi.flat(2);
+  return {
+    minX: Math.min(...points.map(p => p[0])), minY: Math.min(...points.map(p => p[1])),
+    maxX: Math.max(...points.map(p => p[0])), maxY: Math.max(...points.map(p => p[1])),
+  };
+}
+const intersectsBounds = (a,b) => a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
+function indexFeatures(features, side) {
+  const seen = new Set();
+  return features.map((feature, index) => {
+    if (feature?.type !== "Feature" || !feature.properties) throw new Error(side + ": invalid feature at " + index);
+    const p = feature.properties;
+    const id = String(p[side === "GRID3" ? "uniq_id" : "fid"] ?? "").trim();
+    const code = String(p[side === "GRID3" ? "lgacode" : "adm2_pcode"] ?? "").trim();
+    const name = String((side === "GRID3" ? p.lganame : p.adm2_name ?? p.adm2_en) ?? "").trim();
+    const parentCode = String((side === "GRID3" ? p.statecode : p.adm1_pcode) ?? "").trim();
+    const parentName = String((side === "GRID3" ? p.statename : p.adm1_name ?? p.adm1_en) ?? "").trim();
+    if (!id || !code || !name || !parentCode || !parentName) throw new Error(side + ": incomplete LGA identity at " + index);
+    if (seen.has(code)) throw new Error(side + ": duplicate LGA code " + code);
+    seen.add(code);
+    const geometry = geometryPolygons(feature.geometry, side + " " + code);
+    const a = area(geometry);
+    if (!(a > 0) || !Number.isFinite(a)) throw new Error(side + ": invalid projected area for " + code);
+    return { side, id, code, name, parentCode, parentName, parentKey: normalize(parentName), nameKey: normalize(name), geometry, area: a, bounds: bounds(geometry) };
+  });
+}
+function candidate(left, right, intersectionArea) {
+  const union = left.area + right.area - intersectionArea;
+  return {
+    grid3_lga: left.name, grid3_lgacode: left.code, grid3_state: left.parentName,
+    ocha_lga: right.name, ocha_pcode: right.code, ocha_state: right.parentName,
+    intersectionAreaKm2: intersectionArea / KM2,
+    grid3AreaKm2: left.area / KM2, ochaAreaKm2: right.area / KM2,
+    iou: union > 0 ? intersectionArea / union : 0,
+    grid3AreaCoveredByOcha: intersectionArea / left.area,
+    ochaAreaCoveredByGrid3: intersectionArea / right.area,
+  };
+}
+function bestBy(rows, keyField, scoreField) {
+  const map = new Map();
+  for (const row of rows) {
+    const key = row[keyField], previous = map.get(key);
+    if (!previous || row[scoreField] > previous[scoreField] ||
+        (row[scoreField] === previous[scoreField] && row.ocha_pcode < previous.ocha_pcode)) map.set(key, row);
+  }
+  return map;
+}
+export function buildNigeriaLgaSpatialOverlay({ grid3, ocha, generatedAt = new Date().toISOString() }) {
+  if (grid3?.type !== "FeatureCollection" || !Array.isArray(grid3.features) ||
+      ocha?.type !== "FeatureCollection" || !Array.isArray(ocha.features)) throw new Error("Both inputs must be GeoJSON FeatureCollections.");
+  if (grid3.features.length !== 774 || ocha.features.length !== 774) throw new Error("Expected exactly 774 LGA features per source.");
+  const left = indexFeatures(grid3.features, "GRID3"), right = indexFeatures(ocha.features, "OCHA");
+  const rightByParent = new Map();
+  for (const feature of right) rightByParent.set(feature.parentKey, [...(rightByParent.get(feature.parentKey) ?? []), feature]);
+  const rows = [];
+  let bboxPairs = 0, overlayPairs = 0;
+  for (const a of left) {
+    for (const b of rightByParent.get(a.parentKey) ?? []) {
+      if (!intersectsBounds(a.bounds, b.bounds)) continue;
+      bboxPairs++;
+      let intersection;
+      try { intersection = polygonClipping.intersection(a.geometry, b.geometry); }
+      catch (error) { throw new Error("Polygon overlay failed for " + a.code + " / " + b.code + ": " + error.message); }
+      const intersectionArea = area(intersection);
+      if (intersectionArea > 0) { overlayPairs++; rows.push(candidate(a, b, intersectionArea)); }
+    }
+  }
+  const gridBest = bestBy(rows, "grid3_lgacode", "iou");
+  const ochaBest = bestBy(rows, "ocha_pcode", "iou");
+  const highestGrid3 = left.map(a => {
+    const match = gridBest.get(a.code);
+    return match ? { ...match, candidateDirection: "GRID3_TO_OCHA" } : {
+      grid3_lga:a.name, grid3_lgacode:a.code, grid3_state:a.parentName, ocha_lga:null, ocha_pcode:null,
+      ocha_state:null, intersectionAreaKm2:0, grid3AreaKm2:a.area/KM2, ochaAreaKm2:0, iou:0,
+      grid3AreaCoveredByOcha:0, ochaAreaCoveredByGrid3:0, candidateDirection:"GRID3_TO_OCHA", noPositiveAreaIntersection:true,
+    };
+  });
+  const highestOcha = right.map(b => {
+    const match = ochaBest.get(b.code);
+    return match ? { ...match, candidateDirection: "OCHA_TO_GRID3" } : {
+      grid3_lga:null, grid3_lgacode:null, grid3_state:null, ocha_lga:b.name, ocha_pcode:b.code,
+      ocha_state:b.parentName, intersectionAreaKm2:0, grid3AreaKm2:0, ochaAreaKm2:b.area/KM2, iou:0,
+      grid3AreaCoveredByOcha:0, ochaAreaCoveredByGrid3:0, candidateDirection:"OCHA_TO_GRID3", noPositiveAreaIntersection:true,
+    };
+  });
+  const exactNamePairRows = [];
+  const leftNames = new Map(), rightNames = new Map();
+  for (const a of left) leftNames.set(a.parentKey + "|" + a.nameKey, [...(leftNames.get(a.parentKey + "|" + a.nameKey) ?? []), a]);
+  for (const b of right) rightNames.set(b.parentKey + "|" + b.nameKey, [...(rightNames.get(b.parentKey + "|" + b.nameKey) ?? []), b]);
+  for (const [key, as] of leftNames) {
+    const bs = rightNames.get(key) ?? [];
+    if (as.length !== 1 || bs.length !== 1) continue;
+    const row = rows.find(r => r.grid3_lgacode === as[0].code && r.ocha_pcode === bs[0].code);
+    exactNamePairRows.push(row ? { ...row, pairingBasis:"UNIQUE_NORMALIZED_PARENT_AND_LGA_NAME" } : {
+      grid3_lga:as[0].name, grid3_lgacode:as[0].code, grid3_state:as[0].parentName,
+      ocha_lga:bs[0].name, ocha_pcode:bs[0].code, ocha_state:bs[0].parentName,
+      intersectionAreaKm2:0, grid3AreaKm2:as[0].area/KM2, ochaAreaKm2:bs[0].area/KM2,
+      iou:0, grid3AreaCoveredByOcha:0, ochaAreaCoveredByGrid3:0, pairingBasis:"UNIQUE_NORMALIZED_PARENT_AND_LGA_NAME",
+      noPositiveAreaIntersection:true,
+    });
+  }
+  const reciprocalDifferentNamePairs = [];
+  for (const row of highestGrid3) {
+    if (!row.ocha_pcode || normalize(row.grid3_lga) === normalize(row.ocha_lga)) continue;
+    const reverse = ochaBest.get(row.ocha_pcode);
+    if (reverse?.grid3_lgacode === row.grid3_lgacode) reciprocalDifferentNamePairs.push({ ...row, reciprocal:true,
+      interpretation:"Reciprocal highest-overlap candidate with different labels; research lead only, not an identity assertion." });
+  }
+  return {
+    reportType:"NIGERIA_GRID3_OCHA_LGA_POLYGON_OVERLAY_AUDIT", schemaVersion:1, generatedAt,
+    outcome:"DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW",
+    method:{inputCrs:"EPSG:4326",analysisCrs:"EPSG:6933",overlay:"polygon-clipping intersection on projected polygon and multipolygon coordinates",
+      pairingScope:"Within normalized parent-State names only",ranking:"Intersection-over-union; ties resolved by OCHA P-code",
+      identityWarning:"Overlap scores are research screening signals only; they do not establish administrative identity, legal boundary validity, or operational service-zone coverage."},
+    counts:{grid3Lgas:left.length,ochaLgas:right.length,boundingBoxCandidatePairs:bboxPairs,positiveAreaOverlayPairs:overlayPairs,
+      exactNormalizedParentAndNamePairs:exactNamePairRows.length,grid3FeaturesWithCandidate:highestGrid3.filter(r=>r.ocha_pcode).length,
+      ochaFeaturesWithCandidate:highestOcha.filter(r=>r.grid3_lgacode).length,reciprocalDifferentNamePairs:reciprocalDifferentNamePairs.length},
+    sourceInventory:{grid3:{featureCount:left.length},ocha:{featureCount:right.length}},
+    exactNamePairRows,highestOverlapCandidateRows:highestGrid3,highestOverlapCandidateRowsOcha:highestOcha,
+    reciprocalDifferentNamePairs,
+    safety:{databaseMutationPerformed:false,adjudicationRegisterModified:false,mappingsApproved:false,canonicalGeographyModified:false,serviceZonesModified:false},
+  };
+}
