@@ -48,6 +48,10 @@ for (const key of Object.keys(expected)) {
   }
 }
 
+if (grid3States?.type !== "FeatureCollection" || grid3States.features.length !== 37 ||
+    ochaStates?.type !== "FeatureCollection" || ochaStates.features.length !== 37) {
+  throw new Error("Expected exactly 37 State polygons from both GRID3 and OCHA.");
+}
 const report = buildNigeriaLgaSpatialOverlay({ grid3, ocha });
 const reciprocalKeys = new Set(report.reciprocalDifferentNamePairs.map(row => row.grid3_lgacode + "|" + row.ocha_pcode));
 const exactByGrid = new Map(report.exactNamePairRows.map(row => [row.grid3_lgacode, row]));
@@ -170,7 +174,7 @@ function stateLayer(source, collection) {
 const grid3StateLayer = stateLayer("GRID3", grid3States);
 const ochaStateLayer = stateLayer("OCHA", ochaStates);
 const summary = {
-  reportType: "NIGERIA_LGA_GEOMETRY_HUMAN_REVIEW_PACKAGE",
+  reportType: "NIGERIA_ADMIN_BOUNDARY_GEOMETRY_HUMAN_REVIEW_PACKAGE",
   schemaVersion: 1,
   generatedAt: new Date().toISOString(),
   outcome: "DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW",
