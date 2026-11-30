@@ -285,6 +285,7 @@ async function reviewedFixture({ missingLga = false, duplicateTarget = false, st
       digest: staleDigest ? "0".repeat(64) : NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
     });
   });
+  if (wrongParent && lgaMappings[0]) lgaMappings[0].stateId = "other-state";
   f.setReviewedMappings(stateMapping, lgaMappings);
   return { ...f, stateMapping, lgaMappings };
 }
