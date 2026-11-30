@@ -113,7 +113,8 @@ function makeReviewItem(entry, index) {
     corroboratingSource,
     canonicalCandidate: {
       stateId: canonical.stateId ?? null,
-      stateName: canonical.stateName ?? null,
+      stateName: canonical.stateName ?? source?.parentName ?? null,
+      parentStateName: source?.parentName ?? corroboratingSource?.parentName ?? null,
       stateCode: canonical.stateCode ?? null,
       lgaId: canonical.lgaId ?? null,
       lgaName: canonical.lgaName ?? null,
