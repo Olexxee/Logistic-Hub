@@ -45,7 +45,7 @@ This is a status summary, not a release certification.
 | Automated tests | The latest user-shared run on 29 November reported 1,350 tests, 1,333 passed, 0 failed and 17 skipped. This README records the supplied result; it is not a fresh execution by this documentation change. |
 | Prisma validation | The recent user-shared validation output reported the Prisma schema valid. |
 | Open pull requests | PRs [#361](https://github.com/Olexxee/Logistic-Hub/pull/361), [#362](https://github.com/Olexxee/Logistic-Hub/pull/362), [#363](https://github.com/Olexxee/Logistic-Hub/pull/363) and [#364](https://github.com/Olexxee/Logistic-Hub/pull/364) were subsequently merged by the repository owner on 30 November. Their diagnostic outputs do not approve mappings or attest boundaries. |
-| Production boundary readiness | The 29 November read-only audit reported the GRID3 boundary dataset as PENDING, all 811 State/LGA identity mappings missing, and no completed dataset attestation. Parcel service-zone activation must remain blocked until the approved evidence and human-review workflow is completed. |
+| Production boundary readiness | The national GRID3 dataset remains PENDING, all 811 national identity mappings remain unapproved, and no national dataset attestation exists. A separately pinned Osun-only provisional policy now permits parcel containment and coordinate resolution for Osun; every other State remains blocked pending the national approval/attestation workflow. |
 | Payments and external transfers | Payment initialization remains disabled. Internal payable, earning and reconciliation records do not initiate external transfers. Refund provider submission and external payouts remain separately gated. |
 | End-to-end acceptance | Passing source tests do not establish production data correctness, deployed API compatibility, browser acceptance, staging acceptance or live operational readiness. |
 
@@ -60,12 +60,13 @@ The historical [21 November implementation-status record](docs/current-implement
 - [Nigeria candidate adjudication register — 30 November 2026](docs/geography/nigeria-candidate-adjudication-register-2026-11-30.md)
 - [Nigeria LGA geometry human-review protocol](docs/geography/nigeria-lga-human-review-protocol-2026-11-30.md)
 - [Nigeria source-lineage evidence review](docs/geography/nigeria-source-lineage-evidence-review-2026-11-30.md)
+- [Osun provisional operational scope](docs/geography/nigeria-osun-provisional-operational-scope-2026-11-30.md)
 - [Controlled identity mapping](docs/geo-08a-controlled-administrative-identity-mapping.md)
 - [Controlled boundary attestation](docs/geo-08b-controlled-dataset-attestation.md)
 - [Attested canonical-snapshot freshness](docs/geo-08c-attestation-snapshot-freshness.md)
 - [Operational service-zone activation](docs/geo-09-controlled-operational-zone-activation.md)
 
-Reference geography is not operational coverage. Boundary dataset verification, source-to-canonical identity mapping, human attestation, service-zone geometry, availability, route eligibility and pricing are distinct gates.
+Reference geography is not automatically operational coverage. The only current provisional exception is the explicit Osun parcel scope; it does not verify the national dataset, approve national mappings, activate service zones, or enable other States. Boundary dataset verification, source-to-canonical identity mapping, human attestation, service-zone geometry, availability, route eligibility and pricing remain distinct gates.
 
 ### Customer booking, pricing and delivery
 - [Sender-to-delivery workflow](docs/sender-to-delivery-workflow-readme.md)
@@ -112,7 +113,7 @@ Do not equate executor selection with automated dispatch. Readiness, executor se
 - [Nigeria National Geospatial Repository evidence request](docs/geography/nigeria-national-geospatial-repository-evidence-request.md) — draft source-owner request and receipt/validation checklist; not yet sent.
 - [Nigeria boundary human-review package](https://github.com/Olexxee/Logistic-Hub/pull/367) — source geometry and review registers; diagnostic only.
 
-These records do not authorize canonical geography changes, dataset attestation or service-zone activation. Keep GEO-08A, GEO-08B and GEO-09 gates in force.
+These records do not authorize canonical geography changes or national dataset attestation. The Osun provisional scope is a separate, narrowly pinned operational policy documented above; it still leaves all zone-level activation, availability, overlap and booking checks in force. Keep GEO-08A, GEO-08B and GEO-09 gates in force outside that scope.
 
 ## Runtime and deployment
 
