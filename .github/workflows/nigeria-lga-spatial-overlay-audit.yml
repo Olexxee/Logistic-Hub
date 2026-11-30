@@ -10,6 +10,7 @@ on:
       - "scripts/audit-nigeria-lga-spatial-overlay.js"
       - "test/nigeria-lga-spatial-overlay.test.js"
       - "data/reference/nigeria/**"
+      - "docs/geography/nigeria-lga-spatial-overlay-audit-*.md"
       - ".github/workflows/nigeria-lga-spatial-overlay-audit.yml"
   workflow_dispatch:
 
