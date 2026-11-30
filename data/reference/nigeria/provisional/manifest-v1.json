@@ -1,0 +1,58 @@
+{
+  "artifact": "NIGERIA_GRID3_TO_CANONICAL_GEOGRAPHY_PROVISIONAL_CROSSWALK",
+  "schemaVersion": 1,
+  "snapshotDate": "2026-11-30",
+  "status": "PROVISIONAL_NOT_APPROVED",
+  "source": {
+    "sourceKey": "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+    "sourceVersion": "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4-e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9",
+    "hashes": {
+      "states": "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4",
+      "lgas": "e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9"
+    },
+    "candidateDraftSha256": "7bb9006f343715ada1fe0c199c241a990e05e28da9a2624024ea0729bdd6a907",
+    "comparisonRegisterSha256": "6318225becc7d45cde93cee860de86d16f076238c3552a777bb4f96867850e75"
+  },
+  "canonical": {
+    "name": "Nigeria Administrative Divisions Dataset",
+    "version": "2026.06",
+    "stableIdentityFields": [
+      "sourceId",
+      "code"
+    ],
+    "databaseRecordIdsOmitted": true
+  },
+  "counts": {
+    "states": 37,
+    "lgas": 774,
+    "totalMappings": 811,
+    "reciprocalDifferentNameLeads": 73,
+    "lowIouExactNameCases": 35,
+    "candidateBasis": {
+      "LEGACY_NORMALIZED_STATE_NAME_MATCH": 37,
+      "LEGACY_NORMALIZED_PARENT_AND_LGA_NAME_MATCH": 741,
+      "CURATED_RESEARCH_NAME_LEAD": 32,
+      "STATUTORY_NAME_CORRECTION": 1
+    }
+  },
+  "controls": {
+    "allMappingsPending": true,
+    "allMappingsApprovalEligible": false,
+    "operationalUseAllowed": false,
+    "canonicalDatabaseModified": false,
+    "sourceGeometryModified": false,
+    "serviceZonesModified": false,
+    "datasetAttested": false
+  },
+  "integrity": {
+    "algorithm": "SHA-256 over exact UTF-8 file content",
+    "provisionalCrosswalkCsv": "3623be28514832b80d81a040841973ae72abfeffae494c77c085937c9812b47e"
+  },
+  "notes": [
+    "This is a complete provisional GRID3-to-canonical identity crosswalk, not an approved or legally authoritative boundary determination.",
+    "The 32 CURATED_RESEARCH_NAME_LEAD and one STATUTORY_NAME_CORRECTION records remain provisional leads.",
+    "All 73 reciprocal different-name leads and all 35 P1 low-IoU exact-name cases remain flagged for spatial review; neither exact-name nor best-overlap alternatives are silently promoted to approved identity.",
+    "OCHA PCodes are comparison metadata only, not canonical identifiers.",
+    "Old database record IDs from the November 22 candidate draft are omitted; stable canonical source IDs and codes are used to allow resolution against the current database snapshot."
+  ]
+}
