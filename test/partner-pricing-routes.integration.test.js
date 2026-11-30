@@ -72,6 +72,13 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
     }));
     app.use("/api/v1/parcel-bookings", createParcelBookingsRouter({
       prismaClient: prisma,
+      quoteServiceOptions: {
+        // This route test covers quote lifecycle, not Nigeria boundary resolution.
+        resolveZones: async (_tx, { pickupZoneHint, destinationZoneHint }) => ({
+          pickupServiceZoneId: pickupZoneHint,
+          destinationServiceZoneId: destinationZoneHint,
+        }),
+      },
       authMiddleware: (req, _res, next) => {
         req.user = { id: activeUserId, role: activeUserId === adminUser.id ? "ADMIN" : "CUSTOMER" };
         next();
