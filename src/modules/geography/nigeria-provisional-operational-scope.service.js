@@ -19,6 +19,11 @@ const forbidden = (code, message) => Object.assign(new Error(message), { statusC
 const notFound = (code, message) => Object.assign(new Error(message), { statusCode: 404, code });
 const badRequest = (code, message) => Object.assign(new Error(message), { statusCode: 400, code });
 const sha256 = value => createHash("sha256").update(value).digest("hex");
+const stableStringify = value => {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
 
 async function loadProvisionalCrosswalk() {
   const [csv, manifestRaw] = await Promise.all([
@@ -99,14 +104,15 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
           where: { datasetId: dataset.id, sourceFeatureId: { in: sourceFeatureIds } },
           select: {
             id: true, level: true, sourceFeatureId: true, sourceName: true,
-            sourceCode: true, parentSourceCode: true, geometry: true, validationStatus: true,
+            sourceCode: true, parentSourceCode: true, geometry: true, geometrySha256: true, validationStatus: true,
           },
         });
         const featureByKey = new Map(features.map(feature => [`${feature.level}:${feature.sourceFeatureId}`, feature]));
         const stateFeature = featureByKey.get(`STATE:${crosswalk.stateRow.source_feature_id}`);
         if (!stateFeature || stateFeature.sourceName !== crosswalk.stateRow.source_name ||
             stateFeature.sourceCode !== crosswalk.state_code || stateFeature.validationStatus !== "STRUCTURE_VALIDATED" ||
-            !validateServiceZoneBoundary(stateFeature.geometry).valid) {
+            !validateServiceZoneBoundary(stateFeature.geometry).valid ||
+            sha256(stableStringify(stateFeature.geometry)) !== stateFeature.geometrySha256) {
           throw conflict("OSUN_STATE_SOURCE_FEATURE_INVALID", "The imported Osun State source feature is missing, mismatched or structurally invalid.");
         }
         if (canonicalState.code !== crosswalk.stateRow.canonical_code) {
@@ -122,7 +128,8 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
               feature.sourceCode !== row.source_code ||
               feature.parentSourceCode !== crosswalk.stateRow.source_code ||
               feature.validationStatus !== "STRUCTURE_VALIDATED" ||
-              !validateServiceZoneBoundary(feature.geometry).valid) {
+              !validateServiceZoneBoundary(feature.geometry).valid ||
+              sha256(stableStringify(feature.geometry)) !== feature.geometrySha256) {
             throw conflict("OSUN_LGA_SOURCE_OR_CANONICAL_FEATURE_INVALID", `The source or canonical LGA feature for ${row.source_name} is missing or inconsistent.`);
           }
           lgaFeaturePairs.push({ row, feature, canonicalLga });
