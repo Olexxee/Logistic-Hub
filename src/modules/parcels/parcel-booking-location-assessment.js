@@ -43,7 +43,7 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
   const snapshot = await db.findVerifiedNigeriaAdministrativeBoundarySnapshot();
   if (!snapshot) {
     throw new ConflictError(
-      "Administrative boundary verification is not complete. Booking location validation is temporarily unavailable.",
+      "Neither a verified administrative dataset nor an enabled provisional State scope is available. Booking location validation is temporarily unavailable.",
       "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
     );
   }
@@ -55,7 +55,7 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
   });
   if (preparedAdministrativeBoundaries.status !== "ready") {
     throw new ConflictError(
-      "The verified administrative boundary dataset is not usable for booking location validation.",
+      "The operational administrative boundary snapshot is not usable for booking location validation.",
       preparedAdministrativeBoundaries.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
     );
   }
@@ -72,7 +72,7 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
   if (administrativeBatch.status !== "RESOLVED") {
     const firstFailure = administrativeBatch.failures?.[0] ?? administrativeBatch;
     throw new ConflictError(
-      "The booking coordinates could not be resolved to one verified Nigerian State and LGA.",
+      "The booking coordinates could not be resolved to one operational Nigerian State and LGA.",
       firstFailure.code ?? "ADMIN_BOUNDARY_POINT_UNRESOLVED",
     );
   }
@@ -86,6 +86,9 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
       datasetId: point.provenance.datasetId,
       sourceVersion: point.provenance.datasetVersion,
       canonicalSnapshotKey: point.provenance.canonicalSnapshotKey,
+      operationalMode: point.provenance.operationalMode ?? "VERIFIED",
+      crosswalkSha256: point.provenance.crosswalkSha256 ?? null,
+      provisionalScopeIds: point.provenance.provisionalScopeIds ?? [],
     };
   }
   const pickupAdministrativeLocation = administrativeLocation(administrativeBatch.points.pickup);
