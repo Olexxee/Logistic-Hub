@@ -10,6 +10,7 @@ import { NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
 const prisma = new PrismaClient();
 const directory = resolve(process.cwd(), "data/reference/nigeria/provisional");
 const CROSSWALK_SHA256 = "3623be28514832b80d81a040841973ae72abfeffae494c77c085937c9812b47e";
+const EXPECTED_SOURCE_VERSION = "78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4-e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9";
 const SCOPE_VERSION = "OSUN_IFE_CENTRAL_OSOGBO_V1";
 const OPERATIONAL_SCOPE = {
   stateCode: "NG-OS",
@@ -60,7 +61,7 @@ async function main() {
     throw new Error("The provisional crosswalk does not match its pinned SHA-256.");
   }
   const sourceVersion = manifest.source?.sourceVersion;
-  if (!sourceVersion || manifest.source?.sourceKey !== "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES") {
+  if (sourceVersion !== EXPECTED_SOURCE_VERSION || sourceVersion !== `${manifest.source?.hashes?.states ?? ""}-${manifest.source?.hashes?.lgas ?? ""}` || manifest.source?.sourceKey !== "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES") {
     throw new Error("The provisional crosswalk source identity is invalid.");
   }
   const crosswalkRows = parseNigeriaCrosswalkCsv(csv);
