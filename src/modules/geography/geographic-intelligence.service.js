@@ -132,8 +132,9 @@ export function createGeographicIntelligenceService({
       return failure("INVALID_INPUT", invalidLocation.result.reason, { key: invalidLocation.key });
     }
 
-    const verifiedSnapshot = suppliedSnapshot ?? await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
-    const snapshot = verifiedSnapshot ?? await repository.findProvisionalNigeriaAdministrativeBoundarySnapshot();
+    const firstSnapshot = suppliedSnapshot ?? await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
+    const verifiedSnapshot = firstSnapshot?.dataset?.verificationStatus === "VERIFIED" ? firstSnapshot : null;
+    const snapshot = firstSnapshot ?? await repository.findProvisionalNigeriaAdministrativeBoundarySnapshot?.();
     if (!snapshot) {
       return failure("ADMIN_BOUNDARY_UNAVAILABLE", "VERIFIED_OR_SCOPED_PROVISIONAL_ADMINISTRATIVE_SNAPSHOT_NOT_FOUND");
     }
