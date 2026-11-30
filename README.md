@@ -44,7 +44,7 @@ This is a status summary, not a release certification.
 | Production deployment | The 29 November read-only production audit identified deployed commit `c10de7340e6c1c82c5203b7380144d6cdca53ab6`. Do not assume production is running the latest main commit. |
 | Automated tests | PR #371's exact head passed six GitHub checks: four Nigeria geometry diagnostics plus Prisma/OpenAPI validation, disposable PostgreSQL migrations and API/PostgreSQL integrity tests. |
 | Prisma validation | PR #371 passed Prisma schema validation, OpenAPI validation, migration application/history checks and schema-drift checks against disposable PostgreSQL. |
-| Open pull requests | PR #370 remains open with a narrower two-LGA provisional scope that differs from merged PR #371's all-Osun scope; reconcile it before any merge. PR #372 was closed as a duplicate. PR #374 records the production migration prerequisite. |
+| Open pull requests | PR #370 was closed unmerged as superseded by the Osun-wide implementation in PR #371. The complete pending crosswalk importer is being rebuilt independently from current `main`; no open PR is assumed until a fresh reviewed PR is opened. |
 | Production boundary readiness | The national GRID3 dataset remains PENDING and unattested. The Osun scope is implemented and deployed but is not enabled in production. The production Render service uses build command `yarn` and start command `npm run start`; neither runs `prisma migrate deploy`. Apply migration `20261130130000_provisional_admin_operational_scopes` explicitly, verify migration status and the exact pinned dataset, then an active ADMIN or PLATFORM_OWNER must enable Osun through the new endpoint. No service zone has been activated by this scope change. Other States remain blocked. |
 | Payments and external transfers | Payment initialization remains disabled. Internal payable, earning and reconciliation records do not initiate external transfers. Refund provider submission and external payouts remain separately gated. |
 | End-to-end acceptance | Passing source tests do not establish production data correctness, deployed API compatibility, browser acceptance, staging acceptance or live operational readiness. |
@@ -65,6 +65,7 @@ The historical [21 November implementation-status record](docs/current-implement
 - [Attested canonical-snapshot freshness](docs/geo-08c-attestation-snapshot-freshness.md)
 - [Operational service-zone activation](docs/geo-09-controlled-operational-zone-activation.md)
 - [Scoped provisional Osun administrative geography](docs/geo-10-scoped-provisional-administrative-geography.md)
+- [Complete pending Nigeria crosswalk import](docs/geo-11-pending-nigeria-crosswalk-import.md)
 
 Reference geography is not automatically operational coverage. The nationwide verified path still requires approved mappings and human attestation. A separate, hash-pinned provisional operational scope is implemented for Osun only; it preserves PENDING identity mappings, does not certify legal boundaries, and does not activate service zones. Production enablement remains blocked until the additive migration is applied and the scope is explicitly enabled. Service-zone geometry, availability, route eligibility and pricing remain separate gates.
 
