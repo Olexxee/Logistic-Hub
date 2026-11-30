@@ -388,7 +388,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
               mapping.evidence?.canonicalSnapshot?.key === snapshot.key &&
               mapping.evidence?.canonicalSnapshot?.digest === snapshot.digest &&
               decision?.canonical?.stateId === mapping.stateId &&
-              decision?.canonical?.stateName === canonicalTarget?.name &&
+              decision?.canonical?.stateName === (level === "STATE" ? canonicalTarget?.name : canonicalState.name) &&
               (level !== "LGA" || (decision?.canonical?.lgaId === mapping.lgaId &&
                 decision?.canonical?.lgaName === canonicalTarget?.name &&
                 decision?.canonical?.parentStateId === canonicalState.id)) &&
