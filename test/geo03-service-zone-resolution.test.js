@@ -338,6 +338,7 @@ test("address assessment reuses verified administrative and active service-zone 
     assessmentOnly: true,
     endpointsCovered: true,
     assessedAt: "2026-11-24T12:00:00.000Z",
+    geographyTrust: "VERIFIED",
     pickup: { stateId: "state-a", lgaId: "lga-a", serviceZoneId: "pickup-zone" },
     destination: { stateId: "state-b", lgaId: "lga-b", serviceZoneId: "destination-zone" },
   });
