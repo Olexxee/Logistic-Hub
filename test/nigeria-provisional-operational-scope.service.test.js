@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { createNigeriaProvisionalOperationalScopeService } from "../src/modules/geography/nigeria-provisional-operational-scope.service.js";
+import { parseNigeriaCrosswalkCsv } from "../src/modules/geography/nigeria-provisional-canonical-crosswalk.js";
+import {
+  NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+  NIGERIA_PROVISIONAL_SOURCE_VERSION,
+} from "../src/modules/geography/nigeria-administrative-coordinate-resolution.js";
+import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
+
+const polygon = { type: "Polygon", coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] };
+const stable = value => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+const geometrySha256 = createHash("sha256").update(stable(polygon)).digest("hex");
+
+async function fixture() {
+  const directory = resolve(process.cwd(), "data/reference/nigeria/provisional");
+  const csv = await readFile(resolve(directory, "grid3-to-canonical-provisional-crosswalk-v1.csv"), "utf8");
+  const rows = parseNigeriaCrosswalkCsv(csv);
+  const stateRow = rows.find(row => row.level === "STATE" && row.canonical_code === "NG-OS");
+  const lgaRows = rows.filter(row => row.level === "LGA" && row.canonical_parent_state_code === "NG-OS");
+  const state = {
+    id: "osun-state", countryId: "nigeria", code: "NG-OS", name: "Osun",
+    country: { code: "NG" }, lgas: lgaRows.map((row, index) => ({
+      id: `osun-lga-${index + 1}`, stateId: "osun-state", code: row.canonical_code, name: row.canonical_name,
+    })),
+  };
+  const features = [{
+    id: "state-feature", level: "STATE", sourceFeatureId: stateRow.source_feature_id,
+    sourceName: stateRow.source_name, sourceCode: stateRow.source_code,
+    validationStatus: "STRUCTURE_VALIDATED", geometry: polygon, geometrySha256,
+  }, ...lgaRows.map((row, index) => ({
+    id: `lga-feature-${index + 1}`, level: "LGA", sourceFeatureId: row.source_feature_id,
+    sourceName: row.source_name, sourceCode: row.source_code, parentSourceCode: stateRow.source_code,
+    validationStatus: "STRUCTURE_VALIDATED", geometry: polygon, geometrySha256,
+  }))];
+  const writes = { stateMappings: [], lgaMappings: [], scope: null, audit: null, datasetUpdate: null };
+  const tx = {
+    user: { findUnique: async () => ({ id: "admin-1", role: "ADMIN", status: "ACTIVE" }) },
+    administrativeBoundaryDataset: {
+      findUnique: async () => ({
+        id: "dataset-1", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+        sourceVersion: NIGERIA_PROVISIONAL_SOURCE_VERSION, verificationStatus: "PENDING",
+        verificationRevision: 0, updatedAt: new Date("2026-11-30T00:00:00.000Z"),
+      }),
+      updateMany: async args => { writes.datasetUpdate = args; return { count: 1 }; },
+    },
+    state: { findMany: async () => [state] },
+    administrativeBoundaryFeature: { findMany: async () => features },
+    administrativeBoundaryStateMapping: {
+      findFirst: async () => null,
+      findUnique: async () => null,
+      upsert: async args => { writes.stateMappings.push(args); return { id: "state-map", ...args.create }; },
+    },
+    administrativeBoundaryLgaMapping: {
+      findFirst: async () => null,
+      findUnique: async () => null,
+      upsert: async args => { writes.lgaMappings.push(args); return { id: `lga-map-${writes.lgaMappings.length}`, ...args.create }; },
+    },
+    administrativeBoundaryOperationalScope: {
+      findUnique: async () => null,
+      upsert: async args => { writes.scope = args.create; return { id: "osun-scope", ...args.create }; },
+    },
+    operationalAuditEvent: {
+      create: async ({ data }) => { writes.audit = data; return { id: "audit-1", ...data }; },
+    },
+  };
+  const prismaClient = { $transaction: async callback => callback(tx) };
+  return { service: createNigeriaProvisionalOperationalScopeService({ prismaClient }), writes, state, csv };
+}
+
+test("enables only the pinned Osun provisional scope and leaves all identity mappings pending", async () => {
+  const f = await fixture();
+  const result = await f.service.enable({
+    actorUserId: "admin-1", stateCode: "NG-OS",
+    crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+    reason: "Approved provisional Osun operating scope pending OSGOF reconciliation.",
+  });
+  assert.equal(result.status, "ENABLED");
+  assert.equal(result.expectedLgaCount, 30);
+  assert.equal(result.mappingRowsRemainPending, true);
+  assert.equal(result.datasetAttested, false);
+  assert.equal(result.serviceZonesModified, false);
+  assert.equal(f.writes.stateMappings.length, 1);
+  assert.equal(f.writes.lgaMappings.length, 30);
+  assert.ok(f.writes.stateMappings.every(row => row.create.reviewStatus === "PENDING"));
+  assert.ok(f.writes.lgaMappings.every(row => row.create.reviewStatus === "PENDING"));
+  assert.ok(f.writes.lgaMappings.every(row => row.create.mappingMethod === "PROVISIONAL_CROSSWALK_V1"));
+  assert.equal(f.writes.scope.status, "ENABLED");
+  assert.equal(f.writes.scope.crosswalkSha256, NIGERIA_PROVISIONAL_CROSSWALK_SHA256);
+  assert.equal(f.writes.datasetUpdate.data.verificationRevision.increment, 1);
+  assert.equal(f.writes.audit.action, "NIGERIA_PROVISIONAL_OPERATIONAL_SCOPE_ENABLED");
+  assert.equal(f.writes.audit.metadata.otherStatesEnabled, false);
+});
+
+test("refuses a provisional operational scope for any State other than Osun", async () => {
+  const f = await fixture();
+  await assert.rejects(f.service.enable({
+    actorUserId: "admin-1", stateCode: "NG-LA",
+    crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+    reason: "Attempt to enable an unreviewed State scope.",
+  }), { code: "PROVISIONAL_STATE_NOT_ENABLED", statusCode: 400 });
+  assert.equal(f.writes.lgaMappings.length, 0);
+});
