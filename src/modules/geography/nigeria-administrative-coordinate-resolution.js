@@ -173,8 +173,8 @@ const PROVISIONAL_SCOPE = Object.freeze({
   stateSourceFeatureId: "1156",
   stateGeometrySha256: "01e5ac085fb8696edd2ca58a3760a2fc35ef91f346001e35dba17ead8cfad725",
   lgas: [
-    { code: "NG030011", sourceCode: "30011", sourceFeatureId: "28583", name: "Ife Central", geometrySha256: "340348fdfcdc221fc8a74a43a6062b4b69cba67f761790ce17d04c28f6db55f0" },
-    { code: "NG030030", sourceCode: "30030", sourceFeatureId: "28654", name: "Osogbo", geometrySha256: "af43868efc6f84e8a3b004997f491c53dca8b9dba69f0caf559cae15b35ddb7c" },
+    { code: "NG030011", sourceCode: "30011", sourceFeatureId: "28583", name: "Ife Central", geometrySha256: "340348fdfcdc221fc8a74a43a6062b4b69cba67f761790ce17d04c28f6db55f0", intersectionOverUnion: 0.6550599966084658, sourceAreaCoverage: 0.7017872843549102 },
+    { code: "NG030030", sourceCode: "30030", sourceFeatureId: "28654", name: "Osogbo", geometrySha256: "af43868efc6f84e8a3b004997f491c53dca8b9dba69f0caf559cae15b35ddb7c", intersectionOverUnion: 0.5285557435665762, sourceAreaCoverage: 0.5722125743575498 },
   ],
 });
 
@@ -244,7 +244,7 @@ export function prepareNigeriaProvisionalAdministrativeBoundaries({
     row.sourceCode === PROVISIONAL_SCOPE.stateSourceCode &&
     row.sourceFeatureId === PROVISIONAL_SCOPE.stateSourceFeatureId
   );
-  if (!stateFeature || stateFeature.validationStatus !== "STRUCTURE_VALIDATED" ||
+  if (!stateFeature || stateFeature.sourceName !== "Osun" || stateFeature.validationStatus !== "STRUCTURE_VALIDATED" ||
       stateFeature.geometrySha256 !== PROVISIONAL_SCOPE.stateGeometrySha256 ||
       geometrySha256(stateFeature.geometry) !== stateFeature.geometrySha256 ||
       !validateServiceZoneBoundary(stateFeature.geometry).valid) {
@@ -252,7 +252,7 @@ export function prepareNigeriaProvisionalAdministrativeBoundaries({
   }
 
   const canonicalState = one(canonicalStates, row => row.code === PROVISIONAL_SCOPE.stateCode);
-  if (!canonicalState || canonicalState.country?.code !== "NG") {
+  if (!canonicalState || canonicalState.country?.code !== "NG" || canonicalState.name !== "Osun") {
     return invalid("mapping-unavailable", "PROVISIONAL_CANONICAL_STATE_NOT_FOUND");
   }
   const stateMapping = one(stateMappings.filter(row => row.datasetId === dataset.id), row =>
@@ -263,7 +263,9 @@ export function prepareNigeriaProvisionalAdministrativeBoundaries({
     row.mappingMethod === "PROVISIONAL_CROSSWALK_V1" &&
     row.evidence?.provisionalOperational === true &&
     row.evidence?.provisionalCrosswalkSha256 === PROVISIONAL_CROSSWALK_SHA256 &&
-    row.evidence?.provisionalScopeVersion === PROVISIONAL_SCOPE_VERSION
+    row.evidence?.provisionalScopeVersion === PROVISIONAL_SCOPE_VERSION &&
+    row.evidence?.candidateBasis === "LEGACY_NORMALIZED_STATE_NAME_MATCH" &&
+    row.evidence?.canonicalSnapshotDigest === canonicalSnapshotDigest
   );
   if (!stateMapping) return invalid("mapping-unavailable", "PROVISIONAL_STATE_MAPPING_NOT_ELIGIBLE");
 
@@ -297,7 +299,11 @@ export function prepareNigeriaProvisionalAdministrativeBoundaries({
       row.evidence?.provisionalCrosswalkSha256 === PROVISIONAL_CROSSWALK_SHA256 &&
       row.evidence?.provisionalScopeVersion === PROVISIONAL_SCOPE_VERSION &&
       row.evidence?.spatialReviewPriority === "P2_MODERATE_IOU_EXACT_NAME" &&
-      row.evidence?.reciprocalDifferentNameLead === false
+      row.evidence?.reciprocalDifferentNameLead === false &&
+      row.evidence?.candidateBasis === "LEGACY_NORMALIZED_PARENT_AND_LGA_NAME_MATCH" &&
+      row.evidence?.intersectionOverUnion === scope.intersectionOverUnion &&
+      row.evidence?.sourceAreaCoverage === scope.sourceAreaCoverage &&
+      row.evidence?.canonicalSnapshotDigest === canonicalSnapshotDigest
     );
     if (!mapping) return invalid("mapping-unavailable", `PROVISIONAL_LGA_MAPPING_NOT_ELIGIBLE:${scope.code}`);
     preparedLgas.push({
