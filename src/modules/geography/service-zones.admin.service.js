@@ -183,7 +183,14 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     pricingConfiguredAtZoneLevel: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.some(rule => rule.serviceZoneId === zone.id),
     corridorTariffRequiredForActivation: false,
     overlappingZoneIds: [],
-    ...(serviceType === "PARCEL_DELIVERY" && zone.lgaId ? { canonicalLgaContainment: "VALID", overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE" } : {}),
+    ...(serviceType === "PARCEL_DELIVERY" ? {
+      canonicalGeographyTrust: canonicalBoundaries.trustLevel ?? "VERIFIED",
+      provisionalGeographyScope: canonicalBoundaries.provisionalScope ?? null,
+      ...(zone.lgaId ? {
+        canonicalLgaContainment: canonicalBoundaries.trustLevel === "PROVISIONAL" ? "VALID_PROVISIONAL" : "VALID",
+        overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE",
+      } : {}),
+    } : {}),
   };
 }
 
@@ -222,8 +229,8 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           geographyActive,
           boundary,
           canonicalAdministrativeContainment: canonicalContainment,
-          canonicalGeographyTrust: canonicalBoundaries?.trustLevel ?? (serviceType === "PARCEL_DELIVERY" ? "UNAVAILABLE" : "NOT_APPLICABLE"),
-          provisionalGeographyScope: canonicalBoundaries?.provisionalScope ?? null,
+          canonicalGeographyTrust: serviceType === "PARCEL_DELIVERY" ? "NOT_ASSESSED" : "NOT_APPLICABLE",
+          provisionalGeographyScope: null,
           canonicalLgaContainment: zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
           parcelAvailabilityEffective: availabilityEffective,
           draftEligible: boundary.status === "VALID",
@@ -282,6 +289,8 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           lga: zone.lga ? { id: zone.lga.id, code: zone.lga.code, name: zone.lga.name } : null,
           isActive: zone.isActive, geographyActive, boundary,
           canonicalAdministrativeContainment: canonicalContainment,
+          canonicalGeographyTrust: canonicalBoundaries?.trustLevel ?? (serviceType === "PARCEL_DELIVERY" ? "UNAVAILABLE" : "NOT_APPLICABLE"),
+          provisionalGeographyScope: canonicalBoundaries?.provisionalScope ?? null,
           canonicalLgaContainment: zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
           availability: availability ? { isEnabled: availability.isEnabled, startsAt: availability.startsAt, endsAt: availability.endsAt, effective: availabilityEffective } : null,
           pricingConfigured, enabledDriverCoverageCount,
