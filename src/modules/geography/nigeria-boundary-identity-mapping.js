@@ -41,6 +41,29 @@ export function buildNigeriaBoundaryIdentityMappingReport({
   let lgas = allLgas;
   let scopedStateId = null;
   let nationalIntegrityFindings = [];
+  if (allStates.length !== 37 || allLgas.length !== 774) {
+    nationalIntegrityFindings.push({ severity: "ERROR", code: "NATIONAL_SOURCE_FEATURE_INVENTORY_MISMATCH", expected: { states: 37, lgas: 774 }, actual: { states: allStates.length, lgas: allLgas.length } });
+  }
+  for (const [level, sourceRows] of [["STATE", allStates], ["LGA", allLgas]]) {
+    for (const [field, label] of [["sourceFeatureId", "SOURCE_FEATURE_ID"], ["sourceCode", "SOURCE_CODE"]]) {
+      for (const [value, count] of countBy(sourceRows, field)) {
+        if (!value || count > 1) nationalIntegrityFindings.push({ severity: "ERROR", code: `NATIONAL_${level}_${label}_INVALID`, value: value ?? null, count });
+      }
+    }
+    for (const feature of sourceRows) {
+      if (!feature.geometrySha256) nationalIntegrityFindings.push({ severity: "ERROR", code: `NATIONAL_${level}_GEOMETRY_HASH_MISSING`, sourceFeatureId: feature.sourceFeatureId });
+      if (feature.validationStatus !== "STRUCTURE_VALIDATED") nationalIntegrityFindings.push({ severity: "ERROR", code: `NATIONAL_${level}_GEOMETRY_NOT_STRUCTURALLY_VALIDATED`, sourceFeatureId: feature.sourceFeatureId, validationStatus: feature.validationStatus ?? null });
+    }
+  }
+  for (const feature of allLgas) {
+    const parents = allStates.filter(state => state.sourceCode === feature.parentSourceCode);
+    if (parents.length !== 1) {
+      nationalIntegrityFindings.push({ severity: "ERROR", code: "NATIONAL_LGA_PARENT_STATE_SOURCE_AMBIGUOUS", sourceFeatureId: feature.sourceFeatureId, parentSourceCode: feature.parentSourceCode ?? null, matches: parents.length });
+    } else if (feature.parentSourceName && feature.parentSourceName !== parents[0].sourceName) {
+      nationalIntegrityFindings.push({ severity: "ERROR", code: "NATIONAL_LGA_PARENT_STATE_NAME_MISMATCH", sourceFeatureId: feature.sourceFeatureId, parentSourceCode: feature.parentSourceCode });
+    }
+  }
+  if (!stateCode) findings.push(...nationalIntegrityFindings);
   if (stateCode) {
     if (stateCode !== "NG-OS") addFinding(findings, "ERROR", "SCOPED_STATE_NOT_IN_ROLLOUT", { stateCode, allowedStateCode: "NG-OS" });
     const canonicalStateMatches = canonicalStates.filter(state => state.code === stateCode);
@@ -59,9 +82,6 @@ export function buildNigeriaBoundaryIdentityMappingReport({
     canonicalStates = canonicalStateMatches;
     canonicalLgas = canonicalLgas.filter(lga => lga.stateId === scopedStateId);
     expected = { states: 1, lgas: 30 };
-    if (allStates.length !== 37 || allLgas.length !== 774) {
-      nationalIntegrityFindings.push({ severity: "ERROR", code: "NATIONAL_SOURCE_FEATURE_INVENTORY_MISMATCH", expected: { states: 37, lgas: 774 }, actual: { states: allStates.length, lgas: allLgas.length } });
-    }
   }
   if (states.length !== expected.states) addFinding(findings, "ERROR", "STATE_FEATURE_COUNT_MISMATCH", { expected: expected.states, actual: states.length });
   if (lgas.length !== expected.lgas) addFinding(findings, "ERROR", "LGA_FEATURE_COUNT_MISMATCH", { expected: expected.lgas, actual: lgas.length });
@@ -157,7 +177,7 @@ export function buildNigeriaBoundaryIdentityMappingReport({
     else if (lgaMapRows.find((row) => row.featureId === feature.id)?.reviewStatus !== "APPROVED") addFinding(findings, "ERROR", "LGA_MAPPING_NOT_APPROVED", { featureId: feature.id, reviewStatus: lgaMapRows.find((row) => row.featureId === feature.id)?.reviewStatus ?? null });
   }
 
-  const nationalDatasetOutcome = allStates.length === 37 && allLgas.length === 774 &&
+  const nationalDatasetOutcome = nationalIntegrityFindings.length === 0 && allStates.length === 37 && allLgas.length === 774 &&
     allStateMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 37 &&
     allLgaMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 774
       ? "VERIFIED" : "NATIONAL_DATASET_REVIEW_REQUIRED";
