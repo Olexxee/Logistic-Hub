@@ -445,6 +445,7 @@ test("readiness permits only the scoped Osun provisional LGA boundary with expli
   const result = await service.listReadiness("PARCEL_DELIVERY");
   assert.equal(result.length, 1);
   assert.equal(result[0].canonicalAdministrativeContainment.valid, true);
+  assert.equal(result[0].canonicalAdministrativeContainment.status, "VALID_PROVISIONAL");
   assert.equal(result[0].canonicalGeographyTrust, "PROVISIONAL");
   assert.deepEqual(result[0].provisionalGeographyScope.lgaCodes, ["NG030011", "NG030030"]);
   assert.equal(result[0].zoneActivationReady, true);
