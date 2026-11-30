@@ -188,7 +188,10 @@ test("resolves only Osun launch LGAs with explicit provisional provenance", asyn
     clock: () => new Date("2026-11-30T12:00:00.000Z"),
     idFactory: () => "provisional-resolution-id",
   });
-  const [longitude, latitude] = findInteriorPoint(snapshot.features.find(row => row.id === "ife-source").geometry);
+  const [longitude, latitude] = findInteriorPoint(
+    snapshot.features.find(row => row.id === "ife-source").geometry,
+    [snapshot.features.find(row => row.id === "osogbo-source").geometry],
+  );
   const result = await service.resolveCoordinates({
     coordinates: { latitude, longitude },
     inputSource: "MAP_PIN",
