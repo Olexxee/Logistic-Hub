@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createServiceZonesAdminService } from "../src/modules/geography/service-zones.admin.service.js";
 import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 import { loadOsunProvisionalCrosswalkArtifacts, OSUN_PROVISIONAL_SCOPE } from "../src/modules/geography/nigeria-osun-provisional-operational-scope.js";
@@ -92,12 +93,11 @@ function fixture({
 }
 
 
-test("Osun parcel-zone activation accepts the pinned provisional scope without verifying the national dataset", async () => {
+async function osunProvisionalFixtureData() {
   const artifacts = await loadOsunProvisionalCrosswalkArtifacts();
   const stateRow = artifacts.rows.find(row => row.level === "STATE" && row.source_code === "OS");
   const lgaRows = artifacts.rows.filter(row => row.level === "LGA" && row.source_parent_state_code === "OS");
   const stateId = "osun-state";
-  const lgaId = "osun-lga";
   const dataset = {
     id: "grid3-pending", sourceKey: OSUN_PROVISIONAL_SCOPE.sourceKey,
     sourceVersion: OSUN_PROVISIONAL_SCOPE.sourceVersion, verificationStatus: "PENDING",
@@ -108,30 +108,38 @@ test("Osun parcel-zone activation accepts the pinned provisional scope without v
       lgas: { sha256: OSUN_PROVISIONAL_SCOPE.sourceVersion.split("-")[1] },
     } },
   };
-  const geometrySha256 = (await import("node:crypto")).createHash("sha256")
-    .update(JSON.stringify(square)).digest("hex");
-  // The importer's stable JSON hash sorts object keys; this fixture's geometry
-  // has stable insertion order and therefore the same serialized representation.
+  const stable = value => {
+    if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+    if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+    return JSON.stringify(value);
+  };
+  const hash = createHash("sha256").update(stable(worldBoundary)).digest("hex");
   const features = [
     { id: "osun-state-feature", datasetId: dataset.id, level: "STATE",
       sourceFeatureId: stateRow.source_feature_id, sourceCode: "OS", geometry: worldBoundary,
-      geometrySha256: (await import("node:crypto")).createHash("sha256").update(JSON.stringify(worldBoundary)).digest("hex"),
-      validationStatus: "STRUCTURE_VALIDATED" },
+      geometrySha256: hash, validationStatus: "STRUCTURE_VALIDATED" },
     ...lgaRows.map((row, index) => ({
       id: `osun-lga-${index}`, datasetId: dataset.id, level: "LGA",
       sourceFeatureId: row.source_feature_id, sourceCode: row.source_code, parentSourceCode: "OS",
-      geometry: worldBoundary,
-      geometrySha256: (await import("node:crypto")).createHash("sha256").update(JSON.stringify(worldBoundary)).digest("hex"),
-      validationStatus: "STRUCTURE_VALIDATED",
+      geometry: worldBoundary, geometrySha256: hash, validationStatus: "STRUCTURE_VALIDATED",
     })),
   ];
   const canonicalStates = [{
     id: stateId, countryId: "country-1", code: "NG-OS", name: "Osun", country: { code: "NG" },
-    lgas: lgaRows.map((row, index) => ({ id: index === 0 ? lgaId : `lga-${index}`, stateId, code: row.canonical_code, name: row.canonical_name })),
+    lgas: lgaRows.map((row, index) => ({
+      id: index === 0 ? "osun-lga-0" : `osun-lga-${index}`,
+      stateId, code: row.canonical_code, name: row.canonical_name,
+    })),
   }];
+  return { dataset, features, canonicalStates, firstLgaId: "osun-lga-0" };
+}
+
+test("Osun parcel-zone activation accepts the pinned provisional scope without verifying the national dataset", async () => {
+  const data = await osunProvisionalFixtureData();
   const f = fixture({
-    zoneActive: false, zoneStateId: stateId, lgaId, verifiedDataset: false,
-    provisionalDataset: dataset, provisionalFeatures: features, canonicalStatesOverride: canonicalStates,
+    zoneActive: false, zoneStateId: "osun-state", lgaId: data.firstLgaId, verifiedDataset: false,
+    provisionalDataset: data.dataset, provisionalFeatures: data.features,
+    canonicalStatesOverride: data.canonicalStates,
   });
   const result = await f.service.setActive("zone-1", true, "admin-1");
   assert.equal(result.isActive, true);
@@ -140,30 +148,11 @@ test("Osun parcel-zone activation accepts the pinned provisional scope without v
 });
 
 test("Osun provisional scope does not authorize parcel-zone activation in another State", async () => {
-  const artifacts = await loadOsunProvisionalCrosswalkArtifacts();
-  const stateRow = artifacts.rows.find(row => row.level === "STATE" && row.source_code === "OS");
-  const lgaRows = artifacts.rows.filter(row => row.level === "LGA" && row.source_parent_state_code === "OS");
-  const stateId = "osun-state";
-  const dataset = {
-    id: "grid3-pending", sourceKey: OSUN_PROVISIONAL_SCOPE.sourceKey,
-    sourceVersion: OSUN_PROVISIONAL_SCOPE.sourceVersion, verificationStatus: "PENDING",
-    license: "CC BY 4.0", attribution: "GRID3 Nigeria",
-    retrievedAt: new Date("2026-11-01T00:00:00.000Z"),
-    manifest: { files: {
-      states: { sha256: OSUN_PROVISIONAL_SCOPE.sourceVersion.split("-")[0] },
-      lgas: { sha256: OSUN_PROVISIONAL_SCOPE.sourceVersion.split("-")[1] },
-    } },
-  };
-  const { createHash } = await import("node:crypto");
-  const stable = value => Array.isArray(value) ? `[${value.map(stable).join(",")}]` : value && typeof value === "object" ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}` : JSON.stringify(value);
-  const features = [
-    { id: "osun-state-feature", datasetId: dataset.id, level: "STATE", sourceFeatureId: stateRow.source_feature_id, sourceCode: "OS", geometry: worldBoundary, geometrySha256: createHash("sha256").update(stable(worldBoundary)).digest("hex"), validationStatus: "STRUCTURE_VALIDATED" },
-    ...lgaRows.map((row, index) => ({ id: `osun-lga-${index}`, datasetId: dataset.id, level: "LGA", sourceFeatureId: row.source_feature_id, sourceCode: row.source_code, parentSourceCode: "OS", geometry: worldBoundary, geometrySha256: createHash("sha256").update(stable(worldBoundary)).digest("hex"), validationStatus: "STRUCTURE_VALIDATED" })),
-  ];
-  const canonicalStates = [{ id: stateId, countryId: "country-1", code: "NG-OS", name: "Osun", country: { code: "NG" }, lgas: lgaRows.map((row, index) => ({ id: `lga-${index}`, stateId, code: row.canonical_code, name: row.canonical_name })) }];
+  const data = await osunProvisionalFixtureData();
   const f = fixture({
     zoneActive: false, zoneStateId: "other-state", lgaId: "other-lga", verifiedDataset: false,
-    provisionalDataset: dataset, provisionalFeatures: features, canonicalStatesOverride: canonicalStates,
+    provisionalDataset: data.dataset, provisionalFeatures: data.features,
+    canonicalStatesOverride: data.canonicalStates,
   });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), {
     code: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED", statusCode: 409,
