@@ -163,6 +163,9 @@ export function buildNigeriaLgaSpatialOverlay({ grid3, ocha, generatedAt = new D
       ochaFeaturesWithCandidate:highestOcha.filter(r=>r.grid3_lgacode).length,reciprocalDifferentNamePairs:reciprocalDifferentNamePairs.length},
     sourceInventory:{grid3:{featureCount:left.length},ocha:{featureCount:right.length}},
     exactNamePairRows,highestOverlapCandidateRows:highestGrid3,highestOverlapCandidateRowsOcha:highestOcha,
+    // Full positive-area intersections are retained for human review exports. These are
+    // candidate overlaps only; they must never be materialized as identity approvals.
+    positiveAreaCandidateRows: rows,
     reciprocalDifferentNamePairs,
     safety:{databaseMutationPerformed:false,adjudicationRegisterModified:false,mappingsApproved:false,canonicalGeographyModified:false,serviceZonesModified:false},
   };

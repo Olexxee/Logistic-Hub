@@ -29,6 +29,8 @@ test("overlays 774 LGA features and reports exact-name matches as pending diagno
   assert.equal(report.counts.exactNormalizedParentAndNamePairs,774);
   assert.equal(report.highestOverlapCandidateRows.length,774);
   assert.equal(report.highestOverlapCandidateRowsOcha.length,774);
+  assert.equal(report.positiveAreaCandidateRows.length,774);
+  assert.equal(report.positiveAreaCandidateRows[0].grid3_lgacode,"G0-0");
   assert.equal(report.highestOverlapCandidateRows[0].iou,1);
   assert.equal(report.safety.databaseMutationPerformed,false);
 });
