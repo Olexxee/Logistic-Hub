@@ -86,7 +86,7 @@ async function loadOsunProvisionalAdministrativeSnapshot(tx) {
       where: { datasetId: dataset.id },
       select: {
         id: true, datasetId: true, level: true, sourceFeatureId: true,
-        sourceCode: true, parentSourceCode: true, geometry: true, validationStatus: true,
+        sourceCode: true, parentSourceCode: true, geometry: true, geometrySha256: true, validationStatus: true,
       },
     }),
     tx.state.findMany({
