@@ -14,7 +14,8 @@ The spatial overlay has already identified exact-name pairs, reciprocal differen
 - `grid3-lga-review.geojson`: original GRID3 LGA geometries with per-feature review metadata.
 - `ocha-lga-review.geojson`: original OCHA LGA geometries with per-feature review metadata.
 - `positive-area-overlap-candidates.csv`: every positive-area cross-source candidate pair, not only the best match.
-- `feature-review-register.csv`: one row per source feature with blank reviewer decision/evidence fields.
+- `feature-review-register.csv`: one row per LGA source feature with blank reviewer decision/evidence fields.
+- `state-review-register.csv`: 37 normalized State-name candidates with blank reviewer decision/evidence fields; the name pairing is not an identity approval.
 - `state-boundary-proximity-diagnostics.json`: sampled three-source State-boundary comparison, with the OSGOF outline reconstruction caveat.
 - `review-manifest.json`: source hashes, counts, outcome and explicit decision boundaries.
 - `README.md`: GIS loading and review instructions.
