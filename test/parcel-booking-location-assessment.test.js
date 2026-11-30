@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { assessParcelBookingLocations } from "../src/modules/parcels/parcel-booking-location-assessment.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
+import { createProvisionalOsunSnapshot, findInteriorPoint } from "./helpers/provisional-osun-snapshot.js";
 
 const polygon = (west, south, east, north) => ({
   type: "Polygon",
@@ -68,4 +69,43 @@ test("booking location assessment uses the canonical snapshot key used by identi
   assert.equal(result.pickupAdministrativeLocation.lgaId, "lga-1");
   assert.equal(result.destinationAdministrativeLocation.stateId, "state-1");
   assert.equal(result.destinationAdministrativeLocation.lgaId, "lga-1");
+});
+
+
+test("parcel booking assessment accepts only the scoped provisional Osun endpoints and preserves provenance", async () => {
+  const administrativeSnapshot = await createProvisionalOsunSnapshot();
+  const ifeFeature = administrativeSnapshot.features.find(row => row.id === "ife-source");
+  const osogboFeature = administrativeSnapshot.features.find(row => row.id === "osogbo-source");
+  const ifePoint = findInteriorPoint(ifeFeature.geometry);
+  const osogboPoint = findInteriorPoint(osogboFeature.geometry);
+  const zone = (id, state, lga, geometry) => ({
+    id, state: { id: state.id, isActive: true, country: { code: "NG", isActive: true } },
+    lga: { id: lga.id, code: lga.code, name: lga.name },
+    boundaryGeoJson: geometry,
+  });
+  const zones = [
+    zone("ife-zone", administrativeSnapshot.canonicalStates[0], administrativeSnapshot.canonicalStates[0].lgas[0], ifeFeature.geometry),
+    zone("osogbo-zone", administrativeSnapshot.canonicalStates[0], administrativeSnapshot.canonicalStates[0].lgas[1], osogboFeature.geometry),
+  ];
+  const db = {
+    findServiceableParcelZones: async () => zones,
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => null,
+    findProvisionalNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot,
+    findActiveLgaInState: async () => null,
+  };
+  const result = await assessParcelBookingLocations({
+    db,
+    now: new Date("2026-11-30T12:00:00.000Z"),
+    input: {
+      pickup: { longitude: ifePoint[0], latitude: ifePoint[1] },
+      destination: { longitude: osogboPoint[0], latitude: osogboPoint[1] },
+    },
+  });
+  assert.equal(result.pickupZone.id, "ife-zone");
+  assert.equal(result.destinationZone.id, "osogbo-zone");
+  assert.equal(result.pickupAdministrativeLocation.trustLevel, "PROVISIONAL");
+  assert.equal(result.destinationAdministrativeLocation.trustLevel, "PROVISIONAL");
+  assert.equal(result.pickupAdministrativeLocation.provisionalCrosswalkSha256,
+    "3623be28514832b80d81a040841973ae72abfeffae494c77c085937c9812b47e");
+  assert.equal(result.expectedCanonicalSnapshotKey, administrativeSnapshot.expectedCanonicalSnapshotKey);
 });
