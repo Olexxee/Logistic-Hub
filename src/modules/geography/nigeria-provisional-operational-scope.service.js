@@ -387,7 +387,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
               Boolean(review?.reviewedAt) &&
               new Date(review.reviewedAt).toISOString() === mapping.reviewedAt.toISOString() &&
               publishers.size >= requiredPublishers &&
-              !["NOT_ASSESSED", "POSSIBLE_LABEL_INVERSION"].includes(spatialStatus) &&
+              ["CONSISTENT", "MATERIAL_DIVERGENCE"].includes(spatialStatus) &&
               (spatialStatus !== "MATERIAL_DIVERGENCE" || Boolean(spatialConflictDisposition));
           };
           if (!stateMapping || stateMapping.stateId !== canonicalState.id || !validReviewedMapping(stateMapping)) {
