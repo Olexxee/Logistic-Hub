@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import { createPartnerPricingAdminRouter } from "./partner-pricing.admin.routes.js";
 import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js";
 import { routeSnapshotFor } from "../parcels/customer-shipment-quotes.service.js";
+import { rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
 
 const id = z.string().trim().min(1).max(128);
 const minor = z.string().regex(/^(0|[1-9][0-9]{0,14})$/);
@@ -120,6 +121,15 @@ export function createPartnerPricingRouter({
         if (booking.status !== "DRAFT") {
           return { conflict: "A partner quote can only be issued while the booking is still a draft." };
         }
+        const packages = (booking.parcelPackages ?? []).map(pkg => ({
+          id: pkg.id,
+          externalPackageRef: pkg.externalPackageRef,
+          packageCategory: pkg.packageCategory,
+          weightGrams: pkg.weightGrams,
+          lengthMm: pkg.lengthMm,
+          widthMm: pkg.widthMm,
+          heightMm: pkg.heightMm,
+        }));
 
         // Serialize quote version allocation against concurrent quote creation and
         // fulfilment-path transitions for this booking.
@@ -143,7 +153,7 @@ export function createPartnerPricingRouter({
             },
             include: { rateCard: { include: { agreement: true } } },
           });
-          if (!rate) return { invalidRate: true };
+          if (!rate || packages.length !== 1 || !rateFitsPackage(rate, packages[0])) return { invalidRate: true };
         } else {
           manualAgreement = await tx.partnerAgreement.findUnique({
             where: { id: input.partnerAgreementId },
@@ -174,14 +184,6 @@ export function createPartnerPricingRouter({
           where: { parcelBookingId: booking.id, status: "OFFERED" },
           data: { status: "SUPERSEDED" },
         });
-        const packages = (booking.parcelPackages ?? []).map(pkg => ({
-          id: pkg.id,
-          packageCategory: pkg.packageCategory,
-          weightGrams: pkg.weightGrams,
-          lengthMm: pkg.lengthMm,
-          widthMm: pkg.widthMm,
-          heightMm: pkg.heightMm,
-        }));
         const route = await resolveDeliveryRoute({ tx, booking: { ...booking, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
         const partnerAgreementId = rate?.rateCard.agreementId ?? manualAgreement.id;
@@ -200,6 +202,18 @@ export function createPartnerPricingRouter({
             hubHandlingChargeMinor: handling.toString(), destinationDeliveryChargeMinor: destination.toString(),
             platformChargeMinor: platform.toString(), otherChargesMinor: other.toString(),
             manualQuoteReason: rate ? null : input.reason,
+            partnerRateSnapshot: rate ? {
+              rateId: rate.id,
+              rateCardId: rate.rateCardId,
+              rateCardVersion: rate.rateCard.version,
+              partnerAgreementId: rate.rateCard.agreementId,
+              partnerId: rate.rateCard.agreement.partnerId,
+              parcelCategory: rate.parcelCategory,
+              minWeightGrams: rate.minWeightGrams,
+              maxWeightGrams: rate.maxWeightGrams,
+              transportChargeMinor: rate.transportChargeMinor.toString(),
+              estimatedTransitMinutes: rate.estimatedTransitMinutes,
+            } : null,
           },
           inputSnapshot: {
             source: quoteSource,
