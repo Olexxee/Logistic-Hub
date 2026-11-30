@@ -3,6 +3,12 @@ import { createPartnerPricingAdminRepository } from "./partner-pricing.admin.rep
 function audit(tx, { actorUserId, entityType, entityId, action, reason = null, before = null, after = null }) {
   return tx.operationalAuditEvent.create({ data: { actorUserId, entityType, entityId, action, reason, before, after } });
 }
+async function parentRowLockedTransaction(prismaClient, callback) {
+  // READ COMMITTED is intentional: after waiting for the parent FOR UPDATE lock,
+  // the next statement must see child versions committed by the previous holder.
+  return prismaClient.$transaction(callback, { isolationLevel: "ReadCommitted" });
+}
+
 async function serializableTransaction(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
     try { return await prismaClient.$transaction(callback, { isolationLevel: "Serializable" }); }
@@ -287,7 +293,10 @@ export function createPartnerPricingAdminService({ prismaClient, clock = () => n
       });
     },
     async createRateCard({ agreementId, input, actorUserId }) {
-      return serializableTransaction(prismaClient, async tx => {
+      return parentRowLockedTransaction(prismaClient, async tx => {
+        // Serialize version allocation on the parent agreement row. The unique
+        // (agreementId, version) index remains the final integrity barrier.
+        await tx.$queryRaw`SELECT "id" FROM "partner_agreements" WHERE "id" = ${agreementId} FOR UPDATE`;
         const agreement = await tx.partnerAgreement.findUnique({ where: { id: agreementId } });
         if (!agreement) return { notFound: true };
         if (!["DRAFT", "ACTIVE"].includes(agreement.status)) return { blocker: "AGREEMENT_NOT_EDITABLE" };

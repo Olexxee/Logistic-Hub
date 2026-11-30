@@ -77,6 +77,7 @@ Reference geography is not operational coverage. Boundary dataset verification, 
 - [Admin authorization foundation](docs/ADM-01-admin-authorization-foundation.md)
 - [Admin/partner identity separation](docs/ADM-10C-platform-admin-partner-separation.md)
 - [Independent agreement approval](docs/ADM-11B-agreement-approval-separation.md)
+- [Concurrent rate-card version allocation](docs/ADM-11B2-concurrent-rate-card-version-allocation.md)
 
 A documented governance design is not proof that its role, permission or maker-checker behavior is fully persisted and enforced. Verify the current schema, routes, service checks and adversarial tests before describing a governance control as complete.
 

@@ -6,6 +6,12 @@ const expectedUnit = {
   DRIVER_ASSIGNMENT: "PER_QUALIFYING_ASSIGNMENT",
 };
 
+async function parentRowLockedTransaction(prismaClient, callback) {
+  // READ COMMITTED is intentional: the next statement after the parent lock
+  // must see versions committed while this transaction waited for that lock.
+  return prismaClient.$transaction(callback, { isolationLevel: "ReadCommitted" });
+}
+
 async function serializable(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
     try { return await prismaClient.$transaction(callback, { isolationLevel: "Serializable" }); }
@@ -71,7 +77,10 @@ export function createHubServiceTariffsService({ prismaClient, clock = () => new
       return rateCard ? { rateCard } : { notFound: true };
     },
     async createCard({ agreementId, input, actorUserId }) {
-      return serializable(prismaClient, async tx => {
+      return parentRowLockedTransaction(prismaClient, async tx => {
+        // All hub-service tariff versions for an agreement share this parent-row
+        // lock; the database unique index remains the final integrity barrier.
+        await tx.$queryRaw`SELECT "id" FROM "partner_agreements" WHERE "id" = ${agreementId} FOR UPDATE`;
         const agreement = await repository.findAgreement(agreementId, tx);
         if (!agreement) return { notFound: true };
         if (!["DRAFT", "ACTIVE"].includes(agreement.status)) return { blocker: "AGREEMENT_NOT_EDITABLE" };
