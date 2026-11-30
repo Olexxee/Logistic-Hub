@@ -211,7 +211,7 @@ test("rejects canonical LGA targets outside Nigeria", async () => {
     state: { findMany: async () => [] },
     lGA: { findUnique: async () => ({ id: "lga-foreign", name: "Foreign LGA", state: foreignState }) },
   };
-  const service = createNigeriaBoundaryMappingReviewService({ prismaClient: { $transaction: async callback => callback(tx) } });
+  const service = createNigeriaBoundaryMappingReviewService({ prismaClient: { $transaction: async callback => callback(tx) }, digestCanonicalSnapshot });
   await assert.rejects(
     service.review({
       actorUserId: "admin-1",
