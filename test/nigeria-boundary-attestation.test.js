@@ -38,8 +38,8 @@ function fixture(overrides = {}) {
     verificationStatus: "PENDING",
   };
   const features = [
-    { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceFeatureId: "S1", sourceCode: "01", parentSourceCode: null, geometry: stateGeometry, geometrySha256: hash(stateGeometry) },
-    { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceFeatureId: "L1", sourceCode: "001", parentSourceCode: "01", geometry: lgaGeometry, geometrySha256: hash(lgaGeometry) },
+    { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceFeatureId: "S1", sourceCode: "01", sourceName: "Source State", parentSourceCode: null, geometry: stateGeometry, geometrySha256: hash(stateGeometry), validationStatus: "STRUCTURE_VALIDATED" },
+    { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceFeatureId: "L1", sourceCode: "001", sourceName: "Source LGA", parentSourceCode: "01", parentSourceName: "Source State", geometry: lgaGeometry, geometrySha256: hash(lgaGeometry), validationStatus: "STRUCTURE_VALIDATED" },
   ];
   const stateMappings = [{
     id: "state-map", datasetId: dataset.id, featureId: "state-feature",
