@@ -1,0 +1,37 @@
+name: Nigeria LGA spatial overlay audit
+
+on:
+  pull_request:
+    paths:
+      - "src/modules/geography/nigeria-lga-spatial-overlay.js"
+      - "scripts/audit-nigeria-lga-spatial-overlay.js"
+      - "test/nigeria-lga-spatial-overlay.test.js"
+      - "data/reference/nigeria/**"
+      - ".github/workflows/nigeria-lga-spatial-overlay-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Run unit tests
+        run: node --test test/nigeria-lga-spatial-overlay.test.js
+      - name: Run provenance-checked LGA overlay
+        run: node scripts/audit-nigeria-lga-spatial-overlay.js --output=/tmp/nigeria-lga-spatial-overlay-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nigeria-lga-spatial-overlay-audit
+          path: /tmp/nigeria-lga-spatial-overlay-audit.json
+          retention-days: 14
