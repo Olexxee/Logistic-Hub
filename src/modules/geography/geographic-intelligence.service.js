@@ -75,17 +75,20 @@ function resolvePreparedPoint({ prepared, snapshot, coordinates, inputSource, cl
         countryCode: "NG",
         stateId: resolved.stateId,
         lgaId: resolved.lgaId,
-        status: "VERIFIED",
+        status: prepared.operationalScope ? "PROVISIONAL_OPERATIONAL" : "VERIFIED",
       },
       provenance: {
         inputSource,
         datasetId: resolved.datasetId,
         datasetVersion: resolved.sourceVersion ?? null,
-        verificationReportSha256: snapshot.dataset.verificationReportSha256,
+        verificationReportSha256: snapshot.dataset.verificationReportSha256 ?? null,
         canonicalSnapshotKey: resolved.canonicalSnapshotKey,
+        ...(prepared.operationalScope ? { operationalScope: prepared.operationalScope } : {}),
         stateFeatureId: resolved.stateFeatureId,
         lgaFeatureId: resolved.lgaFeatureId,
-        resolutionMethod: "VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT",
+        resolutionMethod: prepared.operationalScope
+          ? "PROVISIONAL_SCOPED_ADMINISTRATIVE_POLYGON_CONTAINMENT"
+          : "VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT",
       },
       resolvedAt: clock().toISOString(),
     },
@@ -93,8 +96,9 @@ function resolvePreparedPoint({ prepared, snapshot, coordinates, inputSource, cl
 }
 
 /**
- * Internal application service for resolving WGS84 points to verified
- * canonical Nigerian administrative identities. It deliberately knows
+ * Internal application service for resolving WGS84 points to verified or
+ * explicitly scoped provisional canonical Nigerian administrative identities.
+ * It deliberately knows
  * nothing about ServiceZone, hub, partner, route or pricing decisions.
  */
 export function createGeographicIntelligenceService({
@@ -106,7 +110,12 @@ export function createGeographicIntelligenceService({
     throw new Error("A geographic intelligence repository is required.");
   }
 
-  async function resolveCoordinatesBatch({ locations, inputSource, snapshot: suppliedSnapshot } = {}) {
+  async function resolveCoordinatesBatch({
+    locations,
+    inputSource,
+    snapshot: suppliedSnapshot,
+    preparedAdministrativeBoundaries: suppliedPrepared,
+  } = {}) {
     if (!INPUT_SOURCES.has(inputSource)) {
       return failure("INVALID_INPUT", "LOCATION_INPUT_SOURCE_INVALID");
     }
@@ -132,7 +141,7 @@ export function createGeographicIntelligenceService({
       return failure("ADMIN_BOUNDARY_UNAVAILABLE", "VERIFIED_ADMINISTRATIVE_SNAPSHOT_NOT_FOUND");
     }
 
-    const prepared = prepareNigeriaAdministrativeBoundaries({
+    const prepared = suppliedPrepared ?? prepareNigeriaAdministrativeBoundaries({
       ...snapshot,
       expectedCanonicalSnapshotKey: EXPECTED_CANONICAL_SNAPSHOT_KEY,
     });
