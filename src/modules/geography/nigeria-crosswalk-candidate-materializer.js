@@ -19,6 +19,7 @@ const EXPECTED = Object.freeze({
 });
 const SPATIAL_CONSISTENCY_IOU = 0.9;
 const EXPECTED_SPATIAL_AUDIT_SHA256 = "cfd0c7ff4795cc9e4662862d18a277ae6e27a1560ccde3fc2f59faa205f9045b";
+const EXPECTED_CANONICAL_SNAPSHOT_SHA256 = "4251369b02a46a9b4919f530748a78486dc44f678ebf02f45e1d697b0d494dd1";
 const stableStringify = value => {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
   if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
@@ -243,6 +244,9 @@ function assertSourceProvenance(spatialAudit, candidateDraft, spatialAuditSha256
       candidateDraft.source?.hashes?.lgas !== EXPECTED.grid3.lgas ||
       candidateDraft.counts?.stateCandidates !== 37 ||
       candidateDraft.counts?.lgaCandidates !== 774 ||
+      candidateDraft.canonicalDatabaseSnapshot?.sha256 !== EXPECTED_CANONICAL_SNAPSHOT_SHA256 ||
+      candidateDraft.canonicalDatabaseSnapshot?.counts?.states !== 37 ||
+      candidateDraft.canonicalDatabaseSnapshot?.counts?.lgas !== 774 ||
       candidateDraft.candidates?.length !== 811 ||
       candidateDraft.candidates.filter(item => item.level === "STATE").length !== 37 ||
       candidateDraft.candidates.filter(item => item.level === "LGA").length !== 774) {
