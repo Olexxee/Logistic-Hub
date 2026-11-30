@@ -169,6 +169,22 @@ export function buildNigeriaLgaSpatialOverlay({ grid3, ocha, generatedAt = new D
 }
 
 
+
+function normalizeCrossSourceLgaName(value) {
+  const key = normalizeRaw(value).replace(/[-\\s]+/g, " ");
+  const aliases = {
+    "ayedade": "aiyedade",
+    "aiyedade": "aiyedade",
+    "ayedire": "aiyedire",
+    "aiyedire": "aiyedire",
+    "atakumosa east": "atakunmosa east",
+    "atakunmosa east": "atakunmosa east",
+    "atakumosa west": "atakunmosa west",
+    "atakunmosa west": "atakunmosa west",
+  };
+  return aliases[key] ?? key;
+}
+
 function sourcePartitionSummary(features, stateFeature, side) {
   const stateGeometry = geometryPolygons(stateFeature.geometry, side + " Osun state");
   const geometries = features.map(feature => feature.geometry);
@@ -220,7 +236,7 @@ function crossSourceAllocationRows(left, right, leftLabel, rightLabel) {
         otherCode: b.code,
         intersectionAreaKm2: intersectionArea / KM2,
         percentOfSourceLgaArea: intersectionArea / a.area * 100,
-        sameNormalizedName: a.nameKey === b.nameKey,
+        sameNormalizedName: normalizeCrossSourceLgaName(a.name) === normalizeCrossSourceLgaName(b.name),
       });
     }
     intersections.sort((x, y) => y.intersectionAreaKm2 - x.intersectionAreaKm2 || x.otherCode.localeCompare(y.otherCode));
@@ -276,7 +292,7 @@ export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, och
       analysisCrs: "EPSG:6933",
       minimumReportedIntersectionAreaSquareMeters: 1,
       sourcePartition: "Union each source's 30 Osun LGA polygons and compare with that same source's Osun state polygon; calculate within-source positive-area overlaps.",
-      crossSourceAllocation: "For each LGA, intersect against every LGA in the other source; report same-name and differently named overlap separately in both directions.",
+      crossSourceAllocation: "For each LGA, intersect against every LGA in the other source; report same-name and differently named overlap separately in both directions. Textual comparison normalizes case, whitespace and hyphen separators, and explicitly treats Aiyedade/Ayedade, Aiyedire/Ayedire, and Atakunmosa/Atakumosa East/West as spelling variants. This is screening normalization only, not an identity decision.",
       identityWarning: "Area transferred to a differently named neighbour is a research lead only; it does not establish legal identity or authorize a crosswalk.",
     },
     counts: {
