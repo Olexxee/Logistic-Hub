@@ -67,7 +67,8 @@
     "test:nigeria-polygon-boundary-localization": "node --test test/nigeria-polygon-boundary-localization.test.js",
     "db:overlay:nigeria-state-boundaries": "node scripts/overlay-nigeria-state-boundaries.js",
     "test:nigeria-state-polygon-overlay": "node --test test/nigeria-state-polygon-overlay.test.js",
-    "test:nigeria-ocha-cod-ab-reference": "node --test test/ocha-nigeria-cod-ab-reference-integrity.test.js"
+    "test:nigeria-ocha-cod-ab-reference": "node --test test/ocha-nigeria-cod-ab-reference-integrity.test.js",
+    "db:apply:nigeria-pending-crosswalk": "node scripts/apply-nigeria-pending-crosswalk.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
