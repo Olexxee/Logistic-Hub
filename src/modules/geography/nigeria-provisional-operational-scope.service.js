@@ -40,7 +40,8 @@ async function loadProvisionalCrosswalk() {
   const stateRows = rows.filter(row => row.level === "STATE" && row.canonical_code === "NG-OS");
   const lgaRows = rows.filter(row => row.level === "LGA" && row.canonical_parent_state_code === "NG-OS");
   if (stateRows.length !== 1 || lgaRows.length !== 30 ||
-      stateRows[0].review_status !== "PENDING" ||
+      stateRows[0].review_status !== "PENDING" || stateRows[0].approval_eligible !== "false" || stateRows[0].operational_use_allowed !== "false" ||
+      new Set(lgaRows.map(row => row.canonical_code)).size !== 30 || new Set(lgaRows.map(row => row.source_feature_id)).size !== 30 ||
       lgaRows.some(row => row.review_status !== "PENDING" ||
         row.approval_eligible !== "false" || row.operational_use_allowed !== "false")) {
     throw conflict("PROVISIONAL_CROSSWALK_SCOPE_INVALID", "The pinned crosswalk does not contain the expected pending-only Osun State and 30 LGA records.");
@@ -121,7 +122,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
               feature.sourceCode !== row.source_code ||
               feature.parentSourceCode !== crosswalk.stateRow.source_code ||
               feature.validationStatus !== "STRUCTURE_VALIDATED" ||
-              !validateServiceZoneBoundary(feature.geometry)) {
+              !validateServiceZoneBoundary(feature.geometry).valid) {
             throw conflict("OSUN_LGA_SOURCE_OR_CANONICAL_FEATURE_INVALID", `The source or canonical LGA feature for ${row.source_name} is missing or inconsistent.`);
           }
           lgaFeaturePairs.push({ row, feature, canonicalLga });
