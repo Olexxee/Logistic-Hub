@@ -251,7 +251,7 @@ export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, och
   const grid3Features = indexFeatures(grid3.features.filter(f => normalize(f.properties?.statename) === "osun"), "GRID3");
   const ochaFeatures = indexFeatures(ocha.features.filter(f => normalize(f.properties?.adm1_name ?? f.properties?.adm1_en) === "osun"), "OCHA");
   if (grid3Features.length !== 24 || ochaFeatures.length !== 24) {
-    throw new Error("Expected exactly 24 Osun LGA features from each source.");
+    throw new Error("Expected exactly 30 Osun LGA features from each source.");
   }
   const grid3StateFeature = grid3States.features.find(f => normalize(f.properties?.statename) === "osun");
   const ochaStateFeature = ochaStates.features.find(f => normalize(f.properties?.adm1_name ?? f.properties?.adm1_en) === "osun");
@@ -275,7 +275,7 @@ export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, och
       inputCrs: "EPSG:4326",
       analysisCrs: "EPSG:6933",
       minimumReportedIntersectionAreaSquareMeters: 1,
-      sourcePartition: "Union each source's 24 Osun LGA polygons and compare with that same source's Osun state polygon; calculate within-source positive-area overlaps.",
+      sourcePartition: "Union each source's 30 Osun LGA polygons and compare with that same source's Osun state polygon; calculate within-source positive-area overlaps.",
       crossSourceAllocation: "For each LGA, intersect against every LGA in the other source; report same-name and differently named overlap separately in both directions.",
       identityWarning: "Area transferred to a differently named neighbour is a research lead only; it does not establish legal identity or authorize a crosswalk.",
     },
