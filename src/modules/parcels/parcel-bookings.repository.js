@@ -39,6 +39,9 @@ export function createParcelBookingsRepository({ prismaClient }) {
     findVerifiedNigeriaAdministrativeBoundarySnapshot() {
       return geographicRepository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
     },
+    findOsunProvisionalAdministrativeBoundarySnapshot() {
+      return geographicRepository.findOsunProvisionalAdministrativeBoundarySnapshot();
+    },
     findActiveLgaInState({ stateId, lgaId }) {
       return prismaClient.lGA.findFirst({
         where: { id: lgaId, stateId, state: { isActive: true, country: { isActive: true, code: "NG" } } },
