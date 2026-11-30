@@ -7,17 +7,19 @@
 
 ## Evidence provenance
 
+The Render production service's startup log records a successful PostgreSQL connection to the Neon endpoint whose base host and endpoint ID match Neon project `logistic-hub`, primary/default branch `production`. The production database was queried read-only on 2026-11-30; all 31 Osun source-feature rows below were confirmed there.
+
 - Current spatial overlay CI run: [run 46501545036](https://github.com/Olexxee/Logistic-Hub/actions/runs/46501545036).
 - Spatial overlay JSON SHA-256: `e1e779fb8b4f4fccc2abb10ae5dffe6451098db3ceee3d77e6d107a7b62a8ef2`.
 - GRID3 LGA source SHA-256: `e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9`.
 - OCHA LGA source SHA-256: `f7f7150dca85ac2011d8cf290f16fa3250caf04a99af8dfc9ce20a22dea7aa3c`.
 - Canonical snapshot key: `NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06`.
 - Canonical snapshot digest: `4251369b02a46a9b4919f530748a78486dc44f678ebf02f45e1d697b0d494dd1`.
-- Dataset observed in connected Neon project (production linkage unverified): `cmwlpkm660000wbik0jxtj3do`.
+- Production dataset: `cmwlpkm660000wbik0jxtj3do` (Render-to-Neon binding verified by runtime host match).
 - Canonical Osun State ID: `cmwg86inq00idwb5s4dwg9w6b`; canonical code `NG-OS`.
 - GRID3 source State code is `OS`; its source feature ID is `1156`.
 
-The State geometry hash and all 30 LGA geometry hashes below were independently recomputed from the current CI GeoJSON review package using the same recursively key-sorted geometry SHA-256 algorithm as the importer. All 31 hashes matched the corresponding source-feature geometry hashes observed in connected Neon. The Render service's `DATABASE_URL` was not available to verify that this Neon project is its live database.
+The State geometry hash and all 30 LGA geometry hashes below were independently recomputed from the current CI GeoJSON review package using the same recursively key-sorted geometry SHA-256 algorithm as the importer. All 31 hashes matched the corresponding production source-feature geometry hashes. The Render runtime host matches the Neon endpoint and primary/default production branch.
 
 ## State decision
 
@@ -29,9 +31,9 @@ The current overlay audit does not provide a State polygon IoU. State spatial st
 
 ## LGA decisions
 
-Every row is a candidate only. All observed mappings in the connected Neon dataset remain PENDING, all candidate confidence values are NOT SCORED, and no row is approved by this worklist. Production linkage is unverified.
+Every row is a candidate only. All production mappings remain PENDING, all candidate confidence values are NOT SCORED, and no row is approved by this worklist.
 
-The canonical parent for every LGA below is Osun (`NG-OS`, ID `cmwg86inq00idwb5s4dwg9w6b`). Duplicate source identity and duplicate canonical target checks are clear in the connected Neon dataset across the 31-row Osun subset. A spatial/name conflict flag identifies a review priority, not a confirmed identity error.
+The canonical parent for every LGA below is Osun (`NG-OS`, ID `cmwg86inq00idwb5s4dwg9w6b`). Duplicate source identity and duplicate canonical target checks are clear in the production database across the 31-row Osun subset. A spatial/name conflict flag identifies a review priority, not a confirmed identity error.
 
 | GRID3 feature ID | GRID3 code | GRID3 name | Canonical LGA ID | Canonical code / name | IoU | Classification / priority | Geometry SHA-256 |
 |---|---|---|---|---|---:|---|---|
@@ -80,7 +82,7 @@ The canonical parent for every LGA below is Osun (`NG-OS`, ID `cmwg86inq00idwb5s
 - Candidate confidence: `NOT_SCORED` for every row.
 - Source identity duplicates: 0.
 - Canonical target duplicates: 0.
-- All 31 mappings observed in connected Neon: `PENDING`.
+- All 31 production mappings: `PENDING`.
 - No human approval or rejection has been performed.
 - No operational scope has been enabled.
 - IoU and normalized names are research signals only, not identity proof or legal-boundary certification.
