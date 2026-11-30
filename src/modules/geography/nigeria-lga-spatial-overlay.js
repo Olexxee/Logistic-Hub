@@ -56,8 +56,8 @@ function indexFeatures(features, side) {
   return features.map((feature, index) => {
     if (feature?.type !== "Feature" || !feature.properties) throw new Error(side + ": invalid feature at " + index);
     const p = feature.properties;
-    const id = String(p[side === "GRID3" ? "uniq_id" : "fid"] ?? "").trim();
     const code = String(p[side === "GRID3" ? "lgacode" : "adm2_pcode"] ?? "").trim();
+    const id = String(p[side === "GRID3" ? "uniq_id" : "fid"] ?? feature.id ?? code).trim();
     const name = String((side === "GRID3" ? p.lganame : p.adm2_name ?? p.adm2_en) ?? "").trim();
     const parentCode = String((side === "GRID3" ? p.statecode : p.adm1_pcode) ?? "").trim();
     const parentName = String((side === "GRID3" ? p.statename : p.adm1_name ?? p.adm1_en) ?? "").trim();
