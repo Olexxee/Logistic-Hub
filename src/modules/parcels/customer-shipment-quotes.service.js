@@ -13,7 +13,7 @@ function conflict(code, message) {
   return { conflict: { code, message } };
 }
 
-function routeSnapshotFor(booking, route) {
+export function routeSnapshotFor(booking, route) {
   return {
     routeMode: route.routeMode,
     origin: route.origin,
@@ -569,6 +569,35 @@ export function createCustomerShipmentQuotesService({
             return conflict("OPERATIONAL_TRIP_CHANGED", "The operational route, package facts, hub eligibility or partner agreement changed after this quote was issued. Request a fresh operational quote.");
           }
           packageRateSnapshot = quote.inputSnapshot.operationalLegs;
+        } else if (quote.inputSnapshot?.source === "ADMIN_MANUAL_PARTNER_QUOTE") {
+          if (route.routeMode === "HUB_ASSISTED") {
+            return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
+          }
+          const manualAgreement = await tx.partnerAgreement.findUnique({
+            where: { id: quote.partnerAgreementId },
+            include: { partner: true },
+          });
+          const snapshot = quote.inputSnapshot;
+          if (!manualAgreement
+            || manualAgreement.status !== "ACTIVE"
+            || manualAgreement.partner.status !== "ACTIVE"
+            || manualAgreement.partner.verificationStatus !== "VERIFIED"
+            || manualAgreement.currency !== booking.currency
+            || manualAgreement.effectiveFrom > now
+            || (manualAgreement.effectiveUntil && manualAgreement.effectiveUntil <= now)
+            || snapshot.partnerAgreementId !== manualAgreement.id
+            || snapshot.partnerId !== manualAgreement.partnerId
+            || typeof snapshot.manualQuoteReason !== "string"
+            || !snapshot.manualQuoteReason.trim()
+            || snapshot.manualQuoteReason !== quote.chargeBreakdown?.manualQuoteReason) {
+            return conflict("PARTNER_AGREEMENT_CHANGED", "The approved partner agreement or manual quote authorization changed after this quote was issued. Request a fresh quote.");
+          }
+          packageRateSnapshot = {
+            source: "ADMIN_MANUAL_PARTNER_QUOTE",
+            partnerAgreementId: manualAgreement.id,
+            partnerId: manualAgreement.partnerId,
+            manualQuoteReason: snapshot.manualQuoteReason,
+          };
         } else if (route.routeMode === "HUB_ASSISTED") {
           return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
         } else if (quote.inputSnapshot?.source === "PLATFORM_ROUTE_RATE") {
