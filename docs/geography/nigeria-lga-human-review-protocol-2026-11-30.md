@@ -10,10 +10,12 @@ The spatial overlay has already identified exact-name pairs, reciprocal differen
 
 ## Package contents
 
+- `grid3-state-review.geojson` and `ocha-state-review.geojson`: original State outlines from both sources for all 37 States. The separate three-source proximity report retains the OSGOF-derived outline caveats.
 - `grid3-lga-review.geojson`: original GRID3 LGA geometries with per-feature review metadata.
 - `ocha-lga-review.geojson`: original OCHA LGA geometries with per-feature review metadata.
 - `positive-area-overlap-candidates.csv`: every positive-area cross-source candidate pair, not only the best match.
 - `feature-review-register.csv`: one row per source feature with blank reviewer decision/evidence fields.
+- `state-boundary-proximity-diagnostics.json`: sampled three-source State-boundary comparison, with the OSGOF outline reconstruction caveat.
 - `review-manifest.json`: source hashes, counts, outcome and explicit decision boundaries.
 - `README.md`: GIS loading and review instructions.
 
