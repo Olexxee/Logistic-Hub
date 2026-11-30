@@ -171,9 +171,10 @@ const PROVISIONAL_SCOPE = Object.freeze({
   stateCode: "NG-OS",
   stateSourceCode: "OS",
   stateSourceFeatureId: "1156",
+  stateGeometrySha256: "01e5ac085fb8696edd2ca58a3760a2fc35ef91f346001e35dba17ead8cfad725",
   lgas: [
-    { code: "NG030011", sourceCode: "30011", sourceFeatureId: "28583", name: "Ife Central" },
-    { code: "NG030030", sourceCode: "30030", sourceFeatureId: "28654", name: "Osogbo" },
+    { code: "NG030011", sourceCode: "30011", sourceFeatureId: "28583", name: "Ife Central", geometrySha256: "340348fdfcdc221fc8a74a43a6062b4b69cba67f761790ce17d04c28f6db55f0" },
+    { code: "NG030030", sourceCode: "30030", sourceFeatureId: "28654", name: "Osogbo", geometrySha256: "af43868efc6f84e8a3b004997f491c53dca8b9dba69f0caf559cae15b35ddb7c" },
   ],
 });
 
@@ -244,6 +245,7 @@ export function prepareNigeriaProvisionalAdministrativeBoundaries({
     row.sourceFeatureId === PROVISIONAL_SCOPE.stateSourceFeatureId
   );
   if (!stateFeature || stateFeature.validationStatus !== "STRUCTURE_VALIDATED" ||
+      stateFeature.geometrySha256 !== PROVISIONAL_SCOPE.stateGeometrySha256 ||
       geometrySha256(stateFeature.geometry) !== stateFeature.geometrySha256 ||
       !validateServiceZoneBoundary(stateFeature.geometry).valid) {
     return invalid("geometry-invalid", "PROVISIONAL_STATE_FEATURE_INVALID");
@@ -275,6 +277,7 @@ export function prepareNigeriaProvisionalAdministrativeBoundaries({
       row.parentSourceCode === PROVISIONAL_SCOPE.stateSourceCode
     );
     if (!feature || feature.validationStatus !== "STRUCTURE_VALIDATED" ||
+        feature.geometrySha256 !== scope.geometrySha256 ||
         geometrySha256(feature.geometry) !== feature.geometrySha256 ||
         !validateServiceZoneBoundary(feature.geometry).valid) {
       return invalid("geometry-invalid", `PROVISIONAL_LGA_FEATURE_INVALID:${scope.code}`);
