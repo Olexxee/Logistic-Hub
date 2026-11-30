@@ -27,7 +27,7 @@ Parcel operational zones must be wholly contained by their mapped canonical admi
 - LGA-specific zone: contained by its mapped canonical LGA.
 - State-wide fallback zone: contained by its mapped canonical State.
 
-Both paths require a verified, current canonical boundary dataset and approved identity mappings. Missing, stale, incomplete, mismatched, or invalid canonical geometry fails closed. The check validates the entire service-zone polygon, not only its center or vertices.
+The default nationwide path requires a verified, current canonical boundary dataset and approved identity mappings. Missing, stale, incomplete, mismatched, or invalid canonical geometry fails closed. The check validates the entire service-zone polygon, not only its center or vertices.
 
 The existing overlap policy remains in force:
 
@@ -35,6 +35,20 @@ The existing overlap policy remains in force:
 - Same-level overlaps and cross-State ambiguity are rejected.
 - A nested LGA zone may not protrude outside its state-wide fallback.
 - Active overlapping legacy parcel zones are checked against their canonical administrative geometry before a new activation is allowed.
+
+## Scoped provisional exception — Osun State
+
+As of 30 November 2026, the parcel activation and booking resolvers have one explicit provisional exception: Osun State only, policy `OSUN_PROVISIONAL_SCOPE_V1`.
+
+- It uses the pinned GRID3 source release and the exact-hash provisional crosswalk documented in [the Osun scope record](geography/nigeria-osun-provisional-operational-scope-2026-11-30.md).
+- The national dataset remains `PENDING`; this exception does not mark it `VERIFIED`, approve national mappings, or attest the national geometry.
+- Runtime checks the exact source version, crosswalk bytes, imported dataset manifest, feature IDs/codes/parent codes, stored geometry hashes, and one-to-one mapping to the 30 canonical Osun LGAs.
+- Six reciprocal different-name conflicts and seven additional low-IoU cases remain unresolved. Their current provisional targets are accepted only for this bounded Osun rollout and are not represented as independently verified legal identities.
+- The exception enables parcel coordinate resolution and LGA/State containment checks only. It does not activate zones, availability, pricing, hubs or dispatch coverage.
+- Any parcel booking with an endpoint outside Osun remains blocked by the provisional resolver. Every other State remains subject to the verified national path or a separately approved scoped release.
+- If a verified national snapshot exists but is stale or invalid, the system does not fall back to the provisional exception.
+
+This exception is deliberately separate from GEO-08A mapping approval and GEO-08B national dataset attestation. It does not weaken either workflow.
 
 ## Separation of lifecycle states
 
