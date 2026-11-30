@@ -24,7 +24,6 @@
       "lgas": 774
     },
     "reconciledFromSha256": "25106e522e8cc6fe66f72724e88253f927692fecf02b46c060bc2a1bbc1006cc",
-    "reconciledAt": "2026-11-30T19:50:00.000Z",
     "reconciliation": {
       "method": "Read-only comparison of all 811 candidate canonical target IDs, codes and names, plus each LGA parent-State ID, against the current production canonical State/LGA tables.",
       "candidateTargetsChecked": 811,
