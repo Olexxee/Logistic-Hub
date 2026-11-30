@@ -45,10 +45,10 @@ The crosswalk and geometry import must already exist in the target database. Fir
 npm run db:apply:nigeria-provisional-osun-launch-mapping
 ```
 
-Review the dataset version, canonical snapshot digest, all 811 target IDs and the exact three-LGA operational scope. Then apply with an active Admin actor:
+Review the dataset version, canonical snapshot digest, all 811 target IDs and the exact three-LGA operational scope. Then apply with an active ADMIN or PLATFORM_OWNER actor:
 
 ```bash
-npm run db:apply:nigeria-provisional-osun-launch-mapping -- --apply --confirm-production --actor-user-id=<ACTIVE_ADMIN_USER_ID>
+npm run db:apply:nigeria-provisional-osun-launch-mapping -- --apply --confirm-production --actor-user-id=<ACTIVE_PLATFORM_ADMIN_USER_ID>
 ```
 
 The script:
@@ -61,7 +61,7 @@ The script:
 - writes one batch-level operational audit event;
 - does not set the dataset to `VERIFIED`, attest it, or modify service-zone records.
 
-Do not run the apply command against production until the dry-run output has been reviewed. A production apply requires the explicit confirmation flag and an active Admin actor ID.
+Do not run the apply command against production until the dry-run output has been reviewed. A production apply requires the explicit confirmation flag and an active ADMIN or PLATFORM_OWNER actor ID.
 
 ## Service-zone activation
 
