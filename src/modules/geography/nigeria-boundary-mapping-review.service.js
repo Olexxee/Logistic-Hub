@@ -31,7 +31,7 @@ const mappingSummary = row => row ? ({
   reviewedAt: row.reviewedAt,
 }) : null;
 
-export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
+export function createNigeriaBoundaryMappingReviewService({ prismaClient, digestCanonicalSnapshot = nigeriaCanonicalGeographySnapshotDigest }) {
   if (!prismaClient) throw new TypeError("A Prisma client is required.");
 
   return {
@@ -88,7 +88,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
         });
         const canonicalSnapshot = verifyNigeriaCanonicalSnapshotContract({
           canonicalStates,
-          digestSnapshot: nigeriaCanonicalGeographySnapshotDigest,
+          digestSnapshot: digestCanonicalSnapshot,
         });
         const canonicalSnapshotKey = canonicalSnapshot.key;
         const canonicalSnapshotDigest = canonicalSnapshot.digest;
