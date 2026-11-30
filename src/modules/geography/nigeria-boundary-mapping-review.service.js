@@ -1,5 +1,6 @@
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
 import { nigeriaCanonicalGeographySnapshotDigest } from "./nigeria-boundary-attestation.js";
+import { verifyNigeriaCanonicalSnapshotContract } from "./nigeria-canonical-snapshot-contract.js";
 import { validateNigeriaCrosswalkDecision } from "./nigeria-crosswalk-adjudication.js";
 
 const conflict = (code, message) => Object.assign(new Error(message), { statusCode: 409, code });
@@ -24,6 +25,7 @@ const mappingSummary = row => row ? ({
   stateId: row.stateId,
   lgaId: row.lgaId ?? null,
   canonicalSnapshotKey: row.canonicalSnapshotKey,
+  canonicalSnapshotDigest: row.evidence?.canonicalSnapshot?.digest ?? null,
   mappingMethod: row.mappingMethod,
   reviewedByUserId: row.reviewedByUserId,
   reviewedAt: row.reviewedAt,
@@ -84,7 +86,12 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           include: { country: true, lgas: true },
           orderBy: { id: "asc" },
         });
-        const canonicalSnapshotKey = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+        const canonicalSnapshot = verifyNigeriaCanonicalSnapshotContract({
+          canonicalStates,
+          digestSnapshot: nigeriaCanonicalGeographySnapshotDigest,
+        });
+        const canonicalSnapshotKey = canonicalSnapshot.key;
+        const canonicalSnapshotDigest = canonicalSnapshot.digest;
         const sourceParentFeatures = level === "LGA"
           ? await tx.administrativeBoundaryFeature.findMany({
             where: { datasetId: dataset.id, level: "STATE", sourceCode: feature.parentSourceCode },
@@ -222,6 +229,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           reviewStatus,
           mappingMethod: input.classification,
           evidence: {
+            canonicalSnapshot: { key: canonicalSnapshotKey, digest: canonicalSnapshotDigest },
             adjudicationSchemaVersion: 1,
             corroboratingDatasetId: corroboratingDataset?.id ?? null,
             corroboratingFeatureId: corroboratingFeature?.id ?? null,
@@ -263,6 +271,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
             canonicalStateId: stateId,
             canonicalLgaId: lgaId,
             canonicalSnapshotKey,
+            canonicalSnapshotDigest,
             adjudication: decision,
           },
         });
@@ -279,6 +288,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient }) {
           mapping: mappingSummary(saved),
           persisted: reviewStatus === "APPROVED",
           canonicalSnapshotKey,
+          canonicalSnapshotDigest,
           datasetVerificationRevision: dataset.verificationRevision + 1,
         };
         });
