@@ -6,6 +6,8 @@ import { createDriverAssignmentExpiryWorker } from "../src/shared/jobs/driver-as
 import { createPaymentsRepository } from "../src/modules/payments/payments.repository.js";
 import { createIntegrationWebhookOperationsService } from "../src/modules/integrations/integration-webhook-operations.service.js";
 import { createIntegrationQuoteService } from "../src/modules/integrations/integration-quote.service.js";
+import { createHubServiceTariffsService } from "../src/modules/partner-pricing/hub-service-tariffs.service.js";
+import { createPartnerPricingAdminService } from "../src/modules/partner-pricing/partner-pricing.admin.service.js";
 
 const enabled = process.env.RUN_POSTGRES_INTEGRITY_TESTS === "true";
 const prisma = new PrismaClient();
@@ -1164,4 +1166,88 @@ test("PostgreSQL earning assessments reject missing or mismatched source identit
       commissionAmountMinor: 49n,
     },
   }));
+});
+
+
+test("PostgreSQL serializes concurrent partner and hub tariff rate-card versions", { skip: !enabled }, async () => {
+  const tag = suffix();
+  const now = new Date();
+  const effectiveFrom = new Date(now.getTime() - 60_000);
+
+  // CI supplies a fresh disposable PostgreSQL database for this suite.
+  // The existing hub-service rate-card trigger rejects DELETE even for DRAFT
+  // cards, so retain uniquely tagged fixtures instead of disabling the trigger
+  // or weakening the immutable-card database guard during test cleanup.
+  const partner = await prisma.transportPartner.create({
+    data: { displayName: `Rate Card Concurrency Partner ${tag}` },
+  });
+  const agreement = await prisma.partnerAgreement.create({
+    data: {
+      partnerId: partner.id,
+      reference: `RATE-CARD-CONCURRENCY-${tag}`,
+      status: "DRAFT",
+      currency: "NGN",
+      effectiveFrom,
+    },
+  });
+  const admin = await prisma.user.create({
+    data: { fullName: `Rate Card Concurrency Admin ${tag}`, role: "ADMIN", status: "ACTIVE" },
+  });
+
+  const partnerPricing = createPartnerPricingAdminService({ prismaClient: prisma, clock: () => now });
+  const hubTariffs = createHubServiceTariffsService({ prismaClient: prisma, clock: () => now });
+
+  // Await every concurrent operation before asserting so a rejection cannot
+  // leave another transaction running after this test has already failed.
+  const outcomes = await Promise.allSettled([
+    partnerPricing.createRateCard({
+      agreementId: agreement.id,
+      input: { currency: "NGN", effectiveFrom },
+      actorUserId: admin.id,
+    }),
+    partnerPricing.createRateCard({
+      agreementId: agreement.id,
+      input: { currency: "NGN", effectiveFrom },
+      actorUserId: admin.id,
+    }),
+    hubTariffs.createCard({
+      agreementId: agreement.id,
+      input: { effectiveFrom },
+      actorUserId: admin.id,
+    }),
+    hubTariffs.createCard({
+      agreementId: agreement.id,
+      input: { effectiveFrom },
+      actorUserId: admin.id,
+    }),
+  ]);
+  const rejected = outcomes.find(outcome => outcome.status === "rejected");
+  if (rejected) throw rejected.reason;
+  const [partnerA, partnerB, hubA, hubB] = outcomes.map(outcome => outcome.value);
+
+  assert.ok(partnerA.rateCard && partnerB.rateCard);
+  assert.ok(hubA.rateCard && hubB.rateCard);
+  assert.deepEqual(
+    [partnerA.rateCard.version, partnerB.rateCard.version].sort((a, b) => a - b),
+    [1, 2],
+  );
+  assert.deepEqual(
+    [hubA.rateCard.version, hubB.rateCard.version].sort((a, b) => a - b),
+    [1, 2],
+  );
+
+  const [persistedPartnerCards, persistedHubCards] = await Promise.all([
+    prisma.partnerRateCard.findMany({
+      where: { agreementId: agreement.id },
+      orderBy: { version: "asc" },
+      select: { version: true },
+    }),
+    prisma.partnerHubServiceRateCard.findMany({
+      where: { agreementId: agreement.id },
+      orderBy: { version: "asc" },
+      select: { version: true },
+    }),
+  ]);
+  assert.deepEqual(persistedPartnerCards.map(card => card.version), [1, 2]);
+  assert.deepEqual(persistedHubCards.map(card => card.version), [1, 2]);
 });

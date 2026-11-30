@@ -216,3 +216,25 @@ test("a different administrator may activate an agreement created by another adm
   assert.equal(result.revision.approvedByUserId, "admin-reviewer");
   assert.equal(events.some(event => event.action === "PARTNER_AGREEMENT_ACTIVATED" && event.actorUserId === "admin-reviewer"), true);
 });
+
+
+test("parcel rate-card version allocation locks its agreement before reading the latest version", async () => {
+  const calls = [];
+  let created;
+  const tx = {
+    $queryRaw: async () => { calls.push("lock"); return [{ id: "agreement-1" }]; },
+    partnerAgreement: { findUnique: async () => { calls.push("agreement"); return { id: "agreement-1", status: "ACTIVE" }; } },
+    partnerRateCard: {
+      findFirst: async () => { calls.push("latest"); return { version: 4 }; },
+      create: async ({ data }) => { calls.push("create"); created = data; return { id: "card-5", ...data }; },
+    },
+    operationalAuditEvent: { create: async ({ data }) => { calls.push("audit"); return data; } },
+  };
+  const result = await serviceWith(tx).createRateCard({
+    agreementId: "agreement-1", actorUserId: "admin-1",
+    input: { currency: "NGN", effectiveFrom: new Date("2026-11-01T00:00:00Z") },
+  });
+  assert.equal(result.rateCard.version, 5);
+  assert.equal(created.version, 5);
+  assert.deepEqual(calls, ["lock", "agreement", "latest", "create", "audit"]);
+});
