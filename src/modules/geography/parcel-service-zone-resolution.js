@@ -43,7 +43,7 @@ function requireAdministrativePoint(prepared, coordinates, label) {
   const result = resolveNigeriaAdministrativePoint(prepared, coordinates);
   if (result.status !== "resolved") {
     throw new ConflictError(
-      "The " + label + " coordinates could not be resolved to one verified Nigerian State and LGA.",
+      "The " + label + " coordinates could not be resolved to one operational Nigerian State and LGA.",
       result.reason ?? "ADMIN_BOUNDARY_POINT_UNRESOLVED",
     );
   }
@@ -68,7 +68,7 @@ function assertZoneAdministrativeConsistency(zone, resolved, prepared, label) {
     if (!canonicalLga || canonicalLga.stateId !== zone.state.id
       || !serviceZoneBoundaryContainsValidated(canonicalLga.geometry, zone.boundaryGeoJson)) {
       throw new ConflictError(
-        "The " + label + " parcel service-zone boundary is not fully contained by its verified canonical LGA boundary.",
+        "The " + label + " parcel service-zone boundary is not fully contained by its operational canonical LGA boundary.",
         "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH",
       );
     }
@@ -129,7 +129,7 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
   const snapshot = await loadVerifiedAdministrativeSnapshot(tx);
   if (!snapshot) {
     throw new ConflictError(
-      "Administrative boundary verification is not complete. Parcel quote validation is temporarily unavailable.",
+      "Neither a verified administrative dataset nor an enabled provisional State scope is available. Parcel quote validation is temporarily unavailable.",
       "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
     );
   }
@@ -140,7 +140,7 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
   });
   if (administrative.status !== "ready") {
     throw new ConflictError(
-      "The verified administrative boundary dataset is not usable for parcel quote validation.",
+      "The operational administrative boundary snapshot is not usable for parcel quote validation.",
       administrative.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
     );
   }
