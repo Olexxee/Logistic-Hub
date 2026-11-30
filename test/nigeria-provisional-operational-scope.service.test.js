@@ -189,7 +189,8 @@ test("disabling an absent Osun scope is idempotent and does not create a scope r
   assert.equal(f.writes.audit, null);
 });
 
-function makeApprovedMapping({ id, featureId, stateId, lgaId = null, level, reviewerUserId = "reviewer-1", reviewStatus = "APPROVED", digest = NIGERIA_CANONICAL_SNAPSHOT_DIGEST } = {}) {
+function makeApprovedMapping({ id, feature, parentFeature = null, canonicalState, canonicalLga = null, reviewerUserId = "reviewer-1", reviewStatus = "APPROVED", digest = NIGERIA_CANONICAL_SNAPSHOT_DIGEST } = {}) {
+  const level = feature.level;
   const reviewedAt = new Date("2026-11-30T12:00:00.000Z");
   const evidence = [
     {
@@ -210,15 +211,44 @@ function makeApprovedMapping({ id, featureId, stateId, lgaId = null, level, revi
     }] : []),
   ];
   return {
-    id, datasetId: "dataset-1", featureId, featureLevel: level, stateId, lgaId,
+    id, datasetId: "dataset-1", featureId: feature.id, featureLevel: level,
+    stateId: canonicalState.id, ...(canonicalLga ? { lgaId: canonicalLga.id } : {}),
     canonicalSnapshotKey: NIGERIA_CANONICAL_SNAPSHOT_KEY,
     reviewStatus, mappingMethod: "EXACT_NAME_AND_HIERARCHY",
     evidence: {
       canonicalSnapshot: { key: NIGERIA_CANONICAL_SNAPSHOT_KEY, digest },
       decision: {
+        schemaVersion: 1,
         level,
         classification: "EXACT_NAME_AND_HIERARCHY",
-        spatialAssessment: { status: "CONSISTENT", metric: "INTERSECTION_OVER_UNION", overlapRatio: 0.95 },
+        source: {
+          datasetKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+          featureId: feature.sourceFeatureId,
+          code: feature.sourceCode,
+          name: feature.sourceName,
+          ...(level === "LGA" ? {
+            parentFeatureId: parentFeature.sourceFeatureId,
+            parentCode: feature.parentSourceCode,
+            parentName: feature.parentSourceName,
+          } : {}),
+        },
+        corroboratingSource: {
+          datasetKey: "OCHA_NGA_COD_AB_V01",
+          featureId: `ocha-${feature.sourceFeatureId}`,
+          code: level === "STATE" ? "NG030" : "NG030011",
+          name: feature.sourceName,
+          ...(level === "LGA" ? {
+            parentFeatureId: "ocha-osun-state",
+            parentCode: "NG030",
+            parentName: "Osun",
+          } : {}),
+        },
+        canonical: {
+          stateId: canonicalState.id,
+          stateName: canonicalState.name,
+          ...(canonicalLga ? { parentStateId: canonicalState.id, lgaId: canonicalLga.id, lgaName: canonicalLga.name } : {}),
+        },
+        spatialAssessment: { status: "CONSISTENT", overlapRatio: 0.95, metric: "INTERSECTION_OVER_UNION" },
         evidence,
         decision: {
           status: "APPROVED", reviewerUserId,
@@ -239,19 +269,22 @@ async function reviewedFixture({ missingLga = false, duplicateTarget = false, st
   const lgaFeatures = f.features.slice(1);
   if (staleGeometry) lgaFeatures[0].geometrySha256 = "0".repeat(64);
   const stateMapping = makeApprovedMapping({
-    id: "approved-osun-state-map", featureId: stateFeature.id, stateId: f.state.id,
-    level: "STATE", reviewerUserId: missingReviewer ? null : "reviewer-1",
+    id: "approved-osun-state-map", feature: stateFeature, canonicalState: f.state,
+    reviewerUserId: missingReviewer ? null : "reviewer-1",
     digest: staleDigest ? "0".repeat(64) : NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
   });
-  const lgaMappings = lgaFeatures.slice(0, missingLga ? 29 : 30).map((feature, index) => makeApprovedMapping({
-    id: `approved-osun-lga-map-${index + 1}`,
-    featureId: feature.id,
-    stateId: wrongParent && index === 0 ? "other-state" : f.state.id,
-    lgaId: duplicateTarget && index === 1 ? f.state.lgas[0].id : f.state.lgas[index].id,
-    level: "LGA",
-    reviewStatus: pendingLga && index === 0 ? "PENDING" : "APPROVED",
-    digest: staleDigest ? "0".repeat(64) : NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
-  }));
+  const lgaMappings = lgaFeatures.slice(0, missingLga ? 29 : 30).map((feature, index) => {
+    const canonicalLga = duplicateTarget && index === 1 ? f.state.lgas[0] : f.state.lgas[index];
+    return makeApprovedMapping({
+      id: `approved-osun-lga-map-${index + 1}`,
+      feature,
+      parentFeature: stateFeature,
+      canonicalState: f.state,
+      canonicalLga,
+      reviewStatus: pendingLga && index === 0 ? "PENDING" : "APPROVED",
+      digest: staleDigest ? "0".repeat(64) : NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
+    });
+  });
   f.setReviewedMappings(stateMapping, lgaMappings);
   return { ...f, stateMapping, lgaMappings };
 }
