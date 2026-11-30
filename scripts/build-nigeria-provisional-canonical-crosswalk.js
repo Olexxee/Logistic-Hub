@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   buildNigeriaProvisionalCanonicalCrosswalk,
@@ -29,7 +29,7 @@ async function main() {
     schemaVersion: 1,
     snapshotDate: "2026-11-30",
     status: "PROVISIONAL_NOT_APPROVED",
-    source: result.source,
+    source: { ...result.source, candidateDraftSha256: sha256(draftRaw) },
     canonical: result.canonical,
     counts: result.counts,
     controls: {
@@ -44,14 +44,13 @@ async function main() {
     integrity: {
       algorithm: "SHA-256 over exact UTF-8 file content",
       provisionalCrosswalkCsv: sha256(csv),
-      candidateDraftJson: sha256(draftRaw),
       comparisonRegisterCsv: result.source.comparisonRegisterSha256,
     },
   };
-  await (await import("node:fs/promises")).mkdir(outputDirectory, { recursive: true });
+  await mkdir(outputDirectory, { recursive: true });
   await Promise.all([
     writeFile(resolve(outputDirectory, "grid3-to-canonical-provisional-crosswalk-v1.csv"), csv, "utf8"),
-    writeFile(resolve(outputDirectory, "manifest-v1.json"), `${JSON.stringify(manifest, null, 2)}\\n`, "utf8"),
+    writeFile(resolve(outputDirectory, "manifest-v1.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8"),
   ]);
   console.log(JSON.stringify({ outputDirectory, outcome: "PROVISIONAL_CROSSWALK_BUILT", counts: result.counts, controls: manifest.controls }, null, 2));
 }
