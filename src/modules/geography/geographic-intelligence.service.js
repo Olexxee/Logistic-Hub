@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import {
   prepareNigeriaAdministrativeBoundaries,
+  prepareNigeriaProvisionalAdministrativeBoundaries,
   resolveNigeriaAdministrativePoint,
 } from "./nigeria-administrative-coordinate-resolution.js";
 
@@ -22,7 +23,7 @@ function failure(code, reason, details = {}) {
 
 function mapPreparationFailure(reason) {
   if (reason === "CANONICAL_GEOGRAPHY_SNAPSHOT_STALE") return "ADMIN_BOUNDARY_STALE";
-  if (reason === "DATASET_NOT_FOUND" || reason === "DATASET_VERIFICATION_REQUIRED") {
+  if (reason === "DATASET_NOT_FOUND" || reason === "DATASET_VERIFICATION_REQUIRED" || reason === "PROVISIONAL_DATASET_NOT_ELIGIBLE") {
     return "ADMIN_BOUNDARY_UNAVAILABLE";
   }
   if (reason === "APPROVED_IDENTITY_MAPPINGS_REQUIRED" ||
@@ -75,17 +76,21 @@ function resolvePreparedPoint({ prepared, snapshot, coordinates, inputSource, cl
         countryCode: "NG",
         stateId: resolved.stateId,
         lgaId: resolved.lgaId,
-        status: "VERIFIED",
+        status: prepared.trustLevel === "PROVISIONAL" ? "PROVISIONAL" : "VERIFIED",
       },
       provenance: {
         inputSource,
         datasetId: resolved.datasetId,
         datasetVersion: resolved.sourceVersion ?? null,
-        verificationReportSha256: snapshot.dataset.verificationReportSha256,
+        verificationReportSha256: snapshot.dataset.verificationReportSha256 ?? null,
+        provisionalCrosswalkSha256: snapshot.dataset.manifest?.provisionalOperational?.crosswalkSha256 ?? null,
+        trustLevel: prepared.trustLevel ?? "VERIFIED",
         canonicalSnapshotKey: resolved.canonicalSnapshotKey,
         stateFeatureId: resolved.stateFeatureId,
         lgaFeatureId: resolved.lgaFeatureId,
-        resolutionMethod: "VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT",
+        resolutionMethod: prepared.trustLevel === "PROVISIONAL"
+          ? "SCOPED_PROVISIONAL_ADMINISTRATIVE_POLYGON_CONTAINMENT"
+          : "VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT",
       },
       resolvedAt: clock().toISOString(),
     },
@@ -102,7 +107,7 @@ export function createGeographicIntelligenceService({
   clock = () => new Date(),
   idFactory = randomUUID,
 }) {
-  if (!repository?.findVerifiedNigeriaAdministrativeBoundarySnapshot) {
+  if (!repository?.findVerifiedNigeriaAdministrativeBoundarySnapshot || !repository?.findProvisionalNigeriaAdministrativeBoundarySnapshot) {
     throw new Error("A geographic intelligence repository is required.");
   }
 
@@ -127,15 +132,21 @@ export function createGeographicIntelligenceService({
       return failure("INVALID_INPUT", invalidLocation.result.reason, { key: invalidLocation.key });
     }
 
-    const snapshot = suppliedSnapshot ?? await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
+    const verifiedSnapshot = suppliedSnapshot ?? await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
+    const snapshot = verifiedSnapshot ?? await repository.findProvisionalNigeriaAdministrativeBoundarySnapshot();
     if (!snapshot) {
-      return failure("ADMIN_BOUNDARY_UNAVAILABLE", "VERIFIED_ADMINISTRATIVE_SNAPSHOT_NOT_FOUND");
+      return failure("ADMIN_BOUNDARY_UNAVAILABLE", "VERIFIED_OR_SCOPED_PROVISIONAL_ADMINISTRATIVE_SNAPSHOT_NOT_FOUND");
     }
 
-    const prepared = prepareNigeriaAdministrativeBoundaries({
-      ...snapshot,
-      expectedCanonicalSnapshotKey: EXPECTED_CANONICAL_SNAPSHOT_KEY,
-    });
+    const prepared = verifiedSnapshot
+      ? prepareNigeriaAdministrativeBoundaries({
+          ...snapshot,
+          expectedCanonicalSnapshotKey: EXPECTED_CANONICAL_SNAPSHOT_KEY,
+        })
+      : prepareNigeriaProvisionalAdministrativeBoundaries({
+          ...snapshot,
+          expectedCanonicalSnapshotKey: EXPECTED_CANONICAL_SNAPSHOT_KEY,
+        });
     if (prepared.status !== "ready") {
       return failure(
         mapPreparationFailure(prepared.reason),
