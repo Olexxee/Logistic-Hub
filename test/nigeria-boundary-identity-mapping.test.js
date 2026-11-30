@@ -104,6 +104,40 @@ function osunFixture({ missingLga = false, duplicateTarget = false, wrongParent 
   };
 }
 
+test("does not report the national dataset verified from approved mappings while attestation is pending", () => {
+  const states = Array.from({ length: 37 }, (_, index) => ({
+    id: `state-${index + 1}`, datasetId: dataset.id, level: "STATE",
+    sourceFeatureId: `state-source-${index + 1}`, sourceCode: `STATE-${index + 1}`,
+    sourceName: `State ${index + 1}`, geometrySha256: "a".repeat(64),
+    validationStatus: "STRUCTURE_VALIDATED",
+  }));
+  const lgas = Array.from({ length: 774 }, (_, index) => ({
+    id: `lga-${index + 1}`, datasetId: dataset.id, level: "LGA",
+    sourceFeatureId: `lga-source-${index + 1}`, sourceCode: `LGA-${index + 1}`,
+    sourceName: `LGA ${index + 1}`, parentSourceCode: states[index % states.length].sourceCode,
+    geometrySha256: "b".repeat(64), validationStatus: "STRUCTURE_VALIDATED",
+  }));
+  const report = buildNigeriaBoundaryIdentityMappingReport({
+    dataset: {
+      ...dataset, verificationStatus: "PENDING", verifiedAt: null,
+      verifiedByUserId: null, verificationReportSha256: null,
+      verificationCanonicalSnapshotDigest: null,
+    },
+    features: [...states, ...lgas],
+    stateMappings: states.map((feature, index) => ({
+      id: `state-map-${index + 1}`, datasetId: dataset.id, featureId: feature.id,
+      stateId: `canonical-state-${index + 1}`, reviewStatus: "APPROVED",
+    })),
+    lgaMappings: lgas.map((feature, index) => ({
+      id: `lga-map-${index + 1}`, datasetId: dataset.id, featureId: feature.id,
+      stateId: `canonical-state-${(index % states.length) + 1}`,
+      lgaId: `canonical-lga-${index + 1}`, reviewStatus: "APPROVED",
+    })),
+    expectedCanonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+  });
+  assert.equal(report.nationalDatasetOutcome, "NATIONAL_DATASET_REVIEW_REQUIRED");
+});
+
 test("verifies Osun independently while leaving the national dataset pending", () => {
   const report = buildNigeriaBoundaryIdentityMappingReport(osunFixture());
   assert.equal(report.outcome, "OSUN_SCOPE_VERIFIED");
