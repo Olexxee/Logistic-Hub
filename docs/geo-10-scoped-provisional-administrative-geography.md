@@ -13,7 +13,7 @@ The OSGOF evidence request remains open. Its eventual response is reconciled as 
 - Canonical inventory: Nigeria Administrative Divisions Dataset `2026.06`
 - Crosswalk: `data/reference/nigeria/provisional/grid3-to-canonical-provisional-crosswalk-v1.csv`
 - Crosswalk SHA-256: `3623be28514832b80d81a040841973ae72abfeffae494c77c085937c9812b47e`
-- Enabled rollout scope: Osun State (`NG-OS`), one State feature and all 30 LGA features.
+- Allowlisted rollout scope: Osun State (`NG-OS`), one State feature and all 30 LGA features. This is the configured scope target; it is not an assertion that the production scope record has been enabled.
 
 ## Runtime policy
 
@@ -29,7 +29,7 @@ The OSGOF evidence request remains open. Its eventual response is reconciled as 
 
 ## Deployment prerequisite
 
-The additive migration is `prisma/migrations/20261130130000_provisional_admin_operational_scopes/migration.sql`. It must be applied to the production database before the scope endpoint can create the operational-scope record.
+The additive migration is `prisma/migrations/20261130130000_provisional_admin_operational_scopes/migration.sql`. It must be applied to the production database before the scope endpoint can create the operational-scope record. The 30 November Render deployment is live, but its production build command is `yarn` and start command is `npm run start`; neither invokes `prisma migrate deploy`. Therefore, do not infer that the scope table exists merely because the API deployment is live.
 
 The production Render service was observed with build command `yarn` and start command `npm run start`; unlike staging, it does not currently run `prisma migrate deploy` during build. Do not assume a source deployment applies this migration. Until the migration is applied, the shared resolver deliberately preserves the previous fail-closed behavior and the scope endpoint returns `PROVISIONAL_SCOPE_SCHEMA_MIGRATION_REQUIRED`.
 
