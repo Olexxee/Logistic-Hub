@@ -42,8 +42,8 @@ export function buildNigeriaBoundaryIdentityMappingReport({
   let lgas = allLgas;
   let scopedStateId = null;
   let nationalIntegrityFindings = [];
-  if (allStates.length !== 37 || allLgas.length !== 774) {
-    nationalIntegrityFindings.push({ severity: "ERROR", code: "NATIONAL_SOURCE_FEATURE_INVENTORY_MISMATCH", expected: { states: 37, lgas: 774 }, actual: { states: allStates.length, lgas: allLgas.length } });
+  if (allStates.length !== expected.states || allLgas.length !== expected.lgas) {
+    nationalIntegrityFindings.push({ severity: "ERROR", code: "NATIONAL_SOURCE_FEATURE_INVENTORY_MISMATCH", expected: { states: expected.states, lgas: expected.lgas }, actual: { states: allStates.length, lgas: allLgas.length } });
   }
   for (const [level, sourceRows] of [["STATE", allStates], ["LGA", allLgas]]) {
     for (const [field, label] of [["sourceFeatureId", "SOURCE_FEATURE_ID"], ["sourceCode", "SOURCE_CODE"]]) {
