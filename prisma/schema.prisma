@@ -929,7 +929,7 @@ model AdministrativeBoundaryOperationalScope {
   id                       String   @id @default(cuid())
   datasetId                String
   stateId                  String
-  status                   String   @default("ENABLED")
+  status                   String   @default("DISABLED")
   crosswalkSha256          String
   canonicalSnapshotDigest  String
   expectedLgaCount         Int
