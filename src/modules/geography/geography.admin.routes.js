@@ -10,6 +10,7 @@ export function createGeographyAdminRouter({prismaClient=prisma,authMiddleware=r
  router.use(authMiddleware,admin);
  router.post("/boundary-identity-mappings/:level/review",mappingReview.review);
  router.post("/boundary-datasets/nigeria/provisional-operational-scopes",provisionalScope.enable);
+ router.post("/boundary-datasets/nigeria/provisional-operational-scopes/disable",provisionalScope.disable);
  router.get("/boundary-datasets/nigeria/attestation-report",attestation.getReport);
  router.post("/boundary-datasets/nigeria/attest",attestation.attest);
  router.get("/countries",c.listCountries); router.post("/countries",c.createCountry); router.patch("/countries/:id",c.updateCountry); router.patch("/countries/:id/status",c.setCountryActive);
