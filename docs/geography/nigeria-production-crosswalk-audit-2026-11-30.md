@@ -1,24 +1,24 @@
-# Nigeria administrative crosswalk — connected Neon read-only audit (production link unverified)
+# Nigeria administrative crosswalk — production read-only audit (2026-11-30)
 
 **Audit date:** 2026-11-30  
 **Dataset:** `cmwlpkm660000wbik0jxtj3do`  
-**Connected Neon branch (production link unverified):** Neon `logistic-hub` / `production`  
+**Production Neon branch:** project `logistic-hub` (`icy-shape-05124971`), branch `production` (`br-dark-cake-beyrkkl6`), database `neondb`  
 **Canonical snapshot:** `NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06`
 
-## Deployment and database identity boundary
+## Production service and database identity
 
-The user confirmed that the Render service below is the correct Logistic-Hub service. The Render connector does not expose runtime environment-variable values, so the service's `DATABASE_URL` could not be inspected. The Neon project below is the connected project used for this read-only database inspection; the available evidence does not prove it is the database referenced by that Render service.
+The Render service's startup log on 2026-11-30 records a successful `database.connected` event for database `neondb` at `ep-spring-cherry-bed8sm3w-pooler.c-9.us-east-2.aws.neon.tech`. Neon project `icy-shape-05124971` exposes endpoint `ep-spring-cherry-bed8sm3w` at `ep-spring-cherry-bed8sm3w.c-9.us-east-2.aws.neon.tech`; the `-pooler` host is the corresponding Neon connection-pooler alias. The same project contains primary/default branch `production` (`br-dark-cake-beyrkkl6`). This runtime-host-to-endpoint match confirms that the connected Neon branch is the database used by the confirmed Render service. No connection string or password was read.
 
 - Render service: `Logistic-Hub`, service ID `srv-dc6gfo5g1s2s73cfoii0`.
 - Render repository and branch: `Olexxee/Logistic-Hub` / `main`.
 - Current Render service URL: `https://logistic-hub-kszg.onrender.com`.
-- Latest live Render deploy at audit time: `d94e93f18ef82aeb966616c3fc6c21019ef40b31` (PR #378).
+- Latest live Render deploy at audit time: `16ac346071562e2d3327e3c5c6afd6a5df8ffae0` (PR #379), live at `2026-11-30T20:39:32Z`.
 - The previously supplied `https://logistic-hub-w4ma.onrender.com` does not match the current service URL.
 - Neon project: `logistic-hub`, ID `icy-shape-05124971`.
 - Neon branch: `production`, primary and default.
 - Database: `neondb`, PostgreSQL 18.
 
-Render metadata confirms the service's repository, branch, URL, and deployed commit. It does not establish which Neon database the service uses. Treat every database value below as an observation from the connected Neon project, not as confirmed production state. No production database mutation was attempted.
+Render metadata confirms the service's repository (`Olexxee/Logistic-Hub`), branch (`main`), URL, and live commit. The runtime host matches the Neon production endpoint above. All database queries documented below were read-only; no production database mutation was attempted.
 
 ## Dataset and import
 
@@ -69,15 +69,45 @@ The imported mapping evidence stores the snapshot digest in the legacy flat prop
 
 ## Osun evidence
 
-The source State code in GRID3 is `OS`; its canonical target code is `NG-OS`. The connected Neon inventory contains one Osun State and 30 child LGA source features.
+The source State code in GRID3 is `OS`; its canonical target code is `NG-OS`. The production inventory contains one Osun State and 30 child LGA source features.
 
 All 31 current Osun mappings remain PENDING, with no reviewer identities or timestamps. None is approval-eligible merely because a candidate exists.
 
 Current imported evidence records six reciprocal different-name spatial leads and seven low-IoU exact-name cases for Osun. These are investigation priorities, not confirmed mapping errors or approvals. Their stored IoU values are candidate diagnostics; the adjudication worklist requires pinned source artifacts and human assessment before any decision.
 
+## Confirmed production read-only verification
+
+The Render service's successful database connection was matched to the Neon production endpoint and branch above. Read-only SQL against that branch confirmed:
+
+| Check | Production result |
+|---|---:|
+| Imported source features | 811 (37 States + 774 LGAs) |
+| State mapping rows | 37; all 37 PENDING |
+| LGA mapping rows | 774; all 774 PENDING |
+| Approved State / LGA mappings | 0 / 0 |
+| Dataset verification status | PENDING |
+| Dataset verification revision | 812 |
+| Verified timestamp / reviewer / report digest | all NULL |
+| Canonical snapshot key matches | 811 / 811 |
+| Flat imported snapshot digest matches | 811 / 811 |
+| Missing source feature IDs / source codes | 0 / 0 |
+| Invalid geometry hash formats | 0 |
+| Non-structurally validated features | 0 |
+| Duplicate source codes / duplicate source identities | 0 / 0 |
+| Invalid LGA source-parent relationships | 0 |
+| Duplicate canonical State / LGA targets | 0 / 0 |
+| LGA mappings with mismatched canonical parent | 0 |
+| Mapping rows with reviewer metadata | 0 |
+| Operational-scope table exists | No |
+| Operational-scope migration applied | No |
+
+The Osun subset is exactly one State and 30 LGAs. All 31 mappings remain PENDING; all 30 LGA source features have `STRUCTURE_VALIDATED` status and 64-character geometry hashes. The Osun source parent code resolves to the single GRID3 Osun State feature. The 31 source-feature identities, canonical targets, and geometry hashes match the adjudication worklist.
+
+The production import audit event is `NIGERIA_BOUNDARY_PROVISIONAL_CROSSWALK_IMPORTED` at `2026-11-30T19:14:43.931Z`; its metadata records 811 pending mappings, zero approvals, and `operationalScopeEnabled: false`.
+
 ## Operational state before any scope change
 
-The inspected Neon schema has no `administrative_boundary_operational_scopes` table. Migration `20261130130000_provisional_admin_operational_scopes` is not recorded as applied in that branch's `_prisma_migrations`. The Render-to-Neon binding remains unverified.
+The production schema has no `administrative_boundary_operational_scopes` table. Migration `20261130130000_provisional_admin_operational_scopes` is not recorded as applied in the production branch's `_prisma_migrations`.
 
 Existing operational records observed:
 
@@ -99,7 +129,7 @@ The two existing Osun service zones are Delyx / Ife Central and Emerson / Osogbo
 
 The committed candidate draft previously carried canonical snapshot digest `25106e522e8cc6fe66f72724e88253f927692fecf02b46c060bc2a1bbc1006cc`, which is stale relative to the current canonical snapshot.
 
-A read-only comparison was performed for all 811 candidate rows against canonical data in the connected Neon project:
+A read-only comparison was performed for all 811 candidate rows against canonical data in the verified production database:
 
 - Candidate target IDs checked: 811.
 - Canonical target codes and names matched: 811.
@@ -110,15 +140,15 @@ The candidate draft metadata was reconciled to the current canonical digest whil
 
 ## Migration and mutation status
 
-- No SQL write was executed against the inspected Neon database; no production write was attempted.
+- No SQL write was executed against the production database.
 - No mapping was approved, rejected, or rewritten.
 - No reviewer identity or timestamp was changed.
 - No operational scope was created or enabled.
 - No service zone, availability, or tariff was created, activated, or modified.
-- No migration was applied to the inspected Neon database; production migration status is unverified.
+- No migration was applied to the production database.
 - No national dataset attestation was performed.
 
-The existing operational-scope migration passed CI validation and disposable-PostgreSQL migration checks, but is not recorded as applied in the inspected Neon branch. Do not infer production migration state from this observation. Before any separately authorized migration, verify the Render service's actual database binding and inspect that database's migration history.
+The existing operational-scope migration passed CI validation and disposable-PostgreSQL migration checks, but is not recorded as applied in production. Applying it remains a separate, explicitly authorized operation.
 
 
 ## Fresh spatial overlay recomputation
@@ -127,7 +157,7 @@ The previous six and seven investigation counts were recomputed from the current
 
 - Workflow artifact: [Nigeria LGA spatial overlay audit](https://github.com/Olexxee/Logistic-Hub/actions/runs/46501545036).
 - Artifact SHA-256: `e1e779fb8b4f4fccc2abb10ae5dffe6451098db3ceee3d77e6d107a7b62a8ef2`.
-- GRID3 LGA source SHA-256: `e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9`, matching the observed dataset source-version component in connected Neon.
+- GRID3 LGA source SHA-256: `e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9`, matching the production dataset source-version component.
 - OCHA LGA source SHA-256: `f7f7150dca85ac2011d8cf290f16fa3250caf04a99af8dfc9ce20a22dea7aa3c`.
 - Full nationwide overlay inventory: 774 GRID3 LGAs, 774 OCHA LGAs, 703 exact normalized parent/name pairs, 3,746 positive-area candidate pairs, and 73 reciprocal different-name pairs.
 - Osun: 24 exact normalized name/parent pairs and six reciprocal different-name spatial leads.
@@ -158,7 +188,7 @@ The previous six and seven investigation counts were recomputed from the current
 
 ### Geometry hash cross-check
 
-The current CI human-review package includes the pinned GRID3 State/LGA GeoJSON. SHA-256 was recomputed over the recursively key-sorted geometry object for Osun's one State and 30 LGA features. All 31 hashes exactly matched the geometry hashes stored on the corresponding source-feature rows in connected Neon.
+The current CI human-review package includes the pinned GRID3 State/LGA GeoJSON. SHA-256 was recomputed over the recursively key-sorted geometry object for Osun's one State and 30 LGA features. All 31 hashes exactly matched the geometry hashes stored on the corresponding production source-feature rows.
 
 This confirms the imported Osun geometries correspond to the current pinned source geometries. It does not certify that either dataset is a legal boundary source or that a GRID3/OCHA candidate pair is the same administrative identity.
 
