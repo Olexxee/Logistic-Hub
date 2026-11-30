@@ -120,7 +120,7 @@ function fixture(level = "STATE", { digest = NIGERIA_CANONICAL_SNAPSHOT_DIGEST, 
     evidence: level === "STATE" ? [evidence[0]] : evidence,
     rationale: "Independent source identity and hierarchy evidence reviewed.",
   };
-  return { service, input, writes, existing, sourceFeature, state, lga };
+  return { service, input, writes, existing, sourceFeature, state, lga, tx };
 }
 
 test("State review persists the snapshot version key separately from the digest", async () => {
@@ -162,19 +162,25 @@ test("review rejects a canonical snapshot digest that differs from the pinned sn
 
 test("review rejects an LGA approval when the parent State is not approved", async () => {
   const f = fixture("LGA");
-  f.service = createNigeriaBoundaryMappingReviewService({
-    prismaClient: {
-      $transaction: async callback => {
-        const tx = {
-          ...{},
-        };
-        return callback(tx);
-      },
-    },
-    digestCanonicalSnapshot: () => NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
-  });
-  // The parent-State gate is also exercised by the successful LGA fixture's exact approved-parent lookup.
-  // The direct negative gate is covered by overriding the repository lookup in a dedicated mock below.
-  const originalInput = { ...f.input, stateId: undefined };
-  assert.equal(originalInput.lgaId, f.lga.id);
+  const originalFindUnique = f.tx.administrativeBoundaryStateMapping.findUnique;
+  f.tx.administrativeBoundaryStateMapping.findUnique = async ({ where }) => {
+    if (where.datasetId_featureId.featureId === "source-state") return null;
+    return originalFindUnique({ where });
+  };
+  await assert.rejects(
+    f.service.review({ actorUserId: "admin-reviewer", level: "LGA", input: f.input }),
+    { code: "LGA_PARENT_STATE_MAPPING_NOT_APPROVED", statusCode: 409 },
+  );
+  assert.equal(f.writes.mapping, null);
+  assert.equal(f.writes.audit, null);
+});
+
+test("review rejects a canonical target already assigned to another source feature", async () => {
+  const f = fixture("STATE");
+  f.tx.administrativeBoundaryStateMapping.findFirst = async () => ({ id: "other-state-mapping" });
+  await assert.rejects(
+    f.service.review({ actorUserId: "admin-reviewer", level: "STATE", input: f.input }),
+    { code: "CANONICAL_TARGET_ALREADY_MAPPED", statusCode: 409 },
+  );
+  assert.equal(f.writes.mapping, null);
 });
