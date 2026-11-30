@@ -107,7 +107,7 @@ export function createGeographicIntelligenceService({
   clock = () => new Date(),
   idFactory = randomUUID,
 }) {
-  if (!repository?.findVerifiedNigeriaAdministrativeBoundarySnapshot || !repository?.findProvisionalNigeriaAdministrativeBoundarySnapshot) {
+  if (!repository?.findVerifiedNigeriaAdministrativeBoundarySnapshot) {
     throw new Error("A geographic intelligence repository is required.");
   }
 
