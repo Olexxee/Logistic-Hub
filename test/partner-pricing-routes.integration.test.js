@@ -192,6 +192,7 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
       await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: booking.id } });
       await prisma.shipmentQuote.deleteMany({ where: { parcelBookingId: booking.id } });
     }
+    if (booking) await prisma.deliveryLeg.deleteMany({ where: { parcelBookingId: booking.id } });
     if (booking) await prisma.parcelBooking.deleteMany({ where: { id: booking.id } });
     if (sender) await prisma.user.deleteMany({ where: { id: sender.id } });
     if (adminUser) await prisma.user.deleteMany({ where: { id: adminUser.id } });
