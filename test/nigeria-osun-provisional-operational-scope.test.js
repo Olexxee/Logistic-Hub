@@ -40,12 +40,12 @@ async function fixture() {
   const features = [
     {
       id: "osun-state-feature", datasetId: dataset.id, level: "STATE",
-      sourceFeatureId: stateRow.source_feature_id, sourceCode: "OS",
+      sourceFeatureId: stateRow.source_feature_id, sourceCode: "OS", sourceName: stateRow.source_name,
       validationStatus: "STRUCTURE_VALIDATED", geometry: polygon, geometrySha256,
     },
     ...lgaRows.map((row, index) => ({
       id: `osun-lga-feature-${index}`, datasetId: dataset.id, level: "LGA",
-      sourceFeatureId: row.source_feature_id, sourceCode: row.source_code,
+      sourceFeatureId: row.source_feature_id, sourceCode: row.source_code, sourceName: row.source_name,
       parentSourceCode: "OS", validationStatus: "STRUCTURE_VALIDATED", geometry: polygon, geometrySha256,
     })),
   ];
