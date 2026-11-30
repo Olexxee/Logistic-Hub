@@ -107,7 +107,7 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
         prismaClient.administrativeBoundaryFeature.findMany({
           where: { datasetId: dataset.id },
           select: {
-            id: true, datasetId: true, level: true, sourceFeatureId: true,
+            id: true, datasetId: true, level: true, sourceFeatureId: true, sourceName: true,
             sourceCode: true, parentSourceCode: true, geometry: true, geometrySha256: true, validationStatus: true,
           },
         }),
