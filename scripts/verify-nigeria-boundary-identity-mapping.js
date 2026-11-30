@@ -33,6 +33,9 @@ else {
   console.log(`State mappings: ${report.counts.approvedStateMappings ?? 0}/${report.counts.stateFeatures ?? 0} approved`);
   console.log(`LGA mappings: ${report.counts.approvedLgaMappings ?? 0}/${report.counts.lgaFeatures ?? 0} approved`);
   console.log(`Findings: ${report.findings.length}`);
+  console.log(`Geometry issues: ${report.geometryIssues?.length ?? 0}`);
+  console.log(`Spatial review leads: ${report.spatialReviewIssues?.length ?? 0}`);
+  if (stateCode) console.log(`National integrity findings: ${report.nationalIntegrityFindings?.length ?? 0}`);
   for (const finding of report.findings.slice(0, 10)) console.log(`- ${finding.code}: ${finding.featureId ?? finding.mappingId ?? ""}`);
   if (report.findings.length > 10) console.log(`- ${report.findings.length - 10} more; use --json for the full report.`);
 }
