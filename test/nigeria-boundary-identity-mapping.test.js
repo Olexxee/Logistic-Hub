@@ -138,6 +138,73 @@ test("does not report the national dataset verified from approved mappings while
   assert.equal(report.nationalDatasetOutcome, "NATIONAL_DATASET_REVIEW_REQUIRED");
 });
 
+test("Osun-only verification never attests the national dataset even when national counts and attestation fields exist", () => {
+  const polygon = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
+  const canonicalStates = Array.from({ length: 37 }, (_, index) => ({
+    id: index === 0 ? "osun-state" : `canonical-state-${index + 1}`,
+    code: index === 0 ? "NG-OS" : `NG-${String(index + 1).padStart(2, "0")}`,
+    name: index === 0 ? "Osun" : `State ${index + 1}`,
+    lgas: [],
+  }));
+  const canonicalLgas = Array.from({ length: 30 }, (_, index) => ({
+    id: `osun-canonical-lga-${index + 1}`, stateId: "osun-state",
+    code: `NGOS-${index + 1}`, name: `Osun LGA ${index + 1}`,
+  }));
+  canonicalStates[0].lgas = canonicalLgas;
+  const features = canonicalStates.map((state, index) => ({
+    id: `state-feature-${index + 1}`, datasetId: dataset.id, level: "STATE",
+    sourceFeatureId: `state-source-${index + 1}`, sourceCode: index === 0 ? "OS" : `ST-${index + 1}`,
+    sourceName: state.name, geometry: polygon, geometrySha256: "a".repeat(64),
+    validationStatus: "STRUCTURE_VALIDATED",
+  }));
+  const lgaFeatures = Array.from({ length: 774 }, (_, index) => {
+    const osun = index < 30;
+    const parentIndex = osun ? 0 : ((index - 30) % 36) + 1;
+    return {
+      id: `lga-feature-${index + 1}`, datasetId: dataset.id, level: "LGA",
+      sourceFeatureId: `lga-source-${index + 1}`, sourceCode: `LGA-SRC-${index + 1}`,
+      sourceName: osun ? `Osun LGA ${index + 1}` : `Other LGA ${index + 1}`,
+      parentSourceCode: parentIndex === 0 ? "OS" : `ST-${parentIndex + 1}`,
+      parentSourceName: canonicalStates[parentIndex].name,
+      geometry: polygon, geometrySha256: "b".repeat(64), validationStatus: "STRUCTURE_VALIDATED",
+    };
+  });
+  const featuresAll = [...features, ...lgaFeatures];
+  const stateMappings = features.map((feature, index) => ({
+    id: `state-map-${index + 1}`, datasetId: dataset.id, featureId: feature.id,
+    stateId: canonicalStates[index].id, reviewStatus: "APPROVED",
+    ...(index === 0 ? {
+      canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+      evidence: { canonicalSnapshot: { key: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06", digest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST } },
+      mappingMethod: "AUTHORITATIVE", reviewedByUserId: "reviewer", reviewedAt: new Date(),
+    } : {}),
+  }));
+  const lgaMappings = lgaFeatures.map((feature, index) => ({
+    id: `lga-map-${index + 1}`, datasetId: dataset.id, featureId: feature.id,
+    stateId: index < 30 ? "osun-state" : `canonical-state-${((index - 30) % 36) + 2}`,
+    lgaId: index < 30 ? canonicalLgas[index].id : `other-canonical-lga-${index + 1}`,
+    reviewStatus: "APPROVED",
+    ...(index < 30 ? {
+      canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+      evidence: { canonicalSnapshot: { key: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06", digest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST } },
+      mappingMethod: "AUTHORITATIVE", reviewedByUserId: "reviewer", reviewedAt: new Date(),
+    } : {}),
+  }));
+  const report = buildNigeriaBoundaryIdentityMappingReport({
+    dataset: {
+      ...dataset, verificationStatus: "VERIFIED", verifiedAt: new Date(),
+      verifiedByUserId: "admin", verificationReportSha256: "c".repeat(64),
+      verificationCanonicalSnapshotDigest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
+    },
+    features: featuresAll, stateMappings, lgaMappings, canonicalStates, canonicalLgas,
+    expectedCanonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+    expectedCanonicalSnapshotDigest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
+    stateCode: "NG-OS",
+  });
+  assert.equal(report.outcome, "OSUN_SCOPE_VERIFIED");
+  assert.equal(report.nationalDatasetOutcome, "NATIONAL_DATASET_REVIEW_REQUIRED");
+});
+
 test("verifies Osun independently while leaving the national dataset pending", () => {
   const report = buildNigeriaBoundaryIdentityMappingReport(osunFixture());
   assert.equal(report.outcome, "OSUN_SCOPE_VERIFIED");
