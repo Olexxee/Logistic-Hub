@@ -6812,7 +6812,23 @@ paths:
                 mode: { type: string, enum: [PROVISIONAL, REVIEWED], default: PROVISIONAL }
                 crosswalkSha256:
                   type: string
-                  pattern: '^[a-f0-9]{64}
+                  pattern: "^[a-f0-9]{64}$"
+                  description: "Required only in PROVISIONAL mode. REVIEWED mode derives the digest from the pinned source artifact."
+                reason: { type: string, minLength: 10, maxLength: 2000 }
+              allOf:
+                - if:
+                    properties:
+                      mode: { const: PROVISIONAL }
+                    required: [mode]
+                  then:
+                    required: [crosswalkSha256]
+                - if:
+                    properties:
+                      mode: { const: REVIEWED }
+                    required: [mode]
+                  then:
+                    not:
+                      required: [crosswalkSha256]
       responses:
         '200':
           description: Existing identical Osun provisional scope returned idempotently.
