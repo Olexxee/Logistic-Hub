@@ -115,7 +115,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
         const featureByKey = new Map(features.map(feature => [`${feature.level}:${feature.sourceFeatureId}`, feature]));
         const stateFeature = featureByKey.get(`STATE:${crosswalk.stateRow.source_feature_id}`);
         if (!stateFeature || stateFeature.sourceName !== crosswalk.stateRow.source_name ||
-            stateFeature.sourceCode !== crosswalk.state_code || stateFeature.validationStatus !== "STRUCTURE_VALIDATED" ||
+            stateFeature.sourceCode !== crosswalk.stateRow.source_code || stateFeature.validationStatus !== "STRUCTURE_VALIDATED" ||
             !validateServiceZoneBoundary(stateFeature.geometry).valid ||
             sha256(stableStringify(stateFeature.geometry)) !== stateFeature.geometrySha256) {
           throw conflict("OSUN_STATE_SOURCE_FEATURE_INVALID", "The imported Osun State source feature is missing, mismatched or structurally invalid.");
