@@ -511,6 +511,18 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
                 ...scopeData,
               },
             });
+          const revision = await tx.administrativeBoundaryDataset.updateMany({
+            where: {
+              id: dataset.id,
+              verificationRevision: dataset.verificationRevision,
+              updatedAt: dataset.updatedAt,
+              verificationStatus: "PENDING",
+            },
+            data: { verificationRevision: { increment: 1 } },
+          });
+          if (revision.count !== 1) {
+            throw conflict("BOUNDARY_DATASET_CHANGED", "The source dataset changed while the reviewed Osun operational scope was being enabled.");
+          }
 
           await writeOperationalAuditEvent(tx, {
             actorUserId: actor.id,
@@ -531,6 +543,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
               reviewedStateMappingId: stateMapping.id,
               reviewedLgaMappingCount: reviewedLgaPairs.length,
               reviewerUserIds: [...reviewerIds],
+              datasetVerificationRevision: dataset.verificationRevision + 1,
               mappingRowsRemainApprovedAndUnchanged: true,
               nationwideDatasetVerificationRemainsPending: true,
               otherStatesEnabled: false,
@@ -548,6 +561,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
             expectedLgaCount: scope.expectedLgaCount,
             reviewedMappingsPreserved: true,
             nationalDatasetVerificationStatus: "PENDING",
+            datasetVerificationRevision: dataset.verificationRevision + 1,
             serviceZonesModified: false, availabilityModified: false, tariffsModified: false,
             idempotent: false,
           };
