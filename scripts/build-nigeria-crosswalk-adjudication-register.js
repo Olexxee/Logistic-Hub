@@ -10,7 +10,7 @@ const option = name => args.find(value => value.startsWith(`--${name}=`))?.slice
 const grid3Dir = resolve(root, option("grid3-dir") ?? "data/reference/nigeria");
 const ochaDir = resolve(root, option("ocha-dir") ?? "data/reference/nigeria/ocha-cod-ab");
 const candidatePath = resolve(root, option("candidate-draft") ?? "data/reference/nigeria/grid3-crosswalk-candidate-draft.json");
-const spatialAuditPath = resolve(root, option("spatial-audit") ?? "data/reference/nigeria/spatial-audit.json");
+const spatialAuditPath = resolve(root, option("spatial-audit") ?? "data/reference/nigeria/nigeria-lga-spatial-overlay-audit.json");
 const outputPath = resolve(root, option("output") ?? "data/reference/nigeria/nigeria-crosswalk-adjudication-register.json");
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 const parse = (bytes, label) => {
