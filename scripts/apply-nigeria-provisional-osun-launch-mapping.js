@@ -118,6 +118,24 @@ async function main() {
     }
   }
 
+  const expectedStateFeatureId = featureBySourceId.get("1156").id;
+  const expectedLgaFeatureIds = ["28583", "28654"].map(id => featureBySourceId.get(id).id);
+  const priorStateMapping = existingState.find(row => row.featureId === expectedStateFeatureId);
+  const priorLgaMappings = expectedLgaFeatureIds.map(featureId => existingLga.find(row => row.featureId === featureId));
+  const alreadyApplied = Boolean(
+    priorStateMapping?.reviewStatus === "PENDING" &&
+    priorStateMapping?.mappingMethod === "PROVISIONAL_CROSSWALK_V1" &&
+    priorStateMapping?.evidence?.provisionalCrosswalkSha256 === CROSSWALK_SHA256 &&
+    priorLgaMappings.every(row =>
+      row?.reviewStatus === "PENDING" &&
+      row?.mappingMethod === "PROVISIONAL_CROSSWALK_V1" &&
+      row?.evidence?.provisionalCrosswalkSha256 === CROSSWALK_SHA256
+    ) &&
+    dataset.manifest?.provisionalOperational?.scopeVersion === SCOPE_VERSION &&
+    dataset.manifest?.provisionalOperational?.crosswalkSha256 === CROSSWALK_SHA256 &&
+    dataset.manifest?.provisionalOperational?.canonicalSnapshotDigest === canonicalSnapshotDigest
+  );
+
   const operationalScope = {
     scopeVersion: SCOPE_VERSION,
     crosswalkSha256: CROSSWALK_SHA256,
@@ -134,6 +152,7 @@ async function main() {
     canonicalSnapshotKey,
     canonicalSnapshotDigest,
     scope: operationalScope,
+    alreadyApplied,
     mappings: [
       { level: "STATE", source: "Osun", canonical: "NG-OS", reviewStatus: "PENDING" },
       ...targets.map(({ expected, lga }) => ({
@@ -146,6 +165,10 @@ async function main() {
   console.log(JSON.stringify(plan, null, 2));
   if (!apply) {
     console.log("Dry run only. Use --apply --confirm-production --actor-user-id=<active-admin-id> to persist the three provisional mappings.");
+    return;
+  }
+  if (alreadyApplied) {
+    console.log("The exact scoped provisional mappings are already applied; no database mutation performed.");
     return;
   }
   if (!confirmProduction && isProductionTarget()) {
@@ -232,7 +255,7 @@ async function main() {
 
     await tx.administrativeBoundaryDataset.update({
       where: { id: dataset.id },
-      data: { manifest: { ...dataset.manifest, provisionalOperational: operationalScope } },
+      data: { manifest: { ...dataset.manifest, provisionalOperational: operationalScope }, verificationRevision: { increment: 1 } },
     });
   }, { isolationLevel: "Serializable", maxWait: 10000, timeout: 30000 });
 
