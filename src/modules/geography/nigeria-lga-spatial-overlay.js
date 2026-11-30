@@ -167,3 +167,137 @@ export function buildNigeriaLgaSpatialOverlay({ grid3, ocha, generatedAt = new D
     safety:{databaseMutationPerformed:false,adjudicationRegisterModified:false,mappingsApproved:false,canonicalGeographyModified:false,serviceZonesModified:false},
   };
 }
+
+
+function sourcePartitionSummary(features, stateFeature, side) {
+  const stateGeometry = geometryPolygons(stateFeature.geometry, side + " Osun state");
+  const geometries = features.map(feature => feature.geometry);
+  const union = polygonClipping.union(...geometries);
+  const stateArea = area(stateGeometry);
+  const unionArea = area(union);
+  const stateMinusLgas = polygonClipping.difference(stateGeometry, union);
+  const lgasOutsideState = polygonClipping.difference(union, stateGeometry);
+  let pairCount = 0, pairwiseOverlapAreaSum = 0;
+  const overlaps = [];
+  for (let i = 0; i < features.length; i++) {
+    for (let j = i + 1; j < features.length; j++) {
+      if (!intersectsBounds(features[i].bounds, features[j].bounds)) continue;
+      const intersectionArea = area(polygonClipping.intersection(features[i].geometry, features[j].geometry));
+      if (intersectionArea > 1) {
+        pairCount++;
+        pairwiseOverlapAreaSum += intersectionArea;
+        overlaps.push({
+          featureA: { name: features[i].name, code: features[i].code },
+          featureB: { name: features[j].name, code: features[j].code },
+          overlapAreaKm2: intersectionArea / KM2,
+        });
+      }
+    }
+  }
+  return {
+    source: side,
+    lgaFeatureCount: features.length,
+    stateAreaKm2: stateArea / KM2,
+    lgaAreaSumBeforeUnionKm2: features.reduce((sum, feature) => sum + feature.area, 0) / KM2,
+    lgaUnionAreaKm2: unionArea / KM2,
+    stateMinusLgaUnionAreaKm2: area(stateMinusLgas) / KM2,
+    lgaUnionOutsideStateAreaKm2: area(lgasOutsideState) / KM2,
+    pairwisePositiveAreaOverlapCount: pairCount,
+    pairwiseOverlapAreaSumKm2: pairwiseOverlapAreaSum / KM2,
+    pairwiseOverlaps: overlaps,
+    interpretation: "Source-internal partition diagnostics only; not a legal boundary or identity determination.",
+  };
+}
+
+function crossSourceAllocationRows(left, right, leftLabel, rightLabel) {
+  return left.map(a => {
+    const intersections = [];
+    for (const b of right) {
+      if (!intersectsBounds(a.bounds, b.bounds)) continue;
+      const intersectionArea = area(polygonClipping.intersection(a.geometry, b.geometry));
+      if (intersectionArea > 1) intersections.push({
+        otherLga: b.name,
+        otherCode: b.code,
+        intersectionAreaKm2: intersectionArea / KM2,
+        percentOfSourceLgaArea: intersectionArea / a.area * 100,
+        sameNormalizedName: a.nameKey === b.nameKey,
+      });
+    }
+    intersections.sort((x, y) => y.intersectionAreaKm2 - x.intersectionAreaKm2 || x.otherCode.localeCompare(y.otherCode));
+    const sameName = intersections.filter(row => row.sameNormalizedName);
+    const otherNames = intersections.filter(row => !row.sameNormalizedName);
+    const totalIntersectionArea = intersections.reduce((sum, row) => sum + row.intersectionAreaKm2, 0);
+    return {
+      source: leftLabel,
+      lga: a.name,
+      sourceCode: a.code,
+      sourceAreaKm2: a.area / KM2,
+      sameNameIntersectionAreaKm2: sameName.reduce((sum, row) => sum + row.intersectionAreaKm2, 0),
+      sameNameCoveragePercent: sameName.reduce((sum, row) => sum + row.percentOfSourceLgaArea, 0),
+      otherNameIntersectionAreaKm2: otherNames.reduce((sum, row) => sum + row.intersectionAreaKm2, 0),
+      otherNameCoveragePercent: otherNames.reduce((sum, row) => sum + row.percentOfSourceLgaArea, 0),
+      totalIntersectionCoveragePercent: totalIntersectionArea / (a.area / KM2) * 100,
+      highestOverlapCandidates: intersections.slice(0, 5),
+      interpretation: "Cross-source overlap assigned to differently named polygons is a neighbour-allocation lead, not proof of an identity swap.",
+    };
+  });
+}
+
+export function buildOsunNeighbourPartitionAudit({ grid3, ocha, grid3States, ochaStates, generatedAt = new Date().toISOString() }) {
+  const inputs = [grid3, ocha, grid3States, ochaStates];
+  if (inputs.some(value => value?.type !== "FeatureCollection" || !Array.isArray(value.features))) {
+    throw new Error("All four inputs must be GeoJSON FeatureCollections.");
+  }
+  const grid3Features = indexFeatures(grid3.features.filter(f => normalize(f.properties?.statename) === "osun"), "GRID3");
+  const ochaFeatures = indexFeatures(ocha.features.filter(f => normalize(f.properties?.adm1_name ?? f.properties?.adm1_en) === "osun"), "OCHA");
+  if (grid3Features.length !== 24 || ochaFeatures.length !== 24) {
+    throw new Error("Expected exactly 24 Osun LGA features from each source.");
+  }
+  const grid3StateFeature = grid3States.features.find(f => normalize(f.properties?.statename) === "osun");
+  const ochaStateFeature = ochaStates.features.find(f => normalize(f.properties?.adm1_name ?? f.properties?.adm1_en) === "osun");
+  if (!grid3StateFeature || !ochaStateFeature) throw new Error("Could not identify Osun parent-state polygons in both sources.");
+  const grid3Partition = sourcePartitionSummary(grid3Features, grid3StateFeature, "GRID3");
+  const ochaPartition = sourcePartitionSummary(ochaFeatures, ochaStateFeature, "OCHA");
+  const grid3ToOcha = crossSourceAllocationRows(grid3Features, ochaFeatures, "GRID3", "OCHA");
+  const ochaToGrid3 = crossSourceAllocationRows(ochaFeatures, grid3Features, "OCHA", "GRID3");
+  const rankOtherNameRows = rows => rows.map(row => ({
+    lga: row.lga,
+    sourceCode: row.sourceCode,
+    otherNameCoveragePercent: row.otherNameCoveragePercent,
+    candidates: row.highestOverlapCandidates.filter(candidate => !candidate.sameNormalizedName).slice(0, 3),
+  })).filter(row => row.candidates.length);
+  return {
+    reportType: "NIGERIA_OSUN_GRID3_OCHA_NEIGHBOUR_PARTITION_AUDIT",
+    schemaVersion: 1,
+    generatedAt,
+    outcome: "DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW",
+    method: {
+      inputCrs: "EPSG:4326",
+      analysisCrs: "EPSG:6933",
+      minimumReportedIntersectionAreaSquareMeters: 1,
+      sourcePartition: "Union each source's 24 Osun LGA polygons and compare with that same source's Osun state polygon; calculate within-source positive-area overlaps.",
+      crossSourceAllocation: "For each LGA, intersect against every LGA in the other source; report same-name and differently named overlap separately in both directions.",
+      identityWarning: "Area transferred to a differently named neighbour is a research lead only; it does not establish legal identity or authorize a crosswalk.",
+    },
+    counts: {
+      grid3OsunLgas: grid3Features.length,
+      ochaOsunLgas: ochaFeatures.length,
+      grid3WithinSourceOverlapPairs: grid3Partition.pairwisePositiveAreaOverlapCount,
+      ochaWithinSourceOverlapPairs: ochaPartition.pairwisePositiveAreaOverlapCount,
+      grid3LgasWithOtherNameOchaOverlap: grid3ToOcha.filter(row => row.otherNameIntersectionAreaKm2 > 0).length,
+      ochaLgasWithOtherNameGrid3Overlap: ochaToGrid3.filter(row => row.otherNameIntersectionAreaKm2 > 0).length,
+    },
+    sourcePartitions: { grid3: grid3Partition, ocha: ochaPartition },
+    crossSourceAllocation: { grid3ToOcha, ochaToGrid3 },
+    strongestOtherNameAllocationLeads: {
+      grid3ToOcha: rankOtherNameRows(grid3ToOcha).sort((a,b) => b.otherNameCoveragePercent - a.otherNameCoveragePercent),
+      ochaToGrid3: rankOtherNameRows(ochaToGrid3).sort((a,b) => b.otherNameCoveragePercent - a.otherNameCoveragePercent),
+    },
+    safety: {
+      databaseMutationPerformed: false,
+      mappingsApproved: false,
+      canonicalGeographyModified: false,
+      serviceZonesModified: false,
+    },
+  };
+}
