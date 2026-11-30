@@ -71,6 +71,8 @@ async function main() {
     throw new Error(`Expected 37 State + 774 LGA mappings; received ${stateRows.length} + ${lgaRows.length}.`);
   }
   assertUnique(crosswalkRows, "source_feature_id", "source feature ID");
+  assertUnique(stateRows, "source_code", "GRID3 State source code");
+  assertUnique(lgaRows, "source_code", "GRID3 LGA source code");
   assertUnique(stateRows, "canonical_code", "canonical State code");
   assertUnique(lgaRows, "canonical_code", "canonical LGA code");
 
@@ -96,6 +98,9 @@ async function main() {
   if (featureBySourceId.size !== 811) throw new Error("Imported GRID3 source feature IDs are not unique.");
   const stateByCode = new Map(canonicalStates.map(row => [row.code, row]));
   const lgaByCode = new Map(canonicalStates.flatMap(state => state.lgas.map(lga => [lga.code, { ...lga, state }])));
+  if (canonicalStates.length !== 37 || stateByCode.size !== 37 || lgaByCode.size !== 774) {
+    throw new Error(`Expected 37 unique canonical States and 774 unique canonical LGAs; received ${stateByCode.size} and ${lgaByCode.size}.`);
+  }
 
   const canonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
   const canonicalSnapshotDigest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
