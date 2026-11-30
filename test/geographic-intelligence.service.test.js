@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { createGeographicIntelligenceService } from "../src/modules/geography/geographic-intelligence.service.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
@@ -173,4 +174,77 @@ test("returns not-found for coordinates outside the verified administrative snap
     inputSource: "DEVICE_GPS",
   });
   assert.equal(result.code, "ADMIN_LOCATION_NOT_FOUND");
+});
+
+
+test("resolves only Osun launch LGAs with explicit provisional provenance", async () => {
+  const stateGeometry = polygon(3, 4, 5, 6);
+  const ifeGeometry = polygon(3.2, 4.5, 4.0, 5.5);
+  const osogboGeometry = polygon(4.1, 4.5, 4.9, 5.5);
+  const stable = value => {
+    if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+    if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+    return JSON.stringify(value);
+  };
+  const geometrySha256 = geometry => createHash("sha256").update(stable(geometry)).digest("hex");
+  const crosswalkSha256 = "3623be28514832b80d81a040841973ae72abfeffae494c77c085937c9812b47e";
+  const scopeVersion = "OSUN_IFE_CENTRAL_OSOGBO_V1";
+  const canonicalStates = [{
+    id: "osun-state", countryId: "country-ng", country: { code: "NG" }, code: "NG-OS", name: "Osun",
+    lgas: [
+      { id: "ife-central", stateId: "osun-state", code: "NG030011", name: "Ife Central" },
+      { id: "osogbo", stateId: "osun-state", code: "NG030030", name: "Osogbo" },
+    ],
+  }];
+  const hashes = { states: "a".repeat(64), lgas: "b".repeat(64) };
+  const sourceVersion = `${hashes.states}-${hashes.lgas}`;
+  const canonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
+  const dataset = {
+    id: "dataset-provisional", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
+    sourceVersion, verificationStatus: "PENDING", verifiedAt: null, verificationReportSha256: null,
+    manifest: {
+      files: { states: { sha256: hashes.states }, lgas: { sha256: hashes.lgas } },
+      provisionalOperational: {
+        scopeVersion, crosswalkSha256, sourceVersion, canonicalSnapshotKey,
+        canonicalSnapshotDigest: nigeriaCanonicalGeographySnapshotDigest({ canonicalStates }),
+        stateCode: "NG-OS", lgaCodes: ["NG030011", "NG030030"],
+      },
+    },
+  };
+  const features = [
+    { id: "osun-source", datasetId: dataset.id, level: "STATE", sourceFeatureId: "1156", sourceName: "Osun", sourceCode: "OS", geometry: stateGeometry, geometrySha256: geometrySha256(stateGeometry), validationStatus: "STRUCTURE_VALIDATED" },
+    { id: "ife-source", datasetId: dataset.id, level: "LGA", sourceFeatureId: "28583", sourceName: "Ife Central", sourceCode: "30011", parentSourceCode: "OS", geometry: ifeGeometry, geometrySha256: geometrySha256(ifeGeometry), validationStatus: "STRUCTURE_VALIDATED" },
+    { id: "osogbo-source", datasetId: dataset.id, level: "LGA", sourceFeatureId: "28654", sourceName: "Osogbo", sourceCode: "30030", parentSourceCode: "OS", geometry: osogboGeometry, geometrySha256: geometrySha256(osogboGeometry), validationStatus: "STRUCTURE_VALIDATED" },
+  ];
+  const evidence = extra => ({ provisionalOperational: true, provisionalCrosswalkSha256: crosswalkSha256, provisionalScopeVersion: scopeVersion, ...extra });
+  const snapshot = {
+    dataset, features, canonicalStates,
+    stateMappings: [{
+      id: "osun-map", datasetId: dataset.id, featureId: "osun-source", stateId: "osun-state",
+      reviewStatus: "PENDING", canonicalSnapshotKey, mappingMethod: "PROVISIONAL_CROSSWALK_V1",
+      evidence: evidence({ candidateBasis: "LEGACY_NORMALIZED_STATE_NAME_MATCH" }),
+    }],
+    lgaMappings: [
+      { id: "ife-map", datasetId: dataset.id, featureId: "ife-source", stateId: "osun-state", lgaId: "ife-central", reviewStatus: "PENDING", canonicalSnapshotKey, mappingMethod: "PROVISIONAL_CROSSWALK_V1", evidence: evidence({ spatialReviewPriority: "P2_MODERATE_IOU_EXACT_NAME", reciprocalDifferentNameLead: false }) },
+      { id: "osogbo-map", datasetId: dataset.id, featureId: "osogbo-source", stateId: "osun-state", lgaId: "osogbo", reviewStatus: "PENDING", canonicalSnapshotKey, mappingMethod: "PROVISIONAL_CROSSWALK_V1", evidence: evidence({ spatialReviewPriority: "P2_MODERATE_IOU_EXACT_NAME", reciprocalDifferentNameLead: false }) },
+    ],
+  };
+  const service = createGeographicIntelligenceService({
+    repository: {
+      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => null,
+      findProvisionalNigeriaAdministrativeBoundarySnapshot: async () => snapshot,
+    },
+    clock: () => new Date("2026-11-30T12:00:00.000Z"),
+    idFactory: () => "provisional-resolution-id",
+  });
+  const result = await service.resolveCoordinates({
+    coordinates: { latitude: 5, longitude: 3.6 },
+    inputSource: "MAP_PIN",
+  });
+  assert.equal(result.status, "RESOLVED");
+  assert.equal(result.point.administrative.status, "PROVISIONAL");
+  assert.equal(result.point.administrative.lgaId, "ife-central");
+  assert.equal(result.point.provenance.trustLevel, "PROVISIONAL");
+  assert.equal(result.point.provenance.provisionalCrosswalkSha256, crosswalkSha256);
+  assert.equal(result.point.provenance.resolutionMethod, "SCOPED_PROVISIONAL_ADMINISTRATIVE_POLYGON_CONTAINMENT");
 });
