@@ -270,10 +270,10 @@ async function main() {
 
   await prisma.$transaction(async tx => {
     const actor = await tx.user.findFirst({
-      where: { id: actorUserId, role: "ADMIN", status: "ACTIVE" },
+      where: { id: actorUserId, role: { in: ["ADMIN", "PLATFORM_OWNER"] }, status: "ACTIVE" },
       select: { id: true },
     });
-    if (!actor) throw new Error("The mapping actor must be an active ADMIN user.");
+    if (!actor) throw new Error("The mapping actor must be an active ADMIN or PLATFORM_OWNER user.");
     const currentDataset = await tx.administrativeBoundaryDataset.findUnique({ where: { id: dataset.id } });
     if (!currentDataset || currentDataset.updatedAt.getTime() !== dataset.updatedAt.getTime() ||
         currentDataset.verificationRevision !== dataset.verificationRevision ||
