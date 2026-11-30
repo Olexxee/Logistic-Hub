@@ -9,9 +9,10 @@ import {
 import { nigeriaCanonicalGeographySnapshotDigest } from "./nigeria-boundary-attestation.js";
 import { validateServiceZoneBoundary } from "./geojson-boundary.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
+import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 
 const SOURCE_KEY = "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES";
-const CANONICAL_SNAPSHOT_KEY = "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06";
+const CANONICAL_SNAPSHOT_KEY = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
 const MAPPING_METHOD = "PROVISIONAL_CROSSWALK_V1";
 const DATA_DIRECTORY = resolve(process.cwd(), "data/reference/nigeria/provisional");
 const conflict = (code, message) => Object.assign(new Error(message), { statusCode: 409, code });
