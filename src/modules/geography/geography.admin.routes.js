@@ -6,7 +6,7 @@ import { createNigeriaBoundaryMappingReviewController } from "./nigeria-boundary
 import { createNigeriaBoundaryAttestationController } from "./nigeria-boundary-attestation.controller.js";
 import { createNigeriaProvisionalOperationalScopeController } from "./nigeria-provisional-operational-scope.controller.js";
 export function createGeographyAdminRouter({prismaClient=prisma,authMiddleware=requireAuth,roleMiddleware=requireRole}={}) {
- const router=Router(), c=createGeographyAdminController({prismaClient}), mappingReview=createNigeriaBoundaryMappingReviewController({prismaClient}), attestation=createNigeriaBoundaryAttestationController({prismaClient}), provisionalScope=createNigeriaProvisionalOperationalScopeController({prismaClient}), admin=roleMiddleware("ADMIN");
+ const router=Router(), c=createGeographyAdminController({prismaClient}), mappingReview=createNigeriaBoundaryMappingReviewController({prismaClient}), attestation=createNigeriaBoundaryAttestationController({prismaClient}), provisionalScope=createNigeriaProvisionalOperationalScopeController({prismaClient}), admin=roleMiddleware("ADMIN","PLATFORM_OWNER");
  router.use(authMiddleware,admin);
  router.post("/boundary-identity-mappings/:level/review",mappingReview.review);
  router.post("/boundary-datasets/nigeria/provisional-operational-scopes",provisionalScope.enable);
