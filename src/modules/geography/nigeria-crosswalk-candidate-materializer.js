@@ -19,6 +19,8 @@ const EXPECTED = Object.freeze({
 });
 const SPATIAL_CONSISTENCY_IOU = 0.9;
 const EXPECTED_SPATIAL_AUDIT_SHA256 = "cfd0c7ff4795cc9e4662862d18a277ae6e27a1560ccde3fc2f59faa205f9045b";
+const CURRENT_SPATIAL_AUDIT_SHA256 = "e1e779fb8b4f4fccc2abb10ae5dffe6451098db3ceee3d77e6d107a7b62a8ef2";
+const CURRENT_OCHA = Object.freeze({ states: "e6fe01536b567cf94ae381860b4a6cc6f955f498f27f4293ecec1fc3b19c6a70", lgas: "f7f7150dca85ac2011d8cf290f16fa3250caf04a99af8dfc9ce20a22dea7aa3c" });
 const EXPECTED_CANONICAL_SNAPSHOT_SHA256 = "4251369b02a46a9b4919f530748a78486dc44f678ebf02f45e1d697b0d494dd1";
 const stableStringify = value => {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
@@ -223,19 +225,47 @@ function makeUnmatchedEntry({ level, row, canonicalCandidate, researchNote }) {
 }
 
 function assertSourceProvenance(spatialAudit, candidateDraft, spatialAuditSha256) {
-  if (spatialAuditSha256 !== EXPECTED_SPATIAL_AUDIT_SHA256) {
-    throw new Error("Spatial audit artifact SHA-256 does not match the reviewed audit snapshot.");
+  const legacyAudit = spatialAuditSha256 === EXPECTED_SPATIAL_AUDIT_SHA256 &&
+    spatialAudit?.reportType === "GRID3_OCHA_NIGERIA_SPATIAL_RECONCILIATION_AUDIT";
+  const currentAudit = spatialAuditSha256 === CURRENT_SPATIAL_AUDIT_SHA256 &&
+    spatialAudit?.reportType === "NIGERIA_GRID3_OCHA_LGA_POLYGON_OVERLAY_AUDIT";
+  if (!legacyAudit && !currentAudit) {
+    throw new Error("Spatial audit artifact SHA-256 or report type does not match an approved pinned audit snapshot.");
   }
-  if (spatialAudit?.reportType !== "GRID3_OCHA_NIGERIA_SPATIAL_RECONCILIATION_AUDIT") {
-    throw new Error("Spatial audit report type is invalid.");
-  }
-  const sources = spatialAudit.sources ?? {};
-  for (const level of ["states", "lgas"]) {
-    if (sources.grid3?.[`${level === "states" ? "state" : "lga"}ManifestSha256`] !== EXPECTED.grid3[level]) {
-      throw new Error(`GRID3 ${level} spatial-audit source hash mismatch.`);
+  if (legacyAudit) {
+    const sources = spatialAudit.sources ?? {};
+    for (const level of ["states", "lgas"]) {
+      const grid3Key = level === "states" ? "stateManifestSha256" : "lgaManifestSha256";
+      const ochaKey = level === "states" ? "stateRawSha256" : "lgaRawSha256";
+      if (sources.grid3?.[grid3Key] !== EXPECTED.grid3[level]) throw new Error("GRID3 " + level + " spatial-audit source hash mismatch.");
+      if (sources.ocha?.[ochaKey] !== EXPECTED.ocha[level]) throw new Error("OCHA " + level + " spatial-audit source hash mismatch.");
     }
-    if (sources.ocha?.[`${level === "states" ? "state" : "lga"}RawSha256`] !== EXPECTED.ocha[level]) {
-      throw new Error(`OCHA ${level} spatial-audit source hash mismatch.`);
+    if (spatialAudit?.internalIntegrity?.allFourLayersHaveValidNonEmptyGeometry !== true ||
+        spatialAudit?.stateComparison?.matchedPairs !== 37 ||
+        spatialAudit?.lgaComparison?.exactNormalizedNamePairs !== 741 ||
+        spatialAudit?.lgaComparison?.unmatchedNamesEachSource !== 33 ||
+        spatialAudit?.lgaComparison?.exactNamePairRows?.length !== 741 ||
+        spatialAudit?.lgaComparison?.highestOverlapCandidateRows?.length !== 774 ||
+        spatialAudit?.lgaComparison?.reciprocalDifferentNamePairs?.length !== 37) {
+      throw new Error("Legacy spatial audit integrity flags or comparison inventory counts are invalid.");
+    }
+  } else {
+    if (spatialAudit?.provenance?.grid3?.manifestSha256 !== "d000a14136dc67e2267b4038cd6190811cc0a1d13d432d8c10fc3756e93768f8" ||
+        spatialAudit?.provenance?.grid3?.dataSha256 !== EXPECTED.grid3.lgas ||
+        spatialAudit?.provenance?.ocha?.manifestSha256 !== "17cbc03d80e4c5eb08b033cc697f60d13fded97176b9dd7a28b3893a98581cf4" ||
+        spatialAudit?.provenance?.ocha?.dataSha256 !== CURRENT_OCHA.lgas ||
+        spatialAudit?.sourceInventory?.grid3?.featureCount !== 774 ||
+        spatialAudit?.sourceInventory?.ocha?.featureCount !== 774 ||
+        spatialAudit?.counts?.exactNormalizedParentAndNamePairs !== 703 ||
+        spatialAudit?.counts?.reciprocalDifferentNamePairs !== 73 ||
+        spatialAudit?.exactNamePairRows?.length !== 703 ||
+        spatialAudit?.highestOverlapCandidateRows?.length !== 774 ||
+        spatialAudit?.highestOverlapCandidateRowsOcha?.length !== 774 ||
+        spatialAudit?.reciprocalDifferentNamePairs?.length !== 73 ||
+        spatialAudit?.positiveAreaCandidateRows?.length !== 3746 ||
+        spatialAudit?.safety?.mappingApprovalsPerformed !== false ||
+        spatialAudit?.safety?.productionDatabaseTouched !== false) {
+      throw new Error("Current GRID3/OCHA LGA overlay audit provenance, safety flags or inventory counts are invalid.");
     }
   }
   if (candidateDraft?.reportType !== "NIGERIA_GRID3_CROSSWALK_CANDIDATE_DRAFT" ||
@@ -251,15 +281,6 @@ function assertSourceProvenance(spatialAudit, candidateDraft, spatialAuditSha256
       candidateDraft.candidates.filter(item => item.level === "STATE").length !== 37 ||
       candidateDraft.candidates.filter(item => item.level === "LGA").length !== 774) {
     throw new Error("GRID3 candidate draft is missing, incomplete, or pinned to different source snapshots.");
-  }
-  if (spatialAudit?.internalIntegrity?.allFourLayersHaveValidNonEmptyGeometry !== true ||
-      spatialAudit?.stateComparison?.matchedPairs !== 37 ||
-      spatialAudit?.lgaComparison?.exactNormalizedNamePairs !== 741 ||
-      spatialAudit?.lgaComparison?.unmatchedNamesEachSource !== 33 ||
-      spatialAudit?.lgaComparison?.exactNamePairRows?.length !== 741 ||
-      spatialAudit?.lgaComparison?.highestOverlapCandidateRows?.length !== 774 ||
-      spatialAudit?.lgaComparison?.reciprocalDifferentNamePairs?.length !== 37) {
-    throw new Error("Spatial audit integrity flags or expected comparison inventory counts are invalid.");
   }
 }
 
