@@ -26,6 +26,16 @@ on:
         required: false
         type: string
         default: ""
+      apply_schema_migrations:
+        description: Apply the single reviewed additive Prisma migration to SOURCE_DATABASE_URL after creating the encrypted backup.
+        required: true
+        type: boolean
+        default: false
+      confirm_schema_migrations:
+        description: Type APPLY-PRODUCTION-SCHEMA-MIGRATIONS to authorize the production schema migration.
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -36,7 +46,7 @@ concurrency:
 
 jobs:
   migrate:
-    name: Backup and optionally restore production snapshot
+    name: Backup, optionally restore, and optionally migrate production schema
     runs-on: ubuntu-latest
     environment: production-migration
     timeout-minutes: 180
@@ -49,6 +59,8 @@ jobs:
       RESTORE_TO_NEON: ${{ inputs.restore_to_neon }}
       SOURCE_WRITES_FROZEN: ${{ inputs.source_writes_frozen }}
       CONFIRM_PRODUCTION_RESTORE: ${{ inputs.confirm_production_restore }}
+      APPLY_SCHEMA_MIGRATIONS: ${{ inputs.apply_schema_migrations }}
+      CONFIRM_SCHEMA_MIGRATIONS: ${{ inputs.confirm_schema_migrations }}
       PGSSLMODE: require
       PGCONNECT_TIMEOUT: "15"
 
@@ -112,6 +124,16 @@ jobs:
           if [[ "$RESTORE_TO_NEON" == "true" && -z "$TARGET_DATABASE_URL" ]]; then
             echo "::error::Missing Neon destination secret for target '$TARGET'"
             exit 1
+          fi
+          if [[ "$APPLY_SCHEMA_MIGRATIONS" == "true" ]]; then
+            [[ "$RESTORE_TO_NEON" == "false" ]] || {
+              echo "::error::Schema migration and database restore cannot be requested in the same run."
+              exit 1
+            }
+            [[ "$CONFIRM_SCHEMA_MIGRATIONS" == "APPLY-PRODUCTION-SCHEMA-MIGRATIONS" ]] || {
+              echo "::error::Production schema migration requires the exact confirmation phrase."
+              exit 1
+            }
           fi
 
           source_version="$(psql "$SOURCE_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num')"
@@ -179,6 +201,55 @@ jobs:
           retention-days: 30
           compression-level: 0
 
+      - name: Set up Node.js for production schema migration
+        if: ${{ inputs.apply_schema_migrations }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install backend dependencies for production schema migration
+        if: ${{ inputs.apply_schema_migrations }}
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify only the Osun provisional-scope migration is pending
+        if: ${{ inputs.apply_schema_migrations }}
+        env:
+          DATABASE_URL: ${{ secrets.SOURCE_DATABASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t local_migrations < <(find prisma/migrations -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
+          mapfile -t applied_migrations < <(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name')
+          mapfile -t pending_migrations < <(comm -23 <(printf '%s\n' "${local_migrations[@]}") <(printf '%s\n' "${applied_migrations[@]}"))
+          if (( ${#pending_migrations[@]} > 1 )) || { (( ${#pending_migrations[@]} == 1 )) && [[ "${pending_migrations[0]}" != "20261130130000_provisional_admin_operational_scopes" ]]; }; then
+            printf 'Unexpected pending migrations:\n%s\n' "${pending_migrations[*]}"
+            echo "::error::Refusing to apply unrelated pending production migrations."
+            exit 1
+          fi
+          printf 'Approved pending migration count: %s\n' "${#pending_migrations[@]}"
+          printf '%s\n' "${pending_migrations[@]}"
+
+      - name: Apply the approved additive Prisma migration
+        if: ${{ inputs.apply_schema_migrations }}
+        env:
+          DATABASE_URL: ${{ secrets.SOURCE_DATABASE_URL }}
+        run: npx prisma migrate deploy --schema prisma/schema.prisma
+
+      - name: Verify production migration history and scope table
+        if: ${{ inputs.apply_schema_migrations }}
+        env:
+          DATABASE_URL: ${{ secrets.SOURCE_DATABASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx prisma migrate status --schema prisma/schema.prisma
+          table_exists="$(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.administrative_boundary_operational_scopes') IS NOT NULL")"
+          [[ "$table_exists" == "t" ]] || {
+            echo "::error::The provisional operational-scope table is not present after migration."
+            exit 1
+          }
+          echo "Production schema migration verified. No operational scope rows were created."
+
       - name: Restore into empty Neon destination
         if: ${{ inputs.restore_to_neon }}
         shell: bash
@@ -238,11 +309,13 @@ jobs:
             echo "## Logistic Hub database migration"
             echo ""
             echo "- Target: `$TARGET`"
-            echo "- Restore requested: `$RESTORE_TO_NEON`"
+            echo "- Restore requested: \`$RESTORE_TO_NEON\`"
+            echo "- Production schema migration requested: \`$APPLY_SCHEMA_MIGRATIONS\`"
             echo "- Source writes frozen: `$SOURCE_WRITES_FROZEN`"
             echo "- Source table count at preflight: `${{ steps.preflight.outputs.source_tables || 'not available' }}`"
             echo "- Production DATABASE_URL changed: **No**"
-            echo "- Source database modified: **No**"
+            echo "- Source database schema migration requested: **$APPLY_SCHEMA_MIGRATIONS**"
+            echo "- Application data modified by migration step: **No**"
             echo ""
             echo "The encrypted backup artifact is retained for 30 days. Preserve it in approved long-term backup storage before its expiry."
           } >> "$GITHUB_STEP_SUMMARY"
