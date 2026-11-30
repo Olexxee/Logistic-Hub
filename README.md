@@ -153,3 +153,18 @@ Check `package.json` before assuming a script or command exists. Record the exac
 ## Documentation maintenance
 
 Detailed workstream decisions belong in their dedicated documents. Keep this README as the repository entry point and current status summary. When implementation changes, update the relevant workstream record and its acceptance evidence; do not append another undated progress diary to this file.
+
+
+## Nigeria boundary review — Osun-scoped verification
+
+The identity-mapping verifier supports an Osun-only review pass without treating the national dataset as verified:
+
+```bash
+npm run db:verify:nigeria-boundary-identity-mapping -- --state-code=NG-OS --json
+```
+
+The scoped report requires one Osun State source feature and 30 child LGA features, approved mappings, unique canonical targets, approved parent-State linkage, reviewer metadata, and the pinned canonical snapshot identity. It reports `OSUN_SCOPE_VERIFIED` or `OSUN_REVIEW_REQUIRED` separately from `NATIONAL_DATASET_REVIEW_REQUIRED`. Nationwide verification remains a separate gate.
+
+The review service pins the canonical snapshot key (`NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06`) independently from its SHA-256 digest. Review rejects canonical snapshot drift. The digest is retained under mapping evidence as `canonicalSnapshot.digest` and included separately in audit metadata.
+
+This is repository-side verification only. It does not approve mappings, attest the national dataset, enable an operational scope, or alter service zones, availability, or tariffs. Production verification requires confirmed access to the exact PostgreSQL database used by the deployed production service.
