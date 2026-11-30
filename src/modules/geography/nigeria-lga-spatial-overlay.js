@@ -82,12 +82,12 @@ function candidate(left, right, intersectionArea) {
     ochaAreaCoveredByGrid3: intersectionArea / right.area,
   };
 }
-function bestBy(rows, keyField, scoreField) {
+function bestBy(rows, keyField, scoreField, tieField) {
   const map = new Map();
   for (const row of rows) {
     const key = row[keyField], previous = map.get(key);
     if (!previous || row[scoreField] > previous[scoreField] ||
-        (row[scoreField] === previous[scoreField] && row.ocha_pcode < previous.ocha_pcode)) map.set(key, row);
+        (row[scoreField] === previous[scoreField] && row[tieField] < previous[tieField])) map.set(key, row);
   }
   return map;
 }
@@ -111,8 +111,8 @@ export function buildNigeriaLgaSpatialOverlay({ grid3, ocha, generatedAt = new D
       if (intersectionArea > 0) { overlayPairs++; rows.push(candidate(a, b, intersectionArea)); }
     }
   }
-  const gridBest = bestBy(rows, "grid3_lgacode", "iou");
-  const ochaBest = bestBy(rows, "ocha_pcode", "iou");
+  const gridBest = bestBy(rows, "grid3_lgacode", "iou", "ocha_pcode");
+  const ochaBest = bestBy(rows, "ocha_pcode", "iou", "grid3_lgacode");
   const highestGrid3 = left.map(a => {
     const match = gridBest.get(a.code);
     return match ? { ...match, candidateDirection: "GRID3_TO_OCHA" } : {
@@ -156,7 +156,7 @@ export function buildNigeriaLgaSpatialOverlay({ grid3, ocha, generatedAt = new D
     reportType:"NIGERIA_GRID3_OCHA_LGA_POLYGON_OVERLAY_AUDIT", schemaVersion:1, generatedAt,
     outcome:"DIAGNOSTIC_ONLY_PENDING_HUMAN_REVIEW",
     method:{inputCrs:"EPSG:4326",analysisCrs:"EPSG:6933",overlay:"polygon-clipping intersection on projected polygon and multipolygon coordinates",
-      pairingScope:"Within normalized parent-State names only",ranking:"Intersection-over-union; ties resolved by OCHA P-code",
+      pairingScope:"Within normalized parent-State names only",ranking:"Intersection-over-union; ties resolved by the opposite-source LGA code (OCHA P-code for GRID3-to-OCHA and GRID3 LGA code for OCHA-to-GRID3)",
       identityWarning:"Overlap scores are research screening signals only; they do not establish administrative identity, legal boundary validity, or operational service-zone coverage."},
     counts:{grid3Lgas:left.length,ochaLgas:right.length,boundingBoxCandidatePairs:bboxPairs,positiveAreaOverlayPairs:overlayPairs,
       exactNormalizedParentAndNamePairs:exactNamePairRows.length,grid3FeaturesWithCandidate:highestGrid3.filter(r=>r.ocha_pcode).length,
