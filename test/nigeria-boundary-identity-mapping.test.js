@@ -71,10 +71,10 @@ test("does not infer a GRID3 parent State from names or ambiguous source codes",
 
 function osunFixture({ missingLga = false, duplicateTarget = false, wrongParent = false, staleDigest = false } = {}) {
   const osun = { id: "osun-state", code: "NG-OS", name: "Osun" };
-  const stateSource = { id: "osun-source-state", datasetId: dataset.id, level: "STATE", sourceFeatureId: "grid3-osun", sourceCode: "NG-OS" };
+  const stateSource = { id: "osun-source-state", datasetId: dataset.id, level: "STATE", sourceFeatureId: "grid3-osun", sourceCode: "OS" };
   const osunLgas = Array.from({ length: 30 }, (_, index) => ({
     id: `osun-source-lga-${index + 1}`, datasetId: dataset.id, level: "LGA",
-    sourceFeatureId: `grid3-osun-lga-${index + 1}`, sourceCode: `SRC-${index + 1}`, parentSourceCode: "NG-OS",
+    sourceFeatureId: `grid3-osun-lga-${index + 1}`, sourceCode: `SRC-${index + 1}`, parentSourceCode: "OS",
   }));
   const canonicalLgas = Array.from({ length: 30 }, (_, index) => ({
     id: `canonical-osun-lga-${index + 1}`, stateId: wrongParent && index === 0 ? "other-state" : osun.id,
@@ -85,7 +85,7 @@ function osunFixture({ missingLga = false, duplicateTarget = false, wrongParent 
     digest: staleDigest ? "0".repeat(64) : NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
   } };
   const stateMap = { id: "osun-state-map", datasetId: dataset.id, featureId: stateSource.id, stateId: osun.id,
-    reviewStatus: "APPROVED", mappingMethod: "AUTHORITATIVE", evidence: snapshotEvidence,
+    stateId: osun.id, reviewStatus: "APPROVED", mappingMethod: "AUTHORITATIVE", evidence: snapshotEvidence,
     reviewedByUserId: "reviewer", reviewedAt: new Date() ,
     canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" };
   const lgaMaps = osunLgas.slice(0, missingLga ? 29 : 30).map((feature, index) => ({
