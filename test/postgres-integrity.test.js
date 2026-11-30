@@ -893,7 +893,16 @@ test("PostgreSQL protects execution snapshot idempotency, version uniqueness, an
 test("PostgreSQL allows only one concurrent integration quote acceptance", { skip: !enabled }, async () => {
   const tag = suffix();
   const now = new Date();
-  const service = createIntegrationQuoteService({ prismaClient: prisma, clock: () => now });
+  const service = createIntegrationQuoteService({
+    prismaClient: prisma,
+    clock: () => now,
+    // This test isolates concurrent quote acceptance. Coordinate-to-zone and
+    // canonical-boundary verification are exercised in dedicated geography tests.
+    resolveServiceZones: async (_tx, { pickupZoneHint, destinationZoneHint }) => ({
+      pickupServiceZoneId: pickupZoneHint,
+      destinationServiceZoneId: destinationZoneHint,
+    }),
+  });
   let country;
   let state;
   let destinationState;
