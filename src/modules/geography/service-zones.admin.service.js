@@ -1,7 +1,10 @@
 import { createServiceZonesAdminRepository } from "./service-zones.admin.repository.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
 import { validateServiceZoneBoundary, serviceZoneBoundariesOverlapValidated, serviceZoneBoundaryContainsValidated } from "./geojson-boundary.js";
-import { prepareNigeriaAdministrativeBoundaries } from "./nigeria-administrative-coordinate-resolution.js";
+import {
+  prepareNigeriaAdministrativeBoundaries,
+  prepareNigeriaProvisionalAdministrativeBoundaries,
+} from "./nigeria-administrative-coordinate-resolution.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { isServiceAvailabilityEffective } from "./service-availability.js";
 import { isPermittedNestedServiceZoneOverlap } from "./service-zone-resolution.js";
@@ -65,11 +68,19 @@ function assessZoneCorridorPricing(zoneId, rates, availabilities, now) {
 }
 
 async function loadCanonicalAdministrativeBoundaries(repository) {
-  const snapshot = await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
-  if (!snapshot) return { status: "unavailable", reason: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED" };
-  return prepareNigeriaAdministrativeBoundaries({
-    ...snapshot,
-    expectedCanonicalSnapshotKey: `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`,
+  const expectedCanonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
+  const verifiedSnapshot = await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
+  if (verifiedSnapshot) {
+    return prepareNigeriaAdministrativeBoundaries({
+      ...verifiedSnapshot,
+      expectedCanonicalSnapshotKey,
+    });
+  }
+  const provisionalSnapshot = await repository.findProvisionalNigeriaAdministrativeBoundarySnapshot();
+  if (!provisionalSnapshot) return { status: "unavailable", reason: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED" };
+  return prepareNigeriaProvisionalAdministrativeBoundaries({
+    ...provisionalSnapshot,
+    expectedCanonicalSnapshotKey,
   });
 }
 
@@ -101,6 +112,8 @@ function canonicalAdministrativeContainment(zone, prepared) {
       ? "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL"
       : "SERVICE_ZONE_STATE_BOUNDARY_OUTSIDE_CANONICAL"),
     administrativeLevel: level,
+    trustLevel: prepared.trustLevel ?? "VERIFIED",
+    provisionalScope: prepared.provisionalScope ?? null,
   };
 }
 
@@ -209,6 +222,8 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           geographyActive,
           boundary,
           canonicalAdministrativeContainment: canonicalContainment,
+          canonicalGeographyTrust: canonicalBoundaries?.trustLevel ?? (serviceType === "PARCEL_DELIVERY" ? "UNAVAILABLE" : "NOT_APPLICABLE"),
+          provisionalGeographyScope: canonicalBoundaries?.provisionalScope ?? null,
           canonicalLgaContainment: zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
           parcelAvailabilityEffective: availabilityEffective,
           draftEligible: boundary.status === "VALID",
