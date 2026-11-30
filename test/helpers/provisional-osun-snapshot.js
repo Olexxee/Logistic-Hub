@@ -120,7 +120,7 @@ export async function createProvisionalOsunSnapshot() {
   return { dataset, features, stateMappings, lgaMappings, canonicalStates, expectedCanonicalSnapshotKey: canonicalSnapshotKey };
 }
 
-export function findInteriorPoint(geometry) {
+export function findInteriorPoint(geometry, excludeGeometries = []) {
   const points = positions(geometry);
   const minX = Math.min(...points.map(point => point[0]));
   const maxX = Math.max(...points.map(point => point[0]));
@@ -132,7 +132,8 @@ export function findInteriorPoint(geometry) {
         minX + (maxX - minX) * x / 50,
         minY + (maxY - minY) * y / 50,
       ];
-      if (classifyPointInValidatedServiceZoneBoundary(geometry, point) === "inside") return point;
+      if (classifyPointInValidatedServiceZoneBoundary(geometry, point) === "inside" &&
+          excludeGeometries.every(other => classifyPointInValidatedServiceZoneBoundary(other, point) === "outside")) return point;
     }
   }
   throw new Error("Could not find an interior point in the pinned test geometry.");
