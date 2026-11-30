@@ -105,6 +105,14 @@ Do not equate executor selection with automated dispatch. Readiness, executor se
 - [Technical foundation](docs/technical-foundation.md)
 - [Current implementation status — historical 21 November checkpoint](docs/current-implementation-status.md)
 
+## Geography evidence and service-region readiness
+
+- [Nigeria source-lineage and geometry evidence review](docs/geography/nigeria-source-lineage-evidence-review-2026-11-30.md) — diagnostic comparison, provenance limitations and human-review priorities; no identity approvals.
+- [Nigeria National Geospatial Repository evidence request](docs/geography/nigeria-national-geospatial-repository-evidence-request.md) — draft source-owner request and receipt/validation checklist; not yet sent.
+- [Nigeria boundary human-review package](https://github.com/Olexxee/Logistic-Hub/pull/367) — source geometry and review registers; diagnostic only.
+
+These records do not authorize canonical geography changes, dataset attestation or service-zone activation. Keep GEO-08A, GEO-08B and GEO-09 gates in force.
+
 ## Runtime and deployment
 
 The current Render deployment model is one Web Service:
