@@ -79,8 +79,8 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
       try {
         return await serializable(prismaClient, async tx => {
         const actor = await tx.user.findUnique({ where: { id: actorUserId }, select: { id: true, role: true, status: true } });
-        if (!actor || actor.role !== "ADMIN" || actor.status !== "ACTIVE") {
-          throw forbidden("ADMIN_SCOPE_APPROVER_REQUIRED", "An active platform administrator is required to enable provisional operational geography.");
+        if (!actor || !["ADMIN", "PLATFORM_OWNER"].includes(actor.role) || actor.status !== "ACTIVE") {
+          throw forbidden("ADMIN_SCOPE_APPROVER_REQUIRED", "An active ADMIN or PLATFORM_OWNER is required to enable provisional operational geography.");
         }
         const dataset = await tx.administrativeBoundaryDataset.findUnique({
           where: { sourceKey_sourceVersion: { sourceKey: SOURCE_KEY, sourceVersion: NIGERIA_PROVISIONAL_SOURCE_VERSION } },
