@@ -7,6 +7,7 @@ import {
   NIGERIA_PROVISIONAL_SOURCE_VERSION,
 } from "./nigeria-administrative-coordinate-resolution.js";
 import { nigeriaCanonicalGeographySnapshotDigest } from "./nigeria-boundary-attestation.js";
+import { verifyNigeriaCanonicalSnapshotContract } from "./nigeria-canonical-snapshot-contract.js";
 import { validateServiceZoneBoundary } from "./geojson-boundary.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
@@ -288,6 +289,236 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
       } catch (error) {
         if (error?.code === "P2021" || error?.code === "P2022") {
           throw conflict("PROVISIONAL_SCOPE_SCHEMA_MIGRATION_REQUIRED", "Apply the provisional operational-scope database migration before enabling the Osun scope.");
+        }
+        throw error;
+      }
+    },
+
+    async enableReviewed({ actorUserId, stateCode, reason }) {
+      if (stateCode !== "NG-OS") {
+        throw badRequest("REVIEWED_STATE_NOT_ENABLED", "Reviewed operational geography is restricted to Osun (NG-OS) during this rollout.");
+      }
+      const crosswalk = await loadProvisionalCrosswalk();
+      try {
+        return await serializable(prismaClient, async tx => {
+          const actor = await tx.user.findUnique({
+            where: { id: actorUserId },
+            select: { id: true, role: true, status: true },
+          });
+          if (!actor || !["ADMIN", "PLATFORM_OWNER"].includes(actor.role) || actor.status !== "ACTIVE") {
+            throw forbidden("ADMIN_SCOPE_APPROVER_REQUIRED", "An active ADMIN or PLATFORM_OWNER is required to enable reviewed Osun operational geography.");
+          }
+
+          const dataset = await tx.administrativeBoundaryDataset.findUnique({
+            where: { sourceKey_sourceVersion: { sourceKey: SOURCE_KEY, sourceVersion: NIGERIA_PROVISIONAL_SOURCE_VERSION } },
+          });
+          if (!dataset) throw notFound("BOUNDARY_DATASET_NOT_IMPORTED", "The exact pinned GRID3 source release must be imported before enabling a reviewed scope.");
+          const importedSourceVersion = `${dataset.manifest?.files?.states?.sha256 ?? ""}-${dataset.manifest?.files?.lgas?.sha256 ?? ""}`;
+          if (dataset.verificationStatus !== "PENDING" || dataset.verifiedAt || dataset.verificationReportSha256 ||
+              importedSourceVersion !== NIGERIA_PROVISIONAL_SOURCE_VERSION || dataset.license !== "CC BY 4.0" || !dataset.attribution) {
+            throw conflict("REVIEWED_DATASET_NOT_PENDING", "Reviewed Osun scope requires the exact pinned source dataset to remain nationally PENDING and unattested.");
+          }
+
+          const canonicalStates = await tx.state.findMany({
+            where: { country: { code: "NG" } },
+            include: { country: { select: { code: true } }, lgas: true },
+            orderBy: { id: "asc" },
+          });
+          const snapshot = verifyNigeriaCanonicalSnapshotContract({
+            canonicalStates,
+            digestSnapshot: nigeriaCanonicalGeographySnapshotDigest,
+          });
+          const canonicalState = canonicalStates.find(state => state.code === stateCode);
+          if (!canonicalState || canonicalState.country?.code !== "NG") {
+            throw conflict("CANONICAL_OSUN_STATE_NOT_FOUND", "The canonical Osun State record is missing.");
+          }
+
+          const expectedRows = [crosswalk.stateRow, ...crosswalk.lgaRows];
+          const expectedSourceIds = expectedRows.map(row => row.source_feature_id);
+          if (new Set(expectedSourceIds).size !== 31 || expectedRows.length !== 31) {
+            throw conflict("REVIEWED_OSUN_SOURCE_INVENTORY_INVALID", "The pinned source inventory must contain 31 unique Osun feature identities.");
+          }
+          const features = await tx.administrativeBoundaryFeature.findMany({
+            where: { datasetId: dataset.id, sourceFeatureId: { in: expectedSourceIds } },
+            select: {
+              id: true, datasetId: true, level: true, sourceFeatureId: true, sourceName: true,
+              sourceCode: true, parentSourceCode: true, geometry: true, geometrySha256: true, validationStatus: true,
+            },
+          });
+          const featureByKey = new Map(features.map(feature => [`${feature.level}:${feature.sourceFeatureId}`, feature]));
+          if (features.length !== 31 || featureByKey.size !== 31) {
+            throw conflict("REVIEWED_OSUN_SOURCE_INVENTORY_INCOMPLETE", "The current dataset must contain exactly the pinned Osun State and 30 LGA source features.");
+          }
+
+          const stateFeature = featureByKey.get(`STATE:${crosswalk.stateRow.source_feature_id}`);
+          if (!stateFeature || stateFeature.sourceName !== crosswalk.stateRow.source_name ||
+              stateFeature.sourceCode !== crosswalk.stateRow.source_code || stateFeature.validationStatus !== "STRUCTURE_VALIDATED" ||
+              !validateServiceZoneBoundary(stateFeature.geometry).valid ||
+              sha256(stableStringify(stateFeature.geometry)) !== stateFeature.geometrySha256) {
+            throw conflict("REVIEWED_OSUN_STATE_FEATURE_INVALID", "The Osun State source identity, geometry, or geometry hash is invalid.");
+          }
+
+          const stateMapping = await tx.administrativeBoundaryStateMapping.findUnique({
+            where: { datasetId_featureId: { datasetId: dataset.id, featureId: stateFeature.id } },
+          });
+          const validReviewedMapping = mapping => {
+            const decision = mapping?.evidence?.decision;
+            const review = decision?.decision;
+            return mapping?.reviewStatus === "APPROVED" &&
+              mapping.canonicalSnapshotKey === snapshot.key &&
+              mapping.evidence?.canonicalSnapshot?.key === snapshot.key &&
+              mapping.evidence?.canonicalSnapshot?.digest === snapshot.digest &&
+              Boolean(mapping.mappingMethod?.trim()) &&
+              Boolean(mapping.reviewedByUserId) &&
+              mapping.reviewedAt instanceof Date &&
+              Boolean(decision?.rationale || review?.rationale) &&
+              Boolean(review?.reviewerUserId) &&
+              review.reviewerUserId === mapping.reviewedByUserId &&
+              Boolean(review?.reviewedAt) &&
+              new Date(review.reviewedAt).toISOString() === mapping.reviewedAt.toISOString() &&
+              Array.isArray(decision?.evidence) && decision.evidence.length > 0;
+          };
+          if (!stateMapping || stateMapping.stateId !== canonicalState.id || !validReviewedMapping(stateMapping)) {
+            throw conflict("REVIEWED_OSUN_STATE_MAPPING_INVALID", "Osun requires one approved State mapping with matching snapshot evidence, rationale, reviewer identity, and review timestamp.");
+          }
+
+          const canonicalLgaByCode = new Map(canonicalState.lgas.map(lga => [lga.code, lga]));
+          if (canonicalLgaByCode.size !== 30) {
+            throw conflict("REVIEWED_OSUN_CANONICAL_LGA_INVENTORY_INVALID", "The canonical Osun State must contain exactly 30 LGAs.");
+          }
+          const lgaMappings = await tx.administrativeBoundaryLgaMapping.findMany({
+            where: { datasetId: dataset.id, stateId: canonicalState.id },
+          });
+          if (lgaMappings.length !== 30) {
+            throw conflict("REVIEWED_OSUN_LGA_MAPPING_COUNT_INVALID", "Reviewed Osun scope requires exactly 30 LGA mappings under the approved Osun State.");
+          }
+          const mappingByFeatureId = new Map(lgaMappings.map(mapping => [mapping.featureId, mapping]));
+          const mappedFeatureIds = new Set();
+          const mappedCanonicalIds = new Set();
+          const reviewerIds = new Set([stateMapping.reviewedByUserId]);
+          const reviewedLgaPairs = [];
+
+          for (const row of crosswalk.lgaRows) {
+            const feature = featureByKey.get(`LGA:${row.source_feature_id}`);
+            const canonicalLga = canonicalLgaByCode.get(row.canonical_code);
+            const mapping = feature ? mappingByFeatureId.get(feature.id) : null;
+            if (!feature || !canonicalLga || !mapping ||
+                feature.sourceName !== row.source_name || feature.sourceCode !== row.source_code ||
+                feature.parentSourceCode !== crosswalk.stateRow.source_code ||
+                feature.validationStatus !== "STRUCTURE_VALIDATED" ||
+                !validateServiceZoneBoundary(feature.geometry).valid ||
+                sha256(stableStringify(feature.geometry)) !== feature.geometrySha256) {
+              throw conflict("REVIEWED_OSUN_LGA_SOURCE_INVALID", `The source or canonical feature for ${row.source_name} is missing or inconsistent.`);
+            }
+            if (mapping.lgaId !== canonicalLga.id || mapping.stateId !== canonicalState.id ||
+                !validReviewedMapping(mapping)) {
+              throw conflict("REVIEWED_OSUN_LGA_MAPPING_INVALID", `The approved mapping for ${row.source_name} does not match its canonical target, snapshot, reviewer, or evidence.`);
+            }
+            if (mappedFeatureIds.has(feature.id) || mappedCanonicalIds.has(canonicalLga.id)) {
+              throw conflict("REVIEWED_OSUN_MAPPING_DUPLICATE", "Reviewed Osun source identities and canonical LGA targets must be unique.");
+            }
+            mappedFeatureIds.add(feature.id);
+            mappedCanonicalIds.add(canonicalLga.id);
+            reviewerIds.add(mapping.reviewedByUserId);
+            reviewedLgaPairs.push({ feature, canonicalLga, mapping });
+          }
+          if (reviewedLgaPairs.length !== 30 || mappedFeatureIds.size !== 30 || mappedCanonicalIds.size !== 30) {
+            throw conflict("REVIEWED_OSUN_MAPPING_INCOMPLETE", "All 30 Osun LGA mappings must be uniquely approved.");
+          }
+          const reviewers = await tx.user.findMany({
+            where: { id: { in: [...reviewerIds] } },
+            select: { id: true },
+          });
+          if (new Set(reviewers.map(reviewer => reviewer.id)).size !== reviewerIds.size) {
+            throw conflict("REVIEWED_MAPPING_REVIEWER_NOT_FOUND", "One or more recorded mapping reviewers no longer resolve to a user identity.");
+          }
+
+          const existingScope = await tx.administrativeBoundaryOperationalScope.findUnique({
+            where: { datasetId_stateId: { datasetId: dataset.id, stateId: canonicalState.id } },
+          });
+          const scopeMatches = existingScope &&
+            existingScope.crosswalkSha256 === crosswalk.digest &&
+            existingScope.canonicalSnapshotDigest === snapshot.digest &&
+            existingScope.expectedLgaCount === 30;
+          if (existingScope && !scopeMatches) {
+            throw conflict("REVIEWED_SCOPE_EVIDENCE_CONFLICT", "An existing Osun scope record conflicts with the reviewed mappings. Controlled remediation is required.");
+          }
+          if (existingScope?.status === "ENABLED") {
+            return {
+              id: existingScope.id, stateCode, stateName: canonicalState.name,
+              status: existingScope.status, crosswalkSha256: existingScope.crosswalkSha256,
+              canonicalSnapshotKey: snapshot.key, canonicalSnapshotDigest: snapshot.digest,
+              expectedLgaCount: 30, reviewedMappingsPreserved: true,
+              nationalDatasetVerificationStatus: "PENDING", serviceZonesModified: false, idempotent: true,
+            };
+          }
+
+          const scopeData = {
+            status: "ENABLED",
+            crosswalkSha256: crosswalk.digest,
+            canonicalSnapshotDigest: snapshot.digest,
+            expectedLgaCount: 30,
+            reason,
+            enabledByUserId: actor.id,
+            enabledAt: new Date(),
+            disabledAt: null,
+          };
+          const scope = existingScope
+            ? await tx.administrativeBoundaryOperationalScope.update({
+              where: { id: existingScope.id },
+              data: scopeData,
+            })
+            : await tx.administrativeBoundaryOperationalScope.create({
+              data: {
+                datasetId: dataset.id,
+                stateId: canonicalState.id,
+                ...scopeData,
+              },
+            });
+
+          await writeOperationalAuditEvent(tx, {
+            actorUserId: actor.id,
+            entityType: "ADMIN_BOUNDARY_OPERATIONAL_SCOPE",
+            entityId: scope.id,
+            action: "NIGERIA_REVIEWED_OSUN_OPERATIONAL_SCOPE_ENABLED",
+            reason,
+            before: existingScope ? { status: existingScope.status, crosswalkSha256: existingScope.crosswalkSha256, canonicalSnapshotDigest: existingScope.canonicalSnapshotDigest } : null,
+            after: {
+              status: scope.status, stateId: scope.stateId, crosswalkSha256: scope.crosswalkSha256,
+              canonicalSnapshotKey: snapshot.key, canonicalSnapshotDigest: snapshot.digest, expectedLgaCount: 30,
+            },
+            metadata: {
+              datasetId: dataset.id,
+              sourceVersion: dataset.sourceVersion,
+              stateCode,
+              stateName: canonicalState.name,
+              reviewedStateMappingId: stateMapping.id,
+              reviewedLgaMappingCount: reviewedLgaPairs.length,
+              reviewerUserIds: [...reviewerIds],
+              mappingRowsRemainApprovedAndUnchanged: true,
+              nationwideDatasetVerificationRemainsPending: true,
+              otherStatesEnabled: false,
+              serviceZonesModified: false,
+              availabilityModified: false,
+              tariffsModified: false,
+            },
+          });
+
+          return {
+            id: scope.id, stateCode, stateName: canonicalState.name,
+            status: scope.status, datasetId: dataset.id, sourceVersion: dataset.sourceVersion,
+            crosswalkSha256: scope.crosswalkSha256,
+            canonicalSnapshotKey: snapshot.key, canonicalSnapshotDigest: snapshot.digest,
+            expectedLgaCount: scope.expectedLgaCount,
+            reviewedMappingsPreserved: true,
+            nationalDatasetVerificationStatus: "PENDING",
+            serviceZonesModified: false, availabilityModified: false, tariffsModified: false,
+            idempotent: false,
+          };
+        });
+      } catch (error) {
+        if (error?.code === "P2021" || error?.code === "P2022") {
+          throw conflict("REVIEWED_SCOPE_SCHEMA_MIGRATION_REQUIRED", "Apply the administrative-boundary operational-scope migration before enabling reviewed Osun scope.");
         }
         throw error;
       }
