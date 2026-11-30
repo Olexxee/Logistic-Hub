@@ -4,8 +4,15 @@ const R = 6378137;
 const X = R * Math.cos(Math.PI / 6);
 const Y = R / Math.cos(Math.PI / 6);
 const KM2 = 1_000_000;
-const normalize = value => String(value ?? "").normalize("NFKC").trim().toLocaleLowerCase("en")
+const normalizeRaw = value => String(value ?? "").normalize("NFKC").trim().toLocaleLowerCase("en")
   .replace(/[’‘\x60´]/g, "'").replace(/[‐-‒–—]/g, "-").replace(/\s+/g, " ");
+const normalize = value => {
+  const key = normalizeRaw(value);
+  if (key === "fct" || key === "federal capital territory") return "federal capital territory";
+  if (key === "akwa lbom") return "akwa ibom";
+  if (key === "nassarawa") return "nasarawa";
+  return key;
+};
 const project = ([lon, lat]) => {
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
     throw new Error("Invalid WGS84 coordinate in LGA overlay.");
