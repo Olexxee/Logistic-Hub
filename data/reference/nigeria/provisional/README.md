@@ -1,7 +1,8 @@
 # Provisional Nigeria canonical crosswalk
 
 **Snapshot:** 30 November 2026  
-**Status:** PROVISIONAL — NOT APPROVED FOR OPERATIONAL USE
+**National status:** PROVISIONAL — NOT APPROVED FOR NATIONWIDE OPERATIONAL USE  
+**Scoped exception:** Osun State only, under `OSUN_PROVISIONAL_SCOPE_V1`
 
 ## Files
 
@@ -41,4 +42,4 @@ The builder verifies the adjudication register SHA-256 against `manifest-v2.json
 
 ## Safety boundary
 
-Every row is `PENDING`, `approval_eligible=false`, and `operational_use_allowed=false`. This is a working identity map, not a human approval, canonical database mutation, dataset attestation, legal boundary certification, or service-zone activation. The production resolver continues to require approved mappings and a verified dataset. OSGOF's eventual response can be reconciled as a new version without losing this baseline.
+Every row remains `PENDING`, `approval_eligible=false`, and `operational_use_allowed=false`. The national dataset remains `PENDING`; this phase does not mark GRID3 `VERIFIED`, approve national mappings, mutate canonical geography, or certify legal boundaries.\n\nA separate, explicit code policy permits the pinned crosswalk and pinned GRID3 geometry to support parcel administrative resolution and parcel service-zone containment checks **only for Osun State**. The runtime verifies the exact source version, crosswalk SHA-256, database manifest, all 31 Osun source features, each stored geometry SHA-256, the one-to-one 30-LGA canonical code mapping, and canonical parent-State relationships. The policy does not enable any other State. Six reciprocal different-name leads and seven low-IoU exact-name cases remain unresolved and are exposed as risk metadata; four Osun rows use curated research leads. Their provisional targets are accepted for this limited rollout, not represented as independently verified identities.\n\nThis scoped policy does not activate a service zone, create availability, configure pricing, add dispatch coverage, or enable cross-State routes. Each zone must still pass the existing boundary, containment, overlap, active-State, availability, and service-specific readiness checks. OSGOF's eventual response must be reconciled as a new crosswalk version and may revoke or change this scope.
