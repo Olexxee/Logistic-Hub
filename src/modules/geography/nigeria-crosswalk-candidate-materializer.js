@@ -161,7 +161,6 @@ function makePairedEntry({ level, grid3, ocha, canonicalCandidate, overlap, refe
   const spatialAssessment = !hasSpatialMetric
     ? {
         status: "NOT_ASSESSED",
-        overlapRatio: null,
         metric: null,
         findingReference: reference,
         rationale: "The current pinned overlay audit does not provide a State polygon IoU. State identity remains a pending name-based candidate and requires separate human evidence and spatial assessment.",
