@@ -6,7 +6,7 @@ Make Admin service coverage activation, public service discovery, coordinate res
 
 ## Domain contract
 
-A parcel booking is serviceable only when both coordinates independently resolve to active Nigerian service zones whose parent geography is active, whose boundaries are valid, and whose `PARCEL_DELIVERY` availability is effective at the evaluation time.
+A parcel booking is serviceable only when both coordinates independently resolve to active Nigerian service zones whose parent geography is active, whose boundaries are valid, and whose `PARCEL_DELIVERY` availability is effective at the evaluation time. Coordinate resolution uses a verified nationwide administrative snapshot or an explicitly enabled, hash-pinned provisional State scope. The current provisional allowlist is Osun (`NG-OS`) only.
 
 A service zone may support multiple service types. Availability is evaluated independently by service type. Enabling parcel delivery must not enable rides or another service.
 
@@ -31,6 +31,7 @@ Zone activation is distinct from corridor activation. A zone may be active and g
 
 - Added shared service-availability helpers for the half-open effective-window rule and Prisma filter.
 - Reused the shared window rule in Admin activation/readiness, public service discovery, parcel coordinate resolution, parcel location assessment and directed route availability.
+- Added a pinned provisional administrative crosswalk and an explicit Osun-only operational scope. Pending mappings remain pending; provisional acceptance is represented by a separate audited scope record and is never treated as nationwide verification.
 - Extracted the existing permitted nested parcel-zone overlap rule into the shared coordinate-resolution module.
 - Reused that overlap rule in Admin zone activation and directed route-availability activation.
 - Added tests for exact expiry boundaries, public discovery query semantics, permitted LGA fallback corridors, and rejection of same-level overlapping zones.

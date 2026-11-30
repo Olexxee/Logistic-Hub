@@ -7,6 +7,7 @@ import {
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { ConflictError } from "../../shared/http/app-error.js";
 import { activeServiceAvailabilityWhere } from "./service-availability.js";
+import { loadOperationalNigeriaAdministrativeBoundarySnapshot } from "./nigeria-administrative-snapshot.repository.js";
 
 const activeParcelAvailability = now => activeServiceAvailabilityWhere(now, "PARCEL_DELIVERY");
 
@@ -34,47 +35,15 @@ export async function assertParcelServiceableZoneIds(tx, zoneIds, now = new Date
 }
 
 async function loadVerifiedAdministrativeSnapshot(tx) {
-  const dataset = await tx.administrativeBoundaryDataset.findFirst({
-    where: {
-      sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
-      verificationStatus: "VERIFIED",
-      verifiedAt: { not: null },
-      verificationReportSha256: { not: null },
-    },
-    orderBy: [{ verifiedAt: "desc" }, { createdAt: "desc" }],
-  });
-  if (!dataset) return null;
-  const [features, stateMappings, lgaMappings, canonicalStates] = await Promise.all([
-    tx.administrativeBoundaryFeature.findMany({
-      where: { datasetId: dataset.id },
-      select: { id: true, datasetId: true, level: true, sourceFeatureId: true, sourceCode: true, parentSourceCode: true, geometry: true },
-    }),
-    tx.administrativeBoundaryStateMapping.findMany({
-      where: { datasetId: dataset.id },
-      select: { id: true, datasetId: true, featureId: true, stateId: true, reviewStatus: true, canonicalSnapshotKey: true },
-    }),
-    tx.administrativeBoundaryLgaMapping.findMany({
-      where: { datasetId: dataset.id },
-      select: { id: true, datasetId: true, featureId: true, stateId: true, lgaId: true, reviewStatus: true, canonicalSnapshotKey: true },
-    }),
-    tx.state.findMany({
-      where: { country: { code: "NG" } },
-      select: {
-        id: true, countryId: true, code: true, name: true, isActive: true,
-        country: { select: { code: true } },
-        lgas: { select: { id: true, stateId: true, code: true, name: true } },
-      },
-      orderBy: { id: "asc" },
-    }),
-  ]);
-  return { dataset, features, stateMappings, lgaMappings, canonicalStates };
+  return loadOperationalNigeriaAdministrativeBoundarySnapshot(tx);
+
 }
 
 function requireAdministrativePoint(prepared, coordinates, label) {
   const result = resolveNigeriaAdministrativePoint(prepared, coordinates);
   if (result.status !== "resolved") {
     throw new ConflictError(
-      "The " + label + " coordinates could not be resolved to one verified Nigerian State and LGA.",
+      "The " + label + " coordinates could not be resolved to one operational Nigerian State and LGA.",
       result.reason ?? "ADMIN_BOUNDARY_POINT_UNRESOLVED",
     );
   }
@@ -99,7 +68,7 @@ function assertZoneAdministrativeConsistency(zone, resolved, prepared, label) {
     if (!canonicalLga || canonicalLga.stateId !== zone.state.id
       || !serviceZoneBoundaryContainsValidated(canonicalLga.geometry, zone.boundaryGeoJson)) {
       throw new ConflictError(
-        "The " + label + " parcel service-zone boundary is not fully contained by its verified canonical LGA boundary.",
+        "The " + label + " parcel service-zone boundary is not fully contained by its operational canonical LGA boundary.",
         "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH",
       );
     }
@@ -160,7 +129,7 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
   const snapshot = await loadVerifiedAdministrativeSnapshot(tx);
   if (!snapshot) {
     throw new ConflictError(
-      "Administrative boundary verification is not complete. Parcel quote validation is temporarily unavailable.",
+      "Neither a verified administrative dataset nor an enabled provisional State scope is available. Parcel quote validation is temporarily unavailable.",
       "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
     );
   }
@@ -171,7 +140,7 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
   });
   if (administrative.status !== "ready") {
     throw new ConflictError(
-      "The verified administrative boundary dataset is not usable for parcel quote validation.",
+      "The operational administrative boundary snapshot is not usable for parcel quote validation.",
       administrative.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
     );
   }
@@ -184,5 +153,22 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
   return {
     pickupServiceZoneId: pickupZone.id,
     destinationServiceZoneId: destinationZone.id,
+    administrativeLocationResolution: {
+      datasetId: snapshot.dataset.id,
+      sourceVersion: snapshot.dataset.sourceVersion,
+      canonicalSnapshotKey,
+      canonicalSnapshotDigest: administrative.canonicalSnapshotDigest ?? null,
+      operationalMode: administrative.operationalMode ?? "VERIFIED",
+      crosswalkSha256: administrative.provisionalScopes?.[0]?.crosswalkSha256 ?? null,
+      provisionalScopeIds: administrative.provisionalScopes?.map(scope => scope.id) ?? [],
+      pickup: {
+        stateId: pickupAdministrative.stateId, lgaId: pickupAdministrative.lgaId,
+        stateFeatureId: pickupAdministrative.stateFeatureId, lgaFeatureId: pickupAdministrative.lgaFeatureId,
+      },
+      destination: {
+        stateId: destinationAdministrative.stateId, lgaId: destinationAdministrative.lgaId,
+        stateFeatureId: destinationAdministrative.stateFeatureId, lgaFeatureId: destinationAdministrative.lgaFeatureId,
+      },
+    },
   };
 }

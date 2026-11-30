@@ -101,6 +101,7 @@ function canonicalAdministrativeContainment(zone, prepared) {
       ? "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL"
       : "SERVICE_ZONE_STATE_BOUNDARY_OUTSIDE_CANONICAL"),
     administrativeLevel: level,
+    operationalMode: prepared.operationalMode ?? "VERIFIED",
   };
 }
 
@@ -130,7 +131,7 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     const canonical = canonicalAdministrativeContainment(zone, canonicalBoundaries);
     if (!canonical.valid) {
       throw conflict(canonical.reason, canonical.status === "UNAVAILABLE"
-        ? "Verified canonical administrative boundaries are required before activating a parcel service zone."
+        ? "A verified administrative dataset or an explicitly enabled provisional State scope is required before activating a parcel service zone."
         : `The entire parcel service-zone boundary must lie inside its mapped canonical ${canonical.administrativeLevel ?? (zone.lgaId ? "LGA" : "State")} boundary.`);
     }
   }
@@ -170,7 +171,13 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     pricingConfiguredAtZoneLevel: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.some(rule => rule.serviceZoneId === zone.id),
     corridorTariffRequiredForActivation: false,
     overlappingZoneIds: [],
-    ...(serviceType === "PARCEL_DELIVERY" && zone.lgaId ? { canonicalLgaContainment: "VALID", overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE" } : {}),
+    ...(serviceType === "PARCEL_DELIVERY" ? {
+      canonicalGeographyMode: canonicalBoundaries.operationalMode ?? "VERIFIED",
+      provisionalOperationalScope: canonicalBoundaries.operationalMode === "PROVISIONAL_SCOPED"
+        ? canonicalBoundaries.provisionalScopes?.find(scope => scope.stateId === zone.stateId) ?? null
+        : null,
+      ...(zone.lgaId ? { canonicalLgaContainment: "VALID", overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE" } : {}),
+    } : {}),
   };
 }
 
@@ -209,6 +216,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           geographyActive,
           boundary,
           canonicalAdministrativeContainment: canonicalContainment,
+          canonicalGeographyMode: canonicalContainment.operationalMode ?? null,
           canonicalLgaContainment: zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
           parcelAvailabilityEffective: availabilityEffective,
           draftEligible: boundary.status === "VALID",
@@ -357,6 +365,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
       }
       return {
         serviceType, assessedAt: now,
+        canonicalGeographyMode: canonicalBoundaries?.operationalMode ?? null,
         summary: {
           totalZones: assessed.length,
           bookingReadyZones: assessed.filter(zone => zone.bookingReady).length,

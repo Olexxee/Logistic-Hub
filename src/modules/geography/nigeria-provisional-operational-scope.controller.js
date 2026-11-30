@@ -1,0 +1,27 @@
+import { createNigeriaProvisionalOperationalScopeService } from "./nigeria-provisional-operational-scope.service.js";
+import { nigeriaProvisionalOperationalScopeSchema } from "./nigeria-provisional-operational-scope.validator.js";
+
+export function createNigeriaProvisionalOperationalScopeController({ prismaClient }) {
+  const service = createNigeriaProvisionalOperationalScopeService({ prismaClient });
+  return {
+    enable: async (req, res, next) => {
+      const parsed = nigeriaProvisionalOperationalScopeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "One or more fields are invalid.",
+            details: parsed.error.issues.map(issue => ({ path: issue.path.join("."), message: issue.message })),
+          },
+        });
+      }
+      try {
+        const data = await service.enable({ actorUserId: req.user.id, ...parsed.data });
+        return res.status(data.idempotent ? 200 : 201).json({ success: true, data });
+      } catch (error) {
+        return next(error);
+      }
+    },
+  };
+}

@@ -556,6 +556,7 @@ model User {
   updatedAt       DateTime   @updatedAt
 
   operationalAuditEvents OperationalAuditEvent[] @relation("OperationalAuditActor")
+  enabledAdministrativeBoundaryOperationalScopes AdministrativeBoundaryOperationalScope[] @relation("AdministrativeBoundaryOperationalScopeEnabler")
   verifiedPartnerBeneficiaryIdentityRevisions PartnerBeneficiaryIdentityRevision[] @relation("PartnerBeneficiaryIdentityVerifier")
   approvedPartnerAgreementRevisions PartnerAgreementRevision[] @relation("PartnerAgreementRevisionApprover")
   createdOperationalTariffs PlatformOperationalTariff[] @relation("OperationalTariffCreator")
@@ -868,6 +869,7 @@ model State {
   lgas    LGA[]
   zones   ServiceZone[]
   administrativeBoundaryStateMappings AdministrativeBoundaryStateMapping[]
+  administrativeBoundaryOperationalScopes AdministrativeBoundaryOperationalScope[]
 
   @@unique([countryId, code])
   @@unique([countryId, name])
@@ -914,12 +916,38 @@ model AdministrativeBoundaryDataset {
   updatedAt                DateTime @updatedAt
 
   features AdministrativeBoundaryFeature[]
+  operationalScopes AdministrativeBoundaryOperationalScope[]
   verifiedBy User? @relation("AdministrativeBoundaryDatasetVerifier", fields: [verifiedByUserId], references: [id], onDelete: Restrict)
 
   @@unique([sourceKey, sourceVersion])
   @@index([sourceKey, retrievedAt])
   @@index([sourceKey, verificationStatus], map: "administrative_boundary_datasets_sourceKey_verificationStatus_i")
   @@map("administrative_boundary_datasets")
+}
+
+model AdministrativeBoundaryOperationalScope {
+  id                       String   @id @default(cuid())
+  datasetId                String
+  stateId                  String
+  status                   String   @default("DISABLED")
+  crosswalkSha256          String
+  canonicalSnapshotDigest  String
+  expectedLgaCount         Int
+  reason                   String
+  enabledByUserId          String
+  enabledAt                DateTime @default(now())
+  disabledAt               DateTime?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  dataset AdministrativeBoundaryDataset @relation(fields: [datasetId], references: [id], onDelete: Restrict, map: "ab_op_scope_dataset_fkey")
+  state   State @relation(fields: [stateId], references: [id], onDelete: Restrict, map: "ab_op_scope_state_fkey")
+  enabledBy User @relation("AdministrativeBoundaryOperationalScopeEnabler", fields: [enabledByUserId], references: [id], onDelete: Restrict, map: "ab_op_scope_enabler_fkey")
+
+  @@unique([datasetId, stateId], map: "ab_op_scope_dataset_state_key")
+  @@index([datasetId, status], map: "ab_op_scope_dataset_status_idx")
+  @@index([stateId, status], map: "ab_op_scope_state_status_idx")
+  @@map("administrative_boundary_operational_scopes")
 }
 
 model AdministrativeBoundaryFeature {

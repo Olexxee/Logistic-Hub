@@ -40,12 +40,12 @@ This is a status summary, not a release certification.
 
 | Evidence area | Current recorded position |
 |---|---|
-| Backend source | The latest main commit observed during this documentation audit is `eb2d7d2c2ba00c0b6b095d4b0821bb826ac25ecb`. |
+| Backend source | The latest merged geography baseline includes PR #369 (`af1e8c71993ab44dbf89c6071fd527caf8cf4696`), which added the 811-row provisional GRID3-to-canonical crosswalk. Subsequent provisional operational-scope implementation is under review in a separate PR. |
 | Production deployment | The 29 November read-only production audit identified deployed commit `c10de7340e6c1c82c5203b7380144d6cdca53ab6`. Do not assume production is running the latest main commit. |
 | Automated tests | The latest user-shared run on 29 November reported 1,350 tests, 1,333 passed, 0 failed and 17 skipped. This README records the supplied result; it is not a fresh execution by this documentation change. |
 | Prisma validation | The recent user-shared validation output reported the Prisma schema valid. |
 | Open pull requests | PRs [#361](https://github.com/Olexxee/Logistic-Hub/pull/361), [#362](https://github.com/Olexxee/Logistic-Hub/pull/362), [#363](https://github.com/Olexxee/Logistic-Hub/pull/363) and [#364](https://github.com/Olexxee/Logistic-Hub/pull/364) were subsequently merged by the repository owner on 30 November. Their diagnostic outputs do not approve mappings or attest boundaries. |
-| Production boundary readiness | The 29 November read-only audit reported the GRID3 boundary dataset as PENDING, all 811 State/LGA identity mappings missing, and no completed dataset attestation. Parcel service-zone activation must remain blocked until the approved evidence and human-review workflow is completed. |
+| Production boundary readiness | The 29 November read-only audit reported the GRID3 boundary dataset as PENDING, all 811 production identity mappings missing, and no completed dataset attestation. A complete provisional crosswalk is now committed. A separate Osun-only provisional operational-scope implementation is in review; it requires the exact pinned source dataset to be imported and an active ADMIN to enable the scope. No production scope or service zone has been enabled by the source changes alone. Other States remain blocked until separately scoped. |
 | Payments and external transfers | Payment initialization remains disabled. Internal payable, earning and reconciliation records do not initiate external transfers. Refund provider submission and external payouts remain separately gated. |
 | End-to-end acceptance | Passing source tests do not establish production data correctness, deployed API compatibility, browser acceptance, staging acceptance or live operational readiness. |
 
@@ -64,8 +64,9 @@ The historical [21 November implementation-status record](docs/current-implement
 - [Controlled boundary attestation](docs/geo-08b-controlled-dataset-attestation.md)
 - [Attested canonical-snapshot freshness](docs/geo-08c-attestation-snapshot-freshness.md)
 - [Operational service-zone activation](docs/geo-09-controlled-operational-zone-activation.md)
+- [Scoped provisional Osun administrative geography](docs/geo-10-scoped-provisional-administrative-geography.md)
 
-Reference geography is not operational coverage. Boundary dataset verification, source-to-canonical identity mapping, human attestation, service-zone geometry, availability, route eligibility and pricing are distinct gates.
+Reference geography is not automatically operational coverage. The nationwide verified path still requires approved mappings and human attestation. A separate, hash-pinned provisional operational scope is being implemented for Osun only; it preserves PENDING identity mappings, does not certify legal boundaries, and does not activate service zones. Service-zone geometry, availability, route eligibility and pricing remain separate gates.
 
 ### Customer booking, pricing and delivery
 - [Sender-to-delivery workflow](docs/sender-to-delivery-workflow-readme.md)

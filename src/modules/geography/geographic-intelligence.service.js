@@ -62,6 +62,7 @@ function resolvePreparedPoint({ prepared, snapshot, coordinates, inputSource, cl
     });
   }
 
+  const provisional = prepared.operationalMode === "PROVISIONAL_SCOPED";
   return {
     status: "RESOLVED",
     point: {
@@ -75,17 +76,23 @@ function resolvePreparedPoint({ prepared, snapshot, coordinates, inputSource, cl
         countryCode: "NG",
         stateId: resolved.stateId,
         lgaId: resolved.lgaId,
-        status: "VERIFIED",
+        status: provisional ? "PROVISIONAL" : "VERIFIED",
       },
       provenance: {
         inputSource,
         datasetId: resolved.datasetId,
         datasetVersion: resolved.sourceVersion ?? null,
-        verificationReportSha256: snapshot.dataset.verificationReportSha256,
+        verificationReportSha256: snapshot.dataset.verificationReportSha256 ?? null,
         canonicalSnapshotKey: resolved.canonicalSnapshotKey,
+        canonicalSnapshotDigest: prepared.canonicalSnapshotDigest ?? null,
+        operationalMode: prepared.operationalMode ?? "VERIFIED",
+        crosswalkSha256: prepared.provisionalScopes?.[0]?.crosswalkSha256 ?? null,
+        provisionalScopeIds: prepared.provisionalScopes?.map(scope => scope.id) ?? [],
         stateFeatureId: resolved.stateFeatureId,
         lgaFeatureId: resolved.lgaFeatureId,
-        resolutionMethod: "VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT",
+        resolutionMethod: provisional
+          ? "PROVISIONAL_SCOPED_ADMINISTRATIVE_POLYGON_CONTAINMENT"
+          : "VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT",
       },
       resolvedAt: clock().toISOString(),
     },
@@ -93,8 +100,8 @@ function resolvePreparedPoint({ prepared, snapshot, coordinates, inputSource, cl
 }
 
 /**
- * Internal application service for resolving WGS84 points to verified
- * canonical Nigerian administrative identities. It deliberately knows
+ * Internal application service for resolving WGS84 points to verified or
+ * explicitly scoped provisional canonical Nigerian administrative identities. It deliberately knows
  * nothing about ServiceZone, hub, partner, route or pricing decisions.
  */
 export function createGeographicIntelligenceService({

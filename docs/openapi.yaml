@@ -6790,6 +6790,42 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /geography/admin/boundary-datasets/nigeria/provisional-operational-scopes:
+    post:
+      tags: [Geography administration]
+      operationId: enableNigeriaProvisionalOperationalScope
+      summary: Enable the pinned provisional Osun geography scope for operational resolution
+      description: Requires an active ADMIN or PLATFORM_OWNER. Validates the pinned GRID3 release, the v1 crosswalk SHA-256, all 31 Osun source features, all 30 canonical LGA targets and the current canonical snapshot. Creates pending identity mappings plus an audited Osun-only operational scope in one Serializable transaction. Does not attest legal boundaries, approve identity mappings, activate service zones, or enable other States.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [stateCode, crosswalkSha256, reason]
+              properties:
+                stateCode: { type: string, const: NG-OS }
+                crosswalkSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                reason: { type: string, minLength: 10, maxLength: 2000 }
+      responses:
+        '200':
+          description: Existing identical Osun provisional scope returned idempotently.
+        '201':
+          description: Osun provisional scope enabled. All identity mappings remain PENDING and service zones are unchanged.
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503':
+          description: The pinned crosswalk files are unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /geography/admin/boundary-datasets/nigeria/attestation-report:
     get:
       tags: [Geography administration]
