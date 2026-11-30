@@ -76,7 +76,8 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
       if (crosswalkSha256 !== crosswalk.digest) {
         throw conflict("PROVISIONAL_CROSSWALK_DIGEST_MISMATCH", "The requested crosswalk digest does not match the pinned Osun provisional crosswalk.");
       }
-      return serializable(prismaClient, async tx => {
+      try {
+        return await serializable(prismaClient, async tx => {
         const actor = await tx.user.findUnique({ where: { id: actorUserId }, select: { id: true, role: true, status: true } });
         if (!actor || actor.role !== "ADMIN" || actor.status !== "ACTIVE") {
           throw forbidden("ADMIN_SCOPE_APPROVER_REQUIRED", "An active platform administrator is required to enable provisional operational geography.");
@@ -280,7 +281,13 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient }
           mappingRowsRemainPending: true,
           datasetAttested: false, serviceZonesModified: false, idempotent: false,
         };
-      });
+        });
+      } catch (error) {
+        if (error?.code === "P2021" || error?.code === "P2022") {
+          throw conflict("PROVISIONAL_SCOPE_SCHEMA_MIGRATION_REQUIRED", "Apply the provisional operational-scope database migration before enabling the Osun scope.");
+        }
+        throw error;
+      }
     },
   };
 }
