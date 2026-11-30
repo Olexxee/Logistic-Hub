@@ -174,7 +174,13 @@ test("quote create, list, reject, and accept endpoints enforce the sender lifecy
     assert.equal(persistedBooking.customerPayableMinor, 1500n);
     const acceptedQuote = await prisma.shipmentQuote.findUnique({ where: { id: latestQuote.id } });
     assert.equal(acceptedQuote.status, "ACCEPTED");
-    assert.equal(acceptedEvent.metadata.quoteId, latestQuote.id);
+    const bookingEvents = await prisma.bookingEvent.findMany({
+      where: { parcelBookingId: booking.id },
+      orderBy: { createdAt: "desc" },
+    });
+    const acceptedEvent = bookingEvents.find((event) => event.metadata?.quoteId === latestQuote.id);
+    assert.ok(acceptedEvent, "quote acceptance event should be persisted");
+    assert.equal(acceptedEvent.metadata.totalCustomerChargeMinor, "1500");
     assert.equal(acceptedEvent.metadata.totalCustomerChargeMinor, "1500");
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
