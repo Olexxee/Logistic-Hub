@@ -188,3 +188,183 @@ test("disabling an absent Osun scope is idempotent and does not create a scope r
   assert.equal(f.writes.datasetUpdate, null);
   assert.equal(f.writes.audit, null);
 });
+
+function makeApprovedMapping({ id, featureId, stateId, lgaId = null, level, reviewerUserId = "reviewer-1", reviewStatus = "APPROVED", digest = NIGERIA_CANONICAL_SNAPSHOT_DIGEST } = {}) {
+  const reviewedAt = new Date("2026-11-30T12:00:00.000Z");
+  const evidence = [
+    {
+      title: "Official administrative identity listing",
+      publisher: "National Statistics Authority",
+      url: "https://example.gov.ng/admin-identities",
+      evidenceType: "OFFICIAL_LIST",
+      supports: ["IDENTITY", "PARENT_STATE"],
+      relevanceRationale: "Confirms the administrative identity and parent State.",
+    },
+    ...(level === "LGA" ? [{
+      title: "Independent State administrative record",
+      publisher: "Osun State Government",
+      url: "https://osun.gov.ng/administrative-records",
+      evidenceType: "ADMINISTRATIVE_REFERENCE",
+      supports: ["IDENTITY", "PARENT_STATE"],
+      relevanceRationale: "Independently corroborates the LGA identity and Osun parentage.",
+    }] : []),
+  ];
+  return {
+    id, datasetId: "dataset-1", featureId, featureLevel: level, stateId, lgaId,
+    canonicalSnapshotKey: NIGERIA_CANONICAL_SNAPSHOT_KEY,
+    reviewStatus, mappingMethod: "EXACT_NAME_AND_HIERARCHY",
+    evidence: {
+      canonicalSnapshot: { key: NIGERIA_CANONICAL_SNAPSHOT_KEY, digest },
+      decision: {
+        level,
+        classification: "EXACT_NAME_AND_HIERARCHY",
+        spatialAssessment: { status: "CONSISTENT", metric: "INTERSECTION_OVER_UNION", overlapRatio: 0.95 },
+        evidence,
+        decision: {
+          status: "APPROVED", reviewerUserId,
+          reviewedAt: reviewedAt.toISOString(),
+          rationale: "Source identity, canonical target, parent hierarchy and independent evidence reviewed.",
+          spatialConflictDisposition: null,
+        },
+      },
+    },
+    reviewedByUserId: reviewerUserId,
+    reviewedAt,
+  };
+}
+
+async function reviewedFixture({ missingLga = false, duplicateTarget = false, staleGeometry = false, staleDigest = false, missingReviewer = false, wrongParent = false, existingScope = null, pendingLga = false } = {}) {
+  const f = await fixture({ existingScope });
+  const stateFeature = f.features[0];
+  const lgaFeatures = f.features.slice(1);
+  if (staleGeometry) lgaFeatures[0].geometrySha256 = "0".repeat(64);
+  const stateMapping = makeApprovedMapping({
+    id: "approved-osun-state-map", featureId: stateFeature.id, stateId: f.state.id,
+    level: "STATE", reviewerUserId: missingReviewer ? null : "reviewer-1",
+    digest: staleDigest ? "0".repeat(64) : NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
+  });
+  const lgaMappings = lgaFeatures.slice(0, missingLga ? 29 : 30).map((feature, index) => makeApprovedMapping({
+    id: `approved-osun-lga-map-${index + 1}`,
+    featureId: feature.id,
+    stateId: wrongParent && index === 0 ? "other-state" : f.state.id,
+    lgaId: duplicateTarget && index === 1 ? f.state.lgas[0].id : f.state.lgas[index].id,
+    level: "LGA",
+    reviewStatus: pendingLga && index === 0 ? "PENDING" : "APPROVED",
+    digest: staleDigest ? "0".repeat(64) : NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
+  }));
+  f.setReviewedMappings(stateMapping, lgaMappings);
+  return { ...f, stateMapping, lgaMappings };
+}
+
+test("reviewed Osun mode consumes 1 approved State and 30 approved LGAs without changing mappings", async () => {
+  const f = await reviewedFixture();
+  const stateEvidenceBefore = JSON.stringify(f.stateMapping.evidence);
+  const lgaEvidenceBefore = f.lgaMappings.map(mapping => JSON.stringify(mapping.evidence));
+  const result = await f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-OS",
+    reason: "Enable Osun reviewed scope after all 31 identity decisions were independently approved.",
+  });
+  assert.equal(result.status, "ENABLED");
+  assert.equal(result.expectedLgaCount, 30);
+  assert.equal(result.reviewedMappingsPreserved, true);
+  assert.equal(result.nationalDatasetVerificationStatus, "PENDING");
+  assert.equal(result.serviceZonesModified, false);
+  assert.equal(result.availabilityModified, false);
+  assert.equal(result.tariffsModified, false);
+  assert.equal(f.writes.stateMappings.length, 0);
+  assert.equal(f.writes.lgaMappings.length, 0);
+  assert.equal(f.writes.datasetUpdate, null);
+  assert.equal(JSON.stringify(f.stateMapping.evidence), stateEvidenceBefore);
+  assert.deepEqual(f.lgaMappings.map(mapping => JSON.stringify(mapping.evidence)), lgaEvidenceBefore);
+  assert.equal(f.writes.scope.status, "ENABLED");
+  assert.equal(f.writes.audit.action, "NIGERIA_REVIEWED_OSUN_OPERATIONAL_SCOPE_ENABLED");
+  assert.equal(f.writes.audit.metadata.mappingRowsRemainApprovedAndUnchanged, true);
+});
+
+test("reviewed Osun mode rejects pending LGA mappings", async () => {
+  const f = await reviewedFixture({ pendingLga: true });
+  await assert.rejects(f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-OS", reason: "Pending mapping must block scope.",
+  }), { code: "REVIEWED_OSUN_LGA_MAPPING_INVALID", statusCode: 409 });
+  assert.equal(f.writes.scope, null);
+});
+
+test("reviewed Osun mode rejects an incomplete 30-LGA mapping set", async () => {
+  const f = await reviewedFixture({ missingLga: true });
+  await assert.rejects(f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-OS", reason: "Missing LGA must block scope.",
+  }), { code: "REVIEWED_OSUN_LGA_MAPPING_COUNT_INVALID", statusCode: 409 });
+});
+
+test("reviewed Osun mode rejects duplicate canonical LGA targets", async () => {
+  const f = await reviewedFixture({ duplicateTarget: true });
+  await assert.rejects(f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-OS", reason: "Duplicate target must block scope.",
+  }), { code: "REVIEWED_OSUN_MAPPING_DUPLICATE", statusCode: 409 });
+});
+
+test("reviewed Osun mode rejects stale source geometry hashes", async () => {
+  const f = await reviewedFixture({ staleGeometry: true });
+  await assert.rejects(f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-OS", reason: "Stale geometry hash must block scope.",
+  }), { code: "REVIEWED_OSUN_LGA_SOURCE_INVALID", statusCode: 409 });
+});
+
+test("reviewed Osun mode rejects a stale canonical snapshot digest", async () => {
+  const f = await reviewedFixture({ staleDigest: true });
+  await assert.rejects(f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-OS", reason: "Stale snapshot must block scope.",
+  }), { code: "REVIEWED_OSUN_STATE_MAPPING_INVALID", statusCode: 409 });
+});
+
+test("reviewed Osun mode rejects missing reviewer identity", async () => {
+  const f = await reviewedFixture({ missingReviewer: true });
+  await assert.rejects(f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-OS", reason: "Missing reviewer must block scope.",
+  }), { code: "REVIEWED_OSUN_STATE_MAPPING_INVALID", statusCode: 409 });
+});
+
+test("reviewed Osun mode rejects an LGA mapped to a different canonical State", async () => {
+  const f = await reviewedFixture({ wrongParent: true });
+  await assert.rejects(f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-OS", reason: "Wrong parent State must block scope.",
+  }), { code: "REVIEWED_OSUN_LGA_MAPPING_INVALID", statusCode: 409 });
+});
+
+test("reviewed Osun mode is idempotent for a matching enabled scope", async () => {
+  const existingScope = {
+    id: "osun-scope", datasetId: "dataset-1", stateId: "osun-state",
+    status: "ENABLED", crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+    canonicalSnapshotDigest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST, expectedLgaCount: 30,
+  };
+  const f = await reviewedFixture({ existingScope });
+  const result = await f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-OS", reason: "Repeat reviewed scope verification safely.",
+  });
+  assert.equal(result.idempotent, true);
+  assert.equal(f.writes.scope, null);
+  assert.equal(f.writes.audit, null);
+  assert.equal(f.writes.stateMappings.length, 0);
+  assert.equal(f.writes.lgaMappings.length, 0);
+});
+
+test("reviewed Osun mode rejects a conflicting existing scope", async () => {
+  const existingScope = {
+    id: "osun-scope", datasetId: "dataset-1", stateId: "osun-state",
+    status: "DISABLED", crosswalkSha256: "0".repeat(64),
+    canonicalSnapshotDigest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST, expectedLgaCount: 30,
+  };
+  const f = await reviewedFixture({ existingScope });
+  await assert.rejects(f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-OS", reason: "Conflicting scope requires remediation.",
+  }), { code: "REVIEWED_SCOPE_EVIDENCE_CONFLICT", statusCode: 409 });
+  assert.equal(f.writes.scope, null);
+});
+
+test("reviewed Osun mode cannot be used for another State", async () => {
+  const f = await reviewedFixture();
+  await assert.rejects(f.service.enableReviewed({
+    actorUserId: "admin-1", stateCode: "NG-LA", reason: "No other State may be enabled.",
+  }), { code: "REVIEWED_STATE_NOT_ENABLED", statusCode: 400 });
+  assert.equal(f.writes.scope, null);
+});
