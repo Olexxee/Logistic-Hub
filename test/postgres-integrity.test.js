@@ -995,7 +995,7 @@ test("PostgreSQL allows only one concurrent integration quote acceptance", { ski
         originServiceZoneId: originZone.id,
         destinationServiceZoneId: destinationZone.id,
         serviceType: "PARCEL_DELIVERY",
-        parcelCategory: "box",
+        parcelCategory: "electronics",
         minWeightGrams: 1,
         maxWeightGrams: 10000,
         transportChargeMinor: 2500n,
@@ -1030,7 +1030,7 @@ test("PostgreSQL allows only one concurrent integration quote acceptance", { ski
         recipientPhone: "+2348000000000",
         packages: [{
           externalPackageRef: `package-${tag}`,
-          packageCategory: "box",
+          packageCategory: "electronics",
           weightGrams: 1000,
         }],
         expiresInMinutes: 60,
