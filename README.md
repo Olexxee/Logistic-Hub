@@ -44,7 +44,7 @@ This is a status summary, not a release certification.
 | Production deployment | The 29 November read-only production audit identified deployed commit `c10de7340e6c1c82c5203b7380144d6cdca53ab6`. Do not assume production is running the latest main commit. |
 | Automated tests | The latest user-shared run on 29 November reported 1,350 tests, 1,333 passed, 0 failed and 17 skipped. This README records the supplied result; it is not a fresh execution by this documentation change. |
 | Prisma validation | The recent user-shared validation output reported the Prisma schema valid. |
-| Open pull requests | PR [#361](https://github.com/Olexxee/Logistic-Hub/pull/361) was open at the time of this audit. Its changes are not part of main unless subsequently merged. |
+| Open pull requests | PRs [#361](https://github.com/Olexxee/Logistic-Hub/pull/361), [#362](https://github.com/Olexxee/Logistic-Hub/pull/362), [#363](https://github.com/Olexxee/Logistic-Hub/pull/363) and [#364](https://github.com/Olexxee/Logistic-Hub/pull/364) were subsequently merged by the repository owner on 30 November. Their diagnostic outputs do not approve mappings or attest boundaries. |
 | Production boundary readiness | The 29 November read-only audit reported the GRID3 boundary dataset as PENDING, all 811 State/LGA identity mappings missing, and no completed dataset attestation. Parcel service-zone activation must remain blocked until the approved evidence and human-review workflow is completed. |
 | Payments and external transfers | Payment initialization remains disabled. Internal payable, earning and reconciliation records do not initiate external transfers. Refund provider submission and external payouts remain separately gated. |
 | End-to-end acceptance | Passing source tests do not establish production data correctness, deployed API compatibility, browser acceptance, staging acceptance or live operational readiness. |
@@ -57,6 +57,7 @@ The historical [21 November implementation-status record](docs/current-implement
 - [GEO readiness and route-pricing audit](docs/geo-readiness-and-route-pricing-audit.md)
 - [Nigeria reference geography](docs/nigeria-geography-reference-data.md)
 - [Administrative boundary reference roadmap](docs/sb-02-administrative-boundary-reference-roadmap.md)
+- [Nigeria LGA geometry human-review protocol](docs/geography/nigeria-lga-human-review-protocol-2026-11-30.md)
 - [Controlled identity mapping](docs/geo-08a-controlled-administrative-identity-mapping.md)
 - [Controlled boundary attestation](docs/geo-08b-controlled-dataset-attestation.md)
 - [Attested canonical-snapshot freshness](docs/geo-08c-attestation-snapshot-freshness.md)
