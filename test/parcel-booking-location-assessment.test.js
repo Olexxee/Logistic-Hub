@@ -76,8 +76,8 @@ test("parcel booking assessment accepts only the scoped provisional Osun endpoin
   const administrativeSnapshot = await createProvisionalOsunSnapshot();
   const ifeFeature = administrativeSnapshot.features.find(row => row.id === "ife-source");
   const osogboFeature = administrativeSnapshot.features.find(row => row.id === "osogbo-source");
-  const ifePoint = findInteriorPoint(ifeFeature.geometry);
-  const osogboPoint = findInteriorPoint(osogboFeature.geometry);
+  const ifePoint = findInteriorPoint(ifeFeature.geometry, [osogboFeature.geometry]);
+  const osogboPoint = findInteriorPoint(osogboFeature.geometry, [ifeFeature.geometry]);
   const zone = (id, state, lga, geometry) => ({
     id, state: { id: state.id, isActive: true, country: { code: "NG", isActive: true } },
     lga: { id: lga.id, code: lga.code, name: lga.name },
