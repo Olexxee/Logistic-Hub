@@ -1,0 +1,69 @@
+{
+  "artifact": "NIGERIA_ADMIN_BOUNDARY_CANDIDATE_ADJUDICATION_REGISTER",
+  "version": 2,
+  "generated_date": "2026-11-30",
+  "status": "CANDIDATE_ONLY_PENDING_HUMAN_ADJUDICATION",
+  "row_count": 2322,
+  "source_feature_counts": {
+    "OCHA": 774,
+    "GRID3": 774,
+    "OSGOF_REFERENCE": 774
+  },
+  "candidate_classification_counts": {
+    "OCHA::REFERENCE_ONLY_NOT_CANONICAL_APPROVAL": 774,
+    "GRID3::NAME_MATCH_GEOMETRY_REVIEW": 608,
+    "GRID3::RECIPROCAL_BEST_OVERLAP_CONFLICT_REQUIRES_ADJUDICATION": 73,
+    "GRID3::NAME_MATCH_HIGH_OVERLAP_STILL_UNATTESTED": 93,
+    "OSGOF_REFERENCE::REFERENCE_NAME_MATCH_GEOMETRY_REVIEW": 350,
+    "OSGOF_REFERENCE::REFERENCE_NAME_MATCH_HIGH_OVERLAP_LINEAGE_UNVERIFIED": 364,
+    "OSGOF_REFERENCE::REFERENCE_SPATIAL_CANDIDATE_LINEAGE_UNVERIFIED": 16,
+    "OSGOF_REFERENCE::REFERENCE_STATE_ALIAS_NAME_MATCH_LINEAGE_UNVERIFIED": 42,
+    "OSGOF_REFERENCE::REFERENCE_STATE_ALIAS_SPATIAL_CANDIDATE_LINEAGE_UNVERIFIED": 2
+  },
+  "priority_counts": {
+    "P2_MODERATE_IOU_EXACT_NAME": 573,
+    "P1_LOW_IOU_EXACT_NAME": 35,
+    "P0_RECIPROCAL_DIFFERENT_NAME_LEAD": 73,
+    "P3_HIGH_IOU_EXACT_NAME": 93,
+    "P2_NAME_AND_GEOMETRY_REVIEW": 350,
+    "P1_LINEAGE_AND_IDENTITY_REVIEW": 364,
+    "P0_SPATIAL_ONLY": 16,
+    "P2_STATE_ALIAS_NAME_AND_GEOMETRY_REVIEW": 42,
+    "P1_STATE_ALIAS_SPATIAL_REVIEW": 2
+  },
+  "osgof_state_alias_recheck": {
+    "features": 44,
+    "matched_to_positive_area_candidate": 44,
+    "no_positive_area_candidate": 0,
+    "state_aliases": {
+      "Akwa lbom": "Akwa Ibom",
+      "Nassarawa": "Nasarawa"
+    },
+    "all_44_features_have_candidate": true,
+    "normalized_name_candidates_after_state_alias": 42,
+    "spatial_only_after_state_alias": 2,
+    "identity_approval": false
+  },
+  "controls": {
+    "canonical_geography_changed": false,
+    "mapping_approved": false,
+    "dataset_attested": false,
+    "production_database_touched": false,
+    "service_zones_changed": false
+  },
+  "integrity": {
+    "v1_register_sha256": "489ab7c76e5de1e27bb073c1a544a66a5758be2012829961d08f3401e0019d68",
+    "alias_recheck_sha256": "eeddf68aada059641548aafd58a97b07909a1c1b67bb19809037ef03199587dd",
+    "v2_register_sha256": "9fb0957e38e5940fc8eb5700c3f6fb9028fac8e31921d803cfdfa251d12b2427",
+    "priority_queue_sha256": "5f40ae1e05a29caf725988781032823def6fae31b710389a8b8c36251bed416d",
+    "batch_01_sha256": "28515a147867e93734cda73a4cb69d72a656c417e3d6133e2d5703aaebf2d7c6",
+    "osun_review_sha256": "e58c97e92d823368f5f10bbaa3f5ab1226b8473b9f2062b964ccb4b54faa68fd"
+  },
+  "caveats": [
+    "OCHA remains comparison anchor only, not approved legal authority.",
+    "OSGOF source lineage and independence remain unverified.",
+    "State alias normalization is a candidate discovery rule, not an identity adjudication.",
+    "All candidates require human review; approval_eligible remains false.",
+    "GRID3 reciprocal best-overlap conflicts retain the exact-name alternative and the best-overlap alternative; neither is approved."
+  ]
+}
