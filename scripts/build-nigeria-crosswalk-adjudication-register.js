@@ -10,7 +10,7 @@ const option = name => args.find(value => value.startsWith(`--${name}=`))?.slice
 const grid3Dir = resolve(root, option("grid3-dir") ?? "data/reference/nigeria");
 const ochaDir = resolve(root, option("ocha-dir") ?? "data/reference/nigeria/ocha-cod-ab");
 const candidatePath = resolve(root, option("candidate-draft") ?? "data/reference/nigeria/grid3-crosswalk-candidate-draft.json");
-const spatialAuditPath = resolve(root, option("spatial-audit") ?? "data/reference/nigeria/spatial-audit.json");
+const spatialAuditPath = resolve(root, option("spatial-audit") ?? "data/reference/nigeria/nigeria-lga-spatial-overlay-audit.json");
 const outputPath = resolve(root, option("output") ?? "data/reference/nigeria/nigeria-crosswalk-adjudication-register.json");
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 const parse = (bytes, label) => {
@@ -51,6 +51,14 @@ async function main() {
     },
     ocha: { states: sha256(ochaStateBytes), lgas: sha256(ochaLgaBytes) },
   };
+  if (spatialAudit.reportType === "NIGERIA_GRID3_OCHA_LGA_POLYGON_OVERLAY_AUDIT") {
+    if (sha256NormalizedTextLineEndings(grid3ManifestBytes) !== spatialAudit.provenance?.grid3?.manifestSha256 ||
+        sha256NormalizedTextLineEndings(ochaManifestBytes) !== spatialAudit.provenance?.ocha?.manifestSha256 ||
+        hashes.grid3.lgas !== spatialAudit.provenance?.grid3?.dataSha256 ||
+        hashes.ocha.lgas !== spatialAudit.provenance?.ocha?.dataSha256) {
+      throw new Error("Local source manifests or GeoJSON do not match the pinned spatial-overlay audit provenance.");
+    }
+  }
   for (const level of ["states", "lgas"]) {
     if (hashes.grid3[level] !== grid3Manifest.files?.[level]?.sha256) {
       throw new Error(`GRID3 ${level} artifact does not match its manifest SHA-256.`);

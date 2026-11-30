@@ -17,11 +17,23 @@
   },
   "canonicalDatabaseSnapshot": {
     "algorithm": "sha256(JSON.stringify(recursively-key-sorted snapshot))",
-    "sha256": "25106e522e8cc6fe66f72724e88253f927692fecf02b46c060bc2a1bbc1006cc",
+    "sha256": "4251369b02a46a9b4919f530748a78486dc44f678ebf02f45e1d697b0d494dd1",
     "counts": {
       "countries": 1,
       "states": 37,
       "lgas": 774
+    },
+    "reconciledFromSha256": "25106e522e8cc6fe66f72724e88253f927692fecf02b46c060bc2a1bbc1006cc",
+    "reconciliation": {
+      "method": "Read-only comparison of all 811 candidate canonical target IDs, codes and names, plus each LGA parent-State ID, against the current production canonical State/LGA tables.",
+      "candidateTargetsChecked": 811,
+      "candidateTargetsMatched": 811,
+      "productionCanonicalCounts": {
+        "states": 37,
+        "lgas": 774
+      },
+      "productionCanonicalSnapshotDigest": "4251369b02a46a9b4919f530748a78486dc44f678ebf02f45e1d697b0d494dd1",
+      "approvalGranted": false
     }
   },
   "counts": {

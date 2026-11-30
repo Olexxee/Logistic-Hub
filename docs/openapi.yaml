@@ -6794,8 +6794,8 @@ paths:
     post:
       tags: [Geography administration]
       operationId: enableNigeriaProvisionalOperationalScope
-      summary: Enable the pinned provisional Osun geography scope for operational resolution
-      description: Requires an active ADMIN or PLATFORM_OWNER. Validates the pinned GRID3 release, the v1 crosswalk SHA-256, all 31 Osun source features, all 30 canonical LGA targets and the current canonical snapshot. Creates pending identity mappings plus an audited Osun-only operational scope in one Serializable transaction. Does not attest legal boundaries, approve identity mappings, activate service zones, or enable other States.
+      summary: Enable the Osun geography scope in explicit provisional or reviewed mode
+      description: Requires an active ADMIN or PLATFORM_OWNER. PROVISIONAL mode (default) validates the pinned GRID3 release and v1 crosswalk SHA-256, then creates pending identity mappings and an audited Osun-only operational scope. REVIEWED mode requires one approved Osun State mapping and exactly 30 approved Osun LGA mappings, verifies the current canonical snapshot and preserved reviewer evidence, and creates or updates only the operational-scope record and audit event. Reviewed mode never modifies mapping rows and never falls back to provisional mode. Neither mode attests the nationwide dataset, activates service zones, changes availability or tariffs, or enables another State.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -6806,16 +6806,34 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [stateCode, crosswalkSha256, reason]
+              required: [stateCode, reason]
               properties:
                 stateCode: { type: string, const: NG-OS }
-                crosswalkSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                mode: { type: string, enum: [PROVISIONAL, REVIEWED], default: PROVISIONAL }
+                crosswalkSha256:
+                  type: string
+                  pattern: "^[a-f0-9]{64}$"
+                  description: "Required only in PROVISIONAL mode. REVIEWED mode derives the digest from the pinned source artifact."
                 reason: { type: string, minLength: 10, maxLength: 2000 }
+              allOf:
+                - if:
+                    properties:
+                      mode: { const: PROVISIONAL }
+                    required: [mode]
+                  then:
+                    required: [crosswalkSha256]
+                - if:
+                    properties:
+                      mode: { const: REVIEWED }
+                    required: [mode]
+                  then:
+                    not:
+                      required: [crosswalkSha256]
       responses:
         '200':
           description: Existing identical Osun provisional scope returned idempotently.
         '201':
-          description: Osun provisional scope enabled. All identity mappings remain PENDING and service zones are unchanged.
+          description: Osun scope enabled in the requested mode. REVIEWED mode preserves all approved mapping rows; PROVISIONAL mode leaves mappings PENDING. Service zones, availability and tariffs are unchanged.
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }

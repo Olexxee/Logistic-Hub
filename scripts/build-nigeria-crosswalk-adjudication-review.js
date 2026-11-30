@@ -8,9 +8,11 @@ import {
 const root = process.cwd();
 const args = process.argv.slice(2);
 const option = name => args.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3);
+const stateCode = option("state-code");
+const suffix = stateCode === "NG-OS" ? "osun-" : "";
 const inputPath = resolve(root, option("input") ?? "data/reference/nigeria/nigeria-crosswalk-adjudication-register.json");
-const outputPath = resolve(root, option("output") ?? "data/reference/nigeria/nigeria-crosswalk-adjudication-review.json");
-const markdownPath = resolve(root, option("markdown") ?? "data/reference/nigeria/nigeria-crosswalk-adjudication-review.md");
+const outputPath = resolve(root, option("output") ?? `data/reference/nigeria/${suffix}nigeria-crosswalk-adjudication-review.json`);
+const markdownPath = resolve(root, option("markdown") ?? `data/reference/nigeria/${suffix}nigeria-crosswalk-adjudication-review.md`);
 
 async function main() {
   let register;
@@ -21,7 +23,7 @@ async function main() {
     throw new Error(`Adjudication register is not valid JSON: ${error.message}`);
   }
 
-  const report = buildNigeriaCrosswalkAdjudicationReview(register);
+  const report = buildNigeriaCrosswalkAdjudicationReview(register, { ...(stateCode ? { stateCode } : {}) });
   const markdown = renderNigeriaCrosswalkAdjudicationReviewMarkdown(report);
   await Promise.all([
     writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`, "utf8"),
@@ -32,6 +34,7 @@ async function main() {
     outputPath,
     markdownPath,
     outcome: report.outcome,
+    scope: report.scope,
     counts: report.counts,
     reviewOrder: report.reviewOrder.map(({ key, count, priority }) => ({ key, count, priority })),
     validation: report.sourceRegister.validationOutcome,

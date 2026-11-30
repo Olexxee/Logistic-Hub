@@ -6,6 +6,10 @@ import {
   nigeriaBoundaryAttestationReportDigest,
   nigeriaCanonicalGeographySnapshotDigest,
 } from "../src/modules/geography/nigeria-boundary-attestation.js";
+import {
+  NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
+  NIGERIA_CANONICAL_SNAPSHOT_KEY,
+} from "../src/modules/geography/nigeria-canonical-snapshot-contract.js";
 
 const polygon = (west, south, east, north) => ({
   type: "Polygon",
@@ -34,21 +38,21 @@ function fixture(overrides = {}) {
     verificationStatus: "PENDING",
   };
   const features = [
-    { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceFeatureId: "S1", sourceCode: "01", parentSourceCode: null, geometry: stateGeometry, geometrySha256: hash(stateGeometry) },
-    { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceFeatureId: "L1", sourceCode: "001", parentSourceCode: "01", geometry: lgaGeometry, geometrySha256: hash(lgaGeometry) },
+    { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceFeatureId: "S1", sourceCode: "01", sourceName: "Source State", parentSourceCode: null, geometry: stateGeometry, geometrySha256: hash(stateGeometry), validationStatus: "STRUCTURE_VALIDATED" },
+    { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceFeatureId: "L1", sourceCode: "001", sourceName: "Source LGA", parentSourceCode: "01", parentSourceName: "Source State", geometry: lgaGeometry, geometrySha256: hash(lgaGeometry), validationStatus: "STRUCTURE_VALIDATED" },
   ];
   const stateMappings = [{
     id: "state-map", datasetId: dataset.id, featureId: "state-feature",
-    stateId: "state-1", canonicalSnapshotKey: "canonical-v1",
+    stateId: "state-1", canonicalSnapshotKey: NIGERIA_CANONICAL_SNAPSHOT_KEY,
     reviewStatus: "APPROVED", mappingMethod: "documented-crosswalk",
-    evidence: { source: "authoritative-crosswalk" },
+    evidence: { source: "authoritative-crosswalk", canonicalSnapshot: { key: NIGERIA_CANONICAL_SNAPSHOT_KEY, digest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST } },
     reviewedByUserId: "admin-1", reviewedAt: new Date("2026-11-21T00:00:00.000Z"),
   }];
   const lgaMappings = [{
     id: "lga-map", datasetId: dataset.id, featureId: "lga-feature",
-    stateId: "state-1", lgaId: "lga-1", canonicalSnapshotKey: "canonical-v1",
+    stateId: "state-1", lgaId: "lga-1", canonicalSnapshotKey: NIGERIA_CANONICAL_SNAPSHOT_KEY,
     reviewStatus: "APPROVED", mappingMethod: "documented-crosswalk",
-    evidence: { source: "authoritative-crosswalk" },
+    evidence: { source: "authoritative-crosswalk", canonicalSnapshot: { key: NIGERIA_CANONICAL_SNAPSHOT_KEY, digest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST } },
     reviewedByUserId: "admin-1", reviewedAt: new Date("2026-11-21T00:00:00.000Z"),
   }];
   return {
@@ -57,7 +61,7 @@ function fixture(overrides = {}) {
     stateMappings, lgaMappings,
     canonicalStates: [{ id: "state-1", isActive: true }],
     canonicalLgas: [{ id: "lga-1", stateId: "state-1" }],
-    expectedCanonicalSnapshotKey: "canonical-v1",
+    expectedCanonicalSnapshotKey: NIGERIA_CANONICAL_SNAPSHOT_KEY,
     expected: { states: 1, lgas: 1 },
     ...overrides,
   };
