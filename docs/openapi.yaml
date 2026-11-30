@@ -6826,6 +6826,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /geography/admin/boundary-datasets/nigeria/provisional-operational-scopes/disable:
+    post:
+      tags: [Geography administration]
+      operationId: disableNigeriaProvisionalOperationalScope
+      summary: Disable the provisional Osun geography scope
+      description: Requires an active ADMIN or PLATFORM_OWNER. Marks the Osun operational-scope record DISABLED in a Serializable transaction and writes an audit event. Pending identity mappings remain unchanged; service zones are not modified.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [stateCode, reason]
+              properties:
+                stateCode: { type: string, const: NG-OS }
+                reason: { type: string, minLength: 10, maxLength: 2000 }
+      responses:
+        '200':
+          description: Scope disabled, or already disabled idempotently.
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /geography/admin/boundary-datasets/nigeria/attestation-report:
     get:
       tags: [Geography administration]
