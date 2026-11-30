@@ -19,7 +19,7 @@ const stable = value => {
 };
 const geometrySha256 = createHash("sha256").update(stable(polygon)).digest("hex");
 
-async function fixture() {
+async function fixture({ existingScope = null } = {}) {
   const directory = resolve(process.cwd(), "data/reference/nigeria/provisional");
   const [csv, manifestRaw] = await Promise.all([
     readFile(resolve(directory, "grid3-to-canonical-provisional-crosswalk-v1.csv"), "utf8"),
@@ -44,7 +44,7 @@ async function fixture() {
     sourceName: row.source_name, sourceCode: row.source_code, parentSourceCode: stateRow.source_code,
     validationStatus: "STRUCTURE_VALIDATED", geometry: polygon, geometrySha256,
   }))];
-  const writes = { stateMappings: [], lgaMappings: [], scope: null, audit: null, datasetUpdate: null };
+  const writes = { stateMappings: [], lgaMappings: [], scope: null, scopeUpdate: null, audit: null, datasetUpdate: null };
   const tx = {
     user: { findUnique: async () => ({ id: "admin-1", role: "ADMIN", status: "ACTIVE" }) },
     administrativeBoundaryDataset: {
@@ -57,7 +57,7 @@ async function fixture() {
       }),
       updateMany: async args => { writes.datasetUpdate = args; return { count: 1 }; },
     },
-    state: { findMany: async () => [state] },
+    state: { findMany: async () => [state], findFirst: async () => state },
     administrativeBoundaryFeature: { findMany: async () => features },
     administrativeBoundaryStateMapping: {
       findFirst: async () => null,
@@ -70,8 +70,12 @@ async function fixture() {
       upsert: async args => { writes.lgaMappings.push(args); return { id: `lga-map-${writes.lgaMappings.length}`, ...args.create }; },
     },
     administrativeBoundaryOperationalScope: {
-      findUnique: async () => null,
+      findUnique: async () => existingScope,
       upsert: async args => { writes.scope = args.create; return { id: "osun-scope", ...args.create }; },
+      update: async args => {
+        writes.scopeUpdate = args;
+        return { ...existingScope, ...args.data };
+      },
     },
     operationalAuditEvent: {
       create: async ({ data }) => { writes.audit = data; return { id: "audit-1", ...data }; },
@@ -113,4 +117,60 @@ test("refuses a provisional operational scope for any State other than Osun", as
     reason: "Attempt to enable an unreviewed State scope.",
   }), { code: "PROVISIONAL_STATE_NOT_ENABLED", statusCode: 400 });
   assert.equal(f.writes.lgaMappings.length, 0);
+});
+
+test("disables the Osun provisional scope with a reason and immutable audit event", async () => {
+  const existingScope = {
+    id: "osun-scope", datasetId: "dataset-1", stateId: "osun-state",
+    status: "ENABLED", crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+    canonicalSnapshotDigest: "a".repeat(64), expectedLgaCount: 30,
+  };
+  const f = await fixture({ existingScope });
+  const result = await f.service.disable({
+    actorUserId: "admin-1", stateCode: "NG-OS",
+    reason: "Disable Osun provisional scope pending geometry reconciliation.",
+  });
+  assert.equal(result.status, "DISABLED");
+  assert.equal(result.idempotent, false);
+  assert.equal(f.writes.scopeUpdate.data.status, "DISABLED");
+  assert.ok(f.writes.scopeUpdate.data.disabledAt instanceof Date);
+  assert.equal(f.writes.datasetUpdate.data.verificationRevision.increment, 1);
+  assert.equal(f.writes.audit.action, "NIGERIA_PROVISIONAL_OPERATIONAL_SCOPE_DISABLED");
+  assert.equal(f.writes.audit.reason, "Disable Osun provisional scope pending geometry reconciliation.");
+  assert.equal(f.writes.lgaMappings.length, 0);
+});
+
+test("disabling an already-disabled Osun scope is idempotent", async () => {
+  const f = await fixture({ existingScope: { id: "osun-scope", status: "DISABLED" } });
+  const result = await f.service.disable({
+    actorUserId: "admin-1", stateCode: "NG-OS",
+    reason: "Confirm the Osun provisional scope remains disabled.",
+  });
+  assert.equal(result.status, "DISABLED");
+  assert.equal(result.idempotent, true);
+  assert.equal(f.writes.scopeUpdate, null);
+  assert.equal(f.writes.datasetUpdate, null);
+  assert.equal(f.writes.audit, null);
+});
+
+test("disabling provisional operational geography is restricted to Osun", async () => {
+  const f = await fixture();
+  await assert.rejects(f.service.disable({
+    actorUserId: "admin-1", stateCode: "NG-LA",
+    reason: "Attempt to disable a State outside the provisional allowlist.",
+  }), { code: "PROVISIONAL_STATE_NOT_ENABLED", statusCode: 400 });
+  assert.equal(f.writes.scopeUpdate, null);
+});
+
+test("disabling an absent Osun scope is idempotent and does not create a scope record", async () => {
+  const f = await fixture();
+  const result = await f.service.disable({
+    actorUserId: "admin-1", stateCode: "NG-OS",
+    reason: "Confirm there is no enabled Osun provisional scope.",
+  });
+  assert.equal(result.status, "DISABLED");
+  assert.equal(result.idempotent, true);
+  assert.equal(f.writes.scopeUpdate, null);
+  assert.equal(f.writes.datasetUpdate, null);
+  assert.equal(f.writes.audit, null);
 });
