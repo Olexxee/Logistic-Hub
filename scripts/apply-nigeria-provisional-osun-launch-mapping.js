@@ -125,11 +125,16 @@ async function main() {
   const alreadyApplied = Boolean(
     priorStateMapping?.reviewStatus === "PENDING" &&
     priorStateMapping?.mappingMethod === "PROVISIONAL_CROSSWALK_V1" &&
+    priorStateMapping?.stateId === canonicalState.id &&
     priorStateMapping?.evidence?.provisionalCrosswalkSha256 === CROSSWALK_SHA256 &&
-    priorLgaMappings.every(row =>
+    priorStateMapping?.evidence?.provisionalScopeVersion === SCOPE_VERSION &&
+    priorLgaMappings.every((row, index) =>
       row?.reviewStatus === "PENDING" &&
       row?.mappingMethod === "PROVISIONAL_CROSSWALK_V1" &&
-      row?.evidence?.provisionalCrosswalkSha256 === CROSSWALK_SHA256
+      row?.stateId === canonicalState.id &&
+      row?.lgaId === targets[index].lga.id &&
+      row?.evidence?.provisionalCrosswalkSha256 === CROSSWALK_SHA256 &&
+      row?.evidence?.provisionalScopeVersion === SCOPE_VERSION
     ) &&
     dataset.manifest?.provisionalOperational?.scopeVersion === SCOPE_VERSION &&
     dataset.manifest?.provisionalOperational?.crosswalkSha256 === CROSSWALK_SHA256 &&
