@@ -127,7 +127,8 @@ export function prepareOsunProvisionalAdministrativeBoundaries({
     feature.datasetId === dataset.id && feature.level === "STATE" && feature.sourceCode === scope.stateSourceCode
   );
   const stateFeatures = allOsunStateFeatures.filter(feature =>
-    feature.sourceFeatureId === stateRow.source_feature_id
+    feature.sourceFeatureId === stateRow.source_feature_id &&
+    feature.sourceName === stateRow.source_name
   );
   if (allOsunStateFeatures.length !== 1 || stateFeatures.length !== 1 ||
       stateFeatures[0].validationStatus !== "STRUCTURE_VALIDATED" ||
@@ -167,6 +168,7 @@ export function prepareOsunProvisionalAdministrativeBoundaries({
       feature.datasetId === dataset.id && feature.level === "LGA" &&
       feature.sourceFeatureId === row.source_feature_id &&
       feature.sourceCode === row.source_code &&
+      feature.sourceName === row.source_name &&
       feature.parentSourceCode === scope.stateSourceCode
     );
     if (sourceFeatures.length !== 1 || sourceFeatures[0].validationStatus !== "STRUCTURE_VALIDATED" ||
