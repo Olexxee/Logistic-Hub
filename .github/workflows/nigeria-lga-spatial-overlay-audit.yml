@@ -9,6 +9,8 @@ on:
       - "src/modules/geography/nigeria-lga-spatial-overlay.js"
       - "scripts/audit-nigeria-lga-spatial-overlay.js"
       - "test/nigeria-lga-spatial-overlay.test.js"
+      - "test/nigeria-osun-neighbour-partition.test.js"
+      - "scripts/audit-nigeria-osun-neighbour-partition.js"
       - "data/reference/nigeria/**"
       - "docs/geography/nigeria-lga-spatial-overlay-audit-*.md"
       - ".github/workflows/nigeria-lga-spatial-overlay-audit.yml"
@@ -34,8 +36,12 @@ jobs:
         run: node --test test/nigeria-lga-spatial-overlay.test.js
       - name: Run provenance-checked LGA overlay
         run: node scripts/audit-nigeria-lga-spatial-overlay.js --output=/tmp/nigeria-lga-spatial-overlay-audit.json
+      - name: Run Osun neighbour-aware partition audit
+        run: node --test test/nigeria-osun-neighbour-partition.test.js && node scripts/audit-nigeria-osun-neighbour-partition.js --output=/tmp/nigeria-osun-neighbour-partition-audit.json
       - uses: actions/upload-artifact@v4
         with:
           name: nigeria-lga-spatial-overlay-audit
-          path: /tmp/nigeria-lga-spatial-overlay-audit.json
+          path: |
+            /tmp/nigeria-lga-spatial-overlay-audit.json
+            /tmp/nigeria-osun-neighbour-partition-audit.json
           retention-days: 14
