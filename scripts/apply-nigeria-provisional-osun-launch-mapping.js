@@ -119,7 +119,7 @@ async function main() {
         throw new Error(`Operational launch feature no longer matches its pinned identity/geometry: ${row.source_name}.`);
       }
       if (row.level === "LGA" &&
-          (row.adjudication_priority !== operational.priority ||
+          (row.spatial_review_priority !== operational.priority ||
             row.reciprocal_different_name_lead !== "false" ||
             Number(row.intersection_over_union) !== operational.iou ||
             Number(row.source_area_coverage) !== operational.coverage)) {
