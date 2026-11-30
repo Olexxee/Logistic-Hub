@@ -1,4 +1,5 @@
 import { NIGERIA_CANONICAL_SNAPSHOT_DIGEST } from "./nigeria-canonical-snapshot-contract.js";
+import { validateServiceZoneBoundary } from "./geojson-boundary.js";
 const addFinding = (findings, severity, code, details = {}) => findings.push({ severity, code, ...details });
 const byId = (rows) => new Map((Array.isArray(rows) ? rows : []).map((row) => [row.id, row]));
 const countBy = (rows, key) => {
@@ -85,6 +86,22 @@ export function buildNigeriaBoundaryIdentityMappingReport({
   }
   if (states.length !== expected.states) addFinding(findings, "ERROR", "STATE_FEATURE_COUNT_MISMATCH", { expected: expected.states, actual: states.length });
   if (lgas.length !== expected.lgas) addFinding(findings, "ERROR", "LGA_FEATURE_COUNT_MISMATCH", { expected: expected.lgas, actual: lgas.length });
+  const geometryIssues = [];
+  for (const feature of [...states, ...lgas]) {
+    const geometryValidation = feature.geometry ? validateServiceZoneBoundary(feature.geometry) : { valid: false, errors: ["GEOMETRY_MISSING"] };
+    if (!/^[a-f0-9]{64}$/.test(feature.geometrySha256 ?? "") ||
+        feature.validationStatus !== "STRUCTURE_VALIDATED" || !geometryValidation.valid) {
+      const issue = {
+        level: feature.level,
+        sourceFeatureId: feature.sourceFeatureId,
+        geometrySha256Present: Boolean(feature.geometrySha256),
+        validationStatus: feature.validationStatus ?? null,
+        geometryErrors: geometryValidation.errors ?? [],
+      };
+      geometryIssues.push(issue);
+      addFinding(findings, "ERROR", "SCOPED_SOURCE_GEOMETRY_REQUIRES_REVIEW", issue);
+    }
+  }
   if (expectedCanonicalSnapshotDigest && expectedCanonicalSnapshotDigest !== NIGERIA_CANONICAL_SNAPSHOT_DIGEST) addFinding(findings, "ERROR", "CANONICAL_SNAPSHOT_DIGEST_MISMATCH", { expected: NIGERIA_CANONICAL_SNAPSHOT_DIGEST, actual: expectedCanonicalSnapshotDigest });
 
   const stateFeaturesBySourceCode = new Map();
@@ -177,6 +194,24 @@ export function buildNigeriaBoundaryIdentityMappingReport({
     else if (lgaMapRows.find((row) => row.featureId === feature.id)?.reviewStatus !== "APPROVED") addFinding(findings, "ERROR", "LGA_MAPPING_NOT_APPROVED", { featureId: feature.id, reviewStatus: lgaMapRows.find((row) => row.featureId === feature.id)?.reviewStatus ?? null });
   }
 
+  const spatialReviewIssues = [...stateMapRows, ...lgaMapRows].flatMap(mapping => {
+    const candidateEvidence = mapping.evidence?.sourceCandidateEvidence ?? mapping.evidence ?? {};
+    const priority = candidateEvidence.spatialReviewPriority ?? null;
+    const reciprocal = candidateEvidence.reciprocalDifferentNameLead === true;
+    if (!priority && !reciprocal) return [];
+    const feature = rows.find(row => row.id === mapping.featureId);
+    return [{
+      level: feature?.level ?? null,
+      sourceFeatureId: feature?.sourceFeatureId ?? null,
+      sourceName: feature?.sourceName ?? null,
+      priority,
+      reciprocalDifferentNameLead: reciprocal,
+      exactNameCounterpartIoU: candidateEvidence.exactNameCounterpart?.iou ?? null,
+      bestOverlapCandidateIoU: candidateEvidence.bestOverlapCandidate?.iou ?? null,
+      reviewStatus: mapping.reviewStatus,
+      interpretation: "Research priority only; not a confirmed identity error and not an approval.",
+    }];
+  });
   const nationalDatasetOutcome = nationalIntegrityFindings.length === 0 && allStates.length === 37 && allLgas.length === 774 &&
     allStateMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 37 &&
     allLgaMappings.filter(mapping => mapping.datasetId === dataset.id && mapping.reviewStatus === "APPROVED").length === 774
@@ -195,9 +230,12 @@ export function buildNigeriaBoundaryIdentityMappingReport({
     scopedStateCode: stateCode ?? null,
     nationalDatasetOutcome,
     nationalIntegrityFindings,
+    geometryIssues,
+    spatialReviewIssues,
     counts: {
       stateFeatures: states.length, lgaFeatures: lgas.length,
       nationalStateFeatures: allStates.length, nationalLgaFeatures: allLgas.length,
+      geometryIssues: geometryIssues.length, spatialReviewIssues: spatialReviewIssues.length,
       stateMappings: stateMapRows.length, lgaMappings: lgaMapRows.length,
       approvedStateMappings, pendingStateMappings, rejectedStateMappings,
       approvedLgaMappings, pendingLgaMappings, rejectedLgaMappings,
