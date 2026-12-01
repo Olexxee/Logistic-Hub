@@ -31,6 +31,6 @@ Edges point from deployment prerequisites/providers to their consumers. A topolo
 
 ## Limitations
 
-The analyzer does not inspect Vercel projects, environment variables, deployment history, Render services, environment groups, secrets or Neon branches. It does not expose secret values. A source config is not proof that the matching deployment is active or healthy. Manual read-only Vercel project inspection is recorded separately in the system topology document; encrypted environment-variable values were not decrypted. CI validation workflows are not misclassified as production deployment workflows.
+The analyzer does not inspect Vercel projects, environment variables, deployment history, Render services, environment groups, secrets or Neon branches. It does not expose secret values. A source config is not proof that the matching deployment is active or healthy. Manual read-only Vercel project inspection is recorded separately in the system topology document; encrypted environment-variable values were not decrypted. Manual read-only Vercel project inspection is recorded separately in the system topology document; encrypted environment-variable values were not decrypted. CI validation workflows are not misclassified as production deployment workflows.
 
 The graph is evidence-backed and read-only. No service, deployment, database, environment variable or production setting is modified.
