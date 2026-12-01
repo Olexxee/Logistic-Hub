@@ -181,7 +181,7 @@ Service availability uses half-open intervals:
 
 The shared `isServiceAvailabilityEffective` helper requires `startsAt <= now` and `endsAt > now`. A service is inactive at the exact end timestamp.
 
-The hub activation code currently checks parcel availability with `endsAt >= now`, making its exact-end boundary inclusive while other serviceability checks are exclusive. At the exact end instant, hub activation could pass while the shared service-availability resolver treats the zone as unavailable. Align this comparison with the shared half-open helper and add an exact-boundary test.
+Hub activation, driver `setAvailability`, and `activeServiceZoneWhere` in dispatch eligibility currently use `endsAt >= now`, making their exact-end boundary inclusive while the shared service-availability helper uses `endsAt > now`. At the exact end instant, a hub or driver coverage check can pass while booking coordinate resolution treats the zone as unavailable. Align these predicates with the shared half-open helper and add exact-boundary tests.
 
 ## 8. Candidate prerequisite DAG
 
