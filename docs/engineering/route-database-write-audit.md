@@ -1,0 +1,129 @@
+# Direct database writes in route modules — audit register
+
+**Audit date:** 1 December 2026  
+**Repository:** `Olexxee/Logistic-Hub`  
+**Source baseline:** `2941402797ac1089774a0a38584a554fa862d6d8`  
+**Topology evidence run:** Application Topology run `46642601142`, artifact `logistic-hub-application-topology`, backend source SHA `22d90269f9ae2aef3327fb66cb43a8f45dd0f365`.
+
+## 1. Exact inventory
+
+The model-ownership report records **14 distinct Prisma write call sites**, **23 source occurrences**, across **11 Prisma models** and **three route files**. This is not 14 files and not necessarily 14 independent business operations.
+
+| Route file | Prisma write call sites | Source occurrences | Models touched | Assessment |
+|---|---:|---:|---|---|
+| `src/modules/auth/auth.routes.js` | 5 | 11 | User, AuthActionToken, AuthSession | Security-sensitive auth workflows are implemented directly inside route handlers. |
+| `src/modules/partner-pricing/manual-operational-settlements.admin.routes.js` | 6 | 9 | DeliveryLeg, BookingEvent, LedgerAccount, LedgerEntry, ManualOperationalSettlement, OperationalAuditEvent | Financial/operational state mutation and ledger posting are implemented inside route handlers. Highest-risk layering violation. |
+| `src/modules/partner-pricing/partner-pricing.routes.js` | 3 | 3 | ParcelBooking, ShipmentQuote | Quote-version allocation and quote persistence are implemented inside route handlers. |
+| **Total** | **14** | **23** | **11** | |
+
+The 14 call sites are:
+
+### Authentication route
+
+| Method | Delegate | Occurrences | Source |
+|---|---|---:|---|
+| `create` | `user` | 1 | `auth.routes.js:127` |
+| `create` | `authActionToken` | 3 | `auth.routes.js:131, 233, 321` |
+| `updateMany` | `authActionToken` | 4 | `auth.routes.js:190, 229, 380` (one source expression is executed in multiple request flows) |
+| `update` | `user` | 2 | `auth.routes.js:195, 379` |
+| `updateMany` | `authSession` | 1 | `auth.routes.js:380` |
+
+### Manual operational settlement route
+
+| Method | Delegate | Occurrences | Source |
+|---|---|---:|---|
+| `updateMany` | `deliveryLeg` | 1 | `manual-operational-settlements.admin.routes.js:56` |
+| `create` | `bookingEvent` | 2 | `manual-operational-settlements.admin.routes.js:66, 129` |
+| `upsert` | `ledgerAccount` | 2 | `manual-operational-settlements.admin.routes.js:102` |
+| `updateMany` | `manualOperationalSettlement` | 1 | `manual-operational-settlements.admin.routes.js:109` |
+| `createMany` | `ledgerEntry` | 1 | `manual-operational-settlements.admin.routes.js:118` |
+| `create` | `operationalAuditEvent` | 2 | `manual-operational-settlements.admin.routes.js:72, 123` |
+
+### Partner quote route
+
+| Method | Delegate | Occurrences | Source |
+|---|---|---:|---|
+| `updateMany` | `parcelBooking` | 1 | `partner-pricing.routes.js:137` |
+| `updateMany` | `shipmentQuote` | 1 | `partner-pricing.routes.js:183` |
+| `create` | `shipmentQuote` | 1 | `partner-pricing.routes.js:192` |
+
+**Note:** `drivers.routes.js` contributes direct route-layer delegate access in the broader report but has no Prisma write operation in the audited main source. It is not part of the 14-write inventory.
+
+## 2. Risk classification and disposition
+
+### A. Manual operational settlement — priority 1
+
+The route currently performs the whole settlement operation:
+
+- Reads and validates the delivery leg and manual settlement.
+- Checks the operational trip classification and paid-booking prerequisite.
+- Checks completed leg state and pending settlement state.
+- Checks payment-reference reuse.
+- Upserts ledger accounts.
+- Computes available operational funds from ledger entries.
+- Conditionally marks the settlement `PAID`.
+- Posts balanced debit/credit ledger entries.
+- Writes operational audit and booking events.
+
+The transaction boundary is valuable and must be preserved. The defect is ownership: the route handler owns accounting decisions and writes. Move this use case behind a service and transaction-scoped repository without changing the ledger formula, reference uniqueness, conditional update or audit/event atomicity.
+
+**Required acceptance tests before refactor:**
+
+1. Same payment reference replay returns the existing paid settlement without a second journal.
+2. Reusing a payment reference for another settlement conflicts.
+3. Insufficient operational funds creates no paid settlement and no ledger entries.
+4. Concurrent settlement requests produce exactly one paid settlement and one journal.
+5. Journal debits equal credits for every currency.
+6. A completed leg and succeeded customer payment are both required.
+7. Audit and booking event are committed if and only if the ledger/settlement transaction commits.
+
+### B. Partner quote issuance — priority 2
+
+The route performs a transaction that:
+
+- Requires a draft booking.
+- Serializes quote version allocation using a conditional booking update.
+- Resolves partner rate/agreement eligibility.
+- Supersedes existing offered quotes.
+- Resolves and snapshots the delivery route.
+- Creates the next shipment quote version.
+
+This is business logic, not HTTP wiring. Move it to a quote service and transaction-scoped repository. Preserve the Serializable transaction, draft-state conditional update, quote supersession and version uniqueness behavior. Do not split quote supersession and quote creation across transactions.
+
+### C. Authentication route workflows — priority 3
+
+The auth router owns registration, email verification, resend and password reset persistence:
+
+- Registration creates the pending user, email verification token and outbox email in one transaction.
+- Verification conditionally consumes the token and activates the user.
+- Resend revokes prior active tokens, creates a new token and queues email.
+- Password reset conditionally consumes the token, updates password, revokes sessions and consumes outstanding reset tokens.
+
+These are security-sensitive workflows. Refactor into auth service/repository only after capturing the current behavior with tests for token single-use, expiry races, account enumeration behavior, outbox atomicity, session revocation and password-reset replay. Do not casually replace conditional updates with read-then-write logic.
+
+## 3. Architecture target
+
+Target flow:
+
+`route → validator/middleware → controller → service → repository → Prisma transaction`
+
+- Route: declares method, path and middleware only.
+- Validator: parses and normalizes HTTP input.
+- Controller: maps request fields to service input and maps service outcomes to HTTP responses.
+- Service: owns authorization/business decisions and transaction orchestration.
+- Repository: owns persistence queries and writes; accepts the transaction client explicitly.
+- Transaction: spans every state, event, audit, ledger and outbox write that must commit atomically.
+
+The repository does not own business decisions. The controller does not own business logic. The route does not own persistence.
+
+## 4. Refactor sequencing
+
+1. **Manual operational settlement:** financial invariant and race tests first; then service/repository/controller extraction.
+2. **Partner quote issuance:** quote-version concurrency tests first; then service/repository/controller extraction.
+3. **Authentication workflows:** security regression tests first; then service/repository extraction in small bounded slices.
+
+No broad mass-move is approved by this audit. Each refactor must preserve transaction boundaries, compare-and-set predicates, idempotency semantics, audit/event writes and public API response contracts.
+
+## 5. Verification status
+
+This is a source inventory and risk assessment. It does not claim that these route writes are currently exploitable or that the existing transactions are incorrect. It establishes where persistence/business logic is owned and what must be preserved before changing it.
