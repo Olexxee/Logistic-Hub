@@ -7,6 +7,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Application-wide architecture topology](engineering/application-topology.md) — backend architecture graph scope, module inventory, static analyzer and next graph layers.
 - [Cross-repository system topology](engineering/system-topology.md) — backend, operational frontend, Customer frontend, database, external systems and cross-repository contracts.
 - [Cross-repository API contract topology](engineering/cross-repository-contract-topology.md) — reconciles frontend API call sites against OpenAPI and mounted Express routes.
+- [Cross-system authorization topology](engineering/cross-system-authorization-topology.md) — links frontend route guards, API call sites, OpenAPI security requirements and backend endpoint security signals.
 - [Initial application topology findings](engineering/application-topology-findings-2026-12-01.md) — first measured coupling clusters, runtime worker finding and review sequence.
 - [Prisma model ownership audit](engineering/model-ownership-audit.md) — candidate repository ownership, direct access and transaction-boundary inventory.
 - [Initial model ownership findings](engineering/model-ownership-findings-2026-12-01.md) — measured multi-module writes and route-layer persistence findings.

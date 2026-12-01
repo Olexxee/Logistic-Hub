@@ -75,12 +75,17 @@ The analyzer matches frontend HTTP method and normalized path templates against 
 
 The scheduled and manually dispatchable backend topology workflow checks out both private frontend repositories at their current `main` revisions only when the backend repository has a `CROSS_REPO_READ_TOKEN` Actions secret with read-only Contents access to both. It then generates their topology reports, runs the contract comparison and uploads a combined artifact. Without the secret, backend topology checks continue and the cross-repository stage is explicitly skipped. The report records the exact backend, operational frontend and Customer frontend SHAs. Findings are report-only pending human review; no endpoint is auto-fixed or declared vulnerable from a static mismatch.
 
+## Cross-system authorization graph
+
+The backend topology workflow also generates a static route-to-API-to-endpoint graph. It joins frontend route dependency closures and guard names to API call sites, then matches those call sites to backend endpoint security signals and OpenAPI security declarations. The graph intentionally does not infer role grants from guard names or generic middleware identifiers. Exact role/resource authorization still requires service-level membership/ownership analysis and adversarial tests. See [cross-system authorization topology](cross-system-authorization-topology.md).
+
 ## Remaining system-level engineering phase
 
-1. Review the initial cross-repository report and classify mismatches as real contract defects, stale client calls, intentionally unused endpoints or analyzer limitations.
-2. Add request/response schema compatibility checks where the source types and OpenAPI schemas can be compared reliably.
-3. Build explicit authorization, lifecycle/state-transition, deployment and failure-propagation graphs across the three repositories and runtime providers.
-4. Convert only reviewed invariants into CI enforcement with a versioned exception register.
-5. Audit and consolidate superseded README and phase documents after the graphs have stable ownership and current evidence.
+1. Produce and review the real three-repository contract and authorization artifacts after configuring the repository-managed read-only frontend access secret.
+2. Extend frontend topology inventories to capture guard role/permission props and compare them against backend policy definitions.
+3. Add request/response schema compatibility checks where the source types and OpenAPI schemas can be compared reliably.
+4. Build explicit business lifecycle/state-transition, deployment and failure-propagation graphs across the three repositories and runtime providers.
+5. Convert only reviewed invariants into CI enforcement with a versioned exception register.
+6. Audit and consolidate superseded README and phase documents after the graphs have stable ownership and current evidence.
 
 The current state is a multi-repository topology system with automated source, runtime, data, route-security and API path/method reconciliation. It is not yet a complete runtime trace or a proof of end-to-end business-flow correctness.
