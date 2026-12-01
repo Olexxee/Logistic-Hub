@@ -111,6 +111,13 @@ export function createPaymentsService({ prismaClient, repository = createPayment
           data: { bookingType: result.bookingType, bookingId: result.bookingId, reference },
           deliveryKey: "payment-confirmed-" + reference, emailSubject: "Your Logistic Hub payment is confirmed",
         });
+      } else if (result.status === "settled_after_cancellation" && result.userId) {
+        await notifications.createAndDeliver({
+          userId: result.userId, type: "PAYMENT_CAPTURED_AFTER_CANCELLATION", title: "Payment received after cancellation",
+          body: "Payment for cancelled booking " + result.publicReference + " was received after cancellation. The booking remains cancelled; refund request " + result.refundRequestReference + " is awaiting staff review. Support reference: " + result.supportTicketReference + ".",
+          data: { bookingType: result.bookingType, bookingId: result.bookingId, reference, refundRequestReference: result.refundRequestReference, supportTicketReference: result.supportTicketReference },
+          deliveryKey: "payment-late-cancellation-" + reference, emailSubject: "Payment received after booking cancellation",
+        });
       }
       return result;
     },
