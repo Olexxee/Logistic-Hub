@@ -17,7 +17,9 @@ test("Prisma ownership inventory reports repository candidates and non-repositor
   const driverProfile = report.ownershipCandidates.find(item => item.model === "DriverProfile");
   assert.ok(driverProfile.writeAccessingModules.length > 0);
   assert.ok(Array.isArray(driverProfile.nonRepositoryWriteModules));
-  assert.ok(report.counts.directWritesOutsideRepository >= 0);
+  assert.ok(Array.isArray(driverProfile.serviceWriteModules));
+  assert.ok(Array.isArray(driverProfile.routeWriteModules));
+  assert.ok(report.usages.every(usage => ["REPOSITORY", "ROUTE", "CONTROLLER", "SERVICE", "WORKER", "OTHER"].includes(usage.layer)));
   assert.ok(Array.isArray(report.rawSqlFiles));
   assert.ok(Array.isArray(report.transactionFiles));
 });
