@@ -28,6 +28,42 @@ export function buildDirectedGraph({ nodes = [], edges = [] } = {}) {
   };
 }
 
+function createMinHeap(values = []) {
+  const heap = [];
+  const push = value => {
+    heap.push(value);
+    let index = heap.length - 1;
+    while (index > 0) {
+      const parent = Math.floor((index - 1) / 2);
+      if (compare(heap[parent], heap[index]) <= 0) break;
+      [heap[parent], heap[index]] = [heap[index], heap[parent]];
+      index = parent;
+    }
+  };
+  const pop = () => {
+    if (!heap.length) return undefined;
+    const first = heap[0];
+    const last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      let index = 0;
+      while (true) {
+        const left = index * 2 + 1;
+        const right = left + 1;
+        let smallest = index;
+        if (left < heap.length && compare(heap[left], heap[smallest]) < 0) smallest = left;
+        if (right < heap.length && compare(heap[right], heap[smallest]) < 0) smallest = right;
+        if (smallest === index) break;
+        [heap[index], heap[smallest]] = [heap[smallest], heap[index]];
+        index = smallest;
+      }
+    }
+    return first;
+  };
+  for (const value of values) push(value);
+  return { push, pop, get size() { return heap.length; } };
+}
+
 function stronglyConnectedComponents(nodeIds, adjacency) {
   let nextIndex = 0;
   const indexes = new Map();
@@ -85,17 +121,14 @@ export function topologicalSort(graph) {
   }
   for (const targets of adjacency.values()) targets.sort(compare);
 
-  const ready = ids.filter(id => indegree.get(id) === 0).sort(compare);
+  const ready = createMinHeap(ids.filter(id => indegree.get(id) === 0));
   const order = [];
-  while (ready.length) {
-    const nodeId = ready.shift();
+  while (ready.size) {
+    const nodeId = ready.pop();
     order.push(nodeId);
     for (const dependent of adjacency.get(nodeId)) {
       indegree.set(dependent, indegree.get(dependent) - 1);
-      if (indegree.get(dependent) === 0) {
-        ready.push(dependent);
-        ready.sort(compare);
-      }
+      if (indegree.get(dependent) === 0) ready.push(dependent);
     }
   }
 
