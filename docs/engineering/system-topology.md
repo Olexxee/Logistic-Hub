@@ -24,7 +24,7 @@ Customer browser
 
 Admin / Driver / Partner / Hub browser
   -> Operational Vercel application
-  -> same-origin /api/v1 proxy
+  -> Vercel API base URL / proxy configuration
   -> Backend Render API
   -> Prisma
   -> Neon PostgreSQL
@@ -67,7 +67,7 @@ Frontend route guards are presentation boundaries, not security controls. A UI r
 
 The backend CI currently generates static reports for source dependencies, runtime composition, Prisma relations, model-ownership candidates, layer dependencies, documented state machines, HTTP route inventory, external integrations, durable event pipelines and endpoint security signals.
 
-The operational frontend analyzer was merged through [Olexxee/logistic-frontend PR #168](https://github.com/Olexxee/logistic-frontend/pull/168) at merge commit `72979ee82c608a3a681dbc68edf43a0218cef9c3`. The Customer frontend analyzer was merged through [Olexxee/logistichub PR #11](https://github.com/Olexxee/logistichub/pull/11) at merge commit `1503c797729d53a135e106333d9aa4bd04a1b370`. Both repositories generate independent route, component-dependency and API-call inventories. The backend topology workflow checks out both private frontend repositories at `main` only when `CROSS_REPO_READ_TOKEN` is configured, records the exact revisions, and reconciles their API calls against backend OpenAPI and mounted Express routes.
+The operational frontend analyzer was merged through [Olexxee/logistic-frontend PR #168](https://github.com/Olexxee/logistic-frontend/pull/168), then improved through [PR #169](https://github.com/Olexxee/logistic-frontend/pull/169) and [PR #170](https://github.com/Olexxee/logistic-frontend/pull/170); latest merge commit `67037acbd3a6639855b16a5035d34ca7edb41237`. The Customer frontend analyzer was merged through [Olexxee/logistichub PR #11](https://github.com/Olexxee/logistichub/pull/11) at merge commit `1503c797729d53a135e106333d9aa4bd04a1b370`. Both repositories generate independent route, component-dependency and API-call inventories. The backend topology workflow checks out both private frontend repositories at `main` only when `CROSS_REPO_READ_TOKEN` is configured, records the exact revisions, and reconciles their API calls against backend OpenAPI and mounted Express routes.
 
 ## Cross-repository contract reconciliation
 
@@ -89,7 +89,7 @@ The latest independent frontend reports show:
 | Unresolved relative imports | 0 | 0 |
 | Import cycles | 0 | 0 |
 
-A manual method/path reconciliation of the generated frontend artifacts against the backend mounted Express route inventory found **216 unique frontend method/path pairs and 216 mounted-route matches**. The 274 total method/path alternatives comprise 250 operational and 24 Customer alternatives; repeated call sites collapse to 216 unique pairs. The backend inventory contains 314 mounted method/path pairs, of which 98 are not referenced by either frontend. Those 98 are not automatically dead endpoints: they may serve integrations, external clients, or other operational consumers.
+A manual method/path reconciliation of the generated frontend artifacts against the backend mounted Express route inventory found **216 unique frontend method/path pairs and 216 mounted-route matches**. The 274 total method/path alternatives comprise 250 operational and 24 Customer alternatives; repeated call sites collapse to 216 unique pairs. The backend inventory contains 314 mounted method/path pairs, of which 98 are not referenced by either frontend. Those 98 are not automatically dead endpoints: they may serve integrations, external clients, or other operational consumers. The Customer frontend report also contains 19 legacy `/admin` route entries rendered as workspace placeholders; keep them explicitly classified as prototype scaffolding and do not treat them as production Admin ownership.
 
 Evidence snapshots:
 - Backend mounted-route inventory: `b063390f3d4d09b9b0243cd9fee23aa83a97be77` (route files were unchanged by the later contract-analyzer-only PR #394; current backend main includes merge `dbe7e3a86d1a296418474f95df261ca3f418fb4b`).
