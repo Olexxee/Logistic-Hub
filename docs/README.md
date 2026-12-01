@@ -85,6 +85,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 ### Pricing, payments and settlement
 
 - [Payment ledger](payment-ledger.md)
+- [Financial lifecycle topology](engineering/financial-lifecycle-topology.md) — maps payment collection, refunds, driver payouts, partner payables, settlement batches, manual operational settlements and ledger posting from current source.
 - [Platform-operated route pricing](platform-operated-route-pricing.md)
 - [Platform route weight bands](platform-route-weight-bands.md)
 - [Platform route tariff assessment](platform-route-tariff-assessment.md)
