@@ -115,6 +115,8 @@ jobs:
           node external/logistichub/scripts/audit-frontend-topology.js > topology-artifacts/customer-frontend.json
           node scripts/audit-cross-repository-contract-topology.js > topology-artifacts/cross-repository-contracts.json
           npm run architecture:contracts:summary
+          node scripts/audit-cross-system-authorization-topology.js > topology-artifacts/cross-system-authorization.json
+          npm run architecture:authorization:summary
       - name: Test graph algorithms and topology analyzers
         run: |
           node --test \
@@ -129,7 +131,8 @@ jobs:
             test/integration-topology.test.js \
             test/event-topology.test.js \
             test/route-security-topology.test.js \
-            test/cross-repository-contract-topology.test.js
+            test/cross-repository-contract-topology.test.js \
+            test/cross-system-authorization-topology.test.js
       - name: Upload topology reports
         uses: actions/upload-artifact@v4
         with:
