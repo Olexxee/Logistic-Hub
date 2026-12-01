@@ -101,6 +101,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Integration contracts](integrations/)
 - [Email delivery](email-delivery.md)
 - [Embedded worker polling](embedded-worker-polling.md)
+- [Async events, notifications and exception topology](engineering/async-events-notifications-exceptions-topology.md) — transactional email outbox, integration webhooks, operational cases and embedded worker startup.
 - [Production runtime environment contract](production-runtime-env-contract.md)
 - [Production database migration](production-database-migration-prisma-to-neon.md)
 - [Staging Admin bootstrap](staging-admin-bootstrap.md)
