@@ -258,7 +258,7 @@ for (const file of routeFiles) {
   const imports = importMap(source, file);
   const aliases = localMiddlewareAliases(source);
   const controllerBindings = new Map();
-  for (const match of source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\s*\(/g)) {
+  for (const match of source.matchAll(/(?:\b(?:const|let|var)\s+|,)\s*([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\s*\(/g)) {
     const target = imports.get(match[2]);
     if (target && /\.controller\.js$/.test(target)) controllerBindings.set(match[1], target);
   }
