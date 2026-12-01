@@ -257,6 +257,11 @@ for (const file of routeFiles) {
   const source = sourceByPath.get(filePath);
   const imports = importMap(source, file);
   const aliases = localMiddlewareAliases(source);
+  const controllerBindings = new Map();
+  for (const match of source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\s*\(/g)) {
+    const target = imports.get(match[2]);
+    if (target && /\.controller\.js$/.test(target)) controllerBindings.set(match[1], target);
+  }
   const fileMounts = appMounts.filter(mount => mount.sourceFile === filePath);
   const calls = extractCalls(source, expressRouterMethodPattern(source, "use|get|post|put|patch|delete|options|head|all"))
     .sort((a, b) => a.index - b.index);
