@@ -251,6 +251,10 @@ test("pickup verification refuses custody transfer when parcel execution eligibi
 
 test("pickup and delivery verification lock the leg before the assignment and re-read state", async () => {
   const initial = baseAssignment({
+    parcelBookingId: null,
+    rideBookingId: "ride_1",
+    parcelBooking: null,
+    rideBooking: { id: "ride_1" },
     deliveryLegId: "leg_1",
     deliveryLeg: { id: "leg_1", sequence: 1, type: "DIRECT" },
     status: "ARRIVED_AT_DESTINATION",
