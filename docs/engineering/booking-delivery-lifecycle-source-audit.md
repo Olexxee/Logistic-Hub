@@ -53,6 +53,14 @@ Do not force these into one simplistic booking status machine. The booking, leg,
 
 The route-aware negotiated delivery-leg fare path explicitly returns `paymentRequired: true` and `paymentEnabled: false`. The Paystack settlement implementation exists in the repository, but code presence alone does not prove that the feature gate, provider configuration or live webhook path is enabled. This path must be tested end-to-end in the target deployment before being represented as operationally payable.
 
+The payment lifecycle has since received two source-backed hardening changes:
+- PR #413 makes `REVERSED` terminal across both late `charge.failed` and late verified `charge.success` events. Contradictory post-reversal webhooks are marked for finance reconciliation and audited.
+- PR #414 handles a verified charge success arriving after customer cancellation. The captured payment is recorded, the booking remains `CANCELLED`, and an idempotent full-balance refund request plus high-priority support ticket are created. No automatic refund is issued.
+
+Verification: `test/payments-refund-webhook.repository.test.js` covers reversed-state event ordering; `test/postgres-integrity.test.js` exercises duplicate ride verification and late payment after parcel cancellation against disposable PostgreSQL. PR #414 passed 1,495 tests, zero failures, one skip, and Application Topology.
+
+Remaining payment lifecycle gap: late verified success against booking states other than `CANCELLED` still needs explicit state-specific handling and tests. Payment feature activation remains disabled until approved deployment configuration and end-to-end provider verification are completed.
+
 ### 3.3 BookingEvent status scope is ambiguous in custody events
 
 Some custody event records use `fromStatus/toStatus` values for the **leg or partner assignment**, while the parent `ParcelBooking.status` is intentionally set to `IN_TRANSIT` for a non-final handoff. Examples include `HUB_DESTINATION_CUSTODY_CONFIRMED` and `PARTNER_HUB_CUSTODY_CONFIRMED`. This is not automatically a state bug, but consumers must not interpret every BookingEvent status pair as the parent booking's status. The event contract should eventually carry an explicit aggregate/entity scope.

@@ -135,6 +135,22 @@ A failed payout must leave the driver payable outstanding and create a retry/rec
 
 Use a unique provider reference and idempotency key. Handle duplicated and out-of-order webhooks. A late failure event must not overwrite a verified success; conflicting provider events go to reconciliation.
 
+
+### 6.1 Out-of-order webhook and cancellation safeguards
+
+The implemented payment repository now enforces these additional source-backed rules:
+
+- `PaymentAttempt.SUCCEEDED` is not downgraded by a late `charge.failed` event.
+- `PaymentAttempt.REVERSED` is terminal. Neither a late `charge.failed` nor a late verified `charge.success` may change it back to `FAILED` or `SUCCEEDED`.
+- A booking with `paymentStatus = REVERSED` cannot be restored by a later verified success event.
+- A contradictory provider event received after full reversal is marked processed with a reconciliation error and an operational audit event. It is not silently discarded or applied to the booking.
+- If a valid provider success arrives after the customer has already cancelled the booking, the payment attempt and payment status are recorded as succeeded, but the booking remains `CANCELLED`. The transaction creates a full-balance refund request in `PENDING_REVIEW`, a high-priority refund support ticket, a booking event and an operational audit event. The customer is notified that refund review is pending.
+- No provider refund is automatically issued by this late-success path. The existing finance approval and refund feature gates remain authoritative.
+
+The late-cancellation path is idempotent by payment-attempt-derived refund and support references, and provider event ID deduplication remains in force. A verified payment is not evidence that the original booking should be reopened.
+
+The backend tests cover late failure and late success after reversal, and a disposable-PostgreSQL integration test verifies that a late success does not reopen a cancelled parcel booking or create an active assignment.
+
 Never expose the Paystack secret key to the client. Never trust client-supplied amount, status or metadata as authoritative.
 
 ## 7. Split payment versus transfer
@@ -191,6 +207,9 @@ Every exception creates a durable reconciliation record or support case, with a 
 ## 10. Required tests before live payments
 
 - Repeated success webhook creates one journal and one matching task.
+- Late failure after verified success does not downgrade payment or booking state.
+- Late success or failure after full reversal is recorded for reconciliation without restoring reversed state.
+- Late verified success after customer cancellation preserves `CANCELLED`, records captured payment, and creates one refund-review request and support ticket.
 - Browser redirect says success but provider verification fails.
 - Provider confirms success before redirect is received.
 - Wrong amount, currency or reference is rejected.
