@@ -129,10 +129,59 @@ function statusValue(value) {
   return { kind: "DYNAMIC", expression: value.replace(/\s+/g, " ").slice(0, 160) };
 }
 
+function maskNonCode(source) {
+  const output = source.split("");
+  let quote = null;
+  let lineComment = false;
+  let blockComment = false;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    const next = source[index + 1];
+    if (lineComment) {
+      if (character === "\n") lineComment = false;
+      else output[index] = " ";
+      continue;
+    }
+    if (blockComment) {
+      if (character === "*" && next === "/") {
+        output[index] = " ";
+        output[index + 1] = " ";
+        blockComment = false;
+        index += 1;
+      } else if (character !== "\n") output[index] = " ";
+      continue;
+    }
+    if (quote) {
+      if (character !== "\n") output[index] = " ";
+      if (character === "\\") {
+        if (index + 1 < source.length && source[index + 1] !== "\n") output[index + 1] = " ";
+        index += 1;
+      } else if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "/" && next === "/") {
+      output[index] = " ";
+      output[index + 1] = " ";
+      lineComment = true;
+      index += 1;
+    } else if (character === "/" && next === "*") {
+      output[index] = " ";
+      output[index + 1] = " ";
+      blockComment = true;
+      index += 1;
+    } else if (character === "'" || character === '"' || character === "`") {
+      output[index] = " ";
+      quote = character;
+    }
+  }
+  return output.join("");
+}
+
 export function extractPrismaStatusWrites(source, filePath = "unknown") {
   const writes = [];
+  const code = maskNonCode(source);
   const callPattern = /\b(?:tx|prismaClient|prisma|db)\.([A-Za-z_$][\w$]*)\.(updateMany|update|create|upsert)\s*\(/g;
-  for (const match of source.matchAll(callPattern)) {
+  for (const match of code.matchAll(callPattern)) {
     const open = source.indexOf("(", match.index);
     const close = findBalancedEnd(source, open, "(", ")");
     if (close < 0) continue;
