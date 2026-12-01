@@ -138,7 +138,7 @@ const sourceByPath = new Map();
 for (const file of files) sourceByPath.set(relative(file), await readFile(file, "utf8"));
 
 const appPath = "src/app.js";
-const routeFiles = files.filter(file => /\\.routes?\\.js$/.test(file));
+const routeFiles = files.filter(file => /\.routes?\.js$/.test(file));
 const routeFilePaths = routeFiles.map(relative);
 const mountTopology = collectExpressRouteMounts({ root: ROOT, appPath, sourceByPath, routeFiles: routeFilePaths });
 const appMounts = mountTopology.contexts;
