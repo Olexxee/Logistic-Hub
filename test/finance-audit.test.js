@@ -117,7 +117,7 @@ test("finance reconciliation exposes provider webhook exceptions requiring manua
     refundRequest: { findMany: async () => [] },
     providerWebhookEvent: {
       findMany: async ({ where, orderBy, take, select }) => {
-        assert.deepEqual(where, { processingError: { not: null } });
+        assert.deepEqual(where, { processingError: { not: null }, resolvedAt: null });
         assert.deepEqual(orderBy, { receivedAt: "desc" });
         assert.equal(take, 100);
         assert.equal(select.processingError, true);
