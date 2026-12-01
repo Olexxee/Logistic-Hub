@@ -32,7 +32,12 @@ function moduleFor(file) {
 }
 
 function layerFor(file) {
-  return /\.repository\.js$|\.repo\.js$/.test(file) ? "REPOSITORY" : "NON_REPOSITORY";
+  if (/\.repository\.js$|\.repo\.js$/.test(file)) return "REPOSITORY";
+  if (/\.routes\.js$|\.route\.js$/.test(file)) return "ROUTE";
+  if (/\.controller\.js$/.test(file)) return "CONTROLLER";
+  if (/worker/i.test(file) || file.includes("/shared/jobs/")) return "WORKER";
+  if (/\.service\.js$/.test(file)) return "SERVICE";
+  return "OTHER";
 }
 
 const schema = await readFile(path.join(ROOT, "prisma/schema.prisma"), "utf8");
@@ -92,6 +97,9 @@ const ownership = modelNames.map(model => {
   const repositoryUsages = modelUsages.filter(usage => usage.layer === "REPOSITORY");
   const nonRepositoryUsages = modelUsages.filter(usage => usage.layer !== "REPOSITORY");
   const repositoryModules = [...new Set(repositoryUsages.map(usage => usage.module))].sort();
+  const modulesFor = (layer, operation) => [...new Set(modelUsages
+    .filter(usage => usage.layer === layer && (!operation || usage.operation === operation))
+    .map(usage => usage.module))].sort();
   const allModules = [...new Set(modelUsages.map(usage => usage.module))].sort();
   const readModules = [...new Set(modelUsages.filter(usage => usage.operation === "READ").map(usage => usage.module))].sort();
   const writeModules = [...new Set(modelUsages.filter(usage => usage.operation === "WRITE").map(usage => usage.module))].sort();
@@ -116,6 +124,15 @@ const ownership = modelNames.map(model => {
     repositoryWriteModules,
     nonRepositoryReadModules,
     nonRepositoryWriteModules,
+    routeAccessModules: modulesFor("ROUTE"),
+    routeWriteModules: modulesFor("ROUTE", "WRITE"),
+    controllerAccessModules: modulesFor("CONTROLLER"),
+    controllerWriteModules: modulesFor("CONTROLLER", "WRITE"),
+    serviceAccessModules: modulesFor("SERVICE"),
+    serviceWriteModules: modulesFor("SERVICE", "WRITE"),
+    workerAccessModules: modulesFor("WORKER"),
+    workerWriteModules: modulesFor("WORKER", "WRITE"),
+    otherAccessModules: modulesFor("OTHER"),
     repositoryUsageCount: repositoryUsages.length,
     nonRepositoryUsageCount: nonRepositoryUsages.length,
     repositoryUsages,
@@ -137,6 +154,14 @@ const report = {
     directDatabaseAccessOutsideRepository: usages.filter(item => item.layer !== "REPOSITORY").length,
     directReadsOutsideRepository: usages.filter(item => item.layer !== "REPOSITORY" && item.operation === "READ").length,
     directWritesOutsideRepository: usages.filter(item => item.layer !== "REPOSITORY" && item.operation === "WRITE").length,
+    directRouteDelegateUsages: usages.filter(item => item.layer === "ROUTE").length,
+    directRouteWrites: usages.filter(item => item.layer === "ROUTE" && item.operation === "WRITE").length,
+    directControllerDelegateUsages: usages.filter(item => item.layer === "CONTROLLER").length,
+    directControllerWrites: usages.filter(item => item.layer === "CONTROLLER" && item.operation === "WRITE").length,
+    directServiceDelegateUsages: usages.filter(item => item.layer === "SERVICE").length,
+    directServiceWrites: usages.filter(item => item.layer === "SERVICE" && item.operation === "WRITE").length,
+    directWorkerDelegateUsages: usages.filter(item => item.layer === "WORKER").length,
+    directWorkerWrites: usages.filter(item => item.layer === "WORKER" && item.operation === "WRITE").length,
     modelsWithMultipleRepositoryWriteModules: ownership.filter(item => item.repositoryWriteModules.length > 1).length,
     modelsWithMultipleNonRepositoryWriteModules: ownership.filter(item => item.nonRepositoryWriteModules.length > 1).length,
     rawSqlFiles: rawSqlFiles.length,
@@ -167,6 +192,10 @@ if (format === "summary") {
     "Delegate accesses outside repository files: " + report.counts.directDatabaseAccessOutsideRepository,
     "Direct reads outside repository files: " + report.counts.directReadsOutsideRepository,
     "Direct writes outside repository files: " + report.counts.directWritesOutsideRepository,
+    "Direct route writes: " + report.counts.directRouteWrites,
+    "Direct controller writes: " + report.counts.directControllerWrites,
+    "Direct service writes: " + report.counts.directServiceWrites,
+    "Direct worker writes: " + report.counts.directWorkerWrites,
     "Models with multiple repository write modules: " + report.counts.modelsWithMultipleRepositoryWriteModules,
     "Models with multiple non-repository write modules: " + report.counts.modelsWithMultipleNonRepositoryWriteModules,
     "Raw SQL files: " + report.counts.rawSqlFiles,
