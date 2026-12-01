@@ -85,6 +85,16 @@ jobs:
           name: Detect schema drift
           command: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
       - run:
+          name: Generate application topology reports
+          command: |
+            mkdir -p /tmp/application-topology
+            node scripts/audit-application-topology.js > /tmp/application-topology/source-dependencies.json
+            node scripts/audit-runtime-topology.js > /tmp/application-topology/runtime-composition.json
+            node scripts/audit-data-topology.js > /tmp/application-topology/prisma-relations.json
+      - store_artifacts:
+          path: /tmp/application-topology
+          destination: application-topology
+      - run:
           name: Run backend and PostgreSQL integrity tests
           command: npm test
           no_output_timeout: 30m

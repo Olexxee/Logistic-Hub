@@ -1,0 +1,115 @@
+# Logistic Hub documentation index
+
+This is the navigation entry point for backend engineering, product contracts, operations and evidence. Focused design, policy, audit and evidence documents are not interchangeable or equally authoritative.
+
+## Start here
+
+- [Application-wide architecture topology](engineering/application-topology.md) — architecture graph scope, module inventory, static analyzer and next graph layers.
+- [Initial application topology findings](engineering/application-topology-findings-2026-12-01.md) — first measured coupling clusters, runtime worker finding and review sequence.
+- [Operational status](operational-status.md) — dated repository and deployment evidence with explicit verification boundaries.
+- [Technical foundation](technical-foundation.md) — runtime, architecture and implementation conventions.
+- [Foundation decisions](foundation-decisions.md) — durable product and engineering decisions.
+- [API contracts](api-contracts.md) and [OpenAPI specification](openapi.yaml) — public backend contract.
+- [Database integrity](database-integrity.md) — persistence, migrations and integrity constraints.
+- [Operational workflows](operational-workflows.md) — cross-domain workflows.
+- [Frontend contract readiness](frontend-contract-readiness.md) — backend/frontend contract alignment.
+
+## Domain documentation
+
+### Identity, security and governance
+
+- [Authentication](authentication.md)
+- [Admin authorization foundation](ADM-01-admin-authorization-foundation.md)
+- [Platform-admin account protection](ADM-01B-platform-admin-account-protection.md)
+- [Platform-admin / partner separation](ADM-10C-platform-admin-partner-separation.md)
+- [Partner membership actor/target separation](ADM-10B-partner-membership-actor-target-separation.md)
+- [Reasoned hub-admin mutations](ADM-10D-reasoned-hub-admin-mutations.md)
+- [Workspace authorization contract](workspace-authorization-contract-wsp-02.md)
+- [Admin audit coverage](admin-audit-coverage.md)
+
+### Geography and serviceability
+
+- [Geography and route-pricing readiness](geo-readiness-and-route-pricing-audit.md)
+- [Service-zone boundary contract](geo-02-boundary-contract.md)
+- [Coordinate-to-zone resolution](geo-03-coordinate-service-zone-resolution.md)
+- [Service-zone readiness](geo-04-service-zone-readiness-audit.md)
+- [Shared geographic intelligence architecture](geo-09-shared-geographic-intelligence-architecture.md)
+- [Controlled administrative identity mapping](geo-08a-controlled-administrative-identity-mapping.md)
+- [Boundary dataset attestation](geo-08b-controlled-dataset-attestation.md)
+- [Attestation snapshot freshness](geo-08c-attestation-snapshot-freshness.md)
+- [Controlled operational-zone activation](geo-09-controlled-operational-zone-activation.md)
+- [Scoped provisional administrative geography](geo-10-scoped-provisional-administrative-geography.md)
+- [Pending Nigeria crosswalk import](geo-11-pending-nigeria-crosswalk-import.md)
+- [Nigeria reference geography](nigeria-geography-reference-data.md)
+- [Boundary diagnostics runbook](nigeria-boundary-diagnostics-runbook.md)
+- [Geography evidence and adjudication records](geography/)
+
+### Customer, booking and fulfilment
+
+- [Sender-to-delivery workflow](sender-to-delivery-workflow-readme.md)
+- [Customer delivery-option selection](customer-delivery-option-selection.md)
+- [Customer booking pricing contract](customer-booking-unified-pricing-contract.md)
+- [Shipment quote lifecycle](customer-shipment-quote-lifecycle.md)
+- [Quote acceptance and stale-state policy](sfw-05-quote-acceptance-stale-state.md)
+- [Parcel booking geography consistency](engineering/parcel-booking-geography-consistency.md)
+- [Operational basics](operational-basics.md)
+
+### Drivers, dispatch, custody and hub operations
+
+- [Driver and vehicle operations](driver-vehicle-operations-readme.md)
+- [Driver assignment lifecycle](driver-assignment-lifecycle-policy.md)
+- [Driver dispatch](driver-dispatch-drv-05a.md)
+- [Driver assignment execution](driver-assignment-execution-drv-05b.md)
+- [Hub custody recovery](driver-hub-custody-recovery-drv-05c-d.md)
+- [Hub-assisted execution readiness](hub-assisted-execution-readiness-design.md)
+- [HAT dispatch automation policy](hat-dispatch-automation-policy.md)
+- [Operations control centre](phase-3d-operations-control-centre.md)
+
+### Pricing, payments and settlement
+
+- [Payment ledger](payment-ledger.md)
+- [Platform-operated route pricing](platform-operated-route-pricing.md)
+- [Platform route weight bands](platform-route-weight-bands.md)
+- [Platform route tariff assessment](platform-route-tariff-assessment.md)
+- [Pricing route integrity remediation](pricing-route-integrity-remediation.md)
+
+### Integrations and infrastructure
+
+- [Integration contracts](integrations/)
+- [Email delivery](email-delivery.md)
+- [Embedded worker polling](embedded-worker-polling.md)
+- [Production runtime environment contract](production-runtime-env-contract.md)
+- [Production database migration](production-database-migration-prisma-to-neon.md)
+- [Staging Admin bootstrap](staging-admin-bootstrap.md)
+
+## Evidence, audits and historical records
+
+Dated production, staging, route-permission, implementation and test audits; geography source-lineage, geometry, crosswalk, adjudication and human-review records; migration/deployment evidence; and phase-specific acceptance records are retained as evidence. They are not deleted merely because a later implementation supersedes their recommendations.
+
+A historical report must retain its original date, commit, scope and verification status. When superseded, add a pointer to the newer authoritative document; do not silently rewrite history.
+
+## Documentation authority and cleanup rules
+
+When documents disagree, use this order:
+
+1. Current code, database schema and enforced tests for what is implemented.
+2. Current approved foundation/product decisions and explicit governance policies for intended behavior.
+3. Stable API/OpenAPI contracts for external interfaces.
+4. Current module policies and operational runbooks.
+5. Dated audits and acceptance records for what was observed at that time.
+6. Historical design notes and superseded implementation plans.
+
+This ordering does not permit code to silently override an approved safety or governance policy. A policy conflict must be surfaced and resolved explicitly.
+
+For every implementation phase:
+
+- Update the root README only when system-wide orientation, commands or current status materially change.
+- Update the relevant module document when its contract, dependencies, state transitions or operational procedure changes.
+- Add dated audit records only when they preserve reproducible evidence or a meaningful decision.
+- Mark superseded documents and link their replacement.
+- Remove a document only after confirming it has no unique policy, evidence, migration, source provenance or decision value and no inbound links.
+- Keep source datasets, manifests, adjudication registers and legal/source attribution records outside documentation cleanup.
+
+## README inventory
+
+The repository has a small number of actual README.md files. The root README is the project landing page. The two data/reference README files describe provenance and use of reference datasets and should remain beside those datasets. This index removes the need to duplicate the full documentation catalogue in the root README; it does not authorize bulk deletion of detailed records.
