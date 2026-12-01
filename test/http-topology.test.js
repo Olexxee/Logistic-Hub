@@ -16,7 +16,7 @@ test("HTTP route topology maps router mounts to literal endpoint registrations",
   assert.equal(report.counts.mountedRoutersWithoutSource, 0);
   assert.ok(report.counts.nestedRouterMounts >= 5);
   assert.equal(report.counts.routeFilesNotMounted, 1);
-  assert.deepEqual(report.routeFilesNotMounted, ["src/modules/finance/financial.routes.js"]);
+  assert.deepEqual(report.routeFilesNotMounted, ["src/modules/payments/financial.routes.js"]);
   assert.equal(report.unresolvedNestedMounts.length, 0);
   assert.equal(report.mountCycles.length, 0);
   assert.ok(report.endpoints.some(endpoint => endpoint.sourceFile === "src/modules/drivers/drivers.admin.routes.js" && endpoint.fullPath === "/api/v1/drivers/admin/drivers"));
