@@ -35,7 +35,7 @@ Mutation endpoints may be listed for missing authentication, validation or idemp
 ## Limitations
 
 - Static identifiers and source patterns do not prove middleware behavior or correct resource ownership.
-- Dynamic route paths, computed middleware factories, nested routers and chained `router.route(...)` registrations may be incomplete; chained registrations are counted for separate review.
+- Dynamic route paths, computed middleware factories and chained `router.route(...)` registrations may be incomplete; statically imported nested router factories passed to `router.use()` are expanded recursively, and chained registrations are counted for separate review.
 - File-level controller/service imports are not proof that each endpoint invokes every imported dependency.
 - A signature-related symbol in a bounded imported file is evidence to inspect, not proof that signature verification is correctly enforced on every path.
 - Never automatically add authentication or idempotency middleware from a generated candidate list. Review actor model, public contract, ownership checks and existing tests first.
