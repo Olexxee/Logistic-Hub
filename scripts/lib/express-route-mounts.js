@@ -171,6 +171,7 @@ export function collectExpressRouteMounts({ root, appPath = "src/app.js", source
     if (!source) return;
     const imports = importsFor(source, file, root, sourceByPath);
     const nextAncestry = [...ancestry, file];
+    const inheritedMiddleware = [];
 
     for (const call of calls(source, expressRouterMethodPattern(source, "use"))) {
       const firstPath = literalString(call.args[0]);
