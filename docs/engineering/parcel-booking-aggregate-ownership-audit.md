@@ -16,7 +16,7 @@
 
 This is not proof that all 13 modules are wrong. Several writes are metadata-only or integration-specific. It does show that booking state and booking metadata have no sufficiently explicit single write contract.
 
-The ranking also places `BookingEvent` (10 call sites / 9 modules / 22 occurrences) and `OperationalAuditEvent` (9 / 8 / 16) at the top. Those are cross-cutting append-only records and should be evaluated as event/audit APIs, not blindly assigned to one business domain.
+The ranking also places `BookingEvent` (10 usage groups / 9 modules / 22 occurrences) and `OperationalAuditEvent` (9 / 8 / 16) at the top. Those are cross-cutting append-only records and should be evaluated as event/audit APIs, not blindly assigned to one business domain.
 
 ## 2. Non-repository write inventory
 
