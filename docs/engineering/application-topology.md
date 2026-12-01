@@ -1,6 +1,6 @@
 # Logistic Hub — Application-wide architecture topology
 
-**Status:** Static source, runtime, data, ownership, layer, workflow, HTTP and external-integration inventories; runtime event and business-workflow reconciliation remain incomplete.  
+**Status:** Static source, runtime, data, ownership, layer, workflow, HTTP, external-integration and initial durable-event inventories; full business-workflow reconciliation remains incomplete.  
 **Source baseline:** `main` at `8ad7426db5191e0fdda8774c6fae2ab9e8f80125` (1 December 2026).  
 **Scope:** Backend application under `src/`.
 
@@ -103,13 +103,17 @@ Run `npm run architecture:layers` to inspect import boundaries between repositor
 
 Run `npm run architecture:integrations` to inventory provider configuration keys, source references, literal endpoint hosts, network call sites, inbound webhook routes and activation/security gates. The analyzer covers PostgreSQL, Google Maps, Resend, Paystack, Cloudinary, Firebase/Google Cloud Storage and partner-configured webhook destinations. It reports environment variable names only; it never reads or emits secret values, connection strings or dynamic webhook URLs. This is a source inventory, not a live provider-account or production-configuration check. See [External integration topology](external-integration-topology.md).
 
+## Runtime event topology
+
+Run `npm run architecture:events` to trace the two currently evidenced durable event pipelines: transactional notification email through the outbox, and integration shipment events through webhook fan-out and delivery. It also checks embedded worker factory startup and shutdown calls in `src/server.js`. The initial inventory flags the driver-eligibility alert worker as defined but not started or stopped by the inspected entrypoint. This is a review finding, not permission to enable it. See [Runtime event topology](runtime-event-topology.md).
+
 ## Required next graph layers
 
 | Layer | Required evidence | Expected output |
 |---|---|---|
 | Persistence ownership | Repository query/write usage, service call graph and transaction boundaries | Model-to-owner and cross-owner access matrix (candidate scanner added; human adjudication pending) |
 | Workflow orchestration | Services, state machines, outbox events, job handlers and idempotency | Workflow DAGs and transition graphs |
-| Runtime event topology | Outbox producers, persisted events, webhook fan-out, worker consumers, retries and dead-letter behavior | Producer-to-consumer event graph (not yet implemented) |
+| Business workflow implementation reconciliation | Status enums, service transition guards, transactions, idempotency, events and tests for each lifecycle | Evidence matrix connecting documented transitions to implementation and tests (not yet implemented) |
 | Operational prerequisites | Explicit readiness checks, feature gates and activation services | Conditional prerequisite DAGs |
 
 ## Architecture invariants
