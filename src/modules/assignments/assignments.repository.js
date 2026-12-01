@@ -395,14 +395,14 @@ export function createAssignmentsRepository(prismaClient = prisma) {
     if(!a.parcelBookingId && !a.rideBookingId) return {forbidden:true};
     if(a.executionHoldAt) return {held:true,holdAt:a.executionHoldAt};
     const isParcel=Boolean(a.parcelBookingId);const booking=a.parcelBooking||a.rideBooking;
+    const expected=action==="PICKUP"?"ARRIVED_AT_PICKUP":"ARRIVED_AT_DESTINATION";
+    if(a.status!==expected)return {conflict:true,status:a.status};
     if (isParcel && requiresHubCustodyVerification(a.deliveryLeg, action)) return { custodyHandoverRequired: true, deliveryLegId: a.deliveryLegId };
     if(!isParcel && (a.driverProfile.verificationStatus!=="VERIFIED" || a.driverProfile.suspendedAt || a.driverProfile.kycTier!=="FULL")) return {forbidden:true};
     const eligibilityIssue = isParcel
      ? await findParcelExecutionEligibility(tx, a, now)
      : null;
     if(isParcel && action==="PICKUP" && eligibilityIssue) return {ineligible:eligibilityIssue};
-    const expected=action==="PICKUP"?"ARRIVED_AT_PICKUP":"ARRIVED_AT_DESTINATION";
-    if(a.status!==expected)return {conflict:true,status:a.status};
     const tokenAction=action==="PICKUP"?(isParcel?"PARCEL_PICKUP":"RIDE_PICKUP"):(isParcel?"PARCEL_DELIVERY":"RIDE_COMPLETION");
     const token=await tx.verificationToken.findFirst({where:{...(isParcel?{parcelBookingId:a.parcelBookingId}:{rideBookingId:a.rideBookingId}),...(a.deliveryLegId?{deliveryLegId:a.deliveryLegId}:{}),action:tokenAction,status:"ACTIVE",expiresAt:{gt:now}}});
     if(!token)return {invalid:true};
