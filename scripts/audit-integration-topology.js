@@ -142,6 +142,8 @@ const providers = [
 ];
 
 const routeInventory = webhookRoutes();
+const inboundWebhookRoutes = routeInventory.filter(route => route.path.includes("/webhook/") && !route.path.includes("/webhooks/"));
+const webhookManagementRoutes = routeInventory.filter(route => route.sourceFile.includes("/integrations/"));
 const providerReports = providers.map(provider => {
   const referencedFiles = evidenceForKeys(provider.configKeys);
   const hintedFiles = allSource.map(([file]) => file).filter(file =>
@@ -153,10 +155,9 @@ const providerReports = providers.map(provider => {
     || provider.id === "firebase-storage" && provider.hostHints.includes(host)
   );
   const inboundRoutes = provider.id === "paystack"
-    ? routeInventory.filter(route => route.sourceFile.includes("/payments/"))
-    : provider.id === "partner-webhooks"
-      ? routeInventory.filter(route => route.sourceFile.includes("/integrations/"))
-      : [];
+    ? inboundWebhookRoutes.filter(route => route.sourceFile.includes("/payments/"))
+    : [];
+  const managementRoutes = provider.id === "partner-webhooks" ? webhookManagementRoutes : [];
   return {
     id: provider.id,
     name: provider.name,
@@ -168,6 +169,7 @@ const providerReports = providers.map(provider => {
     endpointHosts: hosts,
     networkCallSites: networkSites(candidateFiles),
     inboundWebhookRoutes: inboundRoutes,
+    endpointManagementRoutes: managementRoutes,
     activationAndSecurity: provider.activation,
     dataBoundary: provider.dataBoundary,
   };
@@ -184,7 +186,8 @@ const report = {
     missingProviderSchemaKeys: providerReports.reduce((sum, item) => sum + item.missingSchemaKeys.length, 0),
     endpointHosts: new Set(providerReports.flatMap(item => item.endpointHosts)).size,
     networkCallSites: new Set(providerReports.flatMap(item => item.networkCallSites)).size,
-    inboundWebhookRoutes: routeInventory.length,
+    inboundWebhookRoutes: inboundWebhookRoutes.length,
+    webhookEndpointManagementRoutes: webhookManagementRoutes.length,
   },
   environmentContract: {
     schemaFile: envPath,
@@ -192,7 +195,8 @@ const report = {
     sensitiveValuesExcluded: true,
   },
   providers: providerReports,
-  inboundWebhookRoutes: routeInventory,
+  inboundWebhookRoutes,
+  webhookEndpointManagementRoutes: webhookManagementRoutes,
   dynamicDestinations: [{
     provider: "partner-webhooks",
     storageModel: "IntegrationWebhookEndpoint.url",
@@ -218,6 +222,7 @@ if (format === "summary") {
     "Distinct literal endpoint hosts: " + report.counts.endpointHosts,
     "Network call sites: " + report.counts.networkCallSites,
     "Inbound webhook routes: " + report.counts.inboundWebhookRoutes,
+    "Webhook endpoint management routes: " + report.counts.webhookEndpointManagementRoutes,
     ...providerReports.map(item => item.id + ": " + item.sourceFiles.length + " source files; " + item.endpointHosts.length + " literal hosts"),
   ].join("\n") + "\n");
 } else {
