@@ -128,4 +128,4 @@ For every implementation phase:
 
 ## README inventory
 
-The repository has a small number of actual README.md files. The root README is the project landing page. The two data/reference README files describe provenance and use of reference datasets and should remain beside those datasets. This index removes the need to duplicate the full documentation catalogue in the root README; it does not authorize bulk deletion of detailed records.
+Across the three Logistic Hub repositories, the README inventory contains six files: the backend root README, this documentation index, two Nigeria reference-data READMEs, the operational frontend root README and the Customer frontend root README. Each has a distinct landing-page, navigation or source-provenance purpose; none is currently a deletion candidate. The two data/reference README files must remain beside their datasets. This index removes the need to duplicate the full documentation catalogue in the backend root README; it does not authorize bulk deletion of detailed records or dated evidence.
