@@ -208,3 +208,23 @@ test("platform-managed status reports a compare-and-set conflict", async () => {
   });
   assert.equal(result.blocker, "DELIVERY_LEG_STATE_CONFLICT");
 });
+
+test("a concurrent duplicate payment reference resolves to replay or conflict after unique violation", async () => {
+  const repository = makeRepository();
+  repository.transaction = async () => {
+    const error = new Error("unique constraint");
+    error.code = "P2002";
+    throw error;
+  };
+  repository.findByPaymentReference = async () => ({
+    id: "settlement-other",
+    deliveryLegId: "leg-other",
+    status: "PAID",
+    paymentReference: "BANK-REF-RACE",
+  });
+  const service = createManualOperationalSettlementsService({ prismaClient: {}, repository });
+  const result = await service.settle({
+    deliveryLegId: "leg-1", paymentReference: "BANK-REF-RACE", reason: "Bank transfer confirmed", actorUserId: "admin-1",
+  });
+  assert.equal(result.conflict, "PAYMENT_REFERENCE_ALREADY_USED");
+});
