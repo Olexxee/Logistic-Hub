@@ -9,7 +9,7 @@ npm run architecture:workflows
 npm run architecture:workflows:summary
 \`\`\`
 
-The analyzer derives documented transitions from the parcel booking state machine, ride lifecycle, driver assignment lifecycle and delivery-leg lifecycle. It also builds separate service-zone activation prerequisite DAGs for parcel and non-parcel services.
+The analyzer derives documented transitions from the parcel booking state machine, ride lifecycle, driver assignment lifecycle and delivery-leg lifecycle. It labels whether each graph is based on a full documented transition table, a happy path or an ordered path. Wildcard transition sources and external-entry conditions are identified separately from persisted status values. It also builds separate service-zone activation prerequisite DAGs for parcel and non-parcel services, including the reason for each dependency edge.
 
 ## Graph semantics
 
