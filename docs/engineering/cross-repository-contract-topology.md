@@ -16,14 +16,14 @@ The generated JSON records the exact backend, operational frontend and Customer 
 
 ## What is compared
 
-- Frontend API call site and HTTP method.
+- Frontend API call site and HTTP method, including paired alternatives for conditional methods and paths.
 - Normalized frontend path against backend OpenAPI path templates.
 - Frontend path/method against the recursively expanded mounted Express endpoint inventory.
 - OpenAPI implementation-status metadata.
 - Source-level authentication-disabled, CSRF and idempotency signals against documented security/header requirements.
 - Backend mounted routes without OpenAPI operations and OpenAPI operations not referenced by either frontend.
 
-Template parameters are normalized by path-segment shape. The comparison does not infer schema equivalence from TypeScript types and OpenAPI schemas.
+Template parameters are normalized by path-segment shape. The frontend analyzer expands string-literal union action parameters and correlates conditional method/path branches that share a source condition; unresolved runtime-generated methods remain review findings. The comparison does not infer schema equivalence from TypeScript types and OpenAPI schemas.
 
 ## Interpretation
 
