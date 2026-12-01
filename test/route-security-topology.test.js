@@ -41,6 +41,16 @@ test("route security topology carries app mounts and router middleware into endp
   assert.equal(sessionRevoke.signals.credentialProof, true);
   assert.ok(!sessionRevoke.reviewCandidates.includes("REVIEW_AUTHENTICATION_SIGNAL"));
 
+  const driverAdmin = report.endpoints.find(endpoint => endpoint.method === "GET" && endpoint.fullPath === "/api/v1/drivers/admin/drivers");
+  assert.ok(driverAdmin);
+  assert.equal(driverAdmin.signals.authentication, true);
+  assert.equal(driverAdmin.signals.authorization, true);
+
+  const partnerAdmin = report.endpoints.find(endpoint => endpoint.method === "GET" && endpoint.fullPath === "/api/v1/admin/transport-partners");
+  assert.ok(partnerAdmin);
+  assert.equal(partnerAdmin.signals.authentication, true);
+  assert.equal(partnerAdmin.signals.authorization, true);
+
   const integrationShipment = report.endpoints.find(endpoint => endpoint.fullPath === "/api/v1/integrations/shipments");
   assert.ok(integrationShipment);
   assert.equal(integrationShipment.signals.authentication, true);
