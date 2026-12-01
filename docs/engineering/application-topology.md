@@ -120,7 +120,7 @@ This document is the architecture entry point, not a replacement for detailed po
 
 ## Prisma model ownership candidates
 
-The next analyzer, `npm run architecture:ownership`, scans Prisma delegate usage and classifies repository versus non-repository access. Its output is a candidate ownership map only; it does not declare the owning module or enforce writes. See [Prisma model ownership audit](model-ownership-audit.md).
+The next analyzer, `npm run architecture:ownership`, scans Prisma delegate usage and classifies repository, route, controller, service, worker and other access. It distinguishes read from write paths and reports candidate repository modules. Its output is a candidate ownership map only; it does not declare the owning module or enforce writes. See [Prisma model ownership audit](model-ownership-audit.md).
 
 ## Initial measured findings
 
