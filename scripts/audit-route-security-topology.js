@@ -182,7 +182,7 @@ function classifySignals(expressions, routePath, relatedSource) {
   const text = expressions.join("\n");
   const webhookSignature = /webhook/i.test(routePath) && /verifySignature|timingSafeEqual|createHmac|signature/i.test(relatedSource);
   return {
-    authentication: /\b(requireAuth|authMiddleware|requireIntegrationAuth|authenticate|requireRole|roleMiddleware|requireAdmin|requireIntegrationScope|adminAccess|supportAccess|requirePartner)\b/i.test(text) || webhookSignature,
+    authentication: /\b(requireAuth|authMiddleware|requireIntegrationAuth|authenticate|requirePartner)\b/i.test(text) || webhookSignature,
     authorization: /\b(requireRole|roleMiddleware|requireAdmin|requireIntegrationScope|adminAccess|supportAccess|requirePartner)\b/i.test(text),
     csrfOrTrustedBrowser: /\b(csrf|requireTrustedBrowserRequest|trustedBrowser)\b/i.test(text),
     requestValidation: /\b(validate|safeParse|parse)\s*\(/i.test(text),
