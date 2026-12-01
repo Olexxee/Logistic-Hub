@@ -64,9 +64,15 @@ Some custody event records use `fromStatus/toStatus` values for the **leg or par
 
 The service rejects HAT hub-boundary verification-code actions and routes them through custody handover. The exact metadata/leg-type matrix for every possible multi-leg combination still needs adversarial tests, especially where hub IDs exist without the HAT metadata marker.
 
-### 3.5 Concurrency evidence is not uniform
+### 3.5 Concurrency evidence and verification hardening
 
-The source contains Serializable transactions and conditional updates for critical claims. However, not every transition path uses the same explicit row-lock strategy. In particular, `verifyCode` relies on token compare-and-set plus its Serializable transaction rather than an explicit assignment row lock. That may be sufficient under the current constraints, but it should be tested with concurrent duplicate delivery verification and competing custody handover requests.
+The source contains Serializable transactions, conditional updates and explicit row locks for critical claims. The follow-up hardening merged in backend PR #410 now makes `verifyCode` acquire locks in the same order as custody confirmation: delivery leg first (when present), then driver assignment. It then re-reads the assignment and checks the expected state before looking up or consuming the verification token. This aligns the driver-code and hub-custody lock order and avoids making lifecycle decisions from the pre-lock read.
+
+PostgreSQL can surface a serialization conflict from the raw `SELECT ... FOR UPDATE` as Prisma `P2010` with SQLSTATE `40001`, rather than Prisma `P2034`. The assignment transaction retry helper now recognizes both forms and retries at most twice after the initial attempt; unrelated raw-query failures are not retried.
+
+The disposable-PostgreSQL integration test added in PR #411 races duplicate ride pickup and delivery verification calls. It asserts exactly one successful transition, one stale-state conflict, one consumed token, one completion event, and no duplicate payout/completed-job side effects. The source-level lock-order regression test also verifies the delivery-leg → assignment sequence.
+
+**Remaining concurrency gaps:** the real PostgreSQL race test currently exercises ride assignments without delivery legs. It does not yet prove the parcel-specific race between driver code verification and hub custody confirmation, nor partner custody completion and next-leg activation under competing transactions. Those remain explicit follow-up tests.
 
 ### 3.6 This audit does not certify production behavior
 
@@ -84,6 +90,8 @@ This is a source-backed code trace, not a production DB trace, provider test, en
 - `test/payments-refund-webhook.repository.test.js`
 - `test/payments.platform-route.test.js`
 - `test/workflow-topology.test.js`
+- `test/assignment-execution-eligibility.test.js` (verification lock ordering and SQLSTATE 40001 retry)
+- `test/postgres-integrity.test.js` (disposable-PostgreSQL concurrent ride pickup/delivery verification)
 
 These suites exist; this document does not claim that every transition permutation or race described above is already tested.
 
@@ -110,7 +118,7 @@ Therefore this is a meaningful improvement in evidence quality, not completion o
 The companion Prisma enum-field inventory now maps all 37 unmodeled Status/State enums to **48 owning model fields** and finds **87 direct source status-write sites** across those fields. High-priority additions for the parcel fulfilment lifecycle are `PaymentStatus` (10 writes across booking/payment-attempt fields), `OfferStatus` (12), `PartnerAssignmentStatus` (4), `CustodyHandoverStatus` (1), `ShipmentQuoteStatus` (10), `PartnerPayableStatus` (3), `PayoutStatus` (1), `ManualOperationalSettlementStatus` (1) and `PartnerSettlementBatchStatus` (2). The remaining enums cover integrations, partner governance, hubs, driver verification and geography review and should be modeled by bounded domain groups rather than appended indiscriminately to one giant state machine. The latest generated source-observed graph contains **27 literal transition edges**, **14 initial-state writes**, **34 unresolved/dynamic write sites** and **0 strongly connected components** across the currently unmodeled enum fields. Zero observed SCCs is not proof that the real workflows are acyclic: dynamic transitions, writes through nonstandard abstractions and missing edges can hide cycles.
 ## 6. Required follow-up verification
 
-1. Add concurrent duplicate tests for pickup verification, final delivery verification, partner custody completion and next-leg activation.
+1. Extend real PostgreSQL concurrency coverage from ride verification to parcel final-mile verification racing hub custody confirmation, partner custody completion and next-leg activation. The ride pickup/delivery duplicate race and leg→assignment lock ordering are now covered; the parcel/partner races remain open.
 2. Add negative tests proving a non-final leg cannot complete its parent booking and a final recipient handover does.
 3. Add a table-driven test for ordinary code verification versus HAT hub custody across each supported leg type and hub boundary.
 4. Make BookingEvent aggregate scope explicit, then validate every consumer/projector that reads `fromStatus/toStatus`.
