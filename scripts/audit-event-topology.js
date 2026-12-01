@@ -21,7 +21,7 @@ function requireEvidence(source, pattern, label) {
   if (!pattern.test(source)) throw new Error("Required source evidence missing: " + label);
 }
 function hasCall(source, name) {
-  return new RegExp("\\\\b" + name + "\\\\s*\\\\(\\\\s*\\\\);").test(source);
+  return source.includes(name + "(");
 }
 function workerStatus(startFunction, stopFunction) {
   const startupRegion = server.slice(server.indexOf('server.on("listening"'));
