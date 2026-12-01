@@ -26,7 +26,7 @@ export function createManualOperationalSettlementsRepository({ prismaClient }) {
       });
     },
 
-    findByPaymentReference(paymentReference, tx) {
+    findByPaymentReference(paymentReference, tx = prismaClient) {
       return tx.manualOperationalSettlement.findUnique({ where: { paymentReference } });
     },
 
