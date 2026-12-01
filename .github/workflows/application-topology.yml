@@ -39,9 +39,9 @@ jobs:
       - name: Generate topology reports
         run: |
           mkdir -p topology-artifacts
-          npm run architecture:topology > topology-artifacts/source-dependencies.json
-          npm run architecture:runtime > topology-artifacts/runtime-composition.json
-          npm run architecture:data > topology-artifacts/prisma-relations.json
+          node scripts/audit-application-topology.js > topology-artifacts/source-dependencies.json
+          node scripts/audit-runtime-topology.js > topology-artifacts/runtime-composition.json
+          node scripts/audit-data-topology.js > topology-artifacts/prisma-relations.json
           npm run architecture:topology:summary
           npm run architecture:runtime:summary
           npm run architecture:data:summary
