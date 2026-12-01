@@ -6,7 +6,7 @@ import { buildDirectedGraph, topologicalSort } from "../src/shared/architecture/
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_ROOT = path.join(ROOT, "src");
-const IMPORT_PATTERN = /(?:^|\\n)\\s*(?:import\\s+(?:[\\s\\S]*?\\s+from\\s+)?|export\\s+(?:[\\s\\S]*?\\s+from\\s+))["']([^"']+)["']|import\\(\\s*["']([^"']+)["']\\s*\\)/gm;
+const IMPORT_PATTERN = /(?:^|\n)\s*(?:import\s+(?:[\s\S]*?\s+from\s+)?|export\s+(?:[\s\S]*?\s+from\s+))["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/gm;
 
 async function walk(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -35,7 +35,7 @@ function architectureGroup(sourcePath) {
   if (parts[1] === "modules" && parts[2]) return `module:${parts[2]}`;
   if (parts[1] === "shared" && parts[2]) return `shared:${parts[2]}`;
   if (parts[1] === "app.js" || parts[1] === "server.js") return "application";
-  if (parts[1]) return `platform:${parts[1].replace(/\\.js$/, "")}`;
+  if (parts[1]) return `platform:${parts[1].replace(/\.js$/, "")}`;
   return "application";
 }
 
@@ -44,7 +44,7 @@ function toDot(graph, title) {
   for (const node of graph.nodes) lines.push(`  "${node.id.replaceAll('"', '\\"')}";`);
   for (const edge of graph.edges) lines.push(`  "${edge.from.replaceAll('"', '\\"')}" -> "${edge.to.replaceAll('"', '\\"')}";`);
   lines.push("}");
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 const files = await walk(SOURCE_ROOT);
@@ -63,10 +63,7 @@ for (const importer of files) {
       unresolvedImports.push({ importer: relativeSourcePath(importer), specifier });
       continue;
     }
-    fileEdges.push({
-      from: relativeSourcePath(resolved),
-      to: relativeSourcePath(importer),
-    });
+    fileEdges.push({ from: relativeSourcePath(resolved), to: relativeSourcePath(importer) });
   }
 }
 
@@ -74,11 +71,14 @@ const fileGraph = buildDirectedGraph({ nodes: fileNodes, edges: fileEdges });
 const fileOrder = topologicalSort(fileGraph);
 const groupedNodes = new Map();
 const groupedEdges = new Map();
-for (const node of fileGraph.nodes) groupedNodes.set(architectureGroup(node.id), { id: architectureGroup(node.id) });
+for (const node of fileGraph.nodes) {
+  const group = architectureGroup(node.id);
+  groupedNodes.set(group, { id: group });
+}
 for (const edge of fileGraph.edges) {
   const from = architectureGroup(edge.from);
   const to = architectureGroup(edge.to);
-  if (from !== to) groupedEdges.set(`${from}\\u0000${to}`, { from, to });
+  if (from !== to) groupedEdges.set(`${from}\u0000${to}`, { from, to });
 }
 const moduleGraph = buildDirectedGraph({
   nodes: [...groupedNodes.values()],
@@ -111,7 +111,7 @@ const report = {
 
 const format = process.argv.find(arg => arg.startsWith("--format="))?.split("=")[1] ?? "json";
 if (format === "dot") {
-  process.stdout.write(`// File dependency graph\\n${toDot({ nodes: fileGraph.nodes, edges: fileGraph.edges }, "Logistic Hub source dependencies")}\\n\\n// Architecture group graph\\n${toDot(moduleGraph, "Logistic Hub architecture groups")}\\n`);
+  process.stdout.write(`// File dependency graph\n${toDot(fileGraph, "Logistic Hub source dependencies")}\n\n// Architecture group graph\n${toDot(moduleGraph, "Logistic Hub architecture groups")}\n`);
 } else if (format === "summary") {
   process.stdout.write([
     `Source files: ${report.counts.sourceFiles}`,
@@ -123,7 +123,9 @@ if (format === "dot") {
     `Architecture graph acyclic: ${moduleOrder.acyclic}`,
     `File cycles: ${fileOrder.cycles.length}`,
     `Architecture cycles: ${moduleOrder.cycles.length}`,
-  ].join("\\n") + "\\n");
+  ].join("\n") + "\n");
+} else if (format === "json") {
+  process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 } else {
-  process.stdout.write(JSON.stringify(report, null, 2) + "\\n");
+  throw new Error(`Unsupported output format: ${format}`);
 }
