@@ -20,6 +20,7 @@ on:
       - "scripts/audit-*-topology.js"
       - "scripts/audit-application-topology.js"
       - "scripts/audit-model-ownership.js"
+      - "scripts/lib/**"
       - "test/*topology*.test.js"
       - "test/architecture-dependency-graph.test.js"
       - "prisma/schema.prisma"
