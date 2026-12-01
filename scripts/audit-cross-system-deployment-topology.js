@@ -12,11 +12,12 @@ async function readOptional(file) {
 }
 async function frontend(root, commit) {
   if (!root || !fs.existsSync(root)) return null;
-  const [packageText, vercelText, ciWorkflow, apiClientSource] = await Promise.all([
+  const [packageText, vercelText, ciWorkflow, apiClientSource, apiProxyFunctionSource] = await Promise.all([
     readOptional(path.join(root, "package.json")),
     readOptional(path.join(root, "vercel.json")),
     readOptional(path.join(root, ".github/workflows/ci.yml")),
     readOptional(path.join(root, "src/services/api-client.ts")).then(async value => value ?? await readOptional(path.join(root, "src/shared/api/client.ts"))),
+    readOptional(path.join(root, "api/v1/[...path].js")),
   ]);
   return {
     commit,
@@ -24,6 +25,7 @@ async function frontend(root, commit) {
     vercelConfig: vercelText ? JSON.parse(vercelText) : null,
     ciWorkflow,
     apiClientSource,
+    apiProxyFunctionSource,
   };
 }
 try {
