@@ -50,7 +50,7 @@ npm run architecture:topology:summary
 npm run architecture:topology:dot
 ```
 
-The analyzer scans local JavaScript files below `src/`, resolves relative ESM imports/exports, and creates dependency-first edges:
+The analyzer scans local JavaScript files below `src/`, `seed/` and `scripts/`, resolves relative ESM imports/exports (including runtime dependencies imported from the root seed directory), and creates dependency-first edges:
 
 `dependency -> consumer`
 
