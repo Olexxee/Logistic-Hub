@@ -9,6 +9,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Prisma model ownership audit](engineering/model-ownership-audit.md) — candidate repository ownership, direct access and transaction-boundary inventory.
 - [Initial model ownership findings](engineering/model-ownership-findings-2026-12-01.md) — measured multi-module writes and route-layer persistence findings.
 - [Layer dependency audit](engineering/layer-dependency-audit.md) — repository/service/controller/route import boundaries and candidate violations.
+- [Initial layer topology findings](engineering/layer-topology-findings-2026-12-01.md) — measured route-to-service imports and cross-module dependency review.
 - [Operational status](operational-status.md) — dated repository and deployment evidence with explicit verification boundaries.
 - [Technical foundation](technical-foundation.md) — runtime, architecture and implementation conventions.
 - [Foundation decisions](foundation-decisions.md) — durable product and engineering decisions.
