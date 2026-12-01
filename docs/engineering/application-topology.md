@@ -99,7 +99,7 @@ This is a relational dependency graph, not a model-ownership map. It does not in
 
 | Layer | Required evidence | Expected output |
 |---|---|---|
-| Persistence ownership | Repository query/write usage, service call graph and transaction boundaries | Model-to-owner and cross-owner access matrix |
+| Persistence ownership | Repository query/write usage, service call graph and transaction boundaries | Model-to-owner and cross-owner access matrix (candidate scanner added; human adjudication pending) |
 | Workflow orchestration | Services, state machines, outbox events, job handlers and idempotency | Workflow DAGs and transition graphs |
 | External systems | Environment schema, provider clients, webhook routes and outbound calls | Integration/dependency graph |
 | Operational prerequisites | Explicit readiness checks, feature gates and activation services | Conditional prerequisite DAGs |
@@ -117,6 +117,10 @@ This is a relational dependency graph, not a model-ownership map. It does not in
 ## Documentation policy
 
 This document is the architecture entry point, not a replacement for detailed policy, audit, migration or evidence records. Detailed documents remain authoritative for their own contracts. The documentation index should link current operational references and classify superseded implementation notes; it must not delete source evidence merely to reduce file count.
+
+## Prisma model ownership candidates
+
+The next analyzer, `npm run architecture:ownership`, scans Prisma delegate usage and classifies repository, route, controller, service, worker and other access. It distinguishes read from write paths and reports candidate repository modules. Its output is a candidate ownership map only; it does not declare the owning module or enforce writes. See [Prisma model ownership audit](model-ownership-audit.md).
 
 ## Initial measured findings
 

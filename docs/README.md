@@ -6,6 +6,8 @@ This is the navigation entry point for backend engineering, product contracts, o
 
 - [Application-wide architecture topology](engineering/application-topology.md) — architecture graph scope, module inventory, static analyzer and next graph layers.
 - [Initial application topology findings](engineering/application-topology-findings-2026-12-01.md) — first measured coupling clusters, runtime worker finding and review sequence.
+- [Prisma model ownership audit](engineering/model-ownership-audit.md) — candidate repository ownership, direct access and transaction-boundary inventory.
+- [Initial model ownership findings](engineering/model-ownership-findings-2026-12-01.md) — measured multi-module writes and route-layer persistence findings.
 - [Operational status](operational-status.md) — dated repository and deployment evidence with explicit verification boundaries.
 - [Technical foundation](technical-foundation.md) — runtime, architecture and implementation conventions.
 - [Foundation decisions](foundation-decisions.md) — durable product and engineering decisions.
