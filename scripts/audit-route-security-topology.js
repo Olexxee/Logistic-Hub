@@ -227,6 +227,7 @@ for (const file of routeFiles) {
   const filePath = relative(file);
   const source = sourceByPath.get(filePath);
   const imports = importMap(source, file);
+  const aliases = localMiddlewareAliases(source);
   const fileMounts = appMounts.filter(mount => mount.sourceFile === filePath);
   const calls = extractCalls(source, /\brouter\.(use|get|post|put|patch|delete|options|head|all)\s*\(/g)
     .sort((a, b) => a.index - b.index);
