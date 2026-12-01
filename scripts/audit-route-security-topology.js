@@ -200,10 +200,8 @@ function classifySignals(expressions, routePath, relatedSource) {
   };
 }
 
-const routeFiles = files.filter(file => /\.routes?\.js$/.test(file));
 const endpoints = [];
 const routeFileReports = [];
-const routeFilesNotDirectlyMounted = [];
 const unsupportedChainedRouteFiles = [];
 
 for (const file of routeFiles) {
@@ -278,7 +276,6 @@ for (const file of routeFiles) {
 
   const chainedCount = [...source.matchAll(/\brouter\.route\s*\(/g)].length;
   if (chainedCount) unsupportedChainedRouteFiles.push({ file: filePath, registrations: chainedCount });
-  if (!fileMounts.length) routeFilesNotDirectlyMounted.push(filePath);
   routeFileReports.push({
     file: filePath,
     module: filePath.split("/")[2] ?? "unknown",
@@ -323,7 +320,6 @@ const report = {
     endpointsWithIdempotencySignal: endpoints.filter(item => item.signals.idempotency).length,
     endpointsWithCsrfSignal: endpoints.filter(item => item.signals.csrfOrTrustedBrowser).length,
     reviewCandidates: reviewCandidates.length,
-    routeFilesNotDirectlyMounted: routeFilesNotDirectlyMounted.length,
     unsupportedChainedRouteFiles: unsupportedChainedRouteFiles.length,
   },
   mounts: mountTopology.rootMounts,
@@ -334,7 +330,6 @@ const report = {
   endpoints: endpoints.sort((a, b) => a.fullPath.localeCompare(b.fullPath) || a.method.localeCompare(b.method)),
   routeFiles: routeFileReports.sort((a, b) => a.file.localeCompare(b.file)),
   reviewCandidates,
-  routeFilesNotDirectlyMounted,
   unsupportedChainedRouteFiles,
   interpretation: [
     "Security signals are static evidence, not proof of correct authorization, resource ownership, validation coverage or vulnerability.",
@@ -364,7 +359,6 @@ if (format === "summary") {
     "Review candidates: " + report.counts.reviewCandidates,
     ...Object.entries(reviewCandidateCounts).map(([code, count]) => code + ": " + count),
     ...Object.keys(reviewCandidateCounts).flatMap(code => reviewCandidates.filter(item => item.code === code).slice(0, 5).map(item => "  " + item.method + " " + item.path + " (" + item.sourceFile + ":" + item.line + ")")),
-    "Route files not directly mounted: " + report.counts.routeFilesNotDirectlyMounted,
     "Unsupported chained route files: " + report.counts.unsupportedChainedRouteFiles,
   ].join("\n") + "\n");
 } else {
