@@ -134,7 +134,7 @@ const providers = [
     name: "Partner-configured webhook destinations",
     kind: "DYNAMIC_EXTERNAL_API",
     configKeys: ["WEBHOOK_SECRET_ENCRYPTION_KEY"],
-    pathHints: ["src/modules/integrations/integration-webhook", "src/shared/jobs/integration-webhook-delivery-worker.js"],
+    pathHints: ["src/modules/integrations/integration-webhook.service.js", "src/shared/jobs/integration-webhook-delivery-worker.service.js"],
     hostHints: [],
     activation: ["Webhook signing-secret encryption key is required to encrypt/decrypt endpoint secrets.", "Destination URLs are stored per integration endpoint and validated at registration and every delivery.", "Delivery is HTTPS-only, DNS-validated against public addresses, pinned to the validated IP, retried and dead-lettered."],
     dataBoundary: "Destination URLs and signing secrets are database-managed; values are never emitted.",
