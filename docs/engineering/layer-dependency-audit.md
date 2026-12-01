@@ -49,6 +49,10 @@ It separately reports cross-module service/repository dependencies. These can be
 - This report does not inspect runtime calls, function-level reachability, direct database access hidden behind helpers, dependency injection or transaction semantics.
 - The model ownership analyzer is the companion report for direct Prisma delegate access and read/write classification.
 
+## Initial layer findings
+
+See [Application layer topology — initial findings](layer-topology-findings-2026-12-01.md) for the first measured layer-pair counts, 43 route-to-service import edges and cross-module dependencies.
+
 ## Enforcement policy
 
 Do not turn every finding into an immediate lint error. First review and classify existing patterns, approve the target layer contracts, and migrate high-risk routes without changing behavior. Then enforce the approved direction incrementally with tests or lint rules.
