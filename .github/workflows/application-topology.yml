@@ -106,6 +106,10 @@ jobs:
           npm run architecture:workflows:summary
           node scripts/audit-cross-system-lifecycle-topology.js > topology-artifacts/cross-system-lifecycle.json
           npm run architecture:lifecycle:summary
+          node scripts/audit-cross-system-deployment-topology.js --operational-root=external/logistic-frontend --customer-root=external/logistichub > topology-artifacts/cross-system-deployment.json
+          npm run architecture:deployment:summary
+          node scripts/audit-cross-system-deployment-topology.js > topology-artifacts/cross-system-deployment.json
+          npm run architecture:deployment:summary
           npm run architecture:http:summary
           npm run architecture:integrations:summary
           npm run architecture:events:summary
@@ -137,7 +141,8 @@ jobs:
             test/route-security-topology.test.js \
             test/cross-repository-contract-topology.test.js \
             test/cross-system-authorization-topology.test.js \
-            test/cross-system-lifecycle-topology.test.js
+            test/cross-system-lifecycle-topology.test.js \
+            test/cross-system-deployment-topology.test.js
       - name: Upload topology reports
         uses: actions/upload-artifact@v4
         with:
