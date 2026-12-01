@@ -48,12 +48,14 @@ jobs:
           node scripts/audit-model-ownership.js > topology-artifacts/model-ownership.json
           node scripts/audit-layer-topology.js > topology-artifacts/layer-dependencies.json
           node scripts/audit-workflow-topology.js > topology-artifacts/workflow-state-machines.json
+          node scripts/audit-http-topology.js > topology-artifacts/http-routes.json
           npm run architecture:topology:summary
           npm run architecture:runtime:summary
           npm run architecture:data:summary
           npm run architecture:ownership:summary
           npm run architecture:layers:summary
           npm run architecture:workflows:summary
+          npm run architecture:http:summary
       - name: Test graph algorithms and topology analyzers
         run: |
           node --test \
@@ -63,7 +65,8 @@ jobs:
             test/prisma-topology-audit.test.js \
             test/model-ownership-topology.test.js \
             test/layer-topology.test.js \
-            test/workflow-topology.test.js
+            test/workflow-topology.test.js \
+            test/http-topology.test.js
       - name: Upload topology reports
         uses: actions/upload-artifact@v4
         with:
