@@ -66,6 +66,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Sender-to-delivery workflow](sender-to-delivery-workflow-readme.md)
 - [Customer delivery-option selection](customer-delivery-option-selection.md)
 - [Customer booking pricing contract](customer-booking-unified-pricing-contract.md)
+- [Quote, pricing and route-prerequisite topology](engineering/quote-pricing-route-topology.md) — pricing authorities, route modes, quote snapshots, tariff prerequisites and integration quote flow.
 - [Shipment quote lifecycle](customer-shipment-quote-lifecycle.md)
 - [Quote acceptance and stale-state policy](sfw-05-quote-acceptance-stale-state.md)
 - [Parcel booking geography consistency](engineering/parcel-booking-geography-consistency.md)
