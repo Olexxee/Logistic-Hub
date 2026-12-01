@@ -13,7 +13,11 @@ npm run architecture:ownership:summary
 The analyzer maps Prisma model names to their generated delegate names, scans JavaScript for common delegate method calls, and classifies each observed access by source module and file layer:
 
 - Repository files: files ending in .repository.js or .repo.js.
-- Non-repository files: services, controllers, routes, shared workers and other JavaScript source.
+- Route files: files ending in .routes.js or .route.js.
+- Controller files: files ending in .controller.js.
+- Service files: files ending in .service.js.
+- Worker files: shared job workers and other files with worker in the path.
+- Other files: remaining source that uses a Prisma delegate.
 - Read operations: findUnique, findFirst, findMany, count, aggregate and groupBy variants.
 - Write operations: create, update, upsert and delete variants.
 - Raw SQL files: source files using Prisma raw-query or raw-execution APIs.
