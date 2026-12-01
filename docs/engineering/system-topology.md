@@ -73,7 +73,7 @@ The operational frontend analyzer was merged through [Olexxee/logistic-frontend 
 
 The analyzer matches frontend HTTP method and normalized path templates against OpenAPI operations and the recursively expanded mounted Express route inventory. It also compares source-level authentication-disabled, CSRF and idempotency signals against documented requirements. This is a route-contract signal comparison, not proof of request/response schema parity or runtime compatibility.
 
-The scheduled and manually dispatchable backend topology workflow checks out both public frontend repositories at their current `main` revisions, generates their topology reports, runs the contract comparison and uploads a combined artifact. The report records the exact backend, operational frontend and Customer frontend SHAs. Findings are report-only pending human review; no endpoint is auto-fixed or declared vulnerable from a static mismatch.
+The scheduled and manually dispatchable backend topology workflow checks out both private frontend repositories at their current `main` revisions only when the backend repository has a `CROSS_REPO_READ_TOKEN` Actions secret with read-only Contents access to both. It then generates their topology reports, runs the contract comparison and uploads a combined artifact. Without the secret, backend topology checks continue and the cross-repository stage is explicitly skipped. The report records the exact backend, operational frontend and Customer frontend SHAs. Findings are report-only pending human review; no endpoint is auto-fixed or declared vulnerable from a static mismatch.
 
 ## Remaining system-level engineering phase
 
