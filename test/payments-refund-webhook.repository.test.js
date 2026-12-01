@@ -79,3 +79,107 @@ test("partial refund does not reverse the payment or cancel the booking", async 
   assert.equal(calls.bookingUpdates.length, 0);
   assert.equal(calls.bookingEvents.length, 0);
 });
+
+
+function reversedPaymentWebhookFixture({ attemptStatus = "REVERSED", bookingPaymentStatus = "REVERSED" } = {}) {
+  const attempt = {
+    id: "payment-reversed-1",
+    parcelBookingId: "parcel-reversed-1",
+    rideBookingId: null,
+    providerReference: "PAY-REVERSED-1",
+    status: attemptStatus,
+    amountMinor: 4300n,
+    currency: "NGN",
+    platformAllocationMinor: 500n,
+    splitConfigurationSnapshot: {},
+  };
+  const booking = {
+    id: "parcel-reversed-1",
+    senderId: "customer-1",
+    publicReference: "LH-PARCEL-REVERSED-1",
+    status: "CANCELLED",
+    paymentStatus: bookingPaymentStatus,
+    pricingSnapshot: {},
+  };
+  const calls = { eventUpdates: [], attemptUpdates: [], bookingUpdates: [], audits: [] };
+  const tx = {
+    providerWebhookEvent: {
+      findUnique: async () => null,
+      create: async () => ({}),
+      update: async ({ data }) => { calls.eventUpdates.push(data); return data; },
+    },
+    paymentAttempt: {
+      findUnique: async () => attempt,
+      update: async ({ data }) => { calls.attemptUpdates.push(data); Object.assign(attempt, data); return attempt; },
+    },
+    parcelBooking: {
+      findUnique: async () => booking,
+      updateMany: async ({ where, data }) => { calls.bookingUpdates.push({ where, data }); return { count: 0 }; },
+    },
+    operationalAuditEvent: {
+      create: async ({ data }) => { calls.audits.push(data); return data; },
+    },
+  };
+  const repository = createPaymentsRepository({ $transaction: async callback => callback(tx) });
+  return { attempt, booking, calls, repository };
+}
+
+test("late charge.failed webhook cannot downgrade a fully reversed payment", async () => {
+  const { attempt, booking, calls, repository } = reversedPaymentWebhookFixture();
+  const result = await repository.markFailed({
+    reference: "PAY-REVERSED-1",
+    providerEventId: "evt-late-failed",
+    eventType: "charge.failed",
+    payloadHash: "hash-failed",
+    providerPayload: { event: "charge.failed", reference: "PAY-REVERSED-1" },
+  });
+  assert.equal(result.status, "reconciliation_required");
+  assert.equal(attempt.status, "REVERSED");
+  assert.equal(booking.paymentStatus, "REVERSED");
+  assert.equal(calls.attemptUpdates.length, 0);
+  assert.equal(calls.bookingUpdates.length, 0);
+  assert.match(calls.eventUpdates[0].processingError, /fully reversed/);
+  assert.equal(calls.audits[0].action, "PAYMENT_WEBHOOK_AFTER_REVERSAL_REQUIRES_RECONCILIATION");
+});
+
+test("late verified charge.success webhook cannot restore a fully reversed payment", async () => {
+  const { attempt, booking, calls, repository } = reversedPaymentWebhookFixture();
+  const result = await repository.settle({
+    reference: "PAY-REVERSED-1",
+    amountMinor: 4300n,
+    currency: "NGN",
+    providerPayload: { event: "charge.success", reference: "PAY-REVERSED-1" },
+    providerEventId: "evt-late-success",
+    eventType: "charge.success",
+    payloadHash: "hash-success",
+  });
+  assert.equal(result.status, "reconciliation_required");
+  assert.equal(attempt.status, "REVERSED");
+  assert.equal(booking.paymentStatus, "REVERSED");
+  assert.equal(calls.attemptUpdates.length, 0);
+  assert.equal(calls.bookingUpdates.length, 0);
+  assert.match(calls.eventUpdates[0].processingError, /fully reversed/);
+  assert.equal(calls.audits[0].action, "PAYMENT_WEBHOOK_AFTER_REVERSAL_REQUIRES_RECONCILIATION");
+});
+
+test("verified charge.success cannot restore a booking whose payment is reversed", async () => {
+  const { attempt, booking, calls, repository } = reversedPaymentWebhookFixture({
+    attemptStatus: "PENDING",
+    bookingPaymentStatus: "REVERSED",
+  });
+  const result = await repository.settle({
+    reference: "PAY-REVERSED-1",
+    amountMinor: 4300n,
+    currency: "NGN",
+    providerPayload: { event: "charge.success", reference: "PAY-REVERSED-1" },
+    providerEventId: "evt-booking-already-reversed",
+    eventType: "charge.success",
+    payloadHash: "hash-success",
+  });
+  assert.equal(result.status, "reconciliation_required");
+  assert.equal(attempt.status, "PENDING");
+  assert.equal(booking.paymentStatus, "REVERSED");
+  assert.equal(calls.attemptUpdates.length, 0);
+  assert.equal(calls.bookingUpdates.length, 0);
+  assert.equal(calls.audits.length, 1);
+});
