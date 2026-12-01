@@ -75,7 +75,7 @@ test("extracts exact Prisma status transitions with compare-and-set and transact
   const source = `
 await prismaClient.$transaction(async tx => {
   await tx.driverAssignment.updateMany({
-    where: { id: assignmentId, status: "ACCEPTED", driverProfileId },
+    where: { id: assignmentId, userId, status: "ACCEPTED", driverProfileId },
     data: { status: "COMPLETED" },
   });
   await tx.bookingEvent.create({ data: { eventType: "COMPLETION_VERIFIED" } });
