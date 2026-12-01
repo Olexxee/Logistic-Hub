@@ -287,6 +287,10 @@ const reviewCandidates = endpoints.flatMap(endpoint => endpoint.reviewCandidates
   sourceFile: endpoint.sourceFile,
   line: endpoint.line,
 })));
+const reviewCandidateCounts = Object.fromEntries([...new Set(reviewCandidates.map(item => item.code))].sort().map(code => [
+  code,
+  reviewCandidates.filter(item => item.code === code).length,
+]));
 const report = {
   reportType: "LOGISTIC_HUB_ROUTE_SECURITY_TOPOLOGY",
   schemaVersion: 1,
@@ -338,6 +342,8 @@ if (format === "summary") {
     "Rate-limit signal: " + report.counts.endpointsWithRateLimitSignal,
     "Idempotency signal: " + report.counts.endpointsWithIdempotencySignal,
     "Review candidates: " + report.counts.reviewCandidates,
+    ...Object.entries(reviewCandidateCounts).map(([code, count]) => code + ": " + count),
+    ...Object.keys(reviewCandidateCounts).flatMap(code => reviewCandidates.filter(item => item.code === code).slice(0, 5).map(item => "  " + item.method + " " + item.path + " (" + item.sourceFile + ":" + item.line + ")")),
     "Route files not directly mounted: " + report.counts.routeFilesNotDirectlyMounted,
     "Unsupported chained route files: " + report.counts.unsupportedChainedRouteFiles,
   ].join("\n") + "\n");
