@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectExpressRouteMounts } from "./lib/express-route-mounts.js";
+import { collectExpressRouteMounts, expressRouterMethodPattern } from "./lib/express-route-mounts.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.join(ROOT, "src");
