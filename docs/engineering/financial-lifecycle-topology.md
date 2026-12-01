@@ -378,3 +378,69 @@ Separate branch:
 This is a read-only repository audit. It does not inspect production payment records, provider dashboard data, bank statements, live Paystack account eligibility, feature-flag values, current payout balances or settlement completion. Static source evidence is not proof that production configuration or provider behavior matches the code.
 
 No topological prerequisite should be enforced in application code or CI until its owner, source path, concurrency semantics and adversarial tests have been reviewed.
+
+
+## 13. Deep-trace addendum — 1 December 2026
+
+This addendum records a second, narrower source trace of payout writers, refund webhook ownership and ledger posting sources. It remains a static repository audit.
+
+### 13.1 DriverPayout: record creation is not transfer execution
+
+Two completion paths upsert a `DriverPayout` using the same idempotency key, `completion-<assignmentId>`:
+
+- `src/modules/assignments/assignments.repository.js`: verified driver delivery completion; only when driver KYC is FULL and payout review/eligibility exceptions are absent.
+- `src/modules/custody/custody.service.js`: destination custody confirmation; skipped when `payoutReviewRequired` is true.
+
+Both create a `PENDING` row with the agreed fare, `provider: PAYSTACK`, and no provider transfer reference. The shared unique idempotency key prevents duplicate rows if both completion paths converge on the same assignment.
+
+The Prisma model has transfer-oriented fields (`providerReference`, `failureReason`, `providerPayload`, `requestedAt`, `processedAt`) and a relation to ledger entries. However, the inspected active path does not initiate a Paystack transfer, does not advance through `ELIGIBLE` or `PROCESSING`, and does not post a payout journal. The finance repository's `confirmPayout` method simply changes a row to `PAID`, stores an externally supplied reference and timestamp, and writes an audit event; it does not verify that reference with Paystack. It is not exposed by the mounted finance controller/router. The legacy financial router remains unmounted.
+
+**Conclusion:** the current `DriverPayout` is an earned/expected payout record, not proof of a transfer request or a completed transfer. Do not expose or use `confirmPayout` as a provider-settlement action. A future transfer workflow needs explicit eligibility, destination/account validation, provider transfer initiation, idempotent provider reference, verified provider result/webhook or reconciliation, failure/retry policy, and a ledger treatment. The business rule must also decide whether the driver allocation is paid directly by Paystack split settlement or paid later by Logistic Hub; those are materially different cash-flow models.
+
+### 13.2 Refund webhook: one active owner, one orphan duplicate implementation
+
+The mounted webhook route is `POST /api/v1/payments/webhook/paystack`. Its active call chain is:
+
+`payments.controller.webhook → payments.service.handleWebhook → payments.repository.updateRefundFromWebhook`.
+
+The finance admin reconciliation path also calls the payments repository implementation after it retrieves the provider refund state. This implementation:
+- claims only allowed prior states (`PROCESSING`, or `FAILED` for a processed result);
+- writes the refund status and provider response;
+- writes the provider-confirmation audit event;
+- on a fully refunded payment, updates PaymentAttempt and the linked booking to `REVERSED` and emits cancellation completion where applicable;
+- posts the refund journal for the supported platform or admin-operational allocation path.
+
+A second method with the same name exists in `finance.repository.js`. It updates refund status and audit data but does not perform the full-refund PaymentAttempt/booking transitions or ledger posting. `finance.service.js` also contains a `processRefundWebhook` wrapper around that second method, but the mounted finance controller and router do not expose it. It is not the active Paystack webhook owner in the inspected application wiring.
+
+**Conclusion:** keep the payments repository transition as the canonical active refund mutation owner. Remove or delegate the finance duplicate only after a complete reference/test search; do not route provider events through the reduced implementation. The finance service's unused webhook wrapper should be removed or explicitly repurposed, not left as a second apparent owner.
+
+### 13.3 Ledger posting source matrix
+
+| Posting family | Source event / condition | Journal key | Accounting scope and boundary |
+|---|---|---|---|
+| Payment collection | Server-verified Paystack `charge.success` | `PAYMENT:<transactionReference>` | Admin-operational trip: captured amount split between operational customer-funds liability and platform operational revenue. Other payment types: platform allocation only is posted to clearing/revenue; the driver's Paystack subaccount allocation is not represented as a matching driver payable journal in this path. |
+| Refund | Paystack-confirmed processed refund | `REFUND:<providerRefundReference>` | Admin-operational: debits operational revenue/funds according to remaining balances and credits Paystack clearing. Other payment types: platform allocation refund only. This is not evidence that the driver's subaccount share was reversed by the provider. |
+| Partner operational settlement | Admin records a MATCHED batch reconciliation with exact amount and external reference | `PARTNER-OPERATIONAL-SETTLEMENT:<batchId>` | Posts only the subset of partner payables tagged `ADMIN_OPERATIONAL_TRIP`, debiting operational customer funds and crediting partner settlement clearing. The external bank/transfer evidence is supplied to the reconciliation action; the code does not itself initiate the transfer. |
+| Manual operational driver settlement | Admin records settlement for a completed platform-managed leg | `MANUAL-OPERATIONAL-DRIVER-SETTLEMENT:<settlementId>` | Checks available operational customer funds, claims `PENDING → PAID`, and posts funds liability to manual driver settlement clearing. The service describes this as an admin-recorded payout; no provider transfer is initiated or independently verified in this service. |
+
+The `DriverPayout` model has a `LedgerEntry` relation, but the two observed creation paths do not create a payout ledger posting. The inspected finance `confirmPayout` method also does not post one. Do not infer that a payout row is represented in the general ledger.
+
+### 13.4 Consequences for reconciliation and control design
+
+1. The payment reconciliation's "successful payment without ledger" check only detects attempts with zero linked ledger entries. It does not validate that the journal amount equals the platform allocation, operational allocation, or full captured amount.
+2. Normal split payments can have a driver subaccount allocation outside the platform-side journal. The system must reconcile provider split/subaccount settlement independently; a balanced platform-fee journal is not a complete accounting of the gross customer payment.
+3. A refund can be fully processed at Paystack while the platform journal represents only the platform share for non-operational payments. Confirm provider-side split reversal behavior and the corresponding driver payable/receivable treatment before claiming that the full refund is financially reconciled.
+4. Partner batch reconciliation is evidence-driven/manual. `RECONCILED` means an administrator recorded a matched external amount/reference, not that this application executed a transfer.
+5. Manual driver settlement is also an administrator-recorded payment assertion. Its reference is unique locally, but the service does not verify it with a bank or provider.
+6. The current journal-reference pre-check remains vulnerable to concurrent duplicate posting unless a database-enforced posting key or equivalent serialization invariant is added after production duplicate analysis.
+
+### 13.5 Revised ownership decisions
+
+- **Payment collection and refund posting:** `payments.repository.js` owns provider webhook mutation and the payment/refund ledger writes.
+- **Refund request/review/provider submission:** `finance.repository.js` and `finance.service.js` own the administrative refund-request workflow, but must delegate final provider-result mutation to the canonical payments transition.
+- **Driver compensation rules:** `platform-operational-pricing` owns tariff/rule configuration; it does not own payout transfer execution.
+- **Driver payout records:** completion paths create the pending obligation record; a dedicated payout execution owner is not yet established.
+- **Partner settlement:** `partner-settlement` owns payable approval, batch assembly and evidence-based reconciliation; it does not initiate partner transfers.
+- **Manual operational driver settlement:** `manual-operational-settlements` owns admin-recorded settlement against operational funds; it is not a provider payout integration.
+
+No application code or database data was changed for this addendum.
