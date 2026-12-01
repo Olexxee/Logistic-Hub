@@ -444,3 +444,17 @@ The `DriverPayout` model has a `LedgerEntry` relation, but the two observed crea
 - **Manual operational driver settlement:** `manual-operational-settlements` owns admin-recorded settlement against operational funds; it is not a provider payout integration.
 
 No application code or database data was changed for this addendum.
+
+
+### 13.6 Payout eligibility is inconsistent across completion paths
+
+The two `DriverPayout` writers do not enforce the same eligibility predicate:
+
+- Assignment repository completion checks `driverProfile.kycTier === "FULL"`, `!payoutReviewRequired`, and `!payoutEligibilityException`.
+- Custody destination completion checks only `!assignment.payoutReviewRequired`. The inspected assignment lookup does not load/check the driver's KYC tier or the assignment's payout eligibility exception before the upsert.
+
+The custody path can therefore create a `PENDING` payout record under a weaker predicate than the assignment repository path. The existing custody service test file has a payout-upsert fixture, but the inspected test references do not establish adversarial coverage for downgraded/non-FULL KYC or payout eligibility exceptions at this custody boundary.
+
+**Required correction before payout execution:** define one shared payout-eligibility policy and invoke it from both completion paths (or move payout-record creation behind one canonical completion service). Add tests proving that non-FULL KYC, `payoutReviewRequired`, and each payout eligibility exception prevent payout creation regardless of which completion path is taken. Also test the inverse: eligible assignments create exactly one pending obligation under concurrent/replayed completion paths.
+
+This is a source-level policy inconsistency, not evidence that a specific production driver was incorrectly paid. Production records were not inspected.
