@@ -15,6 +15,8 @@ test("application topology analyzer discovers source files and local dependencie
   assert.equal(report.reportType, "LOGISTIC_HUB_APPLICATION_TOPOLOGY");
   assert.ok(report.counts.sourceFiles > 100);
   assert.ok(report.counts.fileDependencies > 100);
+  assert.equal(report.counts.unresolvedRelativeImports, 0);
+  assert.equal(report.fileGraph.acyclic, true);
   assert.ok(report.architectureGraph.nodes.some(node => node.id === "application"));
   assert.ok(report.entrypoints.includes("src/server.js"));
   assert.ok(Array.isArray(report.fileGraph.cycles));
