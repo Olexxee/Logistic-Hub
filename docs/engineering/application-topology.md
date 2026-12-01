@@ -58,8 +58,9 @@ It runs Kahn's topological sorting and reports strongly connected components whe
 
 ### Interpretation
 
-- A complete topological order means the analyzed static import graph is acyclic.
-- A cycle is a code-structure finding to inspect, not automatically a defect; some cycles may be intentional but should be justified and contained.
+- A complete file-level topological order means the analyzed static import graph is acyclic.
+- The architecture-group graph is an aggregation of many files into domain groups. It can show a strongly connected group component even when the file-level import graph is acyclic: this means there are dependencies in both directions between groups, not necessarily a direct file-import cycle.
+- Group-level mutual coupling is an architectural finding to inspect, not automatically a defect; it may arise from shared middleware, cross-domain orchestration or misplaced ownership.
 - Unresolved relative imports are reported separately.
 - Third-party package imports are not graph nodes.
 - The graph is deterministic and intended for CI artifact generation and architectural review.
@@ -92,7 +93,7 @@ npm run architecture:data:summary
 
 The data inventory parses Prisma models and relation fields that declare both local foreign-key fields and referenced fields. Edges point from referenced parent model to the model containing the foreign key. It reports model counts, relation counts, self-relations, unresolved relation targets and strongly connected components.
 
-This is a relational dependency graph, not a model-ownership map. It does not infer which module is allowed to mutate a model, which transaction boundary governs a write, or whether cascade behavior is safe. Those require repository/service call-site inspection and explicit ownership decisions.
+This is a relational dependency graph, not a model-ownership map. It does not infer which module is allowed to mutate a model, which transaction boundary governs a write, or whether cascade behavior is safe. Those require repository/service call-site inspection and explicit ownership decisions. The current schema includes one self-relation on HubCustodyPackageEvent (the opening/closing custody-event chain); its strongly connected component is a legitimate relational self-reference, not evidence of a schema defect.
 
 ## Required next graph layers
 
@@ -119,4 +120,6 @@ This document is the architecture entry point, not a replacement for detailed po
 
 ## Verification boundary
 
-The first analyzer and graph primitive are static code tooling. They are not connected to production data and perform no database writes, service-zone changes, migration or operational activation.
+The analyzers and graph primitive are static source tooling. The first CI run on this branch reported 418 JavaScript files, 787 local dependency edges, 48 architecture groups, 234 cross-group dependencies and zero unresolved relative imports. The file-level import graph was acyclic; the aggregated architecture-group graph contained one strongly connected component of 14 groups, indicating mutual cross-group coupling that needs deeper ownership review. The runtime inventory found 45 Express router mounts and four worker factories, of which three have explicit startup calls. The Prisma inventory found 104 models and 275 explicit foreign-key relation fields (243 unique model dependencies), with one legitimate self-relation. These are source-derived counts, not production runtime measurements.
+
+The analyzers are not connected to production data and perform no database writes, service-zone changes, migration or operational activation. CI publishes JSON reports as artifacts; use the reports as an audit baseline, not as a business-readiness certificate.
