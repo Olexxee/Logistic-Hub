@@ -60,7 +60,7 @@ function calls(source, pattern) {
     const open = source.indexOf("(", match.index);
     const close = matchingParen(source, open);
     if (close < 0) continue;
-    result.push({ index: match.index, end: close + 1, callee: match[0].replace(/\\s*\\($/, "").trim(), method: match[1], args: splitTopLevel(source.slice(open + 1, close)) });
+    result.push({ index: match.index, end: close + 1, callee: match[0].replace(/\s*\($/, "").trim(), method: match[1], args: splitTopLevel(source.slice(open + 1, close)) });
   }
   return result;
 }
