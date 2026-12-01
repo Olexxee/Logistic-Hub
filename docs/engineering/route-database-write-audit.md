@@ -67,15 +67,18 @@ The route currently performs the whole settlement operation:
 
 The transaction boundary is valuable and must be preserved. The defect is ownership: the route handler owns accounting decisions and writes. Move this use case behind a service and transaction-scoped repository without changing the ledger formula, reference uniqueness, conditional update or audit/event atomicity.
 
+**Additional financial concurrency risk:** the funds-availability check aggregates existing ledger entries, then conditionally updates only the individual settlement row. The transaction does not request Serializable isolation or explicitly lock a shared operational-funds account/balance before reading it. The per-settlement compare-and-set prevents two requests from paying the *same* settlement twice, but it does not by itself serialize two *different* settlements competing for the same funds. Concurrent distinct settlements could therefore both pass against the same observed balance unless another DB-level lock/constraint provides the missing serialization. Treat this as a high-priority invariant gap to prove with a real PostgreSQL race test; do not claim it is a confirmed production overpayment without that test. The fix should serialize on the currency funds account (or use an equivalent atomic reservation/ledger design) and preserve balanced journal posting.
+
 **Required acceptance tests before refactor:**
 
 1. Same payment reference replay returns the existing paid settlement without a second journal.
 2. Reusing a payment reference for another settlement conflicts.
 3. Insufficient operational funds creates no paid settlement and no ledger entries.
-4. Concurrent settlement requests produce exactly one paid settlement and one journal.
-5. Journal debits equal credits for every currency.
-6. A completed leg and succeeded customer payment are both required.
-7. Audit and booking event are committed if and only if the ledger/settlement transaction commits.
+4. Concurrent duplicate requests for the same settlement produce exactly one paid settlement and one journal.
+5. Concurrent distinct settlements cannot collectively spend more than the available operational-funds balance; a PostgreSQL race test must prove that shared-balance serialization works.
+6. Journal debits equal credits for every currency.
+7. A completed leg and succeeded customer payment are both required.
+8. Audit and booking event are committed if and only if the ledger/settlement transaction commits.
 
 ### B. Partner quote issuance — priority 2
 
