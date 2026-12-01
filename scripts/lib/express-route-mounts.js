@@ -164,6 +164,8 @@ export function collectExpressRouteMounts({ root, appPath = "src/app.js", source
         if (match) { selected = { ...match, expression }; break; }
       }
       if (!selected) {
+        const expressions = firstPath === null ? call.args : call.args.slice(1);
+        if (expressions.length) inheritedMiddleware.push({ pathPrefix: firstPath, expressions });
         for (const expression of candidates) {
           const factory = expression.trim().match(/^([A-Za-z_$][\w$]*)\s*\(/);
           if (factory && !imports.has(factory[1]) && /Router$/.test(factory[1])) {
@@ -172,7 +174,10 @@ export function collectExpressRouteMounts({ root, appPath = "src/app.js", source
         }
         continue;
       }
-      const middleware = candidates.filter(value => value.trim() !== selected.expression.trim());
+      const inherited = inheritedMiddleware
+        .filter(item => item.pathPrefix === null || item.pathPrefix === "" || item.pathPrefix === "/" || childPath === item.pathPrefix || childPath.startsWith(item.pathPrefix.replace(/\\/+$/, "") + "/"))
+        .flatMap(item => item.expressions);
+      const middleware = [...inherited, ...candidates.filter(value => value.trim() !== selected.expression.trim())];
       const nested = {
         parentFile: file,
         sourceFile: selected.sourceFile,
