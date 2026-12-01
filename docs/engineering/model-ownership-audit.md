@@ -68,7 +68,7 @@ The top non-repository write hotspots are:
 
 The ranking is not a defect ranking. For example, BookingEvent and OperationalAuditEvent are cross-cutting append-only records, so multiple domain services may legitimately emit events. The question is whether writes pass through a shared event/audit contract with consistent actor, aggregate scope, transaction and idempotency semantics.
 
-The highest-risk aggregate review candidates are ParcelBooking, DeliveryLeg, DriverProfile and DriverAssignment because they represent core operational state and are written from several bounded contexts. Next audit those write paths and their transaction/event invariants before choosing a single owner or extracting shared command services.
+The highest-risk aggregate review candidates are ParcelBooking, DeliveryLeg, DriverProfile and DriverAssignment because they represent core operational state and are written from several bounded contexts. The detailed [ParcelBooking aggregate ownership audit](parcel-booking-aggregate-ownership-audit.md) traces the ten non-repository write call sites and identifies event-scope and concurrency questions.
 
 Do not mass-move all 178 writes into one repository. That would centralize file locations while potentially destroying bounded-context ownership and transaction correctness.
 
