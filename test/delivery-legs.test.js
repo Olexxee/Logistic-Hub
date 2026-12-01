@@ -58,7 +58,6 @@ test("driver arrival moves the linked delivery leg to pickup verification pendin
     status: "ACCEPTED",
   };
   const tx = {
-    $queryRaw: async () => [],
     serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
     driverProfile: { findFirst: async () => ({ id: "driver_profile_1" }) },
     vehicle: { findFirst: async () => ({ id: "vehicle_1" }) },
@@ -105,7 +104,6 @@ test("concurrent assignment transition loses the compare-and-set without changin
     status: "ACCEPTED",
   };
   const tx = {
-    $queryRaw: async () => [],
     serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
     driverProfile: { findFirst: async () => ({ id: "driver_profile_race" }) },
     vehicle: { findFirst: async () => ({ id: "vehicle_race" }) },
@@ -187,7 +185,6 @@ test("starting the trip records the delivery leg transit start timestamp", async
     status: "PICKUP_CONFIRMED",
   };
   const tx = {
-    $queryRaw: async () => [],
     driverAssignment: {
       findUnique: async () => assignment,
       updateMany: async ({ where, data }) => {
