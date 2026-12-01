@@ -98,6 +98,19 @@ Evidence snapshots:
 
 This manual reconciliation proves only source-level method/path alignment with mounted Express registrations. It does not prove OpenAPI request/response schema parity, authorization correctness, business-rule equivalence, lifecycle correctness, or production reachability. The automated SHA-aligned combined report remains pending the repository secret.
 
+## Topological sorting
+
+Topological ordering is generated separately for each graph whose edges express prerequisites:
+
+- Backend source imports: prerequisite-first order of 436 files across 796 dependency edges; acyclic, with no blocked nodes or strongly connected components.
+- Operational frontend imports: prerequisite-first order of 123 files across 290 dependency edges; acyclic.
+- Customer frontend imports: prerequisite-first order of 56 files across 104 dependency edges; acyclic.
+- Deployment dependency graph: acyclic.
+- Failure-propagation dependency graph: acyclic.
+- Parcel service-zone activation prerequisites: `ADMIN_ACTIVATION_REQUESTED` → `ZONE_CREATED_INACTIVE` → `BOUNDARY_VALIDATED` → `SERVICE_AVAILABILITY_CONFIGURED` → `READINESS_REVALIDATED` → `ZONE_ACTIVE`.
+- Non-parcel service-zone activation prerequisites: `ADMIN_ACTIVATION_REQUESTED` → `NON_PARCEL_PRICING_CONFIGURED` → `ZONE_CREATED_INACTIVE` → `BOUNDARY_VALIDATED` → `SERVICE_AVAILABILITY_CONFIGURED` → `READINESS_REVALIDATED` → `ZONE_ACTIVE`.
+
+These orders belong to distinct graph types. Do not collapse source imports, runtime deployment prerequisites, data relationships, lifecycle transitions and failure propagation into one untyped DAG; their edges have different meanings. A topological order proves only that the analyzed dependency graph is acyclic and sortable, not that a production workflow has completed or that a state transition is valid at runtime.
 ## Structural review findings
 
 The backend baseline reports 436 source files, 796 source-dependency edges and no unresolved relative imports; Prisma inventory covers 104 models and 275 foreign-key relations with no unresolved relation targets. The analyzers also surfaced review candidates that should not be auto-fixed:
