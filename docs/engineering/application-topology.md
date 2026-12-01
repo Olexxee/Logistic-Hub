@@ -163,3 +163,8 @@ See [Application topology — initial findings](application-topology-findings-20
 The analyzers and graph primitive are static source tooling. The first CI run on this branch reported 418 JavaScript files, 787 local dependency edges, 48 architecture groups, 234 cross-group dependencies and zero unresolved relative imports. The file-level import graph was acyclic; the aggregated architecture-group graph contained one strongly connected component of 14 groups, indicating mutual cross-group coupling that needs deeper ownership review. The runtime inventory found 45 Express router mounts and four worker factories, of which three have explicit startup calls. The Prisma inventory found 104 models and 275 explicit foreign-key relation fields (243 unique model dependencies), with one legitimate self-relation. These are source-derived counts, not production runtime measurements.
 
 The analyzers are not connected to production data and perform no database writes, service-zone changes, migration or operational activation. CI publishes JSON reports as artifacts; use the reports as an audit baseline, not as a business-readiness certificate.
+
+
+## Whole-product contract topology
+
+The cross-repository API compatibility analyzer is documented in [cross-repository contract topology](cross-repository-contract-topology.md). It compares the Customer and operational frontend API call inventories against OpenAPI and the mounted Express route graph. It is report-only until findings have been reviewed and explicit enforcement rules are approved.
