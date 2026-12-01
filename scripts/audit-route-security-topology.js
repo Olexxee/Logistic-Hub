@@ -262,7 +262,8 @@ for (const file of routeFiles) {
         || fullPath === "/";
       const findings = [];
       if (mutation && !signals.authentication && !signals.credentialProof && !publicRoute) findings.push("REVIEW_AUTHENTICATION_SIGNAL");
-      if (mutation && !signals.requestValidation) findings.push("REVIEW_VALIDATION_SIGNAL");
+      const validationInputEvidence = /:[A-Za-z][A-Za-z0-9_]*/.test(routePath) || /\\breq\\.(?:body|query|params|file|files)\\b/.test(routeExpressions.join("\\n"));
+      if (mutation && validationInputEvidence && !signals.requestValidation) findings.push("REVIEW_VALIDATION_SIGNAL");
       if (mutation && /payment|refund|booking|shipment|dispatch|assign|settlement|reconcile|return|cancel|approve/i.test(fullPath) && !signals.idempotency) {
         findings.push("REVIEW_IDEMPOTENCY_REQUIREMENT");
       }
