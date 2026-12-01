@@ -21,5 +21,9 @@ test("HTTP route topology maps router mounts to literal endpoint registrations",
   assert.equal(report.mountCycles.length, 0);
   assert.ok(report.endpoints.some(endpoint => endpoint.sourceFile === "src/modules/drivers/drivers.admin.routes.js" && endpoint.fullPath === "/api/v1/drivers/admin/drivers"));
   assert.ok(report.endpoints.some(endpoint => endpoint.sourceFile === "src/modules/partner-pricing/partner-pricing.admin.routes.js" && endpoint.fullPath === "/api/v1/admin/transport-partners"));
+  const nestedSettlement = report.endpoints.find(endpoint => endpoint.sourceFile === "src/modules/partner-pricing/manual-operational-settlements.admin.routes.js");
+  assert.ok(nestedSettlement);
+  assert.ok(nestedSettlement.mountGuards.some(value => value.includes("authMiddleware")));
+  assert.ok(nestedSettlement.mountGuards.some(value => value.includes("adminMiddleware")));
   assert.ok(report.endpoints.some(endpoint => endpoint.fullPath.startsWith("/api/v1/")));
 });
