@@ -168,3 +168,8 @@ The analyzers are not connected to production data and perform no database write
 ## Whole-product contract topology
 
 The cross-repository API compatibility analyzer is documented in [cross-repository contract topology](cross-repository-contract-topology.md). It compares the Customer and operational frontend API call inventories against OpenAPI and the mounted Express route graph. It is report-only until findings have been reviewed and explicit enforcement rules are approved.
+
+
+## Enforced architecture invariants
+
+The Application Topology workflow now fails if model-ownership analysis detects direct Prisma write delegates in route or controller modules. The current mainline baseline is zero for both layers. Exceptions are not implicit: a future exception must be documented, narrowly scoped, time-bounded and reviewed before the gate is changed.
