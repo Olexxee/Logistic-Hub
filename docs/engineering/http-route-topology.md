@@ -9,7 +9,7 @@ npm run architecture:http
 npm run architecture:http:summary
 \`\`\`
 
-The analyzer joins router imports and mount prefixes from src/app.js with literal router method registrations in route files, recursively expanding statically imported nested router factories and instances passed to router.use(). Each endpoint record includes HTTP method, local route path, mounted API path, source file, module, source line and mount order.
+The analyzer joins router imports and mount prefixes from src/app.js with literal router method registrations in route files, recursively expanding statically imported nested router factories and instances passed to router.use(). It carries forward middleware registered before each nested mount, preserving Express registration order and path-prefix scope. Each endpoint record includes HTTP method, local route path, mounted API path, source file, module, source line and mount order.
 
 It also inventories route-file imports by layer: controllers, services, repositories, validators and middleware. Endpoint-level security signals are reported separately by [Route security topology](route-security-topology.md). These are file-level dependencies and are not attributed to individual endpoint handlers.
 
