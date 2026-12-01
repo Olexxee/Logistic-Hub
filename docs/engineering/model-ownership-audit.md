@@ -35,6 +35,10 @@ Delegate access outside a repository file is a review signal, not an automatic d
 
 A model with no detected repository candidate is not automatically unused or unowned. Access may be hidden behind raw SQL, generic repository helpers, dynamic delegates, destructuring or generated abstractions.
 
+## Initial measured findings
+
+See [Prisma model ownership — initial findings](model-ownership-findings-2026-12-01.md) for the first measured repository/non-repository access counts, route-layer write examples and prioritized remediation order.
+
 ## Required manual review
 
 For each model, the architecture review must decide:
