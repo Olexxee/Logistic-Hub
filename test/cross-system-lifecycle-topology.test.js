@@ -167,3 +167,28 @@ test("unmodeled status enums include source write inventories", () => {
   assert.equal(payment.sourceWriteSites.length, 1);
   assert.equal(payment.sourceWriteSites[0].statusField, "paymentStatus");
 });
+
+test("builds source-observed status graphs and reports expected cycles", () => {
+  const source = [
+    'await tx.parcelBooking.create({ data: { paymentStatus: "PENDING" } });',
+    'await tx.parcelBooking.updateMany({ where: { paymentStatus: "PENDING" }, data: { paymentStatus: "SUCCEEDED" } });',
+    'await tx.parcelBooking.updateMany({ where: { paymentStatus: "SUCCEEDED" }, data: { paymentStatus: "FAILED" } });',
+    'await tx.parcelBooking.updateMany({ where: { paymentStatus: "FAILED" }, data: { paymentStatus: "PENDING" } });',
+  ].join("\\n");
+  const report = analyzeCrossSystemLifecycle({
+    workflow,
+    schema,
+    files: [...files, { path: "src/modules/payments/payments.repository.js", layer: "source", content: source }],
+  });
+  const payment = report.unmodeledStatusEnums.find(item => item.enumName === "PaymentStatus");
+  const field = payment.modelFields.find(item => item.delegate === "parcelBooking" && item.field === "paymentStatus");
+  assert.equal(field.sourceObservedTransitions.length, 3);
+  assert.equal(field.initialStateWrites.length, 1);
+  assert.equal(field.cyclicComponents.length, 1);
+  assert.deepEqual(new Set(field.cyclicComponents[0]), new Set(["FAILED", "PENDING", "SUCCEEDED"]));
+  assert.ok(report.graph.edges.some(edge =>
+    edge.type === "source-observed-status-transition"
+    && edge.from.includes("paymentStatus:state:PENDING")
+    && edge.to.includes("paymentStatus:state:SUCCEEDED")
+  ));
+});
