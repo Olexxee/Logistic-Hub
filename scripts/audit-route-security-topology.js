@@ -160,9 +160,27 @@ for (const call of extractCalls(appSource, /\bapp\.use\s*\(/g)) {
   });
 }
 
-function classifySignals(expressions, routePath, routeSource) {
+function relatedSourceFor(filePath, maxDepth = 2) {
+  const visited = new Set([filePath]);
+  let frontier = [filePath];
+  for (let depth = 0; depth < maxDepth; depth += 1) {
+    const next = [];
+    for (const current of frontier) {
+      const currentSource = sourceByPath.get(current) ?? "";
+      for (const target of importMap(currentSource, path.join(ROOT, current)).values()) {
+        if (visited.has(target) || !sourceByPath.has(target)) continue;
+        visited.add(target);
+        next.push(target);
+      }
+    }
+    frontier = next;
+  }
+  return [...visited].map(file => sourceByPath.get(file) ?? "").join("\\n");
+}
+
+function classifySignals(expressions, routePath, relatedSource) {
   const text = expressions.join("\n");
-  const webhookSignature = /webhook/i.test(routePath) && /verifySignature|timingSafeEqual|createHmac|signature/i.test(routeSource);
+  const webhookSignature = /webhook/i.test(routePath) && /verifySignature|timingSafeEqual|createHmac|signature/i.test(relatedSource);
   return {
     authentication: /\b(requireAuth|authMiddleware|requireIntegrationAuth|authenticate|requireRole|roleMiddleware|requireAdmin|requireIntegrationScope|adminAccess|supportAccess|requirePartner)\b/i.test(text) || webhookSignature,
     authorization: /\b(requireRole|roleMiddleware|requireAdmin|requireIntegrationScope|adminAccess|supportAccess|requirePartner)\b/i.test(text),
@@ -209,7 +227,7 @@ for (const file of routeFiles) {
 
     for (const mount of fileMounts) {
       const expressions = [...mount.guards, ...priorRouterMiddleware, ...routeExpressions];
-      const signals = classifySignals(expressions, routePath, source);
+      const signals = classifySignals(expressions, routePath, relatedSourceFor(filePath));
       const fullPath = combinePath(mount.basePath, routePath);
       const mutation = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
       const publicRoute = /\/auth\/(register|login|password\/forgot|password\/reset|verify-email(?:\/resend)?|refresh)$/.test(fullPath)
