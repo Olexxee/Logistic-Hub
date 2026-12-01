@@ -108,6 +108,16 @@ function importedRouterExpression(expression, imports, routeFileSet) {
   return { binding: identifier[1], sourceFile: target };
 }
 
+export function getExpressRouterNames(source) {
+  const names = [...source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:express\.)?Router\s*\(/g)].map(match => match[1]);
+  return [...new Set(names.length ? names : ["router"])];
+}
+
+export function expressRouterMethodPattern(source, methods) {
+  const names = getExpressRouterNames(source).join("|");
+  return new RegExp("\\b(?:" + names + ")\\.(" + methods + ")\\s*\\(", "g");
+}
+
 export function collectExpressRouteMounts({ root, appPath = "src/app.js", sourceByPath, routeFiles }) {
   const routeFileSet = new Set(routeFiles);
   const appSource = sourceByPath.get(appPath);
@@ -154,7 +164,7 @@ export function collectExpressRouteMounts({ root, appPath = "src/app.js", source
     const imports = importsFor(source, file, root, sourceByPath);
     const nextAncestry = [...ancestry, file];
 
-    for (const call of calls(source, /\brouter\.use\s*\(/g)) {
+    for (const call of calls(source, expressRouterMethodPattern(source, "use"))) {
       const firstPath = literalString(call.args[0]);
       const childPath = firstPath ?? "";
       const candidates = firstPath === null ? call.args : call.args.slice(1);
