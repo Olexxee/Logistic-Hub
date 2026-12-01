@@ -10,6 +10,7 @@ test("external integration topology inventories providers without exposing secre
   const output = execFileSync(process.execPath, ["scripts/audit-integration-topology.js"], {
     cwd: ROOT,
     encoding: "utf8",
+    env: { ...process.env, DATABASE_URL: "postgresql://secret-sentinel.invalid/private", PAYSTACK_SECRET_KEY: "paystack-secret-sentinel", GOOGLE_MAPS_API_KEY: "maps-secret-sentinel" },
   });
   const report = JSON.parse(output);
   assert.equal(report.reportType, "LOGISTIC_HUB_EXTERNAL_INTEGRATION_TOPOLOGY");
@@ -24,11 +25,14 @@ test("external integration topology inventories providers without exposing secre
 
   const paystack = report.providers.find(provider => provider.id === "paystack");
   assert.ok(paystack.endpointHosts.includes("api.paystack.co"));
-  assert.ok(paystack.inboundWebhookRoutes.some(route => route.path.includes("webhook")));
+  assert.ok(paystack.inboundWebhookRoutes.some(route => route.path === "/webhook/paystack"));
   const maps = report.providers.find(provider => provider.id === "google-maps");
   assert.ok(maps.endpointHosts.includes("places.googleapis.com"));
-  const partner = report.providers.find(provider => provider.id === "partner-webhooks");
   assert.ok(report.dynamicDestinations.some(item => item.provider === "partner-webhooks"));
+  const partner = report.providers.find(provider => provider.id === "partner-webhooks");
+  assert.ok(partner.endpointManagementRoutes.some(route => route.path === "/webhooks"));
+  assert.equal(partner.inboundWebhookRoutes.length, 0);
   assert.ok(!output.includes("PAYSTACK_SECRET_KEY="));
   assert.ok(!output.includes("DATABASE_URL="));
+  assert.ok(!output.includes("secret-sentinel"));
 });
