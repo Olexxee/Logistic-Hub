@@ -23,7 +23,7 @@ node scripts/audit-cross-system-deployment-topology.js --operational-root=extern
 - Background workers: outbox, driver-assignment expiry, driver-eligibility alert and partner-webhook delivery workers are embedded in the backend API process.
 - Operational frontend and Customer frontend: separate repositories with Vercel configuration and independent CI workflows.
 - Customer frontend: `vercel.json` declares an `/api/v1/*` rewrite to the Render backend URL.
-- Operational frontend: API client defaults to relative `/api/v1`; its committed `vercel.json` contains an SPA rewrite but no explicit API rewrite. A Vercel environment variable or dashboard-managed rewrite may override this; verify it before treating it as a production defect.
+- Operational frontend: API client defaults to relative `/api/v1`; the repository includes a Vercel file-system API function at `api/v1/[...path].js` that forwards to the backend using `LOGISTIC_HUB_API_ORIGIN`. The deployment analyzer must model this function as the API proxy rather than looking only for a `vercel.json` rewrite.
 
 ## Graph semantics
 
@@ -31,6 +31,6 @@ Edges point from deployment prerequisites/providers to their consumers. A topolo
 
 ## Limitations
 
-The analyzer does not inspect Vercel projects, environment variables, deployment history, Render services, environment groups, secrets or Neon branches. It does not expose secret values. A source config is not proof that the matching deployment is active or healthy. CI validation workflows are not misclassified as production deployment workflows.
+The analyzer does not inspect Vercel projects, environment variables, deployment history, Render services, environment groups, secrets or Neon branches. It does not expose secret values. A source config is not proof that the matching deployment is active or healthy. Manual read-only Vercel project inspection is recorded separately in the system topology document; encrypted environment-variable values were not decrypted. CI validation workflows are not misclassified as production deployment workflows.
 
 The graph is evidence-backed and read-only. No service, deployment, database, environment variable or production setting is modified.
