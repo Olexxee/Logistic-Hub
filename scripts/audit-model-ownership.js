@@ -26,7 +26,8 @@ function relativePath(file) {
 function moduleFor(file) {
   const parts = file.split("/");
   if (parts[0] === "src" && parts[1] === "modules" && parts[2]) return parts[2];
-  if (parts[0] === "src" && parts[1]) return "shared/" + parts[1];
+  if (parts[0] === "src" && parts[1] === "shared" && parts[2]) return "shared/" + parts[2];
+  if (parts[0] === "src" && parts[1]) return "platform/" + parts[1];
   return parts[0];
 }
 
@@ -92,6 +93,12 @@ const ownership = modelNames.map(model => {
   const nonRepositoryUsages = modelUsages.filter(usage => usage.layer !== "REPOSITORY");
   const repositoryModules = [...new Set(repositoryUsages.map(usage => usage.module))].sort();
   const allModules = [...new Set(modelUsages.map(usage => usage.module))].sort();
+  const readModules = [...new Set(modelUsages.filter(usage => usage.operation === "READ").map(usage => usage.module))].sort();
+  const writeModules = [...new Set(modelUsages.filter(usage => usage.operation === "WRITE").map(usage => usage.module))].sort();
+  const repositoryReadModules = [...new Set(repositoryUsages.filter(usage => usage.operation === "READ").map(usage => usage.module))].sort();
+  const repositoryWriteModules = [...new Set(repositoryUsages.filter(usage => usage.operation === "WRITE").map(usage => usage.module))].sort();
+  const nonRepositoryReadModules = [...new Set(nonRepositoryUsages.filter(usage => usage.operation === "READ").map(usage => usage.module))].sort();
+  const nonRepositoryWriteModules = [...new Set(nonRepositoryUsages.filter(usage => usage.operation === "WRITE").map(usage => usage.module))].sort();
   const candidateStatus = repositoryModules.length === 0
     ? "NO_REPOSITORY_CANDIDATE_DETECTED"
     : repositoryModules.length === 1
@@ -103,6 +110,12 @@ const ownership = modelNames.map(model => {
     candidateStatus,
     candidateRepositoryModules: repositoryModules,
     allAccessingModules: allModules,
+    readAccessingModules: readModules,
+    writeAccessingModules: writeModules,
+    repositoryReadModules,
+    repositoryWriteModules,
+    nonRepositoryReadModules,
+    nonRepositoryWriteModules,
     repositoryUsageCount: repositoryUsages.length,
     nonRepositoryUsageCount: nonRepositoryUsages.length,
     repositoryUsages,
@@ -122,6 +135,10 @@ const report = {
     modelsWithNoRepositoryCandidate: ownership.filter(item => item.candidateRepositoryModules.length === 0).length,
     modelsWithMultipleRepositoryModules: ownership.filter(item => item.candidateRepositoryModules.length > 1).length,
     directDatabaseAccessOutsideRepository: usages.filter(item => item.layer !== "REPOSITORY").length,
+    directReadsOutsideRepository: usages.filter(item => item.layer !== "REPOSITORY" && item.operation === "READ").length,
+    directWritesOutsideRepository: usages.filter(item => item.layer !== "REPOSITORY" && item.operation === "WRITE").length,
+    modelsWithMultipleRepositoryWriteModules: ownership.filter(item => item.repositoryWriteModules.length > 1).length,
+    modelsWithMultipleNonRepositoryWriteModules: ownership.filter(item => item.nonRepositoryWriteModules.length > 1).length,
     rawSqlFiles: rawSqlFiles.length,
     transactionBoundaryFiles: transactionFiles.length,
   },
@@ -148,6 +165,10 @@ if (format === "summary") {
     "Models with no repository candidate detected: " + report.counts.modelsWithNoRepositoryCandidate,
     "Models accessed by multiple repository modules: " + report.counts.modelsWithMultipleRepositoryModules,
     "Delegate accesses outside repository files: " + report.counts.directDatabaseAccessOutsideRepository,
+    "Direct reads outside repository files: " + report.counts.directReadsOutsideRepository,
+    "Direct writes outside repository files: " + report.counts.directWritesOutsideRepository,
+    "Models with multiple repository write modules: " + report.counts.modelsWithMultipleRepositoryWriteModules,
+    "Models with multiple non-repository write modules: " + report.counts.modelsWithMultipleNonRepositoryWriteModules,
     "Raw SQL files: " + report.counts.rawSqlFiles,
     "Transaction boundary files: " + report.counts.transactionBoundaryFiles,
   ].join("\n") + "\n");
