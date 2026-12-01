@@ -106,6 +106,7 @@ Read-only inspection of the connected Vercel account confirmed these source/conf
 - Customer project `logistichub`: Vercel environment metadata sets `VITE_API_BASE_URL` to `/api/v1` for production, preview and development. Its `vercel.json` rewrites `/api/v1/:path*` to `https://logistic-hub-w4ma.onrender.com/api/v1/:path*`.
 
 This confirms that the repository contains an API proxy path for both frontends and corrects the earlier operational-deployment analyzer false positive, which inspected only `vercel.json` and missed Vercel file-system API functions. It does not prove that a production request reaches the intended Render deployment: no secret values were decrypted and no authenticated production API smoke test was performed.
+
 ## Topological sorting
 
 Topological ordering is generated separately for each graph whose edges express prerequisites:
@@ -142,57 +143,6 @@ The workflow policy graphs are now reconciled with Prisma status enums and exact
 ## Cross-system deployment graph
 
 The deployment analyzer maps the three source repositories, GitHub Actions workflows, Vercel configuration and file-system API functions, the documented Render backend, Neon PostgreSQL and embedded backend workers. It emits a prerequisite-first graph and reports deployment configuration gaps without querying or changing live provider settings. The operational API client defaults to relative `/api/v1` and uses `api/v1/[...path].js` to proxy through `LOGISTIC_HUB_API_ORIGIN`; the Customer app uses a `vercel.json` rewrite. Vercel environment metadata exists for both projects, but encrypted values were not inspected and no authenticated production API smoke test was run. The backend has no committed `render.yaml`; the Render service remains an external configuration boundary. See [cross-system deployment topology](cross-system-deployment-topology.md).
-
-## Cross-system failure propagation graph
-
-The failure analyzer joins runtime composition, external provider inventory, durable worker/event pipelines and deployment dependencies. It models the Render process and Neon database as shared failure domains, separates Vercel frontend availability from backend API availability, scopes external provider failure to affected capabilities, and carries explicit retry/dead-letter evidence where available. It also flags worker factories without confirmed startup wiring. This is a static impact model, not an incident history or resilience guarantee. See [cross-system failure propagation topology](cross-system-failure-propagation-topology.md).
-
-## Remaining system-level engineering phase
-
-1. Configure `CROSS_REPO_READ_TOKEN` with read-only Contents access to `logistic-frontend` and `logistichub`, then produce and review the automated SHA-aligned three-repository contract, authorization, lifecycle, deployment and failure-propagation artifacts. The manual method/path baseline above is not a substitute for this full report.
-2. Extend frontend topology inventories to capture guard role/permission props and compare them against backend policy definitions.
-3. Replace lifecycle token co-occurrence with source-backed transition verification: service methods, compare-and-set writes, transaction boundaries, authorization, events, worker consumers and adversarial assertions.
-4. Add request/response schema compatibility checks where the source types and OpenAPI schemas can be compared reliably.
-5. Convert only reviewed invariants into CI enforcement with a versioned exception register.
-6. Audit and consolidate superseded README and phase documents after the graphs have stable ownership and current evidence.
-
-The current state is a multi-repository topology system with automated source, runtime, data, route-security and API path/method reconciliation. It is not yet a complete runtime trace or a proof of end-to-end business-flow correctness.
-
-
-Topological ordering is generated separately for each graph whose edges express prerequisites:
-
-- Backend source imports: prerequisite-first order of 436 files across 796 dependency edges; acyclic, with no blocked nodes or strongly connected components.
-- Operational frontend imports: prerequisite-first order of 123 files across 290 dependency edges; acyclic.
-- Customer frontend imports: prerequisite-first order of 56 files across 104 dependency edges; acyclic.
-- Deployment dependency graph: acyclic.
-- Failure-propagation dependency graph: acyclic.
-- Parcel service-zone activation prerequisites: `ADMIN_ACTIVATION_REQUESTED` → `ZONE_CREATED_INACTIVE` → `BOUNDARY_VALIDATED` → `SERVICE_AVAILABILITY_CONFIGURED` → `READINESS_REVALIDATED` → `ZONE_ACTIVE`.
-- Non-parcel service-zone activation prerequisites: `ADMIN_ACTIVATION_REQUESTED` → `NON_PARCEL_PRICING_CONFIGURED` → `ZONE_CREATED_INACTIVE` → `BOUNDARY_VALIDATED` → `SERVICE_AVAILABILITY_CONFIGURED` → `READINESS_REVALIDATED` → `ZONE_ACTIVE`.
-
-These orders belong to distinct graph types. Do not collapse source imports, runtime deployment prerequisites, data relationships, lifecycle transitions and failure propagation into one untyped DAG; their edges have different meanings. A topological order proves only that the analyzed dependency graph is acyclic and sortable, not that a production workflow has completed or that a state transition is valid at runtime.
-## Structural review findings
-
-The backend baseline reports 436 source files, 796 source-dependency edges and no unresolved relative imports; Prisma inventory covers 104 models and 275 foreign-key relations with no unresolved relation targets. The analyzers also surfaced review candidates that should not be auto-fixed:
-
-- 43 route-to-service direct import candidates.
-- 526 Prisma delegate access sites outside repository-layer files, including 26 route-layer delegate sites and 14 route-layer write sites.
-- 45 mutation endpoints flagged for idempotency review and 2 routes flagged for validation-signal review.
-- Four documented lifecycle graphs cover parcel booking, ride booking, driver assignment and delivery legs: 44 documented states and 40 transitions. Seven documented states lack test-token references and four lack source-token references. These are evidence gaps, not proof of missing implementations.
-- The driver-eligibility alert worker has a factory, polling loop, shutdown function and unit tests, but its startup and shutdown functions are not invoked from `src/server.js`. It remains dormant; do not wire it into the Render process until intended activation, batch fairness, idempotency and operational load are reviewed.
-- The backend has no committed `render.yaml`. Read-only Vercel inspection found the operational catch-all API function and its configured environment-variable metadata, plus the Customer app's explicit `/api/v1` rewrite. Encrypted operational environment values were not decrypted, and no authenticated production API smoke test was run.
-
-The direct database writes in route modules and the lifecycle evidence gaps should be audited before converting any static candidate into a CI failure.
-## Cross-system authorization graph
-
-The backend topology workflow also generates a static route-to-API-to-endpoint graph. It joins frontend route dependency closures and guard names to API call sites, then matches those call sites to backend endpoint security signals and OpenAPI security declarations. The graph intentionally does not infer role grants from guard names or generic middleware identifiers. Exact role/resource authorization still requires service-level membership/ownership analysis and adversarial tests. See [cross-system authorization topology](cross-system-authorization-topology.md).
-
-## Cross-system lifecycle graph
-
-The workflow policy graphs are now reconciled with Prisma status enums and exact state-name references in backend source and tests. The report distinguishes documented states, persisted enum members, missing enum coverage, and source/test co-occurrence for each documented transition. Co-occurrence is an evidence index, not proof that a transition is implemented or asserted. When the authorization artifact is available, backend endpoint and frontend route/API nodes are linked to likely lifecycle ownership groups. See [cross-system lifecycle topology](cross-system-lifecycle-topology.md).
-
-## Cross-system deployment graph
-
-The deployment analyzer maps the three source repositories, GitHub Actions workflows, Vercel configuration, the documented Render backend, Neon PostgreSQL and embedded backend workers. It emits a prerequisite-first graph and reports deployment configuration gaps without querying or changing live provider settings. The operational frontend API client defaults to relative `/api/v1`, while its committed Vercel config has no explicit API rewrite; verify the Vercel `VITE_API_BASE_URL` environment value or dashboard rewrite before treating this as a production defect. The backend has no committed `render.yaml`; the Render service remains an external configuration boundary. See [cross-system deployment topology](cross-system-deployment-topology.md).
 
 ## Cross-system failure propagation graph
 
