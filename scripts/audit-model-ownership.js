@@ -1,3 +1,4 @@
+import { buildModelOwnershipHotspots } from "./lib/model-ownership-hotspots.js";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -140,6 +141,8 @@ const ownership = modelNames.map(model => {
   };
 });
 
+const ownershipHotspots = buildModelOwnershipHotspots(ownership);
+
 const report = {
   reportType: "LOGISTIC_HUB_PRISMA_MODEL_ACCESS_AND_OWNERSHIP_CANDIDATES",
   schemaVersion: 1,
@@ -162,12 +165,15 @@ const report = {
     directServiceWrites: usages.filter(item => item.layer === "SERVICE" && item.operation === "WRITE").length,
     directWorkerDelegateUsages: usages.filter(item => item.layer === "WORKER").length,
     directWorkerWrites: usages.filter(item => item.layer === "WORKER" && item.operation === "WRITE").length,
+    modelsWithNonRepositoryWrites: ownershipHotspots.length,
+    modelsWithCrossModuleNonRepositoryWrites: ownershipHotspots.filter(item => item.nonRepositoryWriteModuleCount > 1).length,
     modelsWithMultipleRepositoryWriteModules: ownership.filter(item => item.repositoryWriteModules.length > 1).length,
     modelsWithMultipleNonRepositoryWriteModules: ownership.filter(item => item.nonRepositoryWriteModules.length > 1).length,
     rawSqlFiles: rawSqlFiles.length,
     transactionBoundaryFiles: transactionFiles.length,
   },
   ownershipCandidates: ownership,
+  ownershipHotspots,
   usages,
   rawSqlFiles: rawSqlFiles.sort((a, b) => a.file.localeCompare(b.file)),
   transactionFiles: transactionFiles.sort((a, b) => a.file.localeCompare(b.file)),
@@ -200,6 +206,12 @@ if (format === "summary") {
     "Models with multiple non-repository write modules: " + report.counts.modelsWithMultipleNonRepositoryWriteModules,
     "Raw SQL files: " + report.counts.rawSqlFiles,
     "Transaction boundary files: " + report.counts.transactionBoundaryFiles,
+    "Models with non-repository writes: " + report.counts.modelsWithNonRepositoryWrites,
+    "Models written by multiple non-repository modules: " + report.counts.modelsWithCrossModuleNonRepositoryWrites,
+    "Top non-repository write fan-out:",
+    ...report.ownershipHotspots.slice(0, 10).map(item =>
+      "  " + item.model + ": " + item.nonRepositoryWriteUsageCount + " call sites / "
+      + item.nonRepositoryWriteModuleCount + " modules / " + item.nonRepositoryWriteOccurrences + " occurrences"),
   ].join("\n") + "\n");
 } else {
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
