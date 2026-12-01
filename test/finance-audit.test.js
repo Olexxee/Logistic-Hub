@@ -98,3 +98,33 @@ test("provider refund webhook transition and system audit event share one transa
   assert.equal(current.status, "REJECTED");
   assert.equal(audits.length, 1);
 });
+
+
+test("finance reconciliation exposes provider webhook exceptions requiring manual review", async () => {
+  const exception = {
+    id: "webhook-event-1",
+    provider: "PAYSTACK",
+    providerEventId: "evt-late-success",
+    eventType: "charge.success",
+    processingError: "Provider verified payment success while the booking was in COMPLETED.",
+    receivedAt: new Date("2026-12-01T12:00:00.000Z"),
+    processedAt: new Date("2026-12-01T12:00:01.000Z"),
+  };
+  const prismaClient = {
+    ledgerEntry: { findMany: async () => [] },
+    paymentAttempt: { findMany: async () => [] },
+    driverPayout: { findMany: async () => [] },
+    refundRequest: { findMany: async () => [] },
+    providerWebhookEvent: {
+      findMany: async ({ where, orderBy, take, select }) => {
+        assert.deepEqual(where, { processingError: { not: null } });
+        assert.deepEqual(orderBy, { receivedAt: "desc" });
+        assert.equal(take, 100);
+        assert.equal(select.processingError, true);
+        return [exception];
+      },
+    },
+  };
+  const result = await createFinanceRepository(prismaClient).reconciliation();
+  assert.deepEqual(result.providerWebhookExceptions, [exception]);
+});
