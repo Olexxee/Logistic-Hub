@@ -219,3 +219,26 @@ These are prerequisites, so a topological sort is appropriate if each edge is de
 5. **High operational dependency — accepted snapshots are revalidated at several boundaries.** Keep quote acceptance, delivery-plan materialization, execution-readiness and executor assignment checks aligned; a quote is not a permanent authorization to execute.
 
 The source-level audit did not query production quote rows, active rate records, service availability or partner agreements and did not run the test suite. No application code, schema or production data was changed.
+
+
+## 11. Critical end-to-end partner quote payment bootstrap gap
+
+The source contains a missing prerequisite path for customer-owned `END_TO_END` partner shipments:
+
+1. Customer quote acceptance sets the parcel booking to `AWAITING_PARTNER_ASSIGNMENT` and creates one ready `INTERSTATE_TRANSPORT` delivery leg.
+2. `partner-execution.assignLeg` requires `ParcelBooking.paymentStatus = SUCCEEDED` before it will create a `PartnerDeliveryAssignment`.
+3. `payments.service.initialize` requires `ParcelBooking.status = AWAITING_PAYMENT` and either an existing `DriverAssignment` or an `ADMIN_OPERATIONAL_TRIP` quote. A customer partner-rate quote has neither.
+4. The end-to-end route has no local-driver leg, so the normal driver-offer acceptance path cannot create the `DriverAssignment` that would unlock payment.
+5. No customer-owned external payment-attestation path was found; the external attestation path belongs to integration shipment creation.
+
+**Result:** the accepted customer end-to-end partner quote has no supported payment bootstrap in the inspected source. Partner assignment is blocked until payment succeeds, while customer payment initialization is blocked because there is no driver assignment and the quote is not an admin operational trip. This is a source-derived unreachable path; no live booking was created to reproduce it.
+
+The integration route is different: it requires external payment attestation before creating the integration-owned booking with `paymentStatus=SUCCEEDED`, after which partner assignment can proceed. That does not solve the customer-owned path.
+
+**Required design decision before implementation:**
+- Define whether customer payment is collected before partner assignment (most likely for this route) or whether a pre-payment partner reservation is required.
+- If collecting first, explicitly authorize payment initialization for accepted, quote-backed `END_TO_END` partner bookings in `AWAITING_PARTNER_ASSIGNMENT`, with a partner allocation/settlement snapshot and a ledger liability model. Do not simply bypass the existing assignment check.
+- If reserving first, define a pre-payment partner reservation state, expiry/release worker, partner acceptance policy and payment-failure recovery. Do not overload `PartnerDeliveryAssignment`'s post-payment `ASSIGNED/ACCEPTED/IN_TRANSIT` states without a deliberate schema/state-machine design.
+- In either case, test the complete customer path from quote acceptance through payment, partner assignment, custody completion, PartnerPayable creation and settlement.
+
+This is a high-priority commercial execution blocker for the customer-owned end-to-end partner route.
