@@ -11,7 +11,7 @@ const workflow = {
     deliveryLeg: { coverage: "DOCUMENTED_DIRECT_AND_MULTI_LEG_PATH", states: ["PLANNED", "READY_FOR_ASSIGNMENT"], transitions: [{ from: "PLANNED", to: "READY_FOR_ASSIGNMENT", actor: "Server", guard: "handover" }] },
   },
 };
-const schema = \`enum BookingStatus {
+const schema = `enum BookingStatus {
   DRAFT
   MATCHING
 }
@@ -30,7 +30,7 @@ enum DeliveryLegStatus {
 enum PaymentStatus {
   PENDING
   SUCCEEDED
-}\`;
+}`;
 const files = [
   { path: "src/modules/parcels/parcel-bookings.service.js", layer: "source", content: 'const next = "MATCHING";' },
   { path: "test/parcel-bookings.test.js", layer: "test", content: 'assert.equal(status, "MATCHING");' },
