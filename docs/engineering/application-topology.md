@@ -134,6 +134,10 @@ Run `npm run architecture:workflows` to generate policy-derived state-machine gr
 
 See [Workflow topology — initial findings](workflow-topology-findings-2026-12-01.md) for the first measured lifecycle graphs, the expected parcel matching retry cycle and the remaining workflow families.
 
+## HTTP route topology
+
+Run `npm run architecture:http` to join Express router mounts with literal endpoint registrations and file-level route dependencies. The report is a static inventory, not proof of authorization or runtime reachability. See [HTTP route topology](http-route-topology.md).
+
 ## Initial measured findings
 
 See [Application topology — initial findings](application-topology-findings-2026-12-01.md) for the first CI-generated counts, the 14-group mutual-coupling component, the Prisma custody-event self-relation and the embedded-worker startup review finding.

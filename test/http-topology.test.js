@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+test("HTTP route topology maps router mounts to literal endpoint registrations", () => {
+  const output = execFileSync(process.execPath, ["scripts/audit-http-topology.js"], { cwd: ROOT, encoding: "utf8" });
+  const report = JSON.parse(output);
+  assert.equal(report.reportType, "LOGISTIC_HUB_HTTP_ROUTE_TOPOLOGY");
+  assert.ok(report.counts.routeFiles > 20);
+  assert.ok(report.counts.routerMounts >= 40);
+  assert.ok(report.counts.endpointRegistrations > 50);
+  assert.equal(report.counts.mountedRoutersWithoutSource, 0);
+  assert.ok(report.endpoints.some(endpoint => endpoint.fullPath.startsWith("/api/v1/")));
+});
