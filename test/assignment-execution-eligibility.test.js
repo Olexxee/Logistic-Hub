@@ -38,7 +38,6 @@ test("pickup arrival is blocked when current driver capability or identity eligi
   let assignmentWrites = 0;
   const assignment = baseAssignment();
   const tx = {
-    $queryRaw: async () => [],
     serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
     driverAssignment: {
       findUnique: async () => assignment,
@@ -340,7 +339,9 @@ test("delivery verification completes existing parcel custody and records an eli
   let assignmentUpdate;
   let bookingStatus;
   let payoutUpserts = 0;
+  const locks = [];
   const tx = {
+    $queryRaw: async (strings, ...values) => { locks.push({ sql: strings.join("?"), values }); return []; },
     serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
     driverAssignment: {
       findUnique: async () => assignment,
@@ -374,6 +375,8 @@ test("delivery verification completes existing parcel custody and records an eli
   });
 
   assert.equal(result.status, "COMPLETED");
+  assert.deepEqual(locks.map(lock => lock.values[0]), [assignment.id], "assignments without a delivery leg still lock their own row");
+  assert.match(locks[0].sql, /driver_assignments/);
   assert.equal(assignmentStatus, "COMPLETED");
   assert.equal(bookingStatus, "COMPLETED");
   assert.equal(events.some(event => event.eventType === "IN_CUSTODY_ELIGIBILITY_EXCEPTION_COMPLETED"), true);
