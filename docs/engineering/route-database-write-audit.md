@@ -127,6 +127,21 @@ The repository does not own business decisions. The controller does not own busi
 
 No broad mass-move is approved by this audit. Each refactor must preserve transaction boundaries, compare-and-set predicates, idempotency semantics, audit/event writes and public API response contracts.
 
-## 5. Verification status
+## 5. Refactor progress — 1 December 2026
+
+The manual operational settlement slice has now been extracted from the route module on branch `refactor/manual-operational-settlement-service`:
+
+- Route file now wires validators, controller and service; it no longer performs Prisma reads or writes.
+- Business rules and transaction orchestration live in `manual-operational-settlements.service.js`.
+- Persistence operations live in `manual-operational-settlements.repository.js`.
+- HTTP mapping and response serialization live in `manual-operational-settlements.controller.js`.
+- Zod schemas and middleware live in `manual-operational-settlements.validators.js`.
+- The settlement transaction now requests Serializable isolation, locks the currency-specific operational-funds ledger account row before reading its balance, and retries bounded Prisma serialization failures (`P2034`).
+
+New tests cover replay behavior, payment-reference reuse, insufficient funds, conditional settlement claims, ledger debit/credit symmetry, event/audit writes, serialization retry and the explicit account row lock. These are unit-level tests. A concurrent PostgreSQL integration test is still required before declaring the shared-funds race closed.
+
+The original baseline inventory above remains as historical evidence. The Application Topology workflow on this branch has now independently regenerated the model-ownership report and confirms the manual-settlement route contributes zero direct route writes. The whole backend report moved from 14 route-write call sites / 23 occurrences across three route files to 8 call sites / 14 occurrences across two route files. The remaining auth and partner-quote route writes are still open. Artifact: workflow run `46653938928`, source SHA `6e1eb851b70ccacdd61bb997adaab40c19a4485b`.
+
+## 6. Verification status
 
 This is a source inventory and risk assessment. It does not claim that these route writes are currently exploitable or that the existing transactions are incorrect. It establishes where persistence/business logic is owned and what must be preserved before changing it.
