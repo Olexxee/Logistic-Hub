@@ -30,6 +30,9 @@ enum DeliveryLegStatus {
 enum PaymentStatus {
   PENDING
   SUCCEEDED
+}
+model ParcelBooking {
+  paymentStatus PaymentStatus
 }`;
 const files = [
   { path: "src/modules/parcels/parcel-bookings.service.js", layer: "source", content: 'const next = "MATCHING";' },
