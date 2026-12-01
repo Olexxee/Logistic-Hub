@@ -65,7 +65,8 @@ export function createManualOperationalSettlementsService({
     },
 
     async settle({ deliveryLegId, paymentReference, reason, actorUserId }) {
-      return serializableTransaction(repository, async tx => {
+      try {
+        return await serializableTransaction(repository, async tx => {
         const item = await repository.findSettlementForPayment(deliveryLegId, tx);
         if (!item) return { notFound: true };
         if (item.status === "PAID") {
@@ -149,7 +150,19 @@ export function createManualOperationalSettlementsService({
 
         const updated = await repository.findSettlementById(item.id, tx);
         return { item: updated, replay: false };
-      });
+        });
+      } catch (error) {
+        if (error?.code === "P2002") {
+          const prior = await repository.findByPaymentReference(paymentReference);
+          if (prior?.deliveryLegId === deliveryLegId && prior.status === "PAID") {
+            return { item: prior, replay: true };
+          }
+          if (prior && prior.deliveryLegId !== deliveryLegId) {
+            return { conflict: "PAYMENT_REFERENCE_ALREADY_USED" };
+          }
+        }
+        throw error;
+      }
     },
   };
 }
