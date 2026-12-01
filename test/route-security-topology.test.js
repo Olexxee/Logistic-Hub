@@ -48,6 +48,11 @@ test("route security topology carries app mounts and router middleware into endp
   assert.equal(driverAdmin.signals.authentication, true);
   assert.equal(driverAdmin.signals.authorization, true);
 
+  const nestedSettlement = report.endpoints.find(endpoint => endpoint.sourceFile === "src/modules/partner-pricing/manual-operational-settlements.admin.routes.js");
+  assert.ok(nestedSettlement);
+  assert.equal(nestedSettlement.signals.authentication, true);
+  assert.equal(nestedSettlement.signals.authorization, true);
+
   const partnerAdmin = report.endpoints.find(endpoint => endpoint.method === "GET" && endpoint.fullPath === "/api/v1/admin/transport-partners");
   assert.ok(partnerAdmin);
   assert.equal(partnerAdmin.signals.authentication, true);
