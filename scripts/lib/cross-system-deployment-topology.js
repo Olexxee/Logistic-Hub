@@ -35,7 +35,7 @@ function workflowNode(repository, path, content) {
     type: "ci-workflow",
     repository,
     path,
-    deploysApplication: /deploy|vercel.*deploy|render.*deploy/i.test(content),
+    containsExplicitDeployCommand: /\b(?:vercel deploy|render deploy|fly deploy|deployctl deploy)\b/i.test(content),
     evidence: "Repository workflow file",
   };
 }
@@ -52,9 +52,16 @@ export function analyzeDeploymentTopology({ backend, operational = null, custome
   addNode({ id: "repo:Logistic-Hub", type: "source-repository", repository: "Olexxee/Logistic-Hub", commit: versions.backend ?? null });
   addNode({ id: "runtime:render:logistic-hub-api", type: "runtime-service", provider: "Render", serviceName: "Logistic-Hub", url: backend.renderUrl ?? null, configurationEvidence: backend.renderManifestPresent ? "RENDER_MANIFEST" : "EXTERNAL_REFERENCE_ONLY" });
   addNode({ id: "database:neon:postgresql", type: "database", provider: "Neon", engine: "PostgreSQL", configurationEvidence: backend.neonMigrationWorkflow ? "NEON_MIGRATION_WORKFLOW_AND_SYSTEM_DOC" : "SYSTEM_DOC_ONLY" });
-  addNode({ id: "workers:backend-embedded", type: "worker-runtime", placement: "same-process-as-backend-api", source: "src/server.js" });
+  addEdge({ from: "repo:Logistic-Hub", to: "runtime:render:logistic-hub-api", type: "source-for-runtime-service", evidence: "System topology associates this repository with the Render API service; deployment manifest is not committed." });
   addEdge({ from: "database:neon:postgresql", to: "runtime:render:logistic-hub-api", type: "runtime-persistence-dependency", evidence: "Prisma datasource uses DATABASE_URL; system topology identifies Neon PostgreSQL." });
-  addEdge({ from: "runtime:render:logistic-hub-api", to: "workers:backend-embedded", type: "hosts-embedded-workers", evidence: "Backend server imports and starts polling workers in the API process." });
+  const hasEmbeddedWorkers = /create(?:Outbox|DriverAssignmentExpiry|DriverEligibilityAlert|IntegrationWebhookDelivery)Worker/.test(backend.serverSource)
+    && /mode:\s*"embedded"/.test(backend.serverSource);
+  if (hasEmbeddedWorkers) {
+    addNode({ id: "workers:backend-embedded", type: "worker-runtime", placement: "same-process-as-backend-api", source: "src/server.js" });
+    addEdge({ from: "runtime:render:logistic-hub-api", to: "workers:backend-embedded", type: "hosts-embedded-workers", evidence: "Backend server imports and starts polling workers in the API process." });
+  } else {
+    findings.push({ code: "EMBEDDED_WORKER_STARTUP_EVIDENCE_NOT_FOUND", severity: "REVIEW", repository: "Olexxee/Logistic-Hub" });
+  }
 
   if (!backend.renderManifestPresent) findings.push({
     code: "BACKEND_RENDER_DEPLOYMENT_NOT_DECLARED_IN_REPOSITORY",
