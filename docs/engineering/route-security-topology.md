@@ -22,7 +22,7 @@ The analyzer joins:
 - Authentication and integration authentication.
 - Role, permission and integration-scope authorization.
 - CSRF / trusted-browser checks.
-- Request validation, including inline `safeParse` / `parse` handlers.
+- Request validation, including inline `safeParse` / `parse` handlers and validation evidence in the specifically referenced controller method.
 - Rate limiting.
 - Idempotency-key enforcement.
 - Webhook-signature verification evidence.
@@ -35,6 +35,7 @@ Mutation endpoints may be listed for missing authentication, validation or idemp
 ## Limitations
 
 - Static identifiers and source patterns do not prove middleware behavior or correct resource ownership.
+- Controller validation tracing follows a statically constructed controller instance and a literal method reference; dynamic dispatch or computed controller objects may be incomplete.
 - Dynamic route paths, computed middleware factories and chained `router.route(...)` registrations may be incomplete; statically imported nested router factories passed to `router.use()` are expanded recursively, and chained registrations are counted for separate review.
 - File-level controller/service imports are not proof that each endpoint invokes every imported dependency.
 - A signature-related symbol in a bounded imported file is evidence to inspect, not proof that signature verification is correctly enforced on every path.
