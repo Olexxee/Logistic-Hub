@@ -14,7 +14,7 @@ function makeHarness(overrides = {}) {
   const repository = {
     calls,
     transaction: async callback => callback({ transaction: true }),
-    findUserByEmail: async () => overrides.existingUser ?? user,
+    findUserByEmail: async () => Object.hasOwn(overrides, "existingUser") ? overrides.existingUser : user,
     findActiveActionToken: async () => overrides.activeToken === undefined ? token : overrides.activeToken,
     createUser: async data => { calls.push(["createUser", data]); return { id: "user-created", fullName: data.fullName, email: data.email }; },
     createActionToken: async data => { calls.push(["createActionToken", data]); return { id: "token-created" }; },
