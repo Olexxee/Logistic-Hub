@@ -25,6 +25,7 @@ const http = { reportType: "LOGISTIC_HUB_HTTP_ROUTE_TOPOLOGY", endpoints: [
 test("normalizes template interpolation and OpenAPI path parameters by segment shape", () => {
   assert.equal(normalizeApiPath("/parcel-bookings/\u0024{encodeURIComponent(id)}/quotes"), "/parcel-bookings/{}/quotes");
   assert.equal(normalizeApiPath("/parcel-bookings/{bookingId}/quotes"), "/parcel-bookings/{}/quotes");
+  assert.equal(normalizeApiPath("/parcel-bookings/:bookingId/quotes"), "/parcel-bookings/{}/quotes");
   assert.equal(normalizeApiPath("/health?verbose=true"), "/health");
 });
 test("reconciles frontend calls with documented and mounted backend operations", () => {
