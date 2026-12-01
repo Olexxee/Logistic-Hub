@@ -29,6 +29,7 @@ function createSettlementClient({ amountMinor = 2850, currency = "NGN" } = {}) {
         id: "booking_1",
         senderId: "sender_1",
         publicReference: "LH-PCL-1",
+        status: "AWAITING_PAYMENT",
         paymentStatus: "PENDING",
       }),
       update: async ({ data }) => { writes.push(["parcelBooking.update", data]); return data; },
