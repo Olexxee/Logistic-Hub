@@ -155,6 +155,20 @@ The admin partner quote issuance path has been moved behind a service boundary:
 
 The Application Topology report independently confirms the partner-pricing route contributes zero direct writes. The remaining five route write call sites are all in authentication routes. Existing PostgreSQL quote lifecycle integration tests plus new service tests are required to pass before merge.
 
-## 7. Verification status
+## 7. Authentication workflow extraction progress — 1 December 2026
+
+The remaining auth route writes have been extracted into an account lifecycle service boundary:
+
+- `auth.routes.js` now wires middleware, validators and controller actions for registration, email verification, verification resend, password-reset request and password reset.
+- `auth-account.service.js` owns account lifecycle decisions, password hashing, opaque-token generation, expiry policy, anti-enumeration behavior and transactional outbox orchestration.
+- `auth-account.repository.js` owns user, action-token and session persistence.
+- `auth-account.controller.js` maps service outcomes to the existing HTTP response contract.
+- `auth-account.validators.js` owns the Zod request schemas and validation middleware.
+- Login, refresh, logout and `/me` behavior were intentionally left unchanged in this slice.
+
+The Application Topology model-ownership artifact now reports **zero direct Prisma writes in route modules**. The two remaining route-layer delegate accesses are read-only. Artifact: workflow run `46655938866`, source SHA `227ea0546fc63b763dac9df7a40a9bc89b2f17ec`.
+
+This establishes the target route → validator/middleware → controller → service → repository flow for all previously identified route-layer write hotspots. It does not mean all business logic has been removed from all routes or that all service-layer direct Prisma writes have been eliminated.
+## 8. Verification status
 
 This is a source inventory and risk assessment. It does not claim that these route writes are currently exploitable or that the existing transactions are incorrect. It establishes where persistence/business logic is owned and what must be preserved before changing it.
