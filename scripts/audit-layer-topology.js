@@ -40,6 +40,7 @@ function moduleFor(file) {
 function layerFor(file) {
   if (/\.repository\.js$|\.repo\.js$/.test(file)) return "REPOSITORY";
   if (file.includes("/shared/jobs/") || /worker/i.test(file)) return "WORKER";
+  if (/\.middleware\.js$/.test(file)) return "MIDDLEWARE";
   if (/\.routes\.js$|\.route\.js$/.test(file)) return "ROUTE";
   if (/\.controller\.js$/.test(file)) return "CONTROLLER";
   if (/\.validators\.js$|\.validator\.js$|\.schemas\.js$/.test(file)) return "VALIDATOR";
