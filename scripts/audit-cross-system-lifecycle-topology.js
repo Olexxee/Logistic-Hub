@@ -54,6 +54,8 @@ try {
       "Transitions with source and test co-occurrence (not proof): " + report.counts.transitionsWithSourceAndTestCooccurrence,
       "Transitions with no source/test co-occurrence: " + report.counts.transitionsWithNoCooccurrence,
       "Unmodeled Prisma status/state enums: " + report.counts.unmodeledStatusEnums,
+      "Model fields attached to unmodeled status/state enums: " + report.counts.unmodeledStatusEnumModelFields,
+      "Source status writes attached to unmodeled enums: " + report.counts.unmodeledStatusEnumSourceWriteSites,
       "Frontend/backend lifecycle links: " + report.counts.frontendBackendLifecycleLinks,
     ].join("\n") + "\n");
   } else if (format === "json") {
