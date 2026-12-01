@@ -10,6 +10,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Cross-system authorization topology](engineering/cross-system-authorization-topology.md) — links frontend route guards, API call sites, OpenAPI security requirements and backend endpoint security signals.
 - [Cross-system lifecycle topology](engineering/cross-system-lifecycle-topology.md) — reconciles documented state machines with Prisma enums and source/test evidence.
 - [Lifecycle domain inventory and prerequisite ordering](engineering/lifecycle-domain-inventory-and-prerequisite-order.md) — maps all 37 unmodeled status/state enums across 48 model fields into separate lifecycle domains and a candidate prerequisite-first workflow order.
+- [Cross-domain prerequisite DAG](engineering/cross-domain-prerequisite-dag.md) — source-derived conditional ordering across identity, geography, pricing, quotes, execution, custody and settlement, including path-specific payment bootstrap gaps.
 - [Cross-system deployment topology](engineering/cross-system-deployment-topology.md) — maps repository, CI, Vercel, Render, Neon and embedded-worker dependencies.
 - [Cross-system failure propagation topology](engineering/cross-system-failure-propagation-topology.md) — maps shared failure domains, provider impacts, worker retries and affected capabilities.
 - [Initial application topology findings](engineering/application-topology-findings-2026-12-01.md) — first measured coupling clusters, runtime worker finding and review sequence.
@@ -40,6 +41,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Platform-admin account protection](ADM-01B-platform-admin-account-protection.md)
 - [Platform-admin / partner separation](ADM-10C-platform-admin-partner-separation.md)
 - [Partner membership actor/target separation](ADM-10B-partner-membership-actor-target-separation.md)
+- [Identity, onboarding and executor-eligibility topology](engineering/identity-eligibility-onboarding-topology.md) — driver KYC, partner membership/contracts, hub approval and integration-client prerequisites.
 - [Reasoned hub-admin mutations](ADM-10D-reasoned-hub-admin-mutations.md)
 - [Workspace authorization contract](workspace-authorization-contract-wsp-02.md)
 - [Admin audit coverage](admin-audit-coverage.md)
@@ -47,6 +49,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 ### Geography and serviceability
 
 - [Geography and route-pricing readiness](geo-readiness-and-route-pricing-audit.md)
+- [Geography and serviceability topology](engineering/geography-serviceability-topology.md) — canonical administrative boundaries, service zones, route availability, hubs and activation prerequisites.
 - [Service-zone boundary contract](geo-02-boundary-contract.md)
 - [Coordinate-to-zone resolution](geo-03-coordinate-service-zone-resolution.md)
 - [Service-zone readiness](geo-04-service-zone-readiness-audit.md)
@@ -66,6 +69,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Sender-to-delivery workflow](sender-to-delivery-workflow-readme.md)
 - [Customer delivery-option selection](customer-delivery-option-selection.md)
 - [Customer booking pricing contract](customer-booking-unified-pricing-contract.md)
+- [Quote, pricing and route-prerequisite topology](engineering/quote-pricing-route-topology.md) — pricing authorities, route modes, quote snapshots, tariff prerequisites and integration quote flow.
 - [Shipment quote lifecycle](customer-shipment-quote-lifecycle.md)
 - [Quote acceptance and stale-state policy](sfw-05-quote-acceptance-stale-state.md)
 - [Parcel booking geography consistency](engineering/parcel-booking-geography-consistency.md)
@@ -75,9 +79,11 @@ This is the navigation entry point for backend engineering, product contracts, o
 
 - [Driver and vehicle operations](driver-vehicle-operations-readme.md)
 - [Driver assignment lifecycle](driver-assignment-lifecycle-policy.md)
+- [Assignment and dispatch topology](engineering/assignment-dispatch-topology.md) — three driver-matching lanes, offer/assignment transitions, executor selection, expiry and route-aware cancellation risks.
 - [Driver dispatch](driver-dispatch-drv-05a.md)
 - [Driver assignment execution](driver-assignment-execution-drv-05b.md)
 - [Hub custody recovery](driver-hub-custody-recovery-drv-05c-d.md)
+- [Partner and custody execution topology](engineering/partner-custody-execution-topology.md) — partner assignment, physical custody handovers, hub intake, recovery and paid-cancellation execution boundaries.
 - [Hub-assisted execution readiness](hub-assisted-execution-readiness-design.md)
 - [HAT dispatch automation policy](hat-dispatch-automation-policy.md)
 - [Operations control centre](phase-3d-operations-control-centre.md)
@@ -96,6 +102,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Integration contracts](integrations/)
 - [Email delivery](email-delivery.md)
 - [Embedded worker polling](embedded-worker-polling.md)
+- [Async events, notifications and exception topology](engineering/async-events-notifications-exceptions-topology.md) — transactional email outbox, integration webhooks, operational cases and embedded worker startup.
 - [Production runtime environment contract](production-runtime-env-contract.md)
 - [Production database migration](production-database-migration-prisma-to-neon.md)
 - [Staging Admin bootstrap](staging-admin-bootstrap.md)

@@ -115,6 +115,21 @@ Run `npm run architecture:route-security` to join Express mounts, router-level m
 
 Run `npm run architecture:events` to trace the two currently evidenced durable event pipelines: transactional notification email through the outbox, and integration shipment events through webhook fan-out and delivery. It also checks embedded worker factory startup and shutdown calls in `src/server.js`. The initial inventory flags the driver-eligibility alert worker as defined but not started or stopped by the inspected entrypoint. This is a review finding, not permission to enable it. See [Runtime event topology](runtime-event-topology.md).
 
+## Current source-derived domain topology audits
+
+The following focused source audits now supplement the static analyzers and policy-derived graphs:
+
+- [Cross-domain prerequisite DAG](cross-domain-prerequisite-dag.md) — conditional prerequisite ordering across identity, geography, pricing, quote, execution, custody and settlement. It records a blocked customer END_TO_END partner payment bootstrap.
+- [Financial lifecycle topology](financial-lifecycle-topology.md) — collection, refunds, payouts, partner payables, settlement batches and ledger postings.
+- [Assignment and dispatch topology](assignment-dispatch-topology.md) — legacy parcel, ride and route-aware leg matching, assignment reservations and cancellation invariants.
+- [Partner and custody execution topology](partner-custody-execution-topology.md) — partner assignments, physical handovers, hub intake and separate recovery workflows.
+- [Quote and pricing topology](quote-pricing-route-topology.md) — pricing authorities, route modes, immutable quote snapshots and payment prerequisites.
+- [Geography and serviceability topology](geography-serviceability-topology.md) — canonical administrative identity, operational service zones, route availability and hub activation.
+- [Identity and eligibility topology](identity-eligibility-onboarding-topology.md) — actor onboarding, KYC, partner membership/contracts and integration-client prerequisites.
+- [Async events and exception topology](async-events-notifications-exceptions-topology.md) — outbox, outbound webhooks, operational cases and worker startup.
+
+These documents are source-derived domain views, not a completed end-to-end implementation proof. Their findings still require focused adversarial tests and production-state verification where noted. The unified prerequisite graph remains conditional because payment/assignment order differs across local-driver, hub-assisted, end-to-end partner, admin operational-trip, ride and integration flows.
+
 ## Required next graph layers
 
 | Layer | Required evidence | Expected output |
