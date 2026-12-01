@@ -16,6 +16,10 @@ Maintain an evidence-backed model of the whole backend rather than a collection 
 
 These are related graphs, not one interchangeable graph. A source import edge does not prove a business prerequisite.
 
+## Product-wide system boundary
+
+The backend analyzer is not, by itself, the whole Logistic Hub product map. The product spans the backend API, the operational web application and the separate Customer web application. See [Cross-repository system topology](system-topology.md) for repository ownership, deployment boundaries, external dependencies and the remaining frontend topology work.
+
 ## Current application composition observed in source
 
 - `src/server.js` starts the HTTP application, Prisma connection and embedded polling workers.
