@@ -103,6 +103,10 @@ Run `npm run architecture:layers` to inspect import boundaries between repositor
 
 Run `npm run architecture:integrations` to inventory provider configuration keys, source references, literal endpoint hosts, network call sites, inbound webhook routes and activation/security gates. The analyzer covers PostgreSQL, Google Maps, Resend, Paystack, Cloudinary, Firebase/Google Cloud Storage and partner-configured webhook destinations. It distinguishes inbound provider callbacks (such as Paystack) from partner webhook endpoint-management routes; partner webhook delivery is outbound. It reports environment variable names only; it never reads or emits secret values, connection strings or dynamic webhook URLs. This is a source inventory, not a live provider-account or production-configuration check. See [External integration topology](external-integration-topology.md).
 
+## Route security topology
+
+Run `npm run architecture:route-security` to join Express mounts, router-level middleware and literal endpoint registrations. The report inventories authentication, authorization, CSRF, validation, rate-limit, idempotency, webhook-signature and async-error-wrapper signals per endpoint. It produces review candidates for human inspection; it does not certify authorization or automatically classify an endpoint as vulnerable. Dynamic and chained route declarations remain explicit limitations. See [Route security topology](route-security-topology.md).
+
 ## Runtime event topology
 
 Run `npm run architecture:events` to trace the two currently evidenced durable event pipelines: transactional notification email through the outbox, and integration shipment events through webhook fan-out and delivery. It also checks embedded worker factory startup and shutdown calls in `src/server.js`. The initial inventory flags the driver-eligibility alert worker as defined but not started or stopped by the inspected entrypoint. This is a review finding, not permission to enable it. See [Runtime event topology](runtime-event-topology.md).
