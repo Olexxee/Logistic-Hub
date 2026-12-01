@@ -25,5 +25,7 @@ test("HTTP route topology maps router mounts to literal endpoint registrations",
   assert.ok(nestedSettlement);
   assert.ok(nestedSettlement.mountGuards.some(value => value.includes("authMiddleware")));
   assert.ok(nestedSettlement.mountGuards.some(value => value.includes("adminMiddleware")));
+  assert.ok(report.endpoints.some(endpoint => endpoint.method === "GET" && endpoint.fullPath === "/api/v1/admin/platform-route-pricing/rates"));
+  assert.ok(report.endpoints.some(endpoint => endpoint.method === "GET" && endpoint.fullPath === "/api/v1/cancellations/mine"));
   assert.ok(report.endpoints.some(endpoint => endpoint.fullPath.startsWith("/api/v1/")));
 });
