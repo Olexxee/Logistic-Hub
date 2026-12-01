@@ -19,7 +19,7 @@ This is a repository/documentation audit, not a live production health check. It
 - The Osun provisional operational scope is distinct from canonical identity approval and does not activate service zones. The repository README records production enablement as pending an additive migration and explicit ADMIN/PLATFORM_OWNER action; this audit did not verify whether either occurred after that record.
 - Service-zone geometry, service availability, route eligibility, provider capacity and pricing are independent operational gates.
 - Payment initialization remains hard-disabled in the documented backend contract. Refund provider submission, driver payouts and partner remittances are independently gated.
-- The application currently embeds its email outbox, driver-assignment expiry, driver-eligibility alert and integration-webhook delivery workers in the API process. Do not assume separate worker services.
+- The API process explicitly starts the email outbox, driver-assignment expiry and integration-webhook delivery workers. A driver-eligibility alert worker factory and start function are present, but the inspected server entrypoint does not invoke its start function; verify whether this is intentional.
 
 ## Immediate engineering baseline
 
