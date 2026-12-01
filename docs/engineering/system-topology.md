@@ -1,6 +1,6 @@
 # Logistic Hub — cross-repository system topology
 
-**Status:** Static topology analyzers are merged across all three repositories. The backend CI now generates a report-only cross-repository API contract comparison using exact checked-out commit SHAs.
+**Status:** Static topology analyzers are merged across all three repositories. Backend-only topology artifacts run in CI. The automated three-repository contract, authorization and cross-system reports require read-only access to the two private frontend repositories; that credential is not yet configured.
 
 ## System components
 
@@ -17,7 +17,7 @@
 ```text
 Customer browser
   -> Customer Vercel application
-  -> same-origin /api/v1 proxy
+  -> Vercel API base URL / proxy configuration
   -> Backend Render API
   -> Prisma
   -> Neon PostgreSQL
@@ -67,14 +67,49 @@ Frontend route guards are presentation boundaries, not security controls. A UI r
 
 The backend CI currently generates static reports for source dependencies, runtime composition, Prisma relations, model-ownership candidates, layer dependencies, documented state machines, HTTP route inventory, external integrations, durable event pipelines and endpoint security signals.
 
-The operational frontend analyzer was merged through [Olexxee/logistic-frontend PR #168](https://github.com/Olexxee/logistic-frontend/pull/168) at merge commit `72979ee82c608a3a681dbc68edf43a0218cef9c3`. The Customer frontend analyzer was merged through [Olexxee/logistichub PR #11](https://github.com/Olexxee/logistichub/pull/11) at merge commit `1503c797729d53a135e106333d9aa4bd04a1b370`. Both repositories generate independent route, component-dependency and API-call inventories. The backend topology workflow checks out both public repositories at `main`, records the exact revisions, and reconciles their API calls against backend OpenAPI and mounted Express routes.
+The operational frontend analyzer was merged through [Olexxee/logistic-frontend PR #168](https://github.com/Olexxee/logistic-frontend/pull/168) at merge commit `72979ee82c608a3a681dbc68edf43a0218cef9c3`. The Customer frontend analyzer was merged through [Olexxee/logistichub PR #11](https://github.com/Olexxee/logistichub/pull/11) at merge commit `1503c797729d53a135e106333d9aa4bd04a1b370`. Both repositories generate independent route, component-dependency and API-call inventories. The backend topology workflow checks out both private frontend repositories at `main` only when `CROSS_REPO_READ_TOKEN` is configured, records the exact revisions, and reconciles their API calls against backend OpenAPI and mounted Express routes.
 
 ## Cross-repository contract reconciliation
 
-The analyzer matches frontend HTTP method and normalized path templates against OpenAPI operations and the recursively expanded mounted Express route inventory. It also compares source-level authentication-disabled, CSRF and idempotency signals against documented requirements. This is a route-contract signal comparison, not proof of request/response schema parity or runtime compatibility.
+The analyzer matches paired frontend HTTP method/path alternatives against OpenAPI operations and the recursively expanded mounted Express route inventory. Conditional method and path branches are correlated when they share the same source condition; string-literal union path parameters are expanded into finite alternatives; unknown dynamic methods remain unresolved rather than being guessed as GET. It also compares source-level authentication-disabled, CSRF and idempotency signals against documented requirements. This is a route-contract signal comparison, not proof of request/response schema parity or runtime compatibility.
 
-The scheduled and manually dispatchable backend topology workflow checks out both private frontend repositories at their current `main` revisions only when the backend repository has a `CROSS_REPO_READ_TOKEN` Actions secret with read-only Contents access to both. It then generates their topology reports, runs the contract comparison and uploads a combined artifact. Without the secret, backend topology checks continue and the cross-repository stage is explicitly skipped. The report records the exact backend, operational frontend and Customer frontend SHAs. Findings are report-only pending human review; no endpoint is auto-fixed or declared vulnerable from a static mismatch.
+The scheduled and manually dispatchable backend topology workflow checks out both private frontend repositories at their current `main` revisions only when the backend repository has a `CROSS_REPO_READ_TOKEN` Actions secret with read-only Contents access to both. It then generates their topology reports, runs the contract comparison and uploads a combined artifact. Without the secret, backend topology checks continue and the cross-repository stage is explicitly skipped. The current automated run is therefore backend-only. Findings are report-only pending human review; no endpoint is auto-fixed or declared vulnerable from a static mismatch.
 
+## Latest static topology baseline
+
+The latest independent frontend reports show:
+
+| Inventory | Operational frontend | Customer frontend |
+|---|---:|---:|
+| TypeScript source files | 123 | 56 |
+| Local import edges | 290 | 104 |
+| React Router routes | 64 | 37 |
+| Routes with detected guards | 58 | 34 |
+| API client call sites | 237 | 24 |
+| Unresolved relative imports | 0 | 0 |
+| Import cycles | 0 | 0 |
+
+A manual method/path reconciliation of the generated frontend artifacts against the backend mounted Express route inventory found **216 unique frontend method/path pairs and 216 mounted-route matches**. The 274 total method/path alternatives comprise 250 operational and 24 Customer alternatives; repeated call sites collapse to 216 unique pairs. The backend inventory contains 314 mounted method/path pairs, of which 98 are not referenced by either frontend. Those 98 are not automatically dead endpoints: they may serve integrations, external clients, or other operational consumers.
+
+Evidence snapshots:
+- Backend mounted-route inventory: `b063390f3d4d09b9b0243cd9fee23aa83a97be77` (route files were unchanged by the later contract-analyzer-only PR #394; current backend main includes merge `dbe7e3a86d1a296418474f95df261ca3f418fb4b`).
+- Operational frontend topology report: PR #170 source SHA `29b377989a871c18c60c37aa7e8babacc4eeb93f`, merged to main as `67037acbd3a6639855b16a5035d34ca7edb41237`.
+- Customer frontend topology report: main SHA `1503c797729d53a135e106333d9aa4bd04a1b370`.
+
+This manual reconciliation proves only source-level method/path alignment with mounted Express registrations. It does not prove OpenAPI request/response schema parity, authorization correctness, business-rule equivalence, lifecycle correctness, or production reachability. The automated SHA-aligned combined report remains pending the repository secret.
+
+## Structural review findings
+
+The backend baseline reports 436 source files, 796 source-dependency edges and no unresolved relative imports; Prisma inventory covers 104 models and 275 foreign-key relations with no unresolved relation targets. The analyzers also surfaced review candidates that should not be auto-fixed:
+
+- 43 route-to-service direct import candidates.
+- 526 Prisma delegate access sites outside repository-layer files, including 26 route-layer delegate sites and 14 route-layer write sites.
+- 45 mutation endpoints flagged for idempotency review and 2 routes flagged for validation-signal review.
+- Four documented lifecycle graphs cover parcel booking, ride booking, driver assignment and delivery legs: 44 documented states and 40 transitions. Seven documented states lack test-token references and four lack source-token references. These are evidence gaps, not proof of missing implementations.
+- The driver-eligibility alert worker has a factory, polling loop, shutdown function and unit tests, but its startup and shutdown functions are not invoked from `src/server.js`. It remains dormant; do not wire it into the Render process until intended activation, batch fairness, idempotency and operational load are reviewed.
+- The backend has no committed `render.yaml`. The operational frontend's Vercel configuration and live `VITE_API_BASE_URL` / rewrite settings have not been verified against the deployed project.
+
+The direct database writes in route modules and the lifecycle evidence gaps should be audited before converting any static candidate into a CI failure.
 ## Cross-system authorization graph
 
 The backend topology workflow also generates a static route-to-API-to-endpoint graph. It joins frontend route dependency closures and guard names to API call sites, then matches those call sites to backend endpoint security signals and OpenAPI security declarations. The graph intentionally does not infer role grants from guard names or generic middleware identifiers. Exact role/resource authorization still requires service-level membership/ownership analysis and adversarial tests. See [cross-system authorization topology](cross-system-authorization-topology.md).
@@ -93,7 +128,7 @@ The failure analyzer joins runtime composition, external provider inventory, dur
 
 ## Remaining system-level engineering phase
 
-1. Produce and review the real three-repository contract, authorization, lifecycle, deployment and failure-propagation artifacts after configuring the repository-managed read-only frontend access secret.
+1. Configure `CROSS_REPO_READ_TOKEN` with read-only Contents access to `logistic-frontend` and `logistichub`, then produce and review the automated SHA-aligned three-repository contract, authorization, lifecycle, deployment and failure-propagation artifacts. The manual method/path baseline above is not a substitute for this full report.
 2. Extend frontend topology inventories to capture guard role/permission props and compare them against backend policy definitions.
 3. Replace lifecycle token co-occurrence with source-backed transition verification: service methods, compare-and-set writes, transaction boundaries, authorization, events, worker consumers and adversarial assertions.
 4. Add request/response schema compatibility checks where the source types and OpenAPI schemas can be compared reliably.
