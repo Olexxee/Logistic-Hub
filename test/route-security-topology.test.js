@@ -62,6 +62,11 @@ test("route security topology carries app mounts and router middleware into endp
   assert.ok(platformPricing);
   assert.equal(platformPricing.signals.authentication, true);
   assert.equal(platformPricing.signals.authorization, true);
+  assert.equal(platformPricing.signals.controllerValidationEvidence, true);
+
+  const geographyUpdate = report.endpoints.find(endpoint => endpoint.method === "PATCH" && endpoint.fullPath === "/api/v1/geography/admin/countries/:id");
+  assert.ok(geographyUpdate);
+  assert.equal(geographyUpdate.signals.controllerValidationEvidence, true);
 
   const integrationShipment = report.endpoints.find(endpoint => endpoint.fullPath === "/api/v1/integrations/shipments");
   assert.ok(integrationShipment);
