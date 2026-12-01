@@ -101,7 +101,10 @@
     "test:cross-system-lifecycle-topology": "node --test test/cross-system-lifecycle-topology.test.js",
     "architecture:deployment": "node scripts/audit-cross-system-deployment-topology.js",
     "architecture:deployment:summary": "node scripts/audit-cross-system-deployment-topology.js --format=summary",
-    "test:cross-system-deployment-topology": "node --test test/cross-system-deployment-topology.test.js"
+    "test:cross-system-deployment-topology": "node --test test/cross-system-deployment-topology.test.js",
+    "architecture:failure-propagation": "node scripts/audit-cross-system-failure-propagation-topology.js",
+    "architecture:failure-propagation:summary": "node scripts/audit-cross-system-failure-propagation-topology.js --format=summary",
+    "test:cross-system-failure-propagation-topology": "node --test test/cross-system-failure-propagation-topology.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
