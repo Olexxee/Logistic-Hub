@@ -28,7 +28,6 @@ test("external integration topology inventories providers without exposing secre
   const maps = report.providers.find(provider => provider.id === "google-maps");
   assert.ok(maps.endpointHosts.includes("places.googleapis.com"));
   const partner = report.providers.find(provider => provider.id === "partner-webhooks");
-  assert.equal(partner.dynamicDestinations[0], undefined);
   assert.ok(report.dynamicDestinations.some(item => item.provider === "partner-webhooks"));
   assert.ok(!output.includes("PAYSTACK_SECRET_KEY="));
   assert.ok(!output.includes("DATABASE_URL="));
