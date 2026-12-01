@@ -92,6 +92,7 @@ jobs:
           node scripts/audit-runtime-topology.js > topology-artifacts/runtime-composition.json
           node scripts/audit-data-topology.js > topology-artifacts/prisma-relations.json
           node scripts/audit-model-ownership.js > topology-artifacts/model-ownership.json
+          npm run architecture:invariants -- topology-artifacts/model-ownership.json
           node scripts/audit-layer-topology.js > topology-artifacts/layer-dependencies.json
           node scripts/audit-workflow-topology.js > topology-artifacts/workflow-state-machines.json
           node scripts/audit-http-topology.js > topology-artifacts/http-routes.json
@@ -137,6 +138,7 @@ jobs:
             test/runtime-topology-audit.test.js \
             test/prisma-topology-audit.test.js \
             test/model-ownership-topology.test.js \
+            test/architecture-invariant-guard.test.js \
             test/layer-topology.test.js \
             test/workflow-topology.test.js \
             test/http-topology.test.js \
