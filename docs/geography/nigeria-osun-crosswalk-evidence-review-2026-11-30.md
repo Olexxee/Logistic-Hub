@@ -74,6 +74,8 @@ Source: [Osun State Development Plan 2023–2050](https://www.osunstate.gov.ng/w
 
 This official State publication supports the 30-LGA inventory and helps distinguish statutory LGAs from additional State-created administrative units. It does **not** provide georeferenced LGA polygons, feature identifiers, a GRID3/OCHA code crosswalk, or a signed boundary-change history. It is identity/name evidence, not polygon certification.
 
+A second, more recent State-government record supports the operational count: the Ministry of Local Government and Chieftaincy Affairs' 26 August 2025 budget-call circular is addressed to the heads of the **30 Local Councils and the Area Office**. The Ministry's official page describes its responsibility for local-government administration and compliance with local-government laws. The Office of the Surveyor General's official mandate includes producing authoritative geospatial data and maps for determining boundaries. These sources identify the correct State-level custodians to approach; they still do not supply a feature-level polygon crosswalk. Sources: [2025 Ministry circular](https://www.osunstate.gov.ng/wp-content/uploads/2026/07/BUDGET-CALL-CIRCULAR-FOR-THE-PREPARATION-OF-YEAR-2026-LOCAL-GOVT.pdf), [Ministry mandate](https://www.osunstate.gov.ng/mdas/ministries-2/local-government-and-chieftaincy-affairs/), [Office of the Surveyor General](https://www.osunstate.gov.ng/ministries/office-of-surveyor-general/).
+
 ### 3.1 Candidate-by-candidate inventory
 
 The table below joins the current GRID3 candidate draft to the pinned Osun overlay review and the State Government's Appendix 10 names. IoU values are screening metrics from the GRID3–OCHA polygon overlay, not confidence scores or approval criteria.
