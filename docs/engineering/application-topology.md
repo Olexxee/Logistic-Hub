@@ -118,6 +118,10 @@ This is a relational dependency graph, not a model-ownership map. It does not in
 
 This document is the architecture entry point, not a replacement for detailed policy, audit, migration or evidence records. Detailed documents remain authoritative for their own contracts. The documentation index should link current operational references and classify superseded implementation notes; it must not delete source evidence merely to reduce file count.
 
+## Initial measured findings
+
+See [Application topology — initial findings](application-topology-findings-2026-12-01.md) for the first CI-generated counts, the 14-group mutual-coupling component, the Prisma custody-event self-relation and the embedded-worker startup review finding.
+
 ## Verification boundary
 
 The analyzers and graph primitive are static source tooling. The first CI run on this branch reported 418 JavaScript files, 787 local dependency edges, 48 architecture groups, 234 cross-group dependencies and zero unresolved relative imports. The file-level import graph was acyclic; the aggregated architecture-group graph contained one strongly connected component of 14 groups, indicating mutual cross-group coupling that needs deeper ownership review. The runtime inventory found 45 Express router mounts and four worker factories, of which three have explicit startup calls. The Prisma inventory found 104 models and 275 explicit foreign-key relation fields (243 unique model dependencies), with one legitimate self-relation. These are source-derived counts, not production runtime measurements.
