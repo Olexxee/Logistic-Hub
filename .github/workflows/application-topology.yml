@@ -106,8 +106,6 @@ jobs:
           npm run architecture:workflows:summary
           node scripts/audit-cross-system-lifecycle-topology.js > topology-artifacts/cross-system-lifecycle.json
           npm run architecture:lifecycle:summary
-          node scripts/audit-cross-system-deployment-topology.js --operational-root=external/logistic-frontend --customer-root=external/logistichub > topology-artifacts/cross-system-deployment.json
-          npm run architecture:deployment:summary
           node scripts/audit-cross-system-deployment-topology.js > topology-artifacts/cross-system-deployment.json
           npm run architecture:deployment:summary
           npm run architecture:http:summary
@@ -125,6 +123,8 @@ jobs:
           npm run architecture:authorization:summary
           node scripts/audit-cross-system-lifecycle-topology.js --authorization=topology-artifacts/cross-system-authorization.json > topology-artifacts/cross-system-lifecycle.json
           npm run architecture:lifecycle:summary
+          node scripts/audit-cross-system-deployment-topology.js --operational-root=external/logistic-frontend --customer-root=external/logistichub > topology-artifacts/cross-system-deployment.json
+          npm run architecture:deployment:summary
       - name: Test graph algorithms and topology analyzers
         run: |
           node --test \
