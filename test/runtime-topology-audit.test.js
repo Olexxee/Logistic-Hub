@@ -13,5 +13,7 @@ test("runtime composition inventory discovers mounted routers and embedded worke
   assert.ok(report.routeMountCount >= 40);
   assert.ok(report.routeMounts.some(route => route.basePath === "/api/v1/geography"));
   assert.ok(report.embeddedWorkers.length >= 3);
-  assert.ok(report.embeddedWorkers.some(worker => worker.factory === "createOutboxWorker"));
+  assert.ok(report.embeddedWorkers.some(worker => worker.factory === "createOutboxWorker" && worker.startedAtStartup));
+  assert.ok(report.embeddedWorkers.some(worker => worker.factory === "createIntegrationWebhookDeliveryWorker" && worker.startedAtStartup));
+  assert.ok(report.embeddedWorkers.some(worker => worker.factory === "createDriverEligibilityAlertWorker" && worker.defined && !worker.startedAtStartup));
 });
