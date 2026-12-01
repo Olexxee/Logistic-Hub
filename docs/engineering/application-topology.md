@@ -79,7 +79,7 @@ npm run architecture:runtime:summary
 
 The runtime inventory reads the actual Express application and server entrypoint. It records 45 mounted router registrations at the inspected baseline, their registration order, base paths, router import paths, explicit mount guards, terminal handlers and embedded worker factories/startup calls. Express registration order is a sequence and is deliberately not passed through topological sorting.
 
-This also distinguishes a worker factory that is imported or a start function that is defined from a worker that is explicitly invoked at startup. That distinction prevents the architecture document from claiming that every defined worker is active.
+This also distinguishes a worker factory that is imported or a start function that is defined from a worker that is explicitly invoked at startup. At the inspected source baseline, the outbox, driver-assignment expiry and integration-webhook delivery workers have explicit startup calls. The driver-eligibility alert worker has a factory and start function but no explicit startup invocation in server.js; this is a review finding, not an automatic conclusion that the worker is defective.
 
 ## Prisma relational topology
 
