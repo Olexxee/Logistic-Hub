@@ -24,7 +24,7 @@ The 14 call sites are:
 |---|---|---:|---|
 | `create` | `user` | 1 | `auth.routes.js:127` |
 | `create` | `authActionToken` | 3 | `auth.routes.js:131, 233, 321` |
-| `updateMany` | `authActionToken` | 4 | `auth.routes.js:190, 229, 380` (one source expression is executed in multiple request flows) |
+| `updateMany` | `authActionToken` | 4 | `auth.routes.js:190, 229, 373, 380` |
 | `update` | `user` | 2 | `auth.routes.js:195, 379` |
 | `updateMany` | `authSession` | 1 | `auth.routes.js:380` |
 
