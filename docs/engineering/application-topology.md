@@ -130,6 +130,10 @@ The next analyzer, `npm run architecture:ownership`, scans Prisma delegate usage
 
 Run `npm run architecture:workflows` to generate policy-derived state-machine graphs and service-zone activation prerequisite DAGs. State machines may contain legitimate cycles; prerequisite graphs must be acyclic. The current report is documentation-derived and awaits transition-by-transition reconciliation against services, persistence and tests. See [Workflow and state-machine topology](workflow-state-machine-topology.md).
 
+## Initial workflow findings
+
+See [Workflow topology — initial findings](workflow-topology-findings-2026-12-01.md) for the first measured lifecycle graphs, the expected parcel matching retry cycle and the remaining workflow families.
+
 ## Initial measured findings
 
 See [Application topology — initial findings](application-topology-findings-2026-12-01.md) for the first CI-generated counts, the 14-group mutual-coupling component, the Prisma custody-event self-relation and the embedded-worker startup review finding.
