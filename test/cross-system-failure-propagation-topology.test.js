@@ -33,7 +33,7 @@ test("maps provider and shared-process failures to affected capabilities", () =>
   const report = analyzeFailurePropagation({ runtime, integrations, events, deployment });
   assert.equal(report.reportType, "LOGISTIC_HUB_CROSS_SYSTEM_FAILURE_PROPAGATION_TOPOLOGY");
   assert.equal(report.versions.customerFrontend, "c");
-  assert.equal(report.counts.faultDomains, 5);
+  assert.equal(report.counts.faultDomains, 6);
   assert.equal(report.counts.workersNotConfirmedStarted, 1);
   assert.equal(report.counts.gatedProviderDependencies, 1);
   assert.equal(report.graph.acyclic, true);
