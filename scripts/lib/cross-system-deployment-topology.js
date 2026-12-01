@@ -101,8 +101,33 @@ export function analyzeDeploymentTopology({ backend, operational = null, custome
     const config = frontend.input.vercelConfig ?? {};
     const rewrites = parseRewrites(config);
     const apiBase = apiBaseFromClient(frontend.input.apiClientSource ?? "");
+    const apiProxySource = frontend.input.apiProxyFunctionSource ?? "";
+    const hasApiProxy = /process\.env\.LOGISTIC_HUB_API_ORIGIN/.test(apiProxySource)
+      && /fetch\(upstreamUrl/.test(apiProxySource)
+      && /new URL\(/.test(apiProxySource);
     addNode({ id: repoId, type: "source-repository", repository: frontend.repository, commit: frontend.input.commit ?? null });
-    addNode({ id: deployId, type: "static-web-application", provider: "Vercel", application: frontend.appName, rewrites, apiBaseDefault: apiBase, configurationEvidence: frontend.input.vercelConfig ? "VERCEL_JSON" : "NO_VERCEL_JSON" });
+    addNode({
+      id: deployId,
+      type: "static-web-application",
+      provider: "Vercel",
+      application: frontend.appName,
+      rewrites,
+      apiBaseDefault: apiBase,
+      configurationEvidence: hasApiProxy ? "VERCEL_JSON_AND_SERVERLESS_API_FUNCTION" : frontend.input.vercelConfig ? "VERCEL_JSON" : "NO_VERCEL_JSON",
+    });
+    if (hasApiProxy) {
+      const proxyId = "runtime:vercel-function:" + frontend.appName + ":api-v1-proxy";
+      addNode({
+        id: proxyId,
+        type: "serverless-api-proxy",
+        provider: "Vercel",
+        application: frontend.appName,
+        sourcePath: "api/v1/[...path].js",
+        upstreamEnvironmentVariable: "LOGISTIC_HUB_API_ORIGIN",
+        routePrefix: "/api/v1",
+      });
+      addEdge({ from: deployId, to: proxyId, type: "hosts-serverless-api-proxy", evidence: "Vercel file-system function api/v1/[...path].js reads LOGISTIC_HUB_API_ORIGIN and forwards requests upstream." });
+    }
     addEdge({ from: repoId, to: deployId, type: "source-for-frontend-deployment", evidence: "Repository includes Vercel configuration; actual Vercel project linkage was not queried." });
 
     const ci = workflowNode(frontend.appName, ".github/workflows/ci.yml", frontend.input.ciWorkflow);
@@ -130,13 +155,21 @@ export function analyzeDeploymentTopology({ backend, operational = null, custome
           documentedBackendUrl: backend.renderUrl,
         });
       }
+    } else if (hasApiProxy) {
+      addEdge({
+        from: "runtime:render:logistic-hub-api",
+        to: deployId,
+        type: "frontend-api-proxy-target",
+        target: "LOGISTIC_HUB_API_ORIGIN",
+        evidence: "Vercel serverless API proxy reads LOGISTIC_HUB_API_ORIGIN and forwards requests under /api/v1.",
+      });
     } else if (apiBase?.startsWith("/")) {
       findings.push({
         code: "RELATIVE_API_BASE_WITHOUT_REPOSITORY_MANAGED_API_REWRITE",
         severity: frontend.key === "operational" ? "REVIEW" : "INFO",
         repository: frontend.repository,
         apiBaseDefault: apiBase,
-        detail: "A relative API base requires a Vercel rewrite or equivalent dashboard-managed proxy. Dashboard environment/routing settings were not inspected.",
+        detail: "A relative API base requires a Vercel rewrite, file-system API function or equivalent dashboard-managed proxy. No repository-managed proxy was found in the supplied source.",
       });
     }
   }
@@ -146,7 +179,9 @@ export function analyzeDeploymentTopology({ backend, operational = null, custome
       from: "runtime:render:logistic-hub-api",
       to: "runtime:vercel:logistic-frontend",
       type: "frontend-api-runtime-dependency",
-      evidence: "Operational API client defaults to relative /api/v1; deployment-specific VITE_API_BASE_URL and Vercel routing must be verified.",
+      evidence: operational.apiProxyFunctionSource
+        ? "Operational API client defaults to relative /api/v1; repository includes a Vercel serverless API proxy using LOGISTIC_HUB_API_ORIGIN."
+        : "Operational API client defaults to relative /api/v1; repository-managed Vercel API routing was not found.",
     });
   }
   if (customer) {
@@ -174,6 +209,7 @@ export function analyzeDeploymentTopology({ backend, operational = null, custome
       runtimeServices: nodes.filter(node => node.type === "runtime-service" || node.type === "static-web-application").length,
       databases: nodes.filter(node => node.type === "database").length,
       ciWorkflows: nodes.filter(node => node.type === "ci-workflow").length,
+      serverlessApiProxies: nodes.filter(node => node.type === "serverless-api-proxy").length,
       embeddedWorkerRuntimes: nodes.filter(node => node.type === "worker-runtime").length,
       dependencyEdges: edges.length,
       deploymentGraphAcyclic: ordering.acyclic,
@@ -183,7 +219,7 @@ export function analyzeDeploymentTopology({ backend, operational = null, custome
       "This graph is built from repository configuration and architecture documentation; it does not query or prove live Render/Vercel deployment state.",
       "The backend Render service has no repository-managed render.yaml in the inspected source; runtime settings may be configured in the Render dashboard.",
       "A Vercel project node is inferred from repository Vercel configuration, not verified by querying the user's Vercel account.",
-      "Frontend API routing must be checked against VITE_API_BASE_URL and Vercel rewrites. Dashboard environment variables were not inspected.",
+      "Repository-managed Vercel rewrites and file-system API functions are inventoried. This source analyzer does not inspect Vercel environment variable values, so a proxy function's upstream secret value and live deployment remain unverified.",
       "CI workflows that validate or upload artifacts are not treated as production deployment workflows unless deployment steps are explicitly present.",
       "The deployment order is provider-before-consumer based on dependency edges; it is not an instruction to deploy production resources without a release plan.",
     ],

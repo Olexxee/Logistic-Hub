@@ -98,6 +98,15 @@ Evidence snapshots:
 
 This manual reconciliation proves only source-level method/path alignment with mounted Express registrations. It does not prove OpenAPI request/response schema parity, authorization correctness, business-rule equivalence, lifecycle correctness, or production reachability. The automated SHA-aligned combined report remains pending the repository secret.
 
+## Manual Vercel project configuration review — 1 December 2026
+
+Read-only inspection of the connected Vercel account confirmed these source/configuration relationships:
+
+- Operational project `logistic-frontend`: `src/services/api-client.ts` defaults to relative `/api/v1`. The repository includes `api/v1/[...path].js`, a Vercel serverless catch-all that reads `LOGISTIC_HUB_API_ORIGIN` and forwards the request under `/api/v1`, preserving authorization, cookies, CSRF and idempotency headers. Vercel environment metadata lists `VITE_API_BASE_URL` and `LOGISTIC_HUB_API_ORIGIN` for production, preview and development; encrypted values were not decrypted.
+- Customer project `logistichub`: Vercel environment metadata sets `VITE_API_BASE_URL` to `/api/v1` for production, preview and development. Its `vercel.json` rewrites `/api/v1/:path*` to `https://logistic-hub-w4ma.onrender.com/api/v1/:path*`.
+
+This confirms that the repository contains an API proxy path for both frontends and corrects the earlier operational-deployment analyzer false positive, which inspected only `vercel.json` and missed Vercel file-system API functions. It does not prove that a production request reaches the intended Render deployment: no secret values were decrypted and no authenticated production API smoke test was performed.
+
 ## Topological sorting
 
 Topological ordering is generated separately for each graph whose edges express prerequisites:
@@ -120,7 +129,7 @@ The backend baseline reports 436 source files, 796 source-dependency edges and n
 - 45 mutation endpoints flagged for idempotency review and 2 routes flagged for validation-signal review.
 - Four documented lifecycle graphs cover parcel booking, ride booking, driver assignment and delivery legs: 44 documented states and 40 transitions. Seven documented states lack test-token references and four lack source-token references. These are evidence gaps, not proof of missing implementations.
 - The driver-eligibility alert worker has a factory, polling loop, shutdown function and unit tests, but its startup and shutdown functions are not invoked from `src/server.js`. It remains dormant; do not wire it into the Render process until intended activation, batch fairness, idempotency and operational load are reviewed.
-- The backend has no committed `render.yaml`. The operational frontend's Vercel configuration and live `VITE_API_BASE_URL` / rewrite settings have not been verified against the deployed project.
+- The backend has no committed `render.yaml`. Read-only Vercel inspection found the operational catch-all API function and its configured environment-variable metadata, plus the Customer app's explicit `/api/v1` rewrite. Encrypted operational environment values were not decrypted, and no authenticated production API smoke test was run.
 
 The direct database writes in route modules and the lifecycle evidence gaps should be audited before converting any static candidate into a CI failure.
 ## Cross-system authorization graph
@@ -133,7 +142,7 @@ The workflow policy graphs are now reconciled with Prisma status enums and exact
 
 ## Cross-system deployment graph
 
-The deployment analyzer maps the three source repositories, GitHub Actions workflows, Vercel configuration, the documented Render backend, Neon PostgreSQL and embedded backend workers. It emits a prerequisite-first graph and reports deployment configuration gaps without querying or changing live provider settings. The operational frontend API client defaults to relative `/api/v1`, while its committed Vercel config has no explicit API rewrite; verify the Vercel `VITE_API_BASE_URL` environment value or dashboard rewrite before treating this as a production defect. The backend has no committed `render.yaml`; the Render service remains an external configuration boundary. See [cross-system deployment topology](cross-system-deployment-topology.md).
+The deployment analyzer maps the three source repositories, GitHub Actions workflows, Vercel configuration and file-system API functions, the documented Render backend, Neon PostgreSQL and embedded backend workers. It emits a prerequisite-first graph and reports deployment configuration gaps without querying or changing live provider settings. The operational API client defaults to relative `/api/v1` and uses `api/v1/[...path].js` to proxy through `LOGISTIC_HUB_API_ORIGIN`; the Customer app uses a `vercel.json` rewrite. Vercel environment metadata exists for both projects, but encrypted values were not inspected and no authenticated production API smoke test was run. The backend has no committed `render.yaml`; the Render service remains an external configuration boundary. See [cross-system deployment topology](cross-system-deployment-topology.md).
 
 ## Cross-system failure propagation graph
 

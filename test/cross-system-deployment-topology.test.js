@@ -17,6 +17,7 @@ const operational = {
   commit: "ops-sha",
   vercelConfig: { rewrites: [{ source: "/(.*)", destination: "/index.html" }] },
   apiClientSource: 'const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\\/$/, "");',
+  apiProxyFunctionSource: 'const API_ORIGIN = process.env.LOGISTIC_HUB_API_ORIGIN; const upstreamUrl = new URL("/api/v1", API_ORIGIN); await fetch(upstreamUrl);',
   ciWorkflow: "npm run build",
 };
 const customer = {
@@ -34,8 +35,23 @@ test("builds provider-before-consumer deployment graph across three repositories
   assert.equal(report.counts.embeddedWorkerRuntimes, 1);
   assert.equal(report.graph.acyclic, true);
   assert.ok(report.graph.edges.some(edge => edge.type === "frontend-api-proxy-target" && edge.to === "runtime:vercel:logistichub"));
-  assert.ok(report.findings.some(item => item.code === "RELATIVE_API_BASE_WITHOUT_REPOSITORY_MANAGED_API_REWRITE" && item.repository === "Olexxee/logistic-frontend"));
+  assert.equal(report.counts.serverlessApiProxies, 1);
+  assert.ok(report.graph.nodes.some(node => node.id === "runtime:vercel-function:logistic-frontend:api-v1-proxy"));
+  assert.ok(report.graph.edges.some(edge => edge.type === "frontend-api-proxy-target" && edge.to === "runtime:vercel:logistic-frontend"));
+  assert.ok(!report.findings.some(item => item.code === "RELATIVE_API_BASE_WITHOUT_REPOSITORY_MANAGED_API_REWRITE" && item.repository === "Olexxee/logistic-frontend"));
   assert.ok(report.findings.some(item => item.code === "BACKEND_RENDER_DEPLOYMENT_NOT_DECLARED_IN_REPOSITORY"));
+});
+
+test("flags a relative API base when neither rewrite nor serverless proxy exists", () => {
+  const report = analyzeDeploymentTopology({
+    backend,
+    operational: { ...operational, apiProxyFunctionSource: null },
+    customer,
+  });
+  assert.ok(report.findings.some(item =>
+    item.code === "RELATIVE_API_BASE_WITHOUT_REPOSITORY_MANAGED_API_REWRITE"
+    && item.repository === "Olexxee/logistic-frontend"
+  ));
 });
 
 test("does not claim frontend deployments exist when frontend configuration is unavailable", () => {
