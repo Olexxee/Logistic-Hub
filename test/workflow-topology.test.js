@@ -10,6 +10,10 @@ test("workflow topology separates cyclic state machines from acyclic activation 
   const output = execFileSync(process.execPath, ["scripts/audit-workflow-topology.js"], { cwd: ROOT, encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.reportType, "LOGISTIC_HUB_WORKFLOW_AND_STATE_MACHINE_TOPOLOGY");
+  assert.equal(report.stateMachines.parcelBooking.coverage, "DOCUMENTED_TRANSITION_TABLE");
+  assert.equal(report.stateMachines.rideBooking.coverage, "DOCUMENTED_HAPPY_PATH");
+  assert.ok(report.stateMachines.parcelBooking.transitions.some(item => item.fromKind === "ENTRY_CONDITION"));
+  assert.ok(report.stateMachines.parcelBooking.transitions.some(item => item.fromKind === "POLICY_SELECTOR"));
   assert.ok(report.stateMachines.parcelBooking.states.includes("MATCHING"));
   assert.ok(report.stateMachines.parcelBooking.graph.stronglyConnectedComponents.some(component =>
     component.includes("MATCHING") && component.includes("AWAITING_CUSTOMER_ACCEPTANCE")));
