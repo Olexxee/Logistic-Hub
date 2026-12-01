@@ -126,12 +126,12 @@ function statusValue(value) {
   if (value === null) return { kind: "UNSPECIFIED", value: null };
   const literal = /^(?:"([^"]+)"|'([^']+)')$/.exec(value);
   if (literal) return { kind: "STATIC", value: literal[1] ?? literal[2] };
-  return { kind: "DYNAMIC", expression: value.replace(/\\s+/g, " ").slice(0, 160) };
+  return { kind: "DYNAMIC", expression: value.replace(/\s+/g, " ").slice(0, 160) };
 }
 
 export function extractPrismaStatusWrites(source, filePath = "unknown") {
   const writes = [];
-  const callPattern = /\\b(?:tx|prismaClient|prisma|db)\\.([A-Za-z_$][\\w$]*)\\.(updateMany|update|create|upsert)\\s*\\(/g;
+  const callPattern = /\b(?:tx|prismaClient|prisma|db)\.([A-Za-z_$][\w$]*)\.(updateMany|update|create|upsert)\s*\(/g;
   for (const match of source.matchAll(callPattern)) {
     const open = source.indexOf("(", match.index);
     const close = findBalancedEnd(source, open, "(", ")");
@@ -153,12 +153,12 @@ export function extractPrismaStatusWrites(source, filePath = "unknown") {
       from: method === "create" ? { kind: "INITIAL", value: null } : statusValue(fromExpression),
       to: statusValue(toExpression),
       compareAndSet: method === "updateMany" && fromExpression !== null,
-      transactionApiInFile: /\\.\\$transaction\\s*\\(/.test(source) || /serializableTransaction\\s*\\(/.test(source),
-      bookingEventWriteInFile: /bookingEvent\\.(?:create|createMany)\\s*\\(/.test(source),
-      auditWriteInFile: /(?:operationalAuditEvent|auditEvent)\\.(?:create|createMany)\\s*\\(/.test(source),
+      transactionApiInFile: /\.\$transaction\s*\(/.test(source) || /serializableTransaction\s*\(/.test(source),
+      bookingEventWriteInFile: /bookingEvent\.(?:create|createMany)\s*\(/.test(source),
+      auditWriteInFile: /(?:operationalAuditEvent|auditEvent)\.(?:create|createMany)\s*\(/.test(source),
       guardSignals: {
         ownership: /(?:userId|actorUserId|ownerId)/.test(source),
-        transitionPolicy: /(?:isAllowed\\w*Transition|allowedTransitions|ALLOWED_\\w+_TRANSITIONS)/.test(source),
+        transitionPolicy: /(?:isAllowed\w*Transition|allowedTransitions|ALLOWED_\w+_TRANSITIONS)/.test(source),
         eligibility: /(?:Eligibility|eligibility|isEligible)/.test(source),
         idempotency: /(?:idempotencyKey|Idempotency-Key|idempotency)/.test(source),
       },
