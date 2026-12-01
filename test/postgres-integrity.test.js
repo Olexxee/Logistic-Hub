@@ -1435,8 +1435,6 @@ test("PostgreSQL keeps a cancelled parcel cancelled when payment succeeds late a
         status: "INITIALIZED",
         amountMinor: 4300n,
         currency: "NGN",
-        driverAllocationMinor: 4300n,
-        platformAllocationMinor: 0n,
         splitConfigurationSnapshot: { pricingSource: "LATE_PAYMENT_CANCELLATION_TEST" },
       },
     });
