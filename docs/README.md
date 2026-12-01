@@ -9,6 +9,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Cross-repository API contract topology](engineering/cross-repository-contract-topology.md) — reconciles frontend API call sites against OpenAPI and mounted Express routes.
 - [Cross-system authorization topology](engineering/cross-system-authorization-topology.md) — links frontend route guards, API call sites, OpenAPI security requirements and backend endpoint security signals.
 - [Cross-system lifecycle topology](engineering/cross-system-lifecycle-topology.md) — reconciles documented state machines with Prisma enums and source/test evidence.
+- [Financial lifecycle topology](engineering/financial-lifecycle-topology.md) — maps payment collection, refunds, driver payouts, partner payables, settlement batches, manual operational settlements and ledger posting from current source.
 - [Cross-system deployment topology](engineering/cross-system-deployment-topology.md) — maps repository, CI, Vercel, Render, Neon and embedded-worker dependencies.
 - [Cross-system failure propagation topology](engineering/cross-system-failure-propagation-topology.md) — maps shared failure domains, provider impacts, worker retries and affected capabilities.
 - [Initial application topology findings](engineering/application-topology-findings-2026-12-01.md) — first measured coupling clusters, runtime worker finding and review sequence.
