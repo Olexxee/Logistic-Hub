@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { collectExpressRouteMounts } from "./lib/express-route-mounts.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.join(ROOT, "src");
@@ -137,28 +138,9 @@ const sourceByPath = new Map();
 for (const file of files) sourceByPath.set(relative(file), await readFile(file, "utf8"));
 
 const appPath = "src/app.js";
-const appSource = sourceByPath.get(appPath);
-if (!appSource) throw new Error("Express application entrypoint not found.");
-
-const appImports = importMap(appSource, path.join(ROOT, appPath));
-const appMounts = [];
-for (const call of extractCalls(appSource, /\bapp\.use\s*\(/g)) {
-  const basePath = literalString(call.args[0]);
-  if (!basePath) continue;
-  const routerArg = call.args.find(arg => {
-    const identifier = arg.trim();
-    return appImports.has(identifier) && /Router$/.test(identifier);
-  });
-  if (!routerArg) continue;
-  const router = routerArg.trim();
-  appMounts.push({
-    router,
-    sourceFile: appImports.get(router),
-    basePath,
-    guards: call.args.filter(arg => arg !== call.args[0] && arg.trim() !== router),
-    order: appMounts.length + 1,
-  });
-}
+const routeFilePaths = routeFiles.map(relative);
+const mountTopology = collectExpressRouteMounts({ root: ROOT, appPath, sourceByPath, routeFiles: routeFilePaths });
+const appMounts = mountTopology.contexts;
 
 function relatedSourceFor(filePath, maxDepth = 2) {
   const visited = new Set([filePath]);
@@ -207,7 +189,7 @@ function classifySignals(expressions, routePath, relatedSource) {
   return {
     authentication: /\b(requireAuth|authMiddleware|requireIntegrationAuth|authenticate|requirePartner)\b/i.test(text) || webhookSignature,
     credentialProof: /\b(refreshToken|tokenSchema|apiKey|integrationCredential)\b/i.test(text),
-    authorization: /\b(requireRole|roleMiddleware|requireAdmin|requireIntegrationScope|adminAccess|supportAccess|requirePartner)\b/i.test(text),
+    authorization: /\b(requireRole|roleMiddleware|requireAdmin|adminMiddleware|requireIntegrationScope|adminAccess|supportAccess|requirePartner)\b/i.test(text),
     csrfOrTrustedBrowser: /\b(csrf|requireTrustedBrowserRequest|trustedBrowser)\b/i.test(text),
     requestValidation: /\bvalidate[A-Za-z0-9_]*\b|\bsafeParse\s*\(|\bparse\s*\(/i.test(text),
     rateLimiting: /\b(rate.?limit|createPersistentRateLimit|authRateLimit|refreshRateLimit|codeIssueLimit|codeVerifyLimit)\b/i.test(text),
@@ -274,7 +256,9 @@ for (const file of routeFiles) {
         module: filePath.split("/")[2] ?? "unknown",
         sourceFile: filePath,
         line: routeLine,
-        mountOrder: mount.order,
+        mountOrder: mount.rootMountOrder,
+        mountDepth: mount.depth,
+        mountChain: mount.chain,
         mountGuards: mount.guards,
         routerMiddleware: priorRouterMiddleware,
         routeMiddlewareAndHandlers: routeExpressions,
@@ -324,7 +308,9 @@ const report = {
   source: "Static Express app mounts, router.use middleware, literal route registrations and route-file imports.",
   counts: {
     mountedRouterFiles: new Set(appMounts.map(item => item.sourceFile)).size,
-    routerMounts: appMounts.length,
+    routerMounts: mountTopology.rootMounts.length,
+    nestedRouterMounts: mountTopology.nestedMounts.length,
+    routeFilesNotMounted: mountTopology.routeFilesNotMounted.length,
     routeFiles: routeFiles.length,
     mountedRouteFiles: routeFileReports.filter(item => item.mounted).length,
     endpointRegistrations: endpoints.length,
@@ -339,7 +325,11 @@ const report = {
     routeFilesNotDirectlyMounted: routeFilesNotDirectlyMounted.length,
     unsupportedChainedRouteFiles: unsupportedChainedRouteFiles.length,
   },
-  mounts: appMounts,
+  mounts: mountTopology.rootMounts,
+  nestedMounts: mountTopology.nestedMounts,
+  routeFilesNotMounted: mountTopology.routeFilesNotMounted,
+  unresolvedNestedMounts: mountTopology.unresolvedNestedMounts,
+  mountCycles: mountTopology.mountCycles,
   endpoints: endpoints.sort((a, b) => a.fullPath.localeCompare(b.fullPath) || a.method.localeCompare(b.method)),
   routeFiles: routeFileReports.sort((a, b) => a.file.localeCompare(b.file)),
   reviewCandidates,
@@ -359,6 +349,8 @@ const format = process.argv.find(arg => arg.startsWith("--format="))?.split("=")
 if (format === "summary") {
   process.stdout.write([
     "Router mounts: " + report.counts.routerMounts,
+    "Nested router mounts: " + report.counts.nestedRouterMounts,
+    "Route files not mounted: " + report.counts.routeFilesNotMounted,
     "Route files: " + report.counts.routeFiles,
     "Mounted route files: " + report.counts.mountedRouteFiles,
     "Endpoint registrations: " + report.counts.endpointRegistrations,
