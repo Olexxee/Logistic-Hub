@@ -37,15 +37,21 @@ function parseTransitionTable(source) {
   return transitions;
 }
 
-function firstBacktickSequence(section, label) {
-  const start = section.indexOf(TICK);
-  const end = start < 0 ? -1 : section.indexOf(TICK, start + 1);
-  if (start < 0 || end < 0) throw new Error("Documented lifecycle sequence not found: " + label);
-  return section.slice(start + 1, end);
+function firstBacktickSequence(section, label, requireArrow = false) {
+  let cursor = 0;
+  while (cursor < section.length) {
+    const start = section.indexOf(TICK, cursor);
+    const end = start < 0 ? -1 : section.indexOf(TICK, start + 1);
+    if (start < 0 || end < 0) break;
+    const value = section.slice(start + 1, end);
+    if (!requireArrow || value.includes("→")) return value;
+    cursor = end + 1;
+  }
+  throw new Error("Documented lifecycle sequence not found: " + label);
 }
 
 function parseArrowSequence(section, label) {
-  const states = firstBacktickSequence(section, label).split("→").map(value => normalizeEndpoint(value));
+  const states = firstBacktickSequence(section, label, true).split("→").map(value => normalizeEndpoint(value));
   return states.slice(1).map((to, index) => ({
     from: states[index],
     to,
