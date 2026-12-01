@@ -65,20 +65,34 @@ function collectMountedOperations(http) {
 }
 
 function frontendSources(report, repository) {
-  return (report?.apiCalls ?? []).map(call => ({
-    repository,
-    sourceFile: call.sourceFile,
-    line: call.line,
-    client: call.client,
-    method: String(call.method ?? "GET").toUpperCase(),
-    pathExpression: call.pathExpression ?? null,
-    pathAlternatives: Array.isArray(call.pathAlternatives) && call.pathAlternatives.length
+  return (report?.apiCalls ?? []).map(call => {
+    const pathAlternatives = Array.isArray(call.pathAlternatives) && call.pathAlternatives.length
       ? call.pathAlternatives
-      : call.path ? [call.path] : [],
-    idempotencyKeySignal: Boolean(call.idempotencyKeySignal),
-    authenticatedFalse: Boolean(call.authenticatedFalse),
-    csrfProtectedSignal: Boolean(call.csrfProtectedSignal),
-  }));
+      : call.path ? [call.path] : [];
+    const methodAlternatives = Array.isArray(call.methodAlternatives) && call.methodAlternatives.length
+      ? call.methodAlternatives.map(method => String(method).toUpperCase())
+      : call.method ? [String(call.method).toUpperCase()] : [];
+    const methodPathAlternatives = Array.isArray(call.methodPathAlternatives) && call.methodPathAlternatives.length
+      ? call.methodPathAlternatives.map(item => ({
+        method: item.method ? String(item.method).toUpperCase() : null,
+        path: item.path ?? null,
+      }))
+      : pathAlternatives.flatMap(path => methodAlternatives.map(method => ({ method, path })));
+    return {
+      repository,
+      sourceFile: call.sourceFile,
+      line: call.line,
+      client: call.client,
+      method: call.method ? String(call.method).toUpperCase() : null,
+      methodAlternatives,
+      methodPathAlternatives,
+      pathExpression: call.pathExpression ?? null,
+      pathAlternatives,
+      idempotencyKeySignal: Boolean(call.idempotencyKeySignal),
+      authenticatedFalse: Boolean(call.authenticatedFalse),
+      csrfProtectedSignal: Boolean(call.csrfProtectedSignal),
+    };
+  });
 }
 
 export function analyzeCrossRepositoryContracts({ api, operational, customer, http, versions = {} }) {
@@ -114,10 +128,27 @@ export function analyzeCrossRepositoryContracts({ api, operational, customer, ht
       continue;
     }
 
+    if (!call.methodPathAlternatives.length) {
+      frontendCallSites.push({ ...call, normalizedPaths: [], matches: [], status: "UNRESOLVED_METHOD" });
+      findings.push({
+        code: "UNRESOLVED_FRONTEND_METHOD",
+        severity: "REVIEW",
+        repository: call.repository,
+        sourceFile: call.sourceFile,
+        line: call.line,
+        methodExpression: call.methodExpression ?? null,
+        pathExpression: call.pathExpression,
+      });
+      continue;
+    }
+
     const normalizedPaths = [...new Set(call.pathAlternatives.map(normalizeApiPath).filter(Boolean))];
     const matches = [];
-    for (const normalizedPath of normalizedPaths) {
-      const key = call.method + " " + normalizedPath;
+    for (const alternative of call.methodPathAlternatives) {
+      const method = alternative.method;
+      const normalizedPath = normalizeApiPath(alternative.path);
+      if (!method || !normalizedPath) continue;
+      const key = method + " " + normalizedPath;
       const operation = openApiByKey.get(key);
       const samePathOperations = openApiByPath.get(normalizedPath) ?? [];
       const mounted = mountedByKey.get(key) ?? null;
@@ -130,7 +161,7 @@ export function analyzeCrossRepositoryContracts({ api, operational, customer, ht
       else if (operation.implementationStatus !== "implemented") status = "DOCUMENTED_OPERATION_NOT_IMPLEMENTED";
 
       matches.push({
-        method: call.method,
+        method,
         frontendPath: normalizedPath,
         status,
         operationId: operation?.operationId ?? null,
@@ -150,7 +181,7 @@ export function analyzeCrossRepositoryContracts({ api, operational, customer, ht
           repository: call.repository,
           sourceFile: call.sourceFile,
           line: call.line,
-          method: call.method,
+          method,
           frontendPath: normalizedPath,
           backendPath: operation?.path ?? null,
           operationId: operation?.operationId ?? null,
@@ -163,7 +194,7 @@ export function analyzeCrossRepositoryContracts({ api, operational, customer, ht
           repository: call.repository,
           sourceFile: call.sourceFile,
           line: call.line,
-          method: call.method,
+          method,
           frontendPath: normalizedPath,
           operationId: operation.operationId,
         });
@@ -175,7 +206,7 @@ export function analyzeCrossRepositoryContracts({ api, operational, customer, ht
           repository: call.repository,
           sourceFile: call.sourceFile,
           line: call.line,
-          method: call.method,
+          method,
           frontendPath: normalizedPath,
           operationId: operation.operationId,
         });
@@ -187,7 +218,7 @@ export function analyzeCrossRepositoryContracts({ api, operational, customer, ht
           repository: call.repository,
           sourceFile: call.sourceFile,
           line: call.line,
-          method: call.method,
+          method,
           frontendPath: normalizedPath,
           operationId: operation.operationId,
         });
@@ -197,7 +228,7 @@ export function analyzeCrossRepositoryContracts({ api, operational, customer, ht
       ...call,
       normalizedPaths,
       matches,
-      status: matches.every(match => match.status === "MATCHED_DOCUMENTED_AND_MOUNTED")
+      status: matches.length > 0 && matches.every(match => match.status === "MATCHED_DOCUMENTED_AND_MOUNTED")
         ? "MATCHED"
         : "REVIEW_REQUIRED",
     });
