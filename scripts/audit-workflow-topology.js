@@ -16,6 +16,12 @@ function normalizeEndpoint(value) {
   return text.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
 }
 
+function endpointKind(state) {
+  if (state === "EXTERNAL_INTEGRATION_QUOTE_VERIFIED") return "ENTRY_CONDITION";
+  if (state.startsWith("ELIGIBLE_")) return "POLICY_SELECTOR";
+  return "PERSISTED_STATE";
+}
+
 function parseTransitionTable(source) {
   const lines = source.split("\n");
   const headerIndex = lines.findIndex(line => line.trim() === "| From | To | Actor | Guard |");
@@ -26,9 +32,13 @@ function parseTransitionTable(source) {
     if (!line.startsWith("|")) break;
     const cells = line.split("|").slice(1, -1).map(value => value.trim());
     if (cells.length !== 4 || cells.every(value => /^-+$/.test(value))) continue;
+    const from = normalizeEndpoint(cells[0]);
+    const to = normalizeEndpoint(cells[1]);
     transitions.push({
-      from: normalizeEndpoint(cells[0]),
-      to: normalizeEndpoint(cells[1]),
+      from,
+      to,
+      fromKind: endpointKind(from),
+      toKind: endpointKind(to),
       actor: cells[2],
       guard: cells[3],
       sourceSection: "Parcel booking state machine",
@@ -61,7 +71,7 @@ function parseArrowSequence(section, label) {
   }));
 }
 
-function graphForTransitions(transitions) {
+function graphForTransitions(transitions, coverage) {
   const states = [...new Set(transitions.flatMap(item => [item.from, item.to]))].sort();
   const graph = buildDirectedGraph({
     nodes: states.map(id => ({ id })),
@@ -69,6 +79,7 @@ function graphForTransitions(transitions) {
   });
   const ordering = topologicalSort(graph);
   return {
+    coverage,
     states,
     transitions,
     graph: {
@@ -96,12 +107,12 @@ for (const state of ["AWAITING_PAYMENT", "ASSIGNED", "PICKUP_VERIFICATION_PENDIN
   if (!deliveryLegSection.includes(state)) throw new Error("Delivery-leg lifecycle evidence is missing state: " + state);
 }
 
-const parcelBooking = graphForTransitions(parseTransitionTable(stateMachinesDoc));
+const parcelBooking = graphForTransitions(parseTransitionTable(stateMachinesDoc), "DOCUMENTED_TRANSITION_TABLE");
 
 const rideSectionStart = stateMachinesDoc.indexOf("## 2. Ride lifecycle");
 const rideSectionEnd = stateMachinesDoc.indexOf("\n## ", rideSectionStart + 5);
 const rideSection = stateMachinesDoc.slice(rideSectionStart, rideSectionEnd > 0 ? rideSectionEnd : undefined);
-const rideBooking = graphForTransitions(parseArrowSequence(rideSection, "Ride lifecycle"));
+const rideBooking = graphForTransitions(parseArrowSequence(rideSection, "Ride lifecycle"), "DOCUMENTED_HAPPY_PATH");
 
 const assignmentHeading = "Driver actions are an ordered state machine:";
 const assignmentStart = assignmentDoc.indexOf(assignmentHeading);
@@ -115,7 +126,7 @@ const assignmentTransitions = assignmentStates.slice(1).map((to, index) => ({
   guard: "Ordered transition; see driver assignment lifecycle policy",
   sourceSection: "Driver assignment lifecycle",
 }));
-const driverAssignment = graphForTransitions(assignmentTransitions);
+const driverAssignment = graphForTransitions(assignmentTransitions, "DOCUMENTED_ORDERED_PATH");
 
 const deliveryLegTransitions = [
   { from: "AWAITING_PAYMENT", to: "ASSIGNED", actor: "Server/provider verification", guard: "Payment success and assignment activation commit atomically", sourceSection: "Parcel delivery-leg lifecycle" },
@@ -125,7 +136,7 @@ const deliveryLegTransitions = [
   { from: "DELIVERY_VERIFICATION_PENDING", to: "COMPLETED", actor: "Server", guard: "Valid recipient delivery code", sourceSection: "Parcel delivery-leg lifecycle" },
   { from: "PLANNED", to: "READY_FOR_ASSIGNMENT", actor: "Server", guard: "Preceding delivery leg handover/completion is verified", sourceSection: "Multi-leg route planning" },
 ];
-const deliveryLeg = graphForTransitions(deliveryLegTransitions);
+const deliveryLeg = graphForTransitions(deliveryLegTransitions, "DOCUMENTED_DIRECT_AND_MULTI_LEG_PATH");
 
 function serviceZoneActivation(includeNonParcelPricing) {
   const nodes = [
@@ -138,15 +149,19 @@ function serviceZoneActivation(includeNonParcelPricing) {
     "ZONE_ACTIVE",
   ];
   const edges = [
-    { from: "ZONE_CREATED_INACTIVE", to: "BOUNDARY_VALIDATED" },
-    { from: "ZONE_CREATED_INACTIVE", to: "SERVICE_AVAILABILITY_CONFIGURED" },
-    { from: "BOUNDARY_VALIDATED", to: "READINESS_REVALIDATED" },
-    { from: "SERVICE_AVAILABILITY_CONFIGURED", to: "READINESS_REVALIDATED" },
-    { from: "ADMIN_ACTIVATION_REQUESTED", to: "READINESS_REVALIDATED" },
-    { from: "READINESS_REVALIDATED", to: "ZONE_ACTIVE" },
+    { from: "ZONE_CREATED_INACTIVE", to: "BOUNDARY_VALIDATED", condition: "Zone metadata exists; boundary is configured and valid." },
+    { from: "ZONE_CREATED_INACTIVE", to: "SERVICE_AVAILABILITY_CONFIGURED", condition: "At least one enabled service has an effective availability window." },
+    { from: "BOUNDARY_VALIDATED", to: "READINESS_REVALIDATED", condition: "The full service-zone boundary passes containment and overlap rules." },
+    { from: "SERVICE_AVAILABILITY_CONFIGURED", to: "READINESS_REVALIDATED", condition: "Service availability is rechecked at mutation time." },
+    { from: "ADMIN_ACTIVATION_REQUESTED", to: "READINESS_REVALIDATED", condition: "An authenticated ADMIN explicitly requests activation." },
+    { from: "READINESS_REVALIDATED", to: "ZONE_ACTIVE", condition: "Readiness passes; status and immutable audit event commit in one Serializable transaction." },
   ];
-  if (includeNonParcelPricing) edges.push({ from: "NON_PARCEL_PRICING_CONFIGURED", to: "READINESS_REVALIDATED" });
-  const graph = buildDirectedGraph({ nodes: nodes.map(id => ({ id })), edges });
+  if (includeNonParcelPricing) edges.push({
+    from: "NON_PARCEL_PRICING_CONFIGURED",
+    to: "READINESS_REVALIDATED",
+    condition: "Effective pricing is required for enabled non-parcel services.",
+  });
+  const graph = buildDirectedGraph({ nodes: nodes.map(id => ({ id })), edges: edges.map(({ from, to }) => ({ from, to })) });
   const ordering = topologicalSort(graph);
   return {
     states: nodes,
