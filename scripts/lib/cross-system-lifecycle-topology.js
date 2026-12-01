@@ -366,6 +366,75 @@ function crossSystemEdges(authorization) {
       }] : [];
     });
 }
+function observedTransitionsForWrites(writes) {
+  const grouped = new Map();
+  for (const write of writes) {
+    if (write.from.kind !== "STATIC" || write.to.kind !== "STATIC") continue;
+    const key = write.from.value + "\\u0000" + write.to.value;
+    const current = grouped.get(key) ?? { from: write.from.value, to: write.to.value, writes: [] };
+    current.writes.push({
+      file: write.file,
+      line: write.line,
+      method: write.method,
+      compareAndSet: write.compareAndSet,
+      transactionApiInFile: write.transactionApiInFile,
+      bookingEventWriteInFile: write.bookingEventWriteInFile,
+      auditWriteInFile: write.auditWriteInFile,
+    });
+    grouped.set(key, current);
+  }
+  return [...grouped.values()].sort((left, right) =>
+    left.from.localeCompare(right.from) || left.to.localeCompare(right.to));
+}
+
+function cyclicStatusComponents(states, transitions) {
+  const adjacency = new Map(states.map(state => [state, []]));
+  for (const transition of transitions) {
+    if (!adjacency.has(transition.from)) adjacency.set(transition.from, []);
+    adjacency.get(transition.from).push(transition.to);
+  }
+  let nextIndex = 0;
+  const indices = new Map();
+  const lowLinks = new Map();
+  const stack = [];
+  const onStack = new Set();
+  const cycles = [];
+  function visit(state) {
+    indices.set(state, nextIndex);
+    lowLinks.set(state, nextIndex);
+    nextIndex += 1;
+    stack.push(state);
+    onStack.add(state);
+    for (const target of adjacency.get(state) ?? []) {
+      if (!indices.has(target)) {
+        visit(target);
+        lowLinks.set(state, Math.min(lowLinks.get(state), lowLinks.get(target)));
+      } else if (onStack.has(target)) {
+        lowLinks.set(state, Math.min(lowLinks.get(state), indices.get(target)));
+      }
+    }
+    if (lowLinks.get(state) !== indices.get(state)) return;
+    const component = [];
+    let member;
+    do {
+      member = stack.pop();
+      onStack.delete(member);
+      component.push(member);
+    } while (member !== state);
+    const selfLoop = component.length === 1
+      && (adjacency.get(component[0]) ?? []).includes(component[0]);
+    if (component.length > 1 || selfLoop) cycles.push(component.sort());
+  }
+  for (const state of adjacency.keys()) if (!indices.has(state)) visit(state);
+  return cycles.sort((left, right) => left[0].localeCompare(right[0]));
+}
+
+function sourceWritesForModelField(field, files) {
+  return files.filter(file => file.layer === "source")
+    .flatMap(file => extractPrismaStatusWrites(file.content, file.path, field.field))
+    .filter(write => write.delegate === field.delegate);
+}
+
 export function analyzeCrossSystemLifecycle({ workflow, schema, files, authorization = null, versions = {} }) {
   if (workflow?.reportType !== "LOGISTIC_HUB_WORKFLOW_AND_STATE_MACHINE_TOPOLOGY") {
     throw new Error("Workflow topology report has an unexpected reportType.");
@@ -377,16 +446,29 @@ export function analyzeCrossSystemLifecycle({ workflow, schema, files, authoriza
   const unmodeledStatusEnums = [...enums.entries()]
     .filter(([name]) => /(?:Status|State)$/.test(name) && !LIFECYCLE_DEFINITIONS.some(definition => definition.enumName === name))
     .map(([name, values]) => {
-      const modelFields = enumFieldUsage.filter(field => field.enumName === name);
-      const sourceWriteSites = modelFields.flatMap(field => files
-        .filter(file => file.layer === "source")
-        .flatMap(file => extractPrismaStatusWrites(file.content, file.path, field.field))
-        .filter(write => write.delegate === field.delegate));
+      const modelFields = enumFieldUsage.filter(field => field.enumName === name).map(field => {
+        const sourceWriteSites = sourceWritesForModelField(field, files);
+        const sourceObservedTransitions = observedTransitionsForWrites(sourceWriteSites);
+        return {
+          ...field,
+          sourceWriteSites,
+          sourceObservedTransitions,
+          initialStateWrites: sourceWriteSites.filter(write => write.from.kind === "INITIAL" && write.to.kind === "STATIC"),
+          unresolvedWriteCount: sourceWriteSites.filter(write =>
+            !["STATIC", "INITIAL"].includes(write.from.kind) || write.to.kind !== "STATIC").length,
+          cyclicComponents: cyclicStatusComponents(values, sourceObservedTransitions),
+        };
+      });
+      const sourceWriteSites = modelFields.flatMap(field => field.sourceWriteSites);
       return {
         enumName: name,
         values,
         modelFields,
         sourceWriteSites,
+        sourceObservedTransitionCount: modelFields.reduce((sum, field) => sum + field.sourceObservedTransitions.length, 0),
+        cycleComponentCount: modelFields.reduce((sum, field) => sum + field.cyclicComponents.length, 0),
+        initialStateWriteCount: modelFields.reduce((sum, field) => sum + field.initialStateWrites.length, 0),
+        unresolvedWriteCount: modelFields.reduce((sum, field) => sum + field.unresolvedWriteCount, 0),
         candidate: "REVIEW_LIFECYCLE_SCOPE",
       };
     });
@@ -409,6 +491,39 @@ export function analyzeCrossSystemLifecycle({ workflow, schema, files, authoriza
         guard: transition.guard,
         evidenceStatus: transition.evidence.status,
       });
+    }
+  }
+  for (const item of unmodeledStatusEnums) {
+    const enumId = "source-observed-enum:" + item.enumName;
+    graphNodes.push({ id: enumId, type: "source-observed-status-enum", enumName: item.enumName });
+    for (const field of item.modelFields) {
+      const fieldId = enumId + ":field:" + field.delegate + "." + field.field;
+      graphNodes.push({
+        id: fieldId,
+        type: "source-observed-status-field",
+        enumName: item.enumName,
+        model: field.model,
+        delegate: field.delegate,
+        field: field.field,
+      });
+      graphEdges.push({ from: enumId, to: fieldId, type: "enum-used-by-model-field" });
+      for (const state of item.values) {
+        graphNodes.push({
+          id: fieldId + ":state:" + state,
+          type: "source-observed-status-state",
+          enumName: item.enumName,
+          model: field.model,
+          field: field.field,
+          state,
+        });
+      }
+      graphEdges.push(...field.sourceObservedTransitions.map(transition => ({
+        from: fieldId + ":state:" + transition.from,
+        to: fieldId + ":state:" + transition.to,
+        type: "source-observed-status-transition",
+        writeCount: transition.writes.length,
+        evidence: "Literal Prisma where/data status values; not a complete allowed-transition contract.",
+      })));
     }
   }
   const frontendBackendEdges = crossSystemEdges(authorization);
@@ -446,12 +561,17 @@ export function analyzeCrossSystemLifecycle({ workflow, schema, files, authoriza
       unmodeledStatusEnums: unmodeledStatusEnums.length,
       unmodeledStatusEnumModelFields: unmodeledStatusEnums.reduce((sum, item) => sum + item.modelFields.length, 0),
       unmodeledStatusEnumSourceWriteSites: unmodeledStatusEnums.reduce((sum, item) => sum + item.sourceWriteSites.length, 0),
+      unmodeledStatusEnumObservedTransitions: unmodeledStatusEnums.reduce((sum, item) => sum + item.sourceObservedTransitionCount, 0),
+      unmodeledStatusEnumCycleComponents: unmodeledStatusEnums.reduce((sum, item) => sum + item.cycleComponentCount, 0),
+      unmodeledStatusEnumInitialStateWrites: unmodeledStatusEnums.reduce((sum, item) => sum + item.initialStateWriteCount, 0),
+      unmodeledStatusEnumUnresolvedWrites: unmodeledStatusEnums.reduce((sum, item) => sum + item.unresolvedWriteCount, 0),
       frontendBackendLifecycleLinks: frontendBackendEdges.length,
     },
     interpretation: [
       "A Prisma enum member proves schema vocabulary, not that a transition is reachable or valid.",
       "Direct Prisma status-write evidence identifies a model delegate, source line, from predicate, to assignment and nearby transaction/event/guard signals; it does not prove that the transition is reachable, correctly authorized or tested under concurrency.",
       "Dynamic status assignments are reported separately and are not promoted to exact source transition matches.",
+      "Source-observed status transitions may contain cycles; strongly connected components are reported for discovery. Topological sorting is not applied to lifecycle transition graphs because reversible and cyclic state transitions can be valid.",
       "Source/test token co-occurrence is a search aid, not proof of an implemented transition or a test assertion for that transition.",
       "A transition is not considered implemented merely because both state names occur in one source or test file.",
       "Enum members not represented in the documented graph and status enums not yet modeled are discovery candidates, not defects.",
