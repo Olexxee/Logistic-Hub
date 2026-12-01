@@ -178,6 +178,29 @@ function relatedSourceFor(filePath, maxDepth = 2) {
   return [...visited].map(file => sourceByPath.get(file) ?? "").join("\\n");
 }
 
+function localMiddlewareAliases(source) {
+  const aliases = new Map();
+  for (const match of source.matchAll(/\\bconst\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*([\\s\\S]*?);/g)) {
+    const name = match[1];
+    const value = match[2].trim();
+    if (value.startsWith("[") && value.endsWith("]")) aliases.set(name, splitTopLevel(value.slice(1, -1)));
+    else if (/^[A-Za-z_$][\\w$]*(?:\\s*\\(|$)/.test(value)) aliases.set(name, [value]);
+  }
+  return aliases;
+}
+
+function expandMiddleware(expressions, aliases) {
+  const expanded = [];
+  for (const expression of expressions) {
+    const value = expression.trim();
+    const spread = value.match(/^\\.\\.\\.([A-Za-z_$][\\w$]*)$/);
+    if (spread && aliases.has(spread[1])) expanded.push(...aliases.get(spread[1]));
+    else if (/^[A-Za-z_$][\\w$]*$/.test(value) && aliases.has(value)) expanded.push(...aliases.get(value));
+    else expanded.push(value);
+  }
+  return expanded;
+}
+
 function classifySignals(expressions, routePath, relatedSource) {
   const text = expressions.join("\n");
   const webhookSignature = /webhook/i.test(routePath) && /verifySignature|timingSafeEqual|createHmac|signature/i.test(relatedSource);
@@ -212,14 +235,14 @@ for (const file of routeFiles) {
   for (const call of calls) {
     if (call.callee.endsWith(".use")) {
       const pathPrefix = literalString(call.args[0]);
-      const expressions = pathPrefix === null ? call.args : call.args.slice(1);
+      const expressions = expandMiddleware(pathPrefix === null ? call.args : call.args.slice(1), aliases);
       inherited.push({ pathPrefix, expressions, line: source.slice(0, call.index).split("\n").length });
       continue;
     }
     const routePath = literalString(call.args[0]);
     if (routePath === null) continue;
     const method = call.callee.split(".").at(-1).toUpperCase();
-    const routeExpressions = call.args.slice(1);
+    const routeExpressions = expandMiddleware(call.args.slice(1), aliases);
     const priorRouterMiddleware = inherited
       .filter(item => item.pathPrefix === null || routePath === item.pathPrefix || routePath.startsWith(item.pathPrefix.replace(/\/+$/, "") + "/"))
       .flatMap(item => item.expressions);
@@ -235,7 +258,7 @@ for (const file of routeFiles) {
         || /\/health(?:\/|$)/.test(fullPath)
         || fullPath === "/";
       const findings = [];
-      if (mutation && !signals.authentication && !publicRoute) findings.push("REVIEW_AUTHENTICATION_SIGNAL");
+      if (mutation && !signals.authentication && !signals.credentialProof && !publicRoute) findings.push("REVIEW_AUTHENTICATION_SIGNAL");
       if (mutation && !signals.requestValidation) findings.push("REVIEW_VALIDATION_SIGNAL");
       if (mutation && /payment|refund|booking|shipment|dispatch|assign|settlement|reconcile|return|cancel|approve/i.test(fullPath) && !signals.idempotency) {
         findings.push("REVIEW_IDEMPOTENCY_REQUIREMENT");
