@@ -128,3 +128,54 @@ test("finance reconciliation exposes provider webhook exceptions requiring manua
   const result = await createFinanceRepository(prismaClient).reconciliation();
   assert.deepEqual(result.providerWebhookExceptions, [exception]);
 });
+
+
+test("provider webhook exception resolution is conditional and audited in one transaction", async () => {
+  const current = {
+    id: "webhook-exception-1",
+    provider: "PAYSTACK",
+    providerEventId: "evt-1",
+    eventType: "charge.success",
+    processingError: "Unexpected booking state.",
+    resolvedAt: null,
+    resolvedByUserId: null,
+    resolutionNote: null,
+  };
+  const audits = [];
+  const tx = {
+    providerWebhookEvent: {
+      findUnique: async () => ({ ...current }),
+      updateMany: async ({ where, data }) => {
+        if (where.id !== current.id || where.resolvedAt !== null || !current.processingError || current.resolvedAt) return { count: 0 };
+        Object.assign(current, data);
+        return { count: 1 };
+      },
+    },
+    operationalAuditEvent: {
+      create: async ({ data }) => { audits.push(data); return { id: "audit-webhook-resolution" }; },
+    },
+  };
+  const repo = createFinanceRepository({ $transaction: async callback => callback(tx) });
+  const resolved = await repo.resolveProviderWebhookException({
+    id: current.id,
+    actorUserId: "admin-1",
+    resolutionNote: "Matched the provider event to the captured transaction and refund request.",
+  });
+
+  assert.ok(resolved.resolvedAt instanceof Date);
+  assert.equal(resolved.resolvedByUserId, "admin-1");
+  assert.match(resolved.resolutionNote, /Matched the provider event/);
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].action, "PROVIDER_WEBHOOK_EXCEPTION_RESOLVED");
+  assert.equal(audits[0].actorUserId, "admin-1");
+  assert.deepEqual(audits[0].before, { processingError: "Unexpected booking state.", resolvedAt: null });
+  assert.equal(audits[0].after.resolvedByUserId, "admin-1");
+
+  const duplicate = await repo.resolveProviderWebhookException({
+    id: current.id,
+    actorUserId: "admin-2",
+    resolutionNote: "Attempt to resolve again.",
+  });
+  assert.equal(duplicate, null);
+  assert.equal(audits.length, 1);
+});
