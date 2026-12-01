@@ -120,7 +120,7 @@ test("suspended driver cannot consume pickup or delivery verification codes",asy
     id:"assignment-1",status:"ARRIVED_AT_PICKUP",driverProfile:{id:"driver-1",userId:"driver-user",verificationStatus:"VERIFIED",kycTier:"FULL",suspendedAt:new Date()},
   };
   const repository=createAssignmentsRepository({
-    $transaction:callback=>callback({
+    $transaction:callback=>callback({$queryRaw:async()=>[],
       driverAssignment:{findUnique:async()=>assignment},
       verificationToken:{findFirst:async()=>{tokenLookup=true;return{id:"token-1"};}},
     }),
@@ -148,7 +148,7 @@ test("TEST_LIMITED parcel completion does not create a driver payout record",asy
     agreedFareMinor:2500n,currency:"NGN",
   };
   const repository=createAssignmentsRepository({
-    $transaction:callback=>callback({
+    $transaction:callback=>callback({$queryRaw:async()=>[],
       driverAssignment:{findUnique:async()=>assignment,update:async()=>({})},
       verificationToken:{findFirst:async()=>({id:"token-1",tokenHash:"valid-hash",failedAttempts:0}),updateMany:async()=>({count:1})},
       parcelBooking:{update:async()=>({})},
@@ -199,7 +199,7 @@ test("FULL KYC delivery completion creates an idempotent pending payout at the a
     payoutReviewRequired: false,
   };
   const repository = createAssignmentsRepository({
-    $transaction: callback => callback({
+    $transaction: callback => callback({$queryRaw:async()=>[],
       driverAssignment: {
         findUnique: async () => assignment,
         update: async () => ({}),
@@ -269,7 +269,7 @@ test("delivery completion requiring payout review does not auto-create a pending
     payoutReviewRequired: true,
   };
   const repository = createAssignmentsRepository({
-    $transaction: callback => callback({
+    $transaction: callback => callback({$queryRaw:async()=>[],
       driverAssignment: { findUnique: async () => assignment, update: async () => ({}) },
       verificationToken: {
         findFirst: async () => ({ id: "delivery-token", tokenHash: "valid-hash", failedAttempts: 0 }),
@@ -301,7 +301,7 @@ test("unverified driver cannot advance an assignment or consume a verification c
   };
   let tokenLookup=false;
   const repository=createAssignmentsRepository({
-    $transaction:callback=>callback({
+    $transaction:callback=>callback({$queryRaw:async()=>[],
       driverAssignment:{findUnique:async()=>assignment},
       verificationToken:{findFirst:async()=>{tokenLookup=true;return{id:"token-1"};}},
     }),

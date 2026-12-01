@@ -229,9 +229,6 @@ export function createAssignmentsRepository(prismaClient = prisma) {
     tx.driverAssignment.count({where}),
    ]).then(([items,total])=>({items,total}));
   },
-  lockAssignment(id, tx = prismaClient) {
-   return tx.$queryRaw`SELECT "id" FROM "driver_assignments" WHERE "id" = ${id} FOR UPDATE`;
-  },
   lockDeliveryLeg(id, tx = prismaClient) {
    return tx.$queryRaw`SELECT "id" FROM "delivery_legs" WHERE "id" = ${id} FOR UPDATE`;
   },
@@ -386,12 +383,20 @@ export function createAssignmentsRepository(prismaClient = prisma) {
   },
   verifyCode({assignmentId,driverUserId,action,tokenHash,now}) {
    return serializableTransaction(prismaClient, async tx=>{
+    // Match custody.confirmHandover lock order: delivery leg first, then assignment.
+    // The initial read only discovers the immutable leg key; all decisions use the locked reread.
+    const initial=await tx.driverAssignment.findUnique({where:{id:assignmentId},select:{id:true,deliveryLegId:true}});
+    if(!initial)return null;
+    if(initial.deliveryLegId) await tx.$queryRaw`SELECT "id" FROM "delivery_legs" WHERE "id" = ${initial.deliveryLegId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT "id" FROM "driver_assignments" WHERE "id" = ${assignmentId} FOR UPDATE`;
     const a=await tx.driverAssignment.findUnique({where:{id:assignmentId},include:{driverProfile:true,parcelBooking:true,rideBooking:true,deliveryLeg:true}});
     if(!a)return null;
     if(a.driverProfile.userId!==driverUserId)return {forbidden:true};
     if(!a.parcelBookingId && !a.rideBookingId) return {forbidden:true};
     if(a.executionHoldAt) return {held:true,holdAt:a.executionHoldAt};
     const isParcel=Boolean(a.parcelBookingId);const booking=a.parcelBooking||a.rideBooking;
+    const expected=action==="PICKUP"?"ARRIVED_AT_PICKUP":"ARRIVED_AT_DESTINATION";
+    if(a.status!==expected)return {conflict:true,status:a.status};
     if (isParcel && requiresHubCustodyVerification(a.deliveryLeg, action)) return { custodyHandoverRequired: true, deliveryLegId: a.deliveryLegId };
     if(!isParcel && (a.driverProfile.verificationStatus!=="VERIFIED" || a.driverProfile.suspendedAt || a.driverProfile.kycTier!=="FULL")) return {forbidden:true};
     const eligibilityIssue = isParcel
@@ -401,8 +406,6 @@ export function createAssignmentsRepository(prismaClient = prisma) {
     const tokenAction=action==="PICKUP"?(isParcel?"PARCEL_PICKUP":"RIDE_PICKUP"):(isParcel?"PARCEL_DELIVERY":"RIDE_COMPLETION");
     const token=await tx.verificationToken.findFirst({where:{...(isParcel?{parcelBookingId:a.parcelBookingId}:{rideBookingId:a.rideBookingId}),...(a.deliveryLegId?{deliveryLegId:a.deliveryLegId}:{}),action:tokenAction,status:"ACTIVE",expiresAt:{gt:now}}});
     if(!token)return {invalid:true};
-    const expected=action==="PICKUP"?"ARRIVED_AT_PICKUP":"ARRIVED_AT_DESTINATION";
-    if(a.status!==expected)return {conflict:true,status:a.status};
     if(token.failedAttempts>=MAX_VERIFICATION_CODE_ATTEMPTS){
      await tx.verificationToken.updateMany({where:{id:token.id,status:"ACTIVE"},data:{status:"REVOKED"}});
      return {invalid:true};

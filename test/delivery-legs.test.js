@@ -146,6 +146,7 @@ test("pickup verification records parcel pickup separately from transit start", 
     currency: "NGN",
   };
   const tx = {
+    $queryRaw: async () => [],
     serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
     driverProfile: { findFirst: async () => ({ id: "driver_profile_pickup" }) },
     vehicle: { findFirst: async () => ({ id: "vehicle_pickup" }) },
@@ -230,6 +231,7 @@ test("completing a non-final leg activates only the next leg and keeps the booki
     currency: "NGN",
   };
   const tx = {
+    $queryRaw: async () => [],
     serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
     driverProfile: { findFirst: async () => ({ id: "driver_profile_first" }), update: async () => ({}) },
     vehicle: { findFirst: async () => ({ id: "vehicle_first" }) },
@@ -296,6 +298,7 @@ test("completing a HAT leg leaves the next leg planned for ER-03 and ER-04 revie
     currency: "NGN",
   };
   const tx = {
+    $queryRaw: async () => [],
     serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
     driverProfile: { findFirst: async () => ({ id: "driver_profile_hat" }), update: async () => ({}) },
     vehicle: { findFirst: async () => ({ id: "vehicle_hat" }) },
@@ -356,6 +359,7 @@ test("verified recipient handover completes the linked delivery leg in the same 
     currency: "NGN",
   };
   const tx = {
+    $queryRaw: async () => [],
     driverAssignment: {
       findUnique: async () => assignment,
       update: async () => ({}),
