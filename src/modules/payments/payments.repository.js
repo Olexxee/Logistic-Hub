@@ -84,6 +84,28 @@ async function createLateCancellationRefundReview(tx, { attempt, booking, bookin
  };
 }
 
+
+async function flagUnexpectedPaymentBookingState(tx, eventKey, { attempt, booking, bookingType, reference, eventType, providerEventId }) {
+ const reason = "Provider verified payment success while the booking was in " + booking.status + ", not an eligible payment-settlement state. Payment and booking state were left unchanged; finance reconciliation is required.";
+ await tx.providerWebhookEvent.update({
+  where: eventKey,
+  data: { processedAt: new Date(), processingError: reason },
+ });
+ await tx.operationalAuditEvent.create({
+  data: {
+   actorUserId: null,
+   entityType: "PAYMENT_ATTEMPT",
+   entityId: attempt.id,
+   action: "PAYMENT_SUCCESS_WITH_UNEXPECTED_BOOKING_STATE_REQUIRES_RECONCILIATION",
+   before: { bookingStatus: booking.status, paymentStatus: booking.paymentStatus, paymentAttemptStatus: attempt.status },
+   after: { bookingStatus: booking.status, paymentStatus: booking.paymentStatus, paymentAttemptStatus: attempt.status },
+   reason,
+   metadata: { bookingType, bookingId: booking.id, reference, eventType, providerEventId, reasonCode: "BOOKING_STATE_NOT_SETTLEABLE" },
+  },
+ });
+ return { replay: false, status: "reconciliation_required", reference, bookingId: booking.id, bookingType, reason: "BOOKING_STATE_NOT_SETTLEABLE" };
+}
+
 export function createPaymentsRepository(prismaClient = prisma) {
  return {
   findBooking({bookingType,bookingId,userId}) { return bookingType === "PARCEL" ? prismaClient.parcelBooking.findFirst({where:{id:bookingId,senderId:userId},include:{assignments:{where:{status:"AWAITING_PAYMENT"},take:1,include:{driverProfile:{include:{settlementAccounts:{where:{provider:"PAYSTACK",status:"ACTIVE"},take:1}}}}}}}) : prismaClient.rideBooking.findFirst({where:{id:bookingId,passengerId:userId},include:{assignments:{where:{status:"AWAITING_PAYMENT"},take:1,include:{driverProfile:{include:{settlementAccounts:{where:{provider:"PAYSTACK",status:"ACTIVE"},take:1}}}}}}}); },
@@ -288,6 +310,8 @@ export function createPaymentsRepository(prismaClient = prisma) {
      const lateSettlement=await createLateCancellationRefundReview(tx,{attempt,booking:b,bookingType:"PARCEL",reference});
      settlementContext=lateSettlement;
      await tx.bookingEvent.create({data:{parcelBookingId:b.id,eventType:"PAYMENT_CAPTURED_AFTER_CANCELLATION",fromStatus:"CANCELLED",toStatus:"CANCELLED",metadata:{reference,refundRequestReference:lateSettlement.refundRequestReference,supportTicketReference:lateSettlement.supportTicketReference}}});
+    } else if(!["AWAITING_PAYMENT","PAYMENT_PENDING"].includes(b.status)){
+     return flagUnexpectedPaymentBookingState(tx,eventKey,{attempt,booking:b,bookingType:"PARCEL",reference,eventType,providerEventId});
     } else {
      const manualOperational=b.pricingSnapshot?.source==="ADMIN_OPERATIONAL_TRIP";
      let nextStatus="DRIVER_ASSIGNED";
@@ -313,6 +337,8 @@ export function createPaymentsRepository(prismaClient = prisma) {
      const lateSettlement=await createLateCancellationRefundReview(tx,{attempt,booking:b,bookingType:"RIDE",reference});
      settlementContext=lateSettlement;
      await tx.bookingEvent.create({data:{rideBookingId:b.id,eventType:"PAYMENT_CAPTURED_AFTER_CANCELLATION",fromStatus:"CANCELLED",toStatus:"CANCELLED",metadata:{reference,refundRequestReference:lateSettlement.refundRequestReference,supportTicketReference:lateSettlement.supportTicketReference}}});
+    } else if(!["AWAITING_PAYMENT","PAYMENT_PENDING"].includes(b.status)){
+     return flagUnexpectedPaymentBookingState(tx,eventKey,{attempt,booking:b,bookingType:"RIDE",reference,eventType,providerEventId});
     } else {
      await tx.rideBooking.update({where:{id:b.id},data:{paymentStatus:"SUCCEEDED",status:"DRIVER_ASSIGNED",paidAt:new Date()}});
      await tx.driverAssignment.updateMany({where:{rideBookingId:b.id,status:"AWAITING_PAYMENT"},data:{status:"ACCEPTED",acceptedAt:new Date()}});
