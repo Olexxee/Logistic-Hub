@@ -53,7 +53,7 @@ The latest model-ownership artifact records:
 
 The top non-repository write hotspots are:
 
-| Model | Write call sites | Writing modules | Source occurrences |
+| Model | Write usage groups | Writing modules | Source occurrences |
 |---|---:|---:|---:|
 | BookingEvent | 10 | 9 | 22 |
 | ParcelBooking | 10 | 8 | 19 |
@@ -68,7 +68,7 @@ The top non-repository write hotspots are:
 
 The ranking is not a defect ranking. For example, BookingEvent and OperationalAuditEvent are cross-cutting append-only records, so multiple domain services may legitimately emit events. The question is whether writes pass through a shared event/audit contract with consistent actor, aggregate scope, transaction and idempotency semantics.
 
-The highest-risk aggregate review candidates are ParcelBooking, DeliveryLeg, DriverProfile and DriverAssignment because they represent core operational state and are written from several bounded contexts. Next audit those write paths and their transaction/event invariants before choosing a single owner or extracting shared command services.
+The hotspot's usage-group count is grouped by file, model and method; source occurrences count the individual matching statements. The highest-risk aggregate review candidates are ParcelBooking, DeliveryLeg, DriverProfile and DriverAssignment because they represent core operational state and are written from several bounded contexts. The detailed [ParcelBooking aggregate ownership audit](parcel-booking-aggregate-ownership-audit.md) traces the ten non-repository write usage groups and identifies event-scope and concurrency questions.
 
 Do not mass-move all 178 writes into one repository. That would centralize file locations while potentially destroying bounded-context ownership and transaction correctness.
 
