@@ -1,6 +1,9 @@
 name: Application topology
 
 on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
   pull_request:
     paths:
       - "src/**"
@@ -12,6 +15,7 @@ on:
       - "test/architecture-dependency-graph.test.js"
       - "prisma/schema.prisma"
       - "package.json"
+      - "docs/openapi.yaml"
       - ".github/workflows/application-topology.yml"
   push:
     branches: [main]
@@ -25,6 +29,7 @@ on:
       - "test/architecture-dependency-graph.test.js"
       - "prisma/schema.prisma"
       - "package.json"
+      - "docs/openapi.yaml"
       - ".github/workflows/application-topology.yml"
 
 permissions:
@@ -36,10 +41,32 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Check out operational frontend
+        uses: actions/checkout@v4
+        with:
+          repository: Olexxee/logistic-frontend
+          ref: main
+          path: external/logistic-frontend
+      - name: Check out Customer frontend
+        uses: actions/checkout@v4
+        with:
+          repository: Olexxee/logistichub
+          ref: main
+          path: external/logistichub
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install analyzer dependencies
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix external/logistic-frontend --ignore-scripts --no-audit --no-fund
+          npm install --prefix external/logistichub --ignore-scripts --no-audit --no-fund
+      - name: Record repository revisions
+        run: |
+          echo "BACKEND_COMMIT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "OPERATIONAL_FRONTEND_SHA=$(git -C external/logistic-frontend rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "CUSTOMER_FRONTEND_SHA=$(git -C external/logistichub rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Generate topology reports
         run: |
           mkdir -p topology-artifacts
@@ -53,6 +80,9 @@ jobs:
           node scripts/audit-integration-topology.js > topology-artifacts/external-integrations.json
           node scripts/audit-event-topology.js > topology-artifacts/runtime-events.json
           node scripts/audit-route-security-topology.js > topology-artifacts/route-security.json
+          node external/logistic-frontend/scripts/audit-frontend-topology.js > topology-artifacts/operational-frontend.json
+          node external/logistichub/scripts/audit-frontend-topology.js > topology-artifacts/customer-frontend.json
+          node scripts/audit-cross-repository-contract-topology.js > topology-artifacts/cross-repository-contracts.json
           npm run architecture:topology:summary
           npm run architecture:runtime:summary
           npm run architecture:data:summary
@@ -63,6 +93,7 @@ jobs:
           npm run architecture:integrations:summary
           npm run architecture:events:summary
           npm run architecture:route-security:summary
+          npm run architecture:contracts:summary
       - name: Test graph algorithms and topology analyzers
         run: |
           node --test \
@@ -76,7 +107,8 @@ jobs:
             test/http-topology.test.js \
             test/integration-topology.test.js \
             test/event-topology.test.js \
-            test/route-security-topology.test.js
+            test/route-security-topology.test.js \
+            test/cross-repository-contract-topology.test.js
       - name: Upload topology reports
         uses: actions/upload-artifact@v4
         with:
