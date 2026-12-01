@@ -8,7 +8,7 @@
 
 `ParcelBooking` is one of the highest-fan-out aggregates in the backend:
 
-- 10 non-repository Prisma write call sites.
+- 10 non-repository Prisma write usage groups (19 source occurrences).
 - 8 non-repository writing modules.
 - 19 source occurrences.
 - 5 repository modules also write the model: `assignments`, `cancellations`, `parcels`, `partner-pricing`, `payments`.
@@ -42,7 +42,7 @@ The ranking also places `BookingEvent` (10 call sites / 9 modules / 22 occurrenc
 | `partner-pricing/operational-trip-pricing.service.js` | 170 | `updateMany` | Metadata lock: update timestamp while allocating quote version | Conditional draft-state compare-and-set; quote supersession and creation occur in the same transaction. |
 | `shared/jobs/driver-assignment-expiry.service.js` | 66 | `updateMany` | State transition: `AWAITING_PAYMENT → MATCHING`; clears accepted fare fields | Conditional booking/payment predicate; assignment, offer, booking and availability changes plus `ASSIGNMENT_PAYMENT_WINDOW_EXPIRED` event share one transaction. |
 
-The 19 occurrences include non-status metadata writes and lock/guard writes. The 10 call sites must not be described as 10 booking-status transitions.
+The table enumerates all 19 source occurrences across 10 file/method write-usage groups. The occurrences include non-status metadata writes and lock/guard writes; neither 19 occurrences nor 10 usage groups should be described as 10 booking-status transitions.
 
 ## 3. What the evidence says
 
