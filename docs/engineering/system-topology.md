@@ -79,13 +79,18 @@ The scheduled and manually dispatchable backend topology workflow checks out bot
 
 The backend topology workflow also generates a static route-to-API-to-endpoint graph. It joins frontend route dependency closures and guard names to API call sites, then matches those call sites to backend endpoint security signals and OpenAPI security declarations. The graph intentionally does not infer role grants from guard names or generic middleware identifiers. Exact role/resource authorization still requires service-level membership/ownership analysis and adversarial tests. See [cross-system authorization topology](cross-system-authorization-topology.md).
 
+## Cross-system lifecycle graph
+
+The workflow policy graphs are now reconciled with Prisma status enums and exact state-name references in backend source and tests. The report distinguishes documented states, persisted enum members, missing enum coverage, and source/test co-occurrence for each documented transition. Co-occurrence is an evidence index, not proof that a transition is implemented or asserted. When the authorization artifact is available, backend endpoint and frontend route/API nodes are linked to likely lifecycle ownership groups. See [cross-system lifecycle topology](cross-system-lifecycle-topology.md).
+
 ## Remaining system-level engineering phase
 
-1. Produce and review the real three-repository contract and authorization artifacts after configuring the repository-managed read-only frontend access secret.
+1. Produce and review the real three-repository contract, authorization and lifecycle artifacts after configuring the repository-managed read-only frontend access secret.
 2. Extend frontend topology inventories to capture guard role/permission props and compare them against backend policy definitions.
-3. Add request/response schema compatibility checks where the source types and OpenAPI schemas can be compared reliably.
-4. Build explicit business lifecycle/state-transition, deployment and failure-propagation graphs across the three repositories and runtime providers.
-5. Convert only reviewed invariants into CI enforcement with a versioned exception register.
-6. Audit and consolidate superseded README and phase documents after the graphs have stable ownership and current evidence.
+3. Replace lifecycle token co-occurrence with source-backed transition verification: service methods, compare-and-set writes, transaction boundaries, authorization, events, worker consumers and adversarial assertions.
+4. Add request/response schema compatibility checks where the source types and OpenAPI schemas can be compared reliably.
+5. Build explicit deployment and failure-propagation graphs across the three repositories and runtime providers.
+6. Convert only reviewed invariants into CI enforcement with a versioned exception register.
+7. Audit and consolidate superseded README and phase documents after the graphs have stable ownership and current evidence.
 
 The current state is a multi-repository topology system with automated source, runtime, data, route-security and API path/method reconciliation. It is not yet a complete runtime trace or a proof of end-to-end business-flow correctness.
