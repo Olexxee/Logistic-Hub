@@ -81,7 +81,7 @@ test("partial refund does not reverse the payment or cancel the booking", async 
 });
 
 
-function reversedPaymentWebhookFixture({ attemptStatus = "REVERSED", bookingPaymentStatus = "REVERSED" } = {}) {
+function reversedPaymentWebhookFixture({ attemptStatus = "REVERSED", bookingPaymentStatus = "REVERSED", bookingStatus = "CANCELLED" } = {}) {
   const attempt = {
     id: "payment-reversed-1",
     parcelBookingId: "parcel-reversed-1",
@@ -97,7 +97,7 @@ function reversedPaymentWebhookFixture({ attemptStatus = "REVERSED", bookingPaym
     id: "parcel-reversed-1",
     senderId: "customer-1",
     publicReference: "LH-PARCEL-REVERSED-1",
-    status: "CANCELLED",
+    status: bookingStatus,
     paymentStatus: bookingPaymentStatus,
     pricingSnapshot: {},
   };
@@ -182,4 +182,30 @@ test("verified charge.success cannot restore a booking whose payment is reversed
   assert.equal(calls.attemptUpdates.length, 0);
   assert.equal(calls.bookingUpdates.length, 0);
   assert.equal(calls.audits.length, 1);
+});
+
+
+test("verified charge.success for a non-payable booking state is held for reconciliation", async () => {
+  const { attempt, booking, calls, repository } = reversedPaymentWebhookFixture({
+    attemptStatus: "PENDING",
+    bookingPaymentStatus: "INITIALIZED",
+    bookingStatus: "COMPLETED",
+  });
+  const result = await repository.settle({
+    reference: "PAY-REVERSED-1",
+    amountMinor: 4300n,
+    currency: "NGN",
+    providerPayload: { event: "charge.success", reference: "PAY-REVERSED-1" },
+    providerEventId: "evt-completed-booking",
+    eventType: "charge.success",
+    payloadHash: "hash-success",
+  });
+  assert.equal(result.status, "reconciliation_required");
+  assert.equal(result.reason, "BOOKING_STATE_NOT_SETTLEABLE");
+  assert.equal(attempt.status, "PENDING");
+  assert.equal(booking.status, "COMPLETED");
+  assert.equal(booking.paymentStatus, "INITIALIZED");
+  assert.equal(calls.attemptUpdates.length, 0);
+  assert.equal(calls.bookingUpdates.length, 0);
+  assert.equal(calls.audits[0].action, "PAYMENT_SUCCESS_WITH_UNEXPECTED_BOOKING_STATE_REQUIRES_RECONCILIATION");
 });
