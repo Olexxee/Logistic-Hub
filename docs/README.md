@@ -77,6 +77,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Driver dispatch](driver-dispatch-drv-05a.md)
 - [Driver assignment execution](driver-assignment-execution-drv-05b.md)
 - [Hub custody recovery](driver-hub-custody-recovery-drv-05c-d.md)
+- [Partner and custody execution topology](engineering/partner-custody-execution-topology.md) — partner assignment, physical custody handovers, hub intake, recovery and paid-cancellation execution boundaries.
 - [Hub-assisted execution readiness](hub-assisted-execution-readiness-design.md)
 - [HAT dispatch automation policy](hat-dispatch-automation-policy.md)
 - [Operations control centre](phase-3d-operations-control-centre.md)
