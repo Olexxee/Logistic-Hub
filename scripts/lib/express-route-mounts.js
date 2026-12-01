@@ -60,7 +60,7 @@ function calls(source, pattern) {
     const open = source.indexOf("(", match.index);
     const close = matchingParen(source, open);
     if (close < 0) continue;
-    result.push({ index: match.index, args: splitTopLevel(source.slice(open + 1, close)) });
+    result.push({ index: match.index, end: close + 1, callee: match[0].replace(/\\s*\\($/, "").trim(), method: match[1], args: splitTopLevel(source.slice(open + 1, close)) });
   }
   return result;
 }
@@ -116,6 +116,14 @@ export function getExpressRouterNames(source) {
 export function expressRouterMethodPattern(source, methods) {
   const names = getExpressRouterNames(source).join("|");
   return new RegExp("\\b(?:" + names + ")\\.(" + methods + ")\\s*\\(", "g");
+}
+
+export function expressRouterCalls(source, methods) {
+  return calls(source, expressRouterMethodPattern(source, methods));
+}
+
+export function literalRouteString(value) {
+  return literalString(value);
 }
 
 export function collectExpressRouteMounts({ root, appPath = "src/app.js", sourceByPath, routeFiles }) {
