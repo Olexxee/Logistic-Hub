@@ -13,17 +13,21 @@ const settlementInput = z.object({
 function validate(schema, source, target) {
   return (req, res, next) => {
     const parsed = schema.safeParse(req[source]);
-    if (!parsed.success) return res.status(400).json({
-      success: false,
-      error: {
+    if (!parsed.success) {
+      const error = {
         code: "VALIDATION_ERROR",
-        message: "One or more fields are invalid.",
-        details: parsed.error.issues.map(issue => ({
+        message: source === "params"
+          ? "A valid delivery-leg identifier is required."
+          : "One or more fields are invalid.",
+      };
+      if (source === "body") {
+        error.details = parsed.error.issues.map(issue => ({
           path: issue.path.join("."),
           message: issue.message,
-        })),
-      },
-    });
+        }));
+      }
+      return res.status(400).json({ success: false, error });
+    }
     req[target] = parsed.data;
     return next();
   };
