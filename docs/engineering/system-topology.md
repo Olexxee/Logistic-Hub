@@ -1,6 +1,6 @@
 # Logistic Hub — cross-repository system topology
 
-**Status:** Source-backed repository and runtime boundary map; frontend route/API topology analyzers are implemented in open PRs and cross-repository contract parity remains a follow-up.
+**Status:** Static topology analyzers are merged across all three repositories. The backend CI now generates a report-only cross-repository API contract comparison using exact checked-out commit SHAs.
 
 ## System components
 
@@ -67,14 +67,20 @@ Frontend route guards are presentation boundaries, not security controls. A UI r
 
 The backend CI currently generates static reports for source dependencies, runtime composition, Prisma relations, model-ownership candidates, layer dependencies, documented state machines, HTTP route inventory, external integrations, durable event pipelines and endpoint security signals.
 
-The operational frontend analyzer is proposed in [Olexxee/logistic-frontend PR #168](https://github.com/Olexxee/logistic-frontend/pull/168), and the Customer frontend analyzer is proposed in [Olexxee/logistichub PR #10](https://github.com/Olexxee/logistichub/pull/10). Both generate independent route, component-dependency and API-call inventories in their own repositories. They are not yet merged. The backend CI does not silently check out either private repository; do not assume the backend GitHub Actions token can read them.
+The operational frontend analyzer was merged through [Olexxee/logistic-frontend PR #168](https://github.com/Olexxee/logistic-frontend/pull/168) at merge commit `72979ee82c608a3a681dbc68edf43a0218cef9c3`. The Customer frontend analyzer was merged through [Olexxee/logistichub PR #11](https://github.com/Olexxee/logistichub/pull/11) at merge commit `1503c797729d53a135e106333d9aa4bd04a1b370`. Both repositories generate independent route, component-dependency and API-call inventories. The backend topology workflow checks out both public repositories at `main`, records the exact revisions, and reconciles their API calls against backend OpenAPI and mounted Express routes.
 
-## Next system-level engineering phase
+## Cross-repository contract reconciliation
 
-1. Review and merge the operational frontend topology PR after owner approval.
-2. Review and merge the Customer frontend topology PR after owner approval.
-3. Reconcile both frontend API-call inventories against backend OpenAPI and the recursively expanded mounted endpoint inventory.
-4. Identify frontend calls with no backend contract, backend endpoints with no known client, duplicate client wrappers, stale route references and inconsistent request/response types.
-5. Add a versioned cross-repository compatibility report. It must state the exact commit SHA of each repository used to generate it.
+The analyzer matches frontend HTTP method and normalized path templates against OpenAPI operations and the recursively expanded mounted Express route inventory. It also compares source-level authentication-disabled, CSRF and idempotency signals against documented requirements. This is a route-contract signal comparison, not proof of request/response schema parity or runtime compatibility.
 
-Until those frontend analyzers and contract-parity checks exist, describe the current tooling accurately as a complete backend topology foundation plus a documented three-repository system map—not as a fully automated whole-product topology.
+The scheduled and manually dispatchable backend topology workflow checks out both public frontend repositories at their current `main` revisions, generates their topology reports, runs the contract comparison and uploads a combined artifact. The report records the exact backend, operational frontend and Customer frontend SHAs. Findings are report-only pending human review; no endpoint is auto-fixed or declared vulnerable from a static mismatch.
+
+## Remaining system-level engineering phase
+
+1. Review the initial cross-repository report and classify mismatches as real contract defects, stale client calls, intentionally unused endpoints or analyzer limitations.
+2. Add request/response schema compatibility checks where the source types and OpenAPI schemas can be compared reliably.
+3. Build explicit authorization, lifecycle/state-transition, deployment and failure-propagation graphs across the three repositories and runtime providers.
+4. Convert only reviewed invariants into CI enforcement with a versioned exception register.
+5. Audit and consolidate superseded README and phase documents after the graphs have stable ownership and current evidence.
+
+The current state is a multi-repository topology system with automated source, runtime, data, route-security and API path/method reconciliation. It is not yet a complete runtime trace or a proof of end-to-end business-flow correctness.
