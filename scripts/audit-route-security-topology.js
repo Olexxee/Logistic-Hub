@@ -184,7 +184,54 @@ function expandMiddleware(expressions, aliases) {
   return expanded;
 }
 
-function classifySignals(expressions, routePath, relatedSource) {
+function controllerMethodSegment(source, methodName) {
+  const match = new RegExp("\\b" + methodName + "\\s*:").exec(source);
+  if (!match) return "";
+  const start = match.index + match[0].length;
+  let paren = 0, bracket = 0, brace = 0;
+  let quote = null, escaped = false, lineComment = false, blockComment = false;
+  for (let index = start; index < source.length; index += 1) {
+    const character = source[index], next = source[index + 1];
+    if (lineComment) { if (character === "\n") lineComment = false; continue; }
+    if (blockComment) { if (character === "*" && next === "/") { blockComment = false; index += 1; } continue; }
+    if (quote) {
+      if (escaped) { escaped = false; continue; }
+      if (character === "\\") { escaped = true; continue; }
+      if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "/" && next === "/") { lineComment = true; index += 1; continue; }
+    if (character === "/" && next === "*") { blockComment = true; index += 1; continue; }
+    if (character === "'" || character === '"' || character === "\`") { quote = character; continue; }
+    if (character === "(") paren += 1;
+    else if (character === ")") paren -= 1;
+    else if (character === "[") bracket += 1;
+    else if (character === "]") bracket -= 1;
+    else if (character === "{") brace += 1;
+    else if (character === "}") {
+      if (brace === 0 && paren === 0 && bracket === 0) return source.slice(start, index);
+      brace -= 1;
+    } else if (character === "," && paren === 0 && bracket === 0 && brace === 0) {
+      return source.slice(start, index);
+    }
+  }
+  return source.slice(start);
+}
+
+function hasControllerValidation(routeExpressions, controllerBindings) {
+  for (const expression of routeExpressions) {
+    for (const match of expression.matchAll(/\b([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\b/g)) {
+      const controllerPath = controllerBindings.get(match[1]);
+      if (!controllerPath) continue;
+      const controllerSource = sourceByPath.get(controllerPath) ?? "";
+      const methodSource = controllerMethodSegment(controllerSource, match[2]);
+      if (/\b(validate[A-Za-z0-9_]*|safeParse|parse)\s*\(/i.test(methodSource)) return true;
+    }
+  }
+  return false;
+}
+
+function classifySignals(expressions, routePath, relatedSource, controllerValidationEvidence = false) {
   const text = expressions.join("\n");
   const webhookSignature = /webhook/i.test(routePath) && /verifySignature|timingSafeEqual|createHmac|signature/i.test(relatedSource);
   return {
@@ -192,7 +239,8 @@ function classifySignals(expressions, routePath, relatedSource) {
     credentialProof: /\b(refreshToken|tokenSchema|apiKey|integrationCredential)\b/i.test(text),
     authorization: /\b(requireRole|roleMiddleware|requireAdmin|adminMiddleware|requireIntegrationScope|adminAccess|supportAccess|requirePartner)\b/i.test(text),
     csrfOrTrustedBrowser: /\b(csrf|requireTrustedBrowserRequest|trustedBrowser)\b/i.test(text),
-    requestValidation: /\bvalidate[A-Za-z0-9_]*\b|\bsafeParse\s*\(|\bparse\s*\(/i.test(text),
+    requestValidation: /\bvalidate[A-Za-z0-9_]*\b|\bsafeParse\s*\(|\bparse\s*\(/i.test(text) || controllerValidationEvidence,
+    controllerValidationEvidence,
     rateLimiting: /\b(rate.?limit|createPersistentRateLimit|authRateLimit|refreshRateLimit|codeIssueLimit|codeVerifyLimit)\b/i.test(text),
     idempotency: /idempotency/i.test(text),
     webhookSignature,
@@ -233,7 +281,8 @@ for (const file of routeFiles) {
 
     for (const mount of fileMounts) {
       const expressions = [...mount.guards, ...priorRouterMiddleware, ...routeExpressions];
-      const signals = classifySignals(expressions, routePath, relatedSourceFor(filePath));
+      const controllerValidationEvidence = hasControllerValidation(routeExpressions, controllerBindings);
+      const signals = classifySignals(expressions, routePath, relatedSourceFor(filePath), controllerValidationEvidence);
       const fullPath = combinePath(mount.basePath, routePath);
       const mutation = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
       const publicRoute = /\/auth\/(register|login|password\/forgot|password\/reset|verify-email(?:\/resend)?|refresh)$/.test(fullPath)
