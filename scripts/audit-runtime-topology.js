@@ -44,11 +44,15 @@ const workerImports = new Map();
 const workerImportPattern = /import\s*\{\s*(create[A-Za-z0-9]+Worker)\s*\}\s*from\s*["']([^"']+)["']/g;
 for (const match of serverSource.matchAll(workerImportPattern)) workerImports.set(match[1], match[2]);
 
+const startFunctionBodies = new Map();
+const startFunctionPattern = /function\s+(start[A-Za-z0-9]+Worker)\s*\([^)]*\)\s*\{([\s\S]*?)(?=\n(?:async\s+)?function\s|\nconst\s+server\b|$)/g;
+for (const match of serverSource.matchAll(startFunctionPattern)) startFunctionBodies.set(match[1], match[2]);
+
 const workerEntries = [...workerImports].map(([factory, sourcePath]) => {
-  const suffix = factory.replace(/^create/, "").replace(/Worker$/, "");
-  const startFunction = `start${suffix}Worker`;
-  const defined = new RegExp(`function\\s+${startFunction}\\s*\\(`).test(serverSource);
-  const startedAtStartup = new RegExp(`^\\s*${startFunction}\\(\\);?`, "m").test(serverSource);
+  const owner = [...startFunctionBodies].find(([, body]) => body.includes(factory + "("));
+  const startFunction = owner?.[0] ?? null;
+  const defined = Boolean(startFunction);
+  const startedAtStartup = Boolean(startFunction && new RegExp("^\\s*" + startFunction + "\\(\\);?", "m").test(serverSource));
   return { factory, sourcePath, startFunction, defined, startedAtStartup };
 }).sort((a, b) => a.factory.localeCompare(b.factory));
 
