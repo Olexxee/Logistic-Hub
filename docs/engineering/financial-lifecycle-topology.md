@@ -458,3 +458,18 @@ The custody path can therefore create a `PENDING` payout record under a weaker p
 **Required correction before payout execution:** define one shared payout-eligibility policy and invoke it from both completion paths (or move payout-record creation behind one canonical completion service). Add tests proving that non-FULL KYC, `payoutReviewRequired`, and each payout eligibility exception prevent payout creation regardless of which completion path is taken. Also test the inverse: eligible assignments create exactly one pending obligation under concurrent/replayed completion paths.
 
 This is a source-level policy inconsistency, not evidence that a specific production driver was incorrectly paid. Production records were not inspected.
+
+
+### 13.7 Driver subaccount split versus completion-linked DriverPayout
+
+Payment initialization provides an active driver's Paystack settlement subaccount as `subaccount` and sends the platform fee as `transaction_charge` for assignment-backed bookings. The payment attempt snapshot records the driver's agreed fare allocation and the platform allocation. This is a collection-time split configuration, before delivery completion.
+
+The completion paths later create a `DriverPayout` row for the same agreed fare. The inspected provider collection path does not create that row as part of the Paystack split, and the completion path does not query a provider transfer result before creating it. The code therefore leaves the semantic meaning of the row unresolved:
+
+- it may be a completion/compensation tracking record for a driver share already routed to a Paystack subaccount at collection;
+- it may be intended as a separate post-completion payable;
+- it may apply only to a subset of pricing/execution modes, but the current writer does not explicitly distinguish those modes.
+
+Do not build a new transfer worker against every `PENDING` DriverPayout row until this ambiguity is resolved. If the driver share has already been routed through Paystack split settlement, a second transfer would create a double-payment risk. Conversely, a collection-time subaccount allocation is not proof that the subaccount has been settled to the driver's bank account; provider settlement reporting is still needed.
+
+**Required design decision:** define the contractual payee and cash-flow for each pricing/execution mode (standard driver subaccount split, platform route pricing, rides, and admin operational trips). Then decide whether `DriverPayout` is a settlement-evidence record, an earned payable, or a transfer instruction. Encode that distinction in the model and state machine rather than inferring it from `provider: PAYSTACK` or `status: PENDING`.
