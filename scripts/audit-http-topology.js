@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectExpressRouteMounts, expressRouterMethodPattern } from "./lib/express-route-mounts.js";
+import { collectExpressRouteMounts, expressRouterCalls, literalRouteString } from "./lib/express-route-mounts.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.join(ROOT, "src");
@@ -81,9 +81,6 @@ const mountContexts = mountTopology.contexts;
 const endpoints = [];
 const routeInventory = [];
 const mountedRouteFiles = new Set();
-const routePattern = /\brouter\.(get|post|put|patch|delete|options|head|all)\s*\(\s*(["'])([^"']+)\2/g;
-const chainedPattern = /\brouter\.route\s*\(\s*(["'])([^"']+)\1/g;
-
 for (const filePath of routeFiles) {
   const source = sourceByPath.get(filePath);
   const file = path.join(ROOT, filePath);
@@ -102,10 +99,11 @@ for (const filePath of routeFiles) {
 
   const fileMounts = mountContexts.filter(mount => mount.sourceFile === filePath);
   const fileEndpoints = [];
-  for (const match of source.matchAll(routePattern)) {
-    const method = match[1].toUpperCase();
-    const routePath = match[3];
-    const line = source.slice(0, match.index).split("\n").length;
+  for (const call of expressRouterCalls(source, "get|post|put|patch|delete|options|head|all")) {
+    const routePath = literalRouteString(call.args[0]);
+    if (routePath === null) continue;
+    const method = call.method.toUpperCase();
+    const line = source.slice(0, call.index).split("\n").length;
     for (const mount of fileMounts) {
       fileEndpoints.push({
         method,
@@ -123,11 +121,13 @@ for (const filePath of routeFiles) {
       });
     }
   }
-  for (const match of source.matchAll(chainedPattern)) {
-    const routePath = match[2];
-    const line = source.slice(0, match.index).split("\n").length;
-    const chainMethods = [...source.slice(match.index + match[0].length, source.indexOf(";", match.index) < 0 ? undefined : source.indexOf(";", match.index))
-      .matchAll(/\.\s*(get|post|put|patch|delete|options|head|all)\s*\(/g)].map(item => item[1].toUpperCase());
+  for (const call of expressRouterCalls(source, "route")) {
+    const routePath = literalRouteString(call.args[0]);
+    if (routePath === null) continue;
+    const line = source.slice(0, call.index).split("\n").length;
+    const semicolon = source.indexOf(";", call.end);
+    const tail = source.slice(call.end, semicolon < 0 ? undefined : semicolon);
+    const chainMethods = [...tail.matchAll(/\.\s*(get|post|put|patch|delete|options|head|all)\s*\(/g)].map(item => item[1].toUpperCase());
     for (const mount of fileMounts) {
       for (const method of chainMethods.length ? chainMethods : ["CHAINED"]) {
         fileEndpoints.push({
