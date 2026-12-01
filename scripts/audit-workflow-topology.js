@@ -80,10 +80,21 @@ function graphForTransitions(transitions) {
   };
 }
 
-const [stateMachinesDoc, assignmentDoc] = await Promise.all([
+const [stateMachinesDoc, assignmentDoc, zoneDoc] = await Promise.all([
   readDoc("state-machines-and-matching.md"),
   readDoc("driver-assignment-lifecycle-policy.md"),
+  readDoc("geo-09-controlled-operational-zone-activation.md"),
 ]);
+if (!zoneDoc.includes("Parcel corridor tariffs remain independently configured") ||
+    !zoneDoc.includes("Serializable transaction")) {
+  throw new Error("GEO-09 activation policy evidence is missing or changed; review the prerequisite graph.");
+}
+const deliveryLegSectionStart = stateMachinesDoc.indexOf("## 1B. Parcel delivery-leg lifecycle");
+const deliveryLegSectionEnd = stateMachinesDoc.indexOf("\n## ", deliveryLegSectionStart + 5);
+const deliveryLegSection = stateMachinesDoc.slice(deliveryLegSectionStart, deliveryLegSectionEnd > 0 ? deliveryLegSectionEnd : undefined);
+for (const state of ["AWAITING_PAYMENT", "ASSIGNED", "PICKUP_VERIFICATION_PENDING", "IN_TRANSIT", "DELIVERY_VERIFICATION_PENDING", "COMPLETED", "PLANNED", "READY_FOR_ASSIGNMENT"]) {
+  if (!deliveryLegSection.includes(state)) throw new Error("Delivery-leg lifecycle evidence is missing state: " + state);
+}
 
 const parcelBooking = graphForTransitions(parseTransitionTable(stateMachinesDoc));
 
