@@ -4,7 +4,7 @@
 
 ## Run
 
-The backend topology workflow checks out the two frontend repositories at their current `main` commits, runs their independent TypeScript AST analyzers, and passes those reports into this comparison.
+The backend topology workflow checks out the two private frontend repositories at their current `main` commits, runs their independent TypeScript AST analyzers, and passes those reports into this comparison when the backend repository has a `CROSS_REPO_READ_TOKEN` Actions secret with read-only Contents access to both frontend repositories. Without that secret, the backend topology and unit tests still run, while the cross-repository report stage is explicitly skipped.
 
 ```sh
 npm run architecture:contracts
@@ -12,7 +12,7 @@ npm run architecture:contracts:summary
 npm run test:cross-repository-contract-topology
 ```
 
-The generated JSON records the exact backend, operational frontend and Customer frontend commit SHAs used for the comparison.
+The generated JSON records the exact backend, operational frontend and Customer frontend commit SHAs used for the comparison. Do not paste a token into source code, workflow YAML, issue comments or this chat; configure it only as a repository Actions secret.
 
 ## What is compared
 
