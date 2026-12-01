@@ -180,11 +180,11 @@ function relatedSourceFor(filePath, maxDepth = 2) {
 
 function localMiddlewareAliases(source) {
   const aliases = new Map();
-  for (const match of source.matchAll(/\\bconst\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*([\\s\\S]*?);/g)) {
+  for (const match of source.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*([\s\S]*?);/g)) {
     const name = match[1];
     const value = match[2].trim();
     if (value.startsWith("[") && value.endsWith("]")) aliases.set(name, splitTopLevel(value.slice(1, -1)));
-    else if (/^[A-Za-z_$][\\w$]*(?:\\s*\\(|$)/.test(value)) aliases.set(name, [value]);
+    else if (/^[A-Za-z_$][\w$]*(?:\s*\(|$)/.test(value)) aliases.set(name, [value]);
   }
   return aliases;
 }
@@ -193,9 +193,9 @@ function expandMiddleware(expressions, aliases) {
   const expanded = [];
   for (const expression of expressions) {
     const value = expression.trim();
-    const spread = value.match(/^\\.\\.\\.([A-Za-z_$][\\w$]*)$/);
+    const spread = value.match(/^\.\.\.([A-Za-z_$][\w$]*)$/);
     if (spread && aliases.has(spread[1])) expanded.push(...aliases.get(spread[1]));
-    else if (/^[A-Za-z_$][\\w$]*$/.test(value) && aliases.has(value)) expanded.push(...aliases.get(value));
+    else if (/^[A-Za-z_$][\w$]*$/.test(value) && aliases.has(value)) expanded.push(...aliases.get(value));
     else expanded.push(value);
   }
   return expanded;
@@ -206,10 +206,11 @@ function classifySignals(expressions, routePath, relatedSource) {
   const webhookSignature = /webhook/i.test(routePath) && /verifySignature|timingSafeEqual|createHmac|signature/i.test(relatedSource);
   return {
     authentication: /\b(requireAuth|authMiddleware|requireIntegrationAuth|authenticate|requirePartner)\b/i.test(text) || webhookSignature,
+    credentialProof: /\b(refreshToken|tokenSchema|apiKey|integrationCredential)\b/i.test(text),
     authorization: /\b(requireRole|roleMiddleware|requireAdmin|requireIntegrationScope|adminAccess|supportAccess|requirePartner)\b/i.test(text),
     csrfOrTrustedBrowser: /\b(csrf|requireTrustedBrowserRequest|trustedBrowser)\b/i.test(text),
-    requestValidation: /\b(validate|safeParse|parse)\s*\(/i.test(text),
-    rateLimiting: /\b(rate.?limit|createPersistentRateLimit|authRateLimit|refreshRateLimit)\b/i.test(text),
+    requestValidation: /\bvalidate[A-Za-z0-9_]*\b|\bsafeParse\s*\(|\bparse\s*\(/i.test(text),
+    rateLimiting: /\b(rate.?limit|createPersistentRateLimit|authRateLimit|refreshRateLimit|codeIssueLimit|codeVerifyLimit)\b/i.test(text),
     idempotency: /idempotency/i.test(text),
     webhookSignature,
     asyncErrorWrapper: /\b(asyncWrapper|asyncHandler|asyncWrap)\b/i.test(text),
@@ -254,6 +255,7 @@ for (const file of routeFiles) {
       const fullPath = combinePath(mount.basePath, routePath);
       const mutation = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
       const publicRoute = /\/auth\/(register|login|password\/forgot|password\/reset|verify-email(?:\/resend)?|refresh)$/.test(fullPath)
+        || /\/auth\/sessions\/(refresh|revoke)$/.test(fullPath)
         || /\/webhook\/paystack$/.test(fullPath)
         || /\/health(?:\/|$)/.test(fullPath)
         || fullPath === "/";
