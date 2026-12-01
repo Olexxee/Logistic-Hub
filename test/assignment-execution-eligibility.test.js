@@ -329,6 +329,50 @@ test("serializable assignment checks retry PostgreSQL serialization conflicts", 
   assert.equal(result.ineligible.code, "LEG_REQUIRES_PARTNER_EXECUTION");
 });
 
+test("assignment verification retries a PostgreSQL 40001 raised by a raw row-lock query", async () => {
+  const assignment = baseAssignment({
+    parcelBookingId: null,
+    rideBookingId: "ride_1",
+    parcelBooking: null,
+    rideBooking: { id: "ride_1" },
+    status: "ACCEPTED",
+  });
+  let transactionAttempts = 0;
+  let rawQueryAttempts = 0;
+  const tx = {
+    $queryRaw: async () => {
+      rawQueryAttempts += 1;
+      if (rawQueryAttempts === 1) {
+        throw Object.assign(new Error("Raw query failed"), {
+          code: "P2010",
+          meta: { code: "40001", message: "could not serialize access due to concurrent update" },
+        });
+      }
+      return [];
+    },
+    driverAssignment: { findUnique: async () => assignment },
+  };
+  const client = {
+    $transaction: async callback => {
+      transactionAttempts += 1;
+      return callback(tx);
+    },
+  };
+  const repository = createAssignmentsRepository(client);
+
+  const result = await repository.verifyCode({
+    assignmentId: assignment.id,
+    driverUserId: "driver_user_1",
+    action: "PICKUP",
+    tokenHash: "unused",
+    now,
+  });
+
+  assert.equal(transactionAttempts, 2);
+  assert.equal(rawQueryAttempts, 2);
+  assert.deepEqual(result, { conflict: true, status: "ACCEPTED" });
+});
+
 test("delivery verification completes existing parcel custody and records an eligibility exception", async () => {
   const assignment = baseAssignment({
     status: "ARRIVED_AT_DESTINATION",
