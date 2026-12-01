@@ -1,0 +1,97 @@
+# Logistic Hub — Application-wide architecture topology
+
+**Status:** Initial static-topology foundation; business dependency inventory is not yet complete.  
+**Source baseline:** `main` at `8ad7426db5191e0fdda8774c6fae2ab9e8f80125` (1 December 2026).  
+**Scope:** Backend application under `src/`.
+
+## Objective
+
+Maintain an evidence-backed model of the whole backend rather than a collection of disconnected module diagrams. The topology must distinguish:
+
+1. **Code dependency topology** — which source files import which other files.
+2. **Runtime composition topology** — entrypoints, Express middleware, mounted routers and embedded workers.
+3. **Data ownership topology** — which modules own and mutate each database aggregate.
+4. **Business workflow topology** — state transitions, prerequisites, events, jobs and cross-module orchestration.
+5. **External integration topology** — databases, payment/email/maps providers and partner APIs.
+
+These are related graphs, not one interchangeable graph. A source import edge does not prove a business prerequisite.
+
+## Current application composition observed in source
+
+- `src/server.js` starts the HTTP application, Prisma connection and embedded polling workers.
+- `src/app.js` configures Express middleware, mounts API routers, and installs not-found/error handlers.
+- API modules are grouped under `src/modules/`; cross-cutting capabilities are under `src/shared/`.
+- Prisma is the persistence boundary. Module repositories perform database access; services coordinate business rules; controllers/routes expose HTTP behavior.
+- Background work currently runs in the same Node process. The architecture map must not assume separately deployed workers.
+
+## Domain/module inventory
+
+The current source tree contains these backend module directories:
+
+| Domain group | Module directories |
+|---|---|
+| Identity and access | `auth`, `admin-users`, `security`, `audit` |
+| Customer and discovery | `customer`, `customer-addresses`, `customer-transport-partners`, `discovery`, `maps`, `media`, `support`, `notifications` |
+| Geography and serviceability | `geography` |
+| Booking and fulfilment | `parcels`, `rides`, `assignments`, `dispatch`, `delivery-legs`, `custody`, `cancellations`, `execution-readiness`, `partner-execution`, `operational-cases` |
+| Partner and hub operations | `hub-applications`, `hub-points`, `hub-additional-operations`, `hub-additional-operation-charges`, `drivers`, `operations-control` |
+| Commercial and finance | `partner-pricing`, `platform-route-pricing`, `platform-operational-pricing`, `partner-settlement`, `finance`, `payments` |
+| Integrations and platform | `integrations`, `health` |
+
+This is a directory inventory, not a declaration that every module is an independent bounded context. Ownership boundaries require service/repository/schema inspection.
+
+## Static source dependency graph
+
+Run:
+
+```sh
+npm run architecture:topology
+npm run architecture:topology:summary
+npm run architecture:topology:dot
+```
+
+The analyzer scans local JavaScript files below `src/`, resolves relative ESM imports/exports, and creates dependency-first edges:
+
+`dependency -> consumer`
+
+It runs Kahn's topological sorting and reports strongly connected components when cycles prevent a complete ordering. It also aggregates source edges into architecture groups (application, platform, shared capability and domain module).
+
+### Interpretation
+
+- A complete topological order means the analyzed static import graph is acyclic.
+- A cycle is a code-structure finding to inspect, not automatically a defect; some cycles may be intentional but should be justified and contained.
+- Unresolved relative imports are reported separately.
+- Third-party package imports are not graph nodes.
+- The graph is deterministic and intended for CI artifact generation and architectural review.
+
+### Explicit limitations
+
+Static import analysis does **not** infer runtime function calls, database foreign keys, repository ownership, dependency injection, event/outbox delivery, queue consumers, HTTP calls, configuration gates, or business prerequisites. It does not prove that a workflow is safe or that a module can operate independently. Dynamic/computed imports and non-JavaScript resources are outside the initial analyzer.
+
+## Required next graph layers
+
+| Layer | Required evidence | Expected output |
+|---|---|---|
+| Runtime composition | `server.js`, `app.js`, router mounts, worker factories and poll loops | Entrypoint/router/worker graph |
+| Persistence ownership | Prisma models, repository query/write usage, transaction boundaries | Model-to-owner and cross-owner access matrix |
+| Workflow orchestration | Services, state machines, outbox events, job handlers and idempotency | Workflow DAGs and transition graphs |
+| External systems | Environment schema, provider clients, webhook routes and outbound calls | Integration/dependency graph |
+| Operational prerequisites | Explicit readiness checks, feature gates and activation services | Conditional prerequisite DAGs |
+
+## Architecture invariants
+
+- Controllers remain thin; domain decisions belong in services; persistence operations belong in repositories; transaction boundaries must be explicit and consistent with existing repository conventions.
+- A module must not silently take ownership of another module's aggregate by writing directly around its owning service.
+- Customer bookings, delivery legs, assignments, custody events, payments, ledger entries and partner settlements are distinct concepts and must not be collapsed into one status or record.
+- Geography reference data does not imply operational service coverage.
+- Service activation, route eligibility, availability and pricing are separate conditions; parcel corridor tariff requirements must not become universal prerequisites for unrelated services.
+- Payment initialization, refunds, payouts and partner remittances remain independently gated. A topology report must never imply authorization to activate them.
+- Global ADMIN / PLATFORM_OWNER identities remain separate from partner memberships.
+
+## Documentation policy
+
+This document is the architecture entry point, not a replacement for detailed policy, audit, migration or evidence records. Detailed documents remain authoritative for their own contracts. The documentation index should link current operational references and classify superseded implementation notes; it must not delete source evidence merely to reduce file count.
+
+## Verification boundary
+
+The first analyzer and graph primitive are static code tooling. They are not connected to production data and perform no database writes, service-zone changes, migration or operational activation.
