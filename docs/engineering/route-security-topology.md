@@ -13,7 +13,7 @@ The analyzer joins:
 
 1. Express router imports and mount prefixes from `src/app.js`.
 2. Mount-level middleware passed to `app.use(..., router)`.
-3. Ordered router-level `router.use(...)` middleware, including middleware inherited by nested routers from earlier parent registrations.
+3. Ordered middleware on any statically identified Express Router variable, including middleware inherited by nested routers from earlier parent registrations.
 4. Literal route method registrations and their handler/middleware arguments.
 5. A bounded local import trace from route files into controllers and services for webhook-signature evidence.
 
