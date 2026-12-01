@@ -174,7 +174,7 @@ test("builds source-observed status graphs and reports expected cycles", () => {
     'await tx.parcelBooking.updateMany({ where: { paymentStatus: "PENDING" }, data: { paymentStatus: "SUCCEEDED" } });',
     'await tx.parcelBooking.updateMany({ where: { paymentStatus: "SUCCEEDED" }, data: { paymentStatus: "FAILED" } });',
     'await tx.parcelBooking.updateMany({ where: { paymentStatus: "FAILED" }, data: { paymentStatus: "PENDING" } });',
-  ].join("\\n");
+  ].join("\n");
   const report = analyzeCrossSystemLifecycle({
     workflow,
     schema,
