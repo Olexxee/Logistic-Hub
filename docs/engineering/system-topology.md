@@ -1,6 +1,6 @@
 # Logistic Hub — cross-repository system topology
 
-**Status:** Source-backed repository and runtime boundary map; frontend route/API topology analyzers remain a follow-up.
+**Status:** Source-backed repository and runtime boundary map; frontend route/API topology analyzers are implemented in open PRs and cross-repository contract parity remains a follow-up.
 
 ## System components
 
@@ -67,13 +67,13 @@ Frontend route guards are presentation boundaries, not security controls. A UI r
 
 The backend CI currently generates static reports for source dependencies, runtime composition, Prisma relations, model-ownership candidates, layer dependencies, documented state machines, HTTP route inventory, external integrations, durable event pipelines and endpoint security signals.
 
-The two frontend repositories have not yet been added to the backend CI topology job. Their route trees, page/component dependencies, API client usage and backend-contract parity must be analyzed in their own repositories or through an explicitly authorized cross-repository CI credential. Do not silently add a private-repository checkout token or assume the backend's GitHub Actions token can read the frontend repositories.
+The operational frontend analyzer is proposed in [Olexxee/logistic-frontend PR #168](https://github.com/Olexxee/logistic-frontend/pull/168), and the Customer frontend analyzer is proposed in [Olexxee/logistichub PR #10](https://github.com/Olexxee/logistichub/pull/10). Both generate independent route, component-dependency and API-call inventories in their own repositories. They are not yet merged. The backend CI does not silently check out either private repository; do not assume the backend GitHub Actions token can read them.
 
 ## Next system-level engineering phase
 
-1. Add route/page/component topology and API-call inventory to the operational frontend repository.
-2. Add route/page/component topology and API-call inventory to the Customer frontend repository.
-3. Reconcile both frontend API-call inventories against backend OpenAPI and the mounted endpoint inventory.
+1. Review and merge the operational frontend topology PR after owner approval.
+2. Review and merge the Customer frontend topology PR after owner approval.
+3. Reconcile both frontend API-call inventories against backend OpenAPI and the recursively expanded mounted endpoint inventory.
 4. Identify frontend calls with no backend contract, backend endpoints with no known client, duplicate client wrappers, stale route references and inconsistent request/response types.
 5. Add a versioned cross-repository compatibility report. It must state the exact commit SHA of each repository used to generate it.
 
