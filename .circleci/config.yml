@@ -95,6 +95,7 @@ jobs:
             node scripts/audit-layer-topology.js > /tmp/application-topology/layer-dependencies.json
             node scripts/audit-workflow-topology.js > /tmp/application-topology/workflow-state-machines.json
             node scripts/audit-http-topology.js > /tmp/application-topology/http-routes.json
+            node scripts/audit-integration-topology.js > /tmp/application-topology/external-integrations.json
       - store_artifacts:
           path: /tmp/application-topology
           destination: application-topology
