@@ -71,7 +71,11 @@
     "db:apply:nigeria-pending-crosswalk": "node scripts/apply-nigeria-pending-crosswalk.js",
     "architecture:topology": "node scripts/audit-application-topology.js",
     "architecture:topology:summary": "node scripts/audit-application-topology.js --format=summary",
-    "architecture:topology:dot": "node scripts/audit-application-topology.js --format=dot"
+    "architecture:topology:dot": "node scripts/audit-application-topology.js --format=dot",
+    "architecture:runtime": "node scripts/audit-runtime-topology.js",
+    "architecture:runtime:summary": "node scripts/audit-runtime-topology.js --format=summary",
+    "architecture:data": "node scripts/audit-data-topology.js",
+    "architecture:data:summary": "node scripts/audit-data-topology.js --format=summary"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
