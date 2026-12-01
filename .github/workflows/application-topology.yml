@@ -41,30 +41,48 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Check cross-repository read credential
+        id: cross-repo-access
+        env:
+          CROSS_REPO_READ_TOKEN: ${{ secrets.CROSS_REPO_READ_TOKEN }}
+        run: |
+          if [ -n "$CROSS_REPO_READ_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Cross-repository API comparison skipped. Configure the CROSS_REPO_READ_TOKEN Actions secret with read-only access to both frontend repositories."
+          fi
       - name: Check out operational frontend
+        if: steps.cross-repo-access.outputs.available == 'true'
         uses: actions/checkout@v4
         with:
           repository: Olexxee/logistic-frontend
           ref: main
+          token: ${{ secrets.CROSS_REPO_READ_TOKEN }}
           path: external/logistic-frontend
       - name: Check out Customer frontend
+        if: steps.cross-repo-access.outputs.available == 'true'
         uses: actions/checkout@v4
         with:
           repository: Olexxee/logistichub
           ref: main
+          token: ${{ secrets.CROSS_REPO_READ_TOKEN }}
           path: external/logistichub
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install analyzer dependencies
+        if: steps.cross-repo-access.outputs.available == 'true'
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm install --prefix external/logistic-frontend --ignore-scripts --no-audit --no-fund
           npm install --prefix external/logistichub --ignore-scripts --no-audit --no-fund
       - name: Record repository revisions
+        run: echo "BACKEND_COMMIT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Record frontend repository revisions
+        if: steps.cross-repo-access.outputs.available == 'true'
         run: |
-          echo "BACKEND_COMMIT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "OPERATIONAL_FRONTEND_SHA=$(git -C external/logistic-frontend rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "CUSTOMER_FRONTEND_SHA=$(git -C external/logistichub rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Generate topology reports
@@ -80,9 +98,6 @@ jobs:
           node scripts/audit-integration-topology.js > topology-artifacts/external-integrations.json
           node scripts/audit-event-topology.js > topology-artifacts/runtime-events.json
           node scripts/audit-route-security-topology.js > topology-artifacts/route-security.json
-          node external/logistic-frontend/scripts/audit-frontend-topology.js > topology-artifacts/operational-frontend.json
-          node external/logistichub/scripts/audit-frontend-topology.js > topology-artifacts/customer-frontend.json
-          node scripts/audit-cross-repository-contract-topology.js > topology-artifacts/cross-repository-contracts.json
           npm run architecture:topology:summary
           npm run architecture:runtime:summary
           npm run architecture:data:summary
@@ -93,6 +108,12 @@ jobs:
           npm run architecture:integrations:summary
           npm run architecture:events:summary
           npm run architecture:route-security:summary
+      - name: Generate cross-repository frontend and contract reports
+        if: steps.cross-repo-access.outputs.available == 'true'
+        run: |
+          node external/logistic-frontend/scripts/audit-frontend-topology.js > topology-artifacts/operational-frontend.json
+          node external/logistichub/scripts/audit-frontend-topology.js > topology-artifacts/customer-frontend.json
+          node scripts/audit-cross-repository-contract-topology.js > topology-artifacts/cross-repository-contracts.json
           npm run architecture:contracts:summary
       - name: Test graph algorithms and topology analyzers
         run: |
