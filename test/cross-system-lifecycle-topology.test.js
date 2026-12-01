@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeCrossSystemLifecycle, parsePrismaEnums } from "../scripts/lib/cross-system-lifecycle-topology.js";
+import { analyzeCrossSystemLifecycle, extractPrismaStatusWrites, parsePrismaEnums } from "../scripts/lib/cross-system-lifecycle-topology.js";
 
 const workflow = {
   reportType: "LOGISTIC_HUB_WORKFLOW_AND_STATE_MACHINE_TOPOLOGY",
@@ -69,4 +69,59 @@ test("links backend endpoint modules to candidate lifecycle ownership", () => {
 });
 test("rejects incorrect workflow report type", () => {
   assert.throws(() => analyzeCrossSystemLifecycle({ workflow: {}, schema, files }), /unexpected reportType/);
+});
+
+test("extracts exact Prisma status transitions with compare-and-set and transaction evidence", () => {
+  const source = `
+await prismaClient.$transaction(async tx => {
+  await tx.driverAssignment.updateMany({
+    where: { id: assignmentId, userId, status: "ACCEPTED", driverProfileId },
+    data: { status: "COMPLETED" },
+  });
+  await tx.bookingEvent.create({ data: { eventType: "COMPLETION_VERIFIED" } });
+});
+`;
+  const writes = extractPrismaStatusWrites(source, "src/modules/assignments/assignments.repository.js");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].delegate, "driverAssignment");
+  assert.equal(writes[0].method, "updateMany");
+  assert.deepEqual(writes[0].from, { kind: "STATIC", value: "ACCEPTED" });
+  assert.deepEqual(writes[0].to, { kind: "STATIC", value: "COMPLETED" });
+  assert.equal(writes[0].compareAndSet, true);
+  assert.equal(writes[0].transactionApiInFile, true);
+  assert.equal(writes[0].bookingEventWriteInFile, true);
+  assert.equal(writes[0].guardSignals.ownership, true);
+});
+
+test("reports dynamic status assignment separately from exact transitions", () => {
+  const writes = extractPrismaStatusWrites(
+    'await tx.driverAssignment.updateMany({ where: { status: "ACCEPTED" }, data: { status: nextStatus } });',
+    "src/modules/assignments/assignments.repository.js",
+  );
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].to, { kind: "DYNAMIC", expression: "nextStatus" });
+});
+
+test("ignores Prisma-looking text inside comments and string literals", () => {
+  const writes = extractPrismaStatusWrites(
+    '// tx.driverAssignment.updateMany({ where: { status: "A" }, data: { status: "B" } });\nconst example = "tx.deliveryLeg.update({ data: { status: \\"COMPLETED\\" } })";',
+    "src/example.js",
+  );
+  assert.deepEqual(writes, []);
+});
+
+test("links documented transitions to exact source status writes", () => {
+  const sourceFiles = [
+    ...files,
+    {
+      path: "src/modules/assignments/assignments.repository.js",
+      layer: "source",
+      content: 'await tx.driverAssignment.updateMany({ where: { status: "ACCEPTED" }, data: { status: "COMPLETED" } });',
+    },
+  ];
+  const report = analyzeCrossSystemLifecycle({ workflow, schema, files: sourceFiles });
+  const transition = report.lifecycles.find(item => item.key === "driverAssignment").transitions[0];
+  assert.equal(transition.evidence.sourceStatusWrite.status, "EXACT_SOURCE_STATUS_WRITE_FOUND");
+  assert.equal(transition.evidence.sourceStatusWrite.exactWriteCount, 1);
+  assert.equal(report.counts.transitionsWithExactSourceStatusWrites, 1);
 });

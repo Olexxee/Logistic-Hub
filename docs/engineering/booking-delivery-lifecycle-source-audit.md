@@ -87,7 +87,24 @@ This is a source-backed code trace, not a production DB trace, provider test, en
 
 These suites exist; this document does not claim that every transition permutation or race described above is already tested.
 
-## 5. Required follow-up verification
+## 5. Automated lifecycle evidence — Application Topology
+
+The new lifecycle analyzer now extracts direct Prisma status writes rather than relying only on state-name co-occurrence. On workflow run `46656985202` (source SHA `1d0e653413c8129eda94f665468c3afb27a1ee8e`), the generated report recorded:
+
+- 4 modeled lifecycle aggregates and 44 documented states.
+- 53 direct Prisma status-write sites across the four selected delegates.
+- 9 of 40 documented transitions matched an exact static `where.status` → `data.status` write.
+- 0 transitions were classified as dynamic matches by the conservative matcher.
+- 26 transitions still had source/test token co-occurrence only; 5 had no co-occurrence.
+- 4 documented states had no source reference; 7 had no test reference.
+- 37 Prisma `Status`/`State` enums remain outside the four modeled lifecycles.
+
+The nine exact matches include booking draft-to-matching, partner booking assignment/activation, ride draft-to-matching, driver pickup/destination custody transitions, and delivery-leg payment/activation/completion transitions. The generated artifact contains exact file paths and line numbers for each.
+
+**Important limits:** the scanner currently recognizes the `status` field on four delegates only. It does not yet model `ParcelBooking.paymentStatus`, `PartnerAssignmentStatus`, `CustodyHandoverStatus`, `ShipmentQuoteStatus`, `PartnerPayableStatus`, `PayoutStatus` and the other unmodeled status enums. Dynamic writes such as `data.status = nextStatus`, and ordinary `update` calls without a `where.status` predicate, remain source-write inventory rather than exact transition matches. Transaction/event/guard flags are file-level signals, not proof that the corresponding evidence is in the same call or transaction.
+
+Therefore this is a meaningful improvement in evidence quality, not completion of the whole-application lifecycle graph.
+## 6. Required follow-up verification
 
 1. Add concurrent duplicate tests for pickup verification, final delivery verification, partner custody completion and next-leg activation.
 2. Add negative tests proving a non-final leg cannot complete its parent booking and a final recipient handover does.
