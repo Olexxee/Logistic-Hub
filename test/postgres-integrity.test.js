@@ -1487,3 +1487,94 @@ test("PostgreSQL keeps a cancelled parcel cancelled when payment succeeds late a
     if (country) await prisma.country.deleteMany({ where: { id: country.id } });
   }
 });
+
+
+test("PostgreSQL does not reopen a completed booking when a late payment success has an unexpected state", { skip: !enabled }, async () => {
+  const tag = suffix();
+  const reference = `UNEXPECTED-STATE-PAY-${tag}`;
+  let country;
+  let state;
+  let zone;
+  let sender;
+  let booking;
+  let attempt;
+  let providerEventId;
+
+  try {
+    country = await prisma.country.create({ data: { code: `T${tag}`, name: `Unexpected Payment Country ${tag}` } });
+    state = await prisma.state.create({ data: { countryId: country.id, code: `S${tag}`, name: `Unexpected Payment State ${tag}` } });
+    zone = await prisma.serviceZone.create({ data: { stateId: state.id, code: `Z${tag}`, name: `Unexpected Payment Zone ${tag}` } });
+    sender = await prisma.user.create({ data: { fullName: `Unexpected Payment Sender ${tag}`, status: "ACTIVE" } });
+    booking = await prisma.parcelBooking.create({
+      data: {
+        publicReference: `UNEXPECTED-STATE-BOOKING-${tag}`,
+        senderId: sender.id,
+        pickupServiceZoneId: zone.id,
+        destinationServiceZoneId: zone.id,
+        status: "COMPLETED",
+        paymentStatus: "INITIALIZED",
+        pickupAddress: "Unexpected payment pickup",
+        pickupLatitude: 6.5244,
+        pickupLongitude: 3.3792,
+        destinationAddress: "Unexpected payment destination",
+        destinationLatitude: 6.6018,
+        destinationLongitude: 3.3515,
+        recipientName: "Unexpected Payment Recipient",
+        recipientPhone: "+2348000000000",
+        parcelCategory: "DOCUMENT",
+        parcelSize: "SMALL",
+        connectionFeeMinor: 300n,
+        pricingSnapshot: { source: "unexpected-payment-state-integrity-test" },
+      },
+    });
+    attempt = await prisma.paymentAttempt.create({
+      data: {
+        parcelBookingId: booking.id,
+        provider: "PAYSTACK",
+        providerReference: reference,
+        idempotencyKey: `UNEXPECTED-STATE-KEY-${tag}`,
+        status: "INITIALIZED",
+        amountMinor: 4300n,
+        currency: "NGN",
+      },
+    });
+    providerEventId = `unexpected-state-event-${tag}`;
+
+    const result = await createPaymentsRepository(prisma).settle({
+      reference,
+      amountMinor: 4300n,
+      currency: "NGN",
+      providerPayload: { event: "charge.success", reference },
+      providerEventId,
+      eventType: "charge.success",
+      payloadHash: `unexpected-state-hash-${tag}`,
+    });
+
+    assert.equal(result.status, "reconciliation_required");
+    assert.equal(result.reason, "BOOKING_STATE_NOT_SETTLEABLE");
+    const [persistedBooking, persistedAttempt, event, audit] = await Promise.all([
+      prisma.parcelBooking.findUnique({ where: { id: booking.id } }),
+      prisma.paymentAttempt.findUnique({ where: { id: attempt.id } }),
+      prisma.providerWebhookEvent.findUnique({ where: { provider_providerEventId: { provider: "PAYSTACK", providerEventId } } }),
+      prisma.operationalAuditEvent.findFirst({ where: { entityType: "PAYMENT_ATTEMPT", entityId: attempt.id, action: "PAYMENT_SUCCESS_WITH_UNEXPECTED_BOOKING_STATE_REQUIRES_RECONCILIATION" } }),
+    ]);
+
+    assert.equal(persistedBooking.status, "COMPLETED");
+    assert.equal(persistedBooking.paymentStatus, "INITIALIZED");
+    assert.equal(persistedAttempt.status, "INITIALIZED");
+    assert.ok(event.processedAt);
+    assert.match(event.processingError, /not an eligible payment-settlement state/);
+    assert.ok(audit);
+  } finally {
+    if (booking) {
+      await prisma.operationalAuditEvent.deleteMany({ where: { entityType: "PAYMENT_ATTEMPT", entityId: attempt?.id } });
+      await prisma.providerWebhookEvent.deleteMany({ where: { provider: "PAYSTACK", providerEventId } });
+      await prisma.paymentAttempt.deleteMany({ where: { parcelBookingId: booking.id } });
+      await prisma.parcelBooking.deleteMany({ where: { id: booking.id } });
+    }
+    if (sender) await prisma.user.deleteMany({ where: { id: sender.id } });
+    if (zone) await prisma.serviceZone.deleteMany({ where: { id: zone.id } });
+    if (state) await prisma.state.deleteMany({ where: { id: state.id } });
+    if (country) await prisma.country.deleteMany({ where: { id: country.id } });
+  }
+});
