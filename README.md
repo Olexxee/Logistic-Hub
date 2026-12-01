@@ -44,7 +44,8 @@ Keep customer-facing and operational frontends separate. Backend authorization a
 ## Architecture and documentation
 
 - [Documentation index](docs/README.md) — canonical navigation and documentation governance.
-- [Application-wide architecture topology](docs/engineering/application-topology.md) — module inventory, dependency graphs and topology tooling.
+- [Application-wide architecture topology](docs/engineering/application-topology.md) — backend module inventory, dependency graphs and topology tooling.
+- [Cross-repository system topology](docs/engineering/system-topology.md) — backend, both frontends, deployment dependencies, route reconciliation and prerequisite-first topological orders.
 - [Operational status](docs/operational-status.md) — dated repository status and explicit verification limits.
 - [Technical foundation](docs/technical-foundation.md) — engineering conventions.
 - [Foundation decisions](docs/foundation-decisions.md) — durable product and architecture decisions.
