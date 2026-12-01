@@ -189,7 +189,7 @@ const report = {
   counts: {
     routeFiles: routeFiles.length,
     mountedRouteFiles: mountedRouteFiles.size,
-    unmountedRouteFiles: routeFiles.length - mountedRouteFiles.size,
+    routeFilesNotDirectlyMounted: routeFiles.length - mountedRouteFiles.size,
     routerMounts: mounts.length,
     endpointRegistrations: endpoints.length,
     uniqueMethodPathPairs: new Set(endpoints.map(item => item.method + " " + item.fullPath)).size,
@@ -207,7 +207,7 @@ const report = {
     "Endpoint records are source registrations, not proof the endpoint is reachable, authorized correctly or enabled in production.",
     "File-level service/controller/validator/middleware imports are not attributed to individual endpoints.",
     "Only literal router method paths are discovered. Computed paths, nested routers and unusual route factories may be incomplete.",
-    "Unmounted route files may be intentionally disabled or legacy; they require review rather than automatic deletion.",
+    "Route files not directly mounted in app.js may be nested, intentionally disabled or legacy; nested router mounts are not fully expanded by this first inventory, so review before treating them as unreachable or deleting them.",
     "Route-level direct Prisma access is reported separately by the model ownership analyzer.",
   ],
 };
@@ -217,7 +217,7 @@ if (format === "summary") {
   process.stdout.write([
     "Route files: " + report.counts.routeFiles,
     "Mounted route files: " + report.counts.mountedRouteFiles,
-    "Unmounted route files: " + report.counts.unmountedRouteFiles,
+    "Route files not directly mounted in app.js: " + report.counts.routeFilesNotDirectlyMounted,
     "Router mounts: " + report.counts.routerMounts,
     "Endpoint registrations: " + report.counts.endpointRegistrations,
     "Unique method/path pairs: " + report.counts.uniqueMethodPathPairs,
