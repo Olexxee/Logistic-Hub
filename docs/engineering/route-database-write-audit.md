@@ -140,8 +140,21 @@ The manual operational settlement slice has now been extracted from the route mo
 
 New tests cover replay behavior, payment-reference reuse, insufficient funds, conditional settlement claims, ledger debit/credit symmetry, event/audit writes, serialization retry and the explicit account row lock. These are unit-level tests. A concurrent PostgreSQL integration test is still required before declaring the shared-funds race closed.
 
-The original baseline inventory above remains as historical evidence. The Application Topology workflow on this branch has now independently regenerated the model-ownership report and confirms the manual-settlement route contributes zero direct route writes. The whole backend report moved from 14 route-write call sites / 23 occurrences across three route files to 8 call sites / 14 occurrences across two route files. The remaining auth and partner-quote route writes are still open. Artifact: workflow run `46653938928`, source SHA `6e1eb851b70ccacdd61bb997adaab40c19a4485b`.
+The original baseline inventory above remains as historical evidence. The Application Topology workflow on this branch has now independently regenerated the model-ownership report and confirms the manual-settlement route contributes zero direct route writes. The whole backend report moved from 14 route-write call sites / 23 occurrences across three route files to 8 call sites / 14 occurrences across two route files. The subsequent partner quote extraction has also removed all three partner-pricing route write call sites. The latest model-ownership report now records **5 route-write call sites / 11 occurrences**, all in `src/modules/auth/auth.routes.js`; partner pricing and manual settlement routes contribute zero direct writes. Artifact: workflow run `46655136660`, source SHA `e53513575188c451f314094803fd3332a1eb7198`.
 
-## 6. Verification status
+## 6. Partner quote extraction progress — 1 December 2026
+
+The admin partner quote issuance path has been moved behind a service boundary:
+
+- `partner-pricing.routes.js` now wires authentication, admin authorization, request validation and the controller; it no longer issues or supersedes quotes directly.
+- `partner-pricing.quote.service.js` owns draft-state, partner-rate/agreement eligibility, quote totals, route snapshots, version allocation and supersession orchestration.
+- `partner-pricing.quote.repository.js` owns Prisma reads/writes and transaction execution.
+- `partner-pricing.quote.controller.js` maps service outcomes to the existing HTTP contract.
+- `partner-pricing.quote.validators.js` owns request validation.
+- Existing public helper exports are preserved through re-exports.
+
+The Application Topology report independently confirms the partner-pricing route contributes zero direct writes. The remaining five route write call sites are all in authentication routes. Existing PostgreSQL quote lifecycle integration tests plus new service tests are required to pass before merge.
+
+## 7. Verification status
 
 This is a source inventory and risk assessment. It does not claim that these route writes are currently exploitable or that the existing transactions are incorrect. It establishes where persistence/business logic is owned and what must be preserved before changing it.
