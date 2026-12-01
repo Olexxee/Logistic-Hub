@@ -14,6 +14,8 @@ test("route security topology carries app mounts and router middleware into endp
   const report = JSON.parse(output);
   assert.equal(report.reportType, "LOGISTIC_HUB_ROUTE_SECURITY_TOPOLOGY");
   assert.ok(report.counts.routerMounts >= 40);
+  assert.ok(report.counts.nestedRouterMounts >= 5);
+  assert.equal(report.counts.routeFilesNotMounted, 1);
   assert.ok(report.counts.endpointRegistrations > 100);
 
   const login = report.endpoints.find(endpoint => endpoint.method === "POST" && endpoint.fullPath === "/api/v1/auth/login");
