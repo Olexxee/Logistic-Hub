@@ -138,6 +138,7 @@ jobs:
             test/runtime-topology-audit.test.js \
             test/prisma-topology-audit.test.js \
             test/model-ownership-topology.test.js \
+            test/model-ownership-hotspots.test.js \
             test/architecture-invariant-guard.test.js \
             test/layer-topology.test.js \
             test/workflow-topology.test.js \
