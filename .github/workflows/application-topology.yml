@@ -7,7 +7,6 @@ on:
       - "scripts/audit-*-topology.js"
       - "scripts/audit-application-topology.js"
       - "scripts/audit-model-ownership.js"
-      - "scripts/audit-model-ownership.js"
       - "test/*topology*.test.js"
       - "test/architecture-dependency-graph.test.js"
       - "prisma/schema.prisma"
@@ -49,6 +48,8 @@ jobs:
           node scripts/audit-layer-topology.js > topology-artifacts/layer-dependencies.json
           node scripts/audit-workflow-topology.js > topology-artifacts/workflow-state-machines.json
           node scripts/audit-http-topology.js > topology-artifacts/http-routes.json
+          node scripts/audit-integration-topology.js > topology-artifacts/external-integrations.json
+          node scripts/audit-event-topology.js > topology-artifacts/runtime-events.json
           npm run architecture:topology:summary
           npm run architecture:runtime:summary
           npm run architecture:data:summary
@@ -56,6 +57,8 @@ jobs:
           npm run architecture:layers:summary
           npm run architecture:workflows:summary
           npm run architecture:http:summary
+          npm run architecture:integrations:summary
+          npm run architecture:events:summary
       - name: Test graph algorithms and topology analyzers
         run: |
           node --test \
@@ -66,7 +69,9 @@ jobs:
             test/model-ownership-topology.test.js \
             test/layer-topology.test.js \
             test/workflow-topology.test.js \
-            test/http-topology.test.js
+            test/http-topology.test.js \
+            test/integration-topology.test.js \
+            test/event-topology.test.js
       - name: Upload topology reports
         uses: actions/upload-artifact@v4
         with:

@@ -1,7 +1,7 @@
 # Logistic Hub — Application-wide architecture topology
 
-**Status:** Initial static-topology foundation; business dependency inventory is not yet complete.  
-**Source baseline:** `main` at `8ad7426db5191e0fdda8774c6fae2ab9e8f80125` (1 December 2026).  
+**Status:** Static source, runtime, data, ownership, layer, workflow, HTTP, external-integration and initial durable-event inventories; full business-workflow reconciliation remains incomplete.  
+**Source baseline:** `main` at `81a2734248c7f81d93e08f122a095bb52a443744` (1 December 2026).  
 **Scope:** Backend application under `src/`.
 
 ## Objective
@@ -99,13 +99,21 @@ This is a relational dependency graph, not a model-ownership map. It does not in
 
 Run `npm run architecture:layers` to inspect import boundaries between repositories, routes, controllers, validators, middleware, services, workers and shared infrastructure. This complements the model-ownership report: the former analyzes code dependencies; the latter observes Prisma delegate access. Candidate boundary findings are diagnostic until reviewed against runtime behavior and approved layering rules. See [Layer dependency audit](layer-dependency-audit.md).
 
+## External integration topology
+
+Run `npm run architecture:integrations` to inventory provider configuration keys, source references, literal endpoint hosts, network call sites, inbound webhook routes and activation/security gates. The analyzer covers PostgreSQL, Google Maps, Resend, Paystack, Cloudinary, Firebase/Google Cloud Storage and partner-configured webhook destinations. It distinguishes inbound provider callbacks (such as Paystack) from partner webhook endpoint-management routes; partner webhook delivery is outbound. It reports environment variable names only; it never reads or emits secret values, connection strings or dynamic webhook URLs. This is a source inventory, not a live provider-account or production-configuration check. See [External integration topology](external-integration-topology.md).
+
+## Runtime event topology
+
+Run `npm run architecture:events` to trace the two currently evidenced durable event pipelines: transactional notification email through the outbox, and integration shipment events through webhook fan-out and delivery. It also checks embedded worker factory startup and shutdown calls in `src/server.js`. The initial inventory flags the driver-eligibility alert worker as defined but not started or stopped by the inspected entrypoint. This is a review finding, not permission to enable it. See [Runtime event topology](runtime-event-topology.md).
+
 ## Required next graph layers
 
 | Layer | Required evidence | Expected output |
 |---|---|---|
 | Persistence ownership | Repository query/write usage, service call graph and transaction boundaries | Model-to-owner and cross-owner access matrix (candidate scanner added; human adjudication pending) |
 | Workflow orchestration | Services, state machines, outbox events, job handlers and idempotency | Workflow DAGs and transition graphs |
-| External systems | Environment schema, provider clients, webhook routes and outbound calls | Integration/dependency graph |
+| Business workflow implementation reconciliation | Status enums, service transition guards, transactions, idempotency, events and tests for each lifecycle | Evidence matrix connecting documented transitions to implementation and tests (not yet implemented) |
 | Operational prerequisites | Explicit readiness checks, feature gates and activation services | Conditional prerequisite DAGs |
 
 ## Architecture invariants

@@ -13,6 +13,8 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Workflow and state-machine topology](engineering/workflow-state-machine-topology.md) — documented booking, ride, assignment, delivery-leg and activation graphs.
 - [Initial workflow topology findings](engineering/workflow-topology-findings-2026-12-01.md) — measured transition coverage, expected retry cycle and remaining workflow graphs.
 - [HTTP route topology](engineering/http-route-topology.md) — mounted Express routers, endpoint registrations and file-level handler dependencies.
+- [External integration topology](engineering/external-integration-topology.md) — provider configuration, endpoint hosts, network call sites, webhook routes and security gates.
+- [Runtime event topology](engineering/runtime-event-topology.md) — durable event producers, outbox/webhook consumers, retries, dead-letter paths and embedded worker lifecycle.
 - [Operational status](operational-status.md) — dated repository and deployment evidence with explicit verification boundaries.
 - [Technical foundation](technical-foundation.md) — runtime, architecture and implementation conventions.
 - [Foundation decisions](foundation-decisions.md) — durable product and engineering decisions.

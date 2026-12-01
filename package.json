@@ -83,7 +83,11 @@
     "architecture:workflows": "node scripts/audit-workflow-topology.js",
     "architecture:workflows:summary": "node scripts/audit-workflow-topology.js --format=summary",
     "architecture:http": "node scripts/audit-http-topology.js",
-    "architecture:http:summary": "node scripts/audit-http-topology.js --format=summary"
+    "architecture:http:summary": "node scripts/audit-http-topology.js --format=summary",
+    "architecture:integrations": "node scripts/audit-integration-topology.js",
+    "architecture:integrations:summary": "node scripts/audit-integration-topology.js --format=summary",
+    "architecture:events": "node scripts/audit-event-topology.js",
+    "architecture:events:summary": "node scripts/audit-event-topology.js --format=summary"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
