@@ -1,7 +1,7 @@
 # Logistic Hub — Application-wide architecture topology
 
 **Status:** Static source, runtime, data, ownership, layer, workflow, HTTP, external-integration and initial durable-event inventories; full business-workflow reconciliation remains incomplete.  
-**Source baseline:** `main` at `8ad7426db5191e0fdda8774c6fae2ab9e8f80125` (1 December 2026).  
+**Source baseline:** `main` at `81a2734248c7f81d93e08f122a095bb52a443744` (1 December 2026).  
 **Scope:** Backend application under `src/`.
 
 ## Objective
