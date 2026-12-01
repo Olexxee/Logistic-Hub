@@ -102,9 +102,9 @@ export function analyzeDeploymentTopology({ backend, operational = null, custome
     const rewrites = parseRewrites(config);
     const apiBase = apiBaseFromClient(frontend.input.apiClientSource ?? "");
     const apiProxySource = frontend.input.apiProxyFunctionSource ?? "";
-    const hasApiProxy = /process\\.env\\.LOGISTIC_HUB_API_ORIGIN/.test(apiProxySource)
-      && /fetch\\(upstreamUrl/.test(apiProxySource)
-      && /new URL\\(/.test(apiProxySource);
+    const hasApiProxy = /process\.env\.LOGISTIC_HUB_API_ORIGIN/.test(apiProxySource)
+      && /fetch\(upstreamUrl/.test(apiProxySource)
+      && /new URL\(/.test(apiProxySource);
     addNode({ id: repoId, type: "source-repository", repository: frontend.repository, commit: frontend.input.commit ?? null });
     addNode({
       id: deployId,
