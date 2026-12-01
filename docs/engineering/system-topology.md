@@ -87,14 +87,17 @@ The workflow policy graphs are now reconciled with Prisma status enums and exact
 
 The deployment analyzer maps the three source repositories, GitHub Actions workflows, Vercel configuration, the documented Render backend, Neon PostgreSQL and embedded backend workers. It emits a prerequisite-first graph and reports deployment configuration gaps without querying or changing live provider settings. The operational frontend API client defaults to relative `/api/v1`, while its committed Vercel config has no explicit API rewrite; verify the Vercel `VITE_API_BASE_URL` environment value or dashboard rewrite before treating this as a production defect. The backend has no committed `render.yaml`; the Render service remains an external configuration boundary. See [cross-system deployment topology](cross-system-deployment-topology.md).
 
+## Cross-system failure propagation graph
+
+The failure analyzer joins runtime composition, external provider inventory, durable worker/event pipelines and deployment dependencies. It models the Render process and Neon database as shared failure domains, separates Vercel frontend availability from backend API availability, scopes external provider failure to affected capabilities, and carries explicit retry/dead-letter evidence where available. It also flags worker factories without confirmed startup wiring. This is a static impact model, not an incident history or resilience guarantee. See [cross-system failure propagation topology](cross-system-failure-propagation-topology.md).
+
 ## Remaining system-level engineering phase
 
-1. Produce and review the real three-repository contract, authorization, lifecycle and deployment artifacts after configuring the repository-managed read-only frontend access secret.
+1. Produce and review the real three-repository contract, authorization, lifecycle, deployment and failure-propagation artifacts after configuring the repository-managed read-only frontend access secret.
 2. Extend frontend topology inventories to capture guard role/permission props and compare them against backend policy definitions.
 3. Replace lifecycle token co-occurrence with source-backed transition verification: service methods, compare-and-set writes, transaction boundaries, authorization, events, worker consumers and adversarial assertions.
 4. Add request/response schema compatibility checks where the source types and OpenAPI schemas can be compared reliably.
-5. Build the failure-propagation graph across the three repositories and runtime providers.
-6. Convert only reviewed invariants into CI enforcement with a versioned exception register.
-7. Audit and consolidate superseded README and phase documents after the graphs have stable ownership and current evidence.
+5. Convert only reviewed invariants into CI enforcement with a versioned exception register.
+6. Audit and consolidate superseded README and phase documents after the graphs have stable ownership and current evidence.
 
 The current state is a multi-repository topology system with automated source, runtime, data, route-security and API path/method reconciliation. It is not yet a complete runtime trace or a proof of end-to-end business-flow correctness.
