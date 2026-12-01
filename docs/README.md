@@ -40,6 +40,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Platform-admin account protection](ADM-01B-platform-admin-account-protection.md)
 - [Platform-admin / partner separation](ADM-10C-platform-admin-partner-separation.md)
 - [Partner membership actor/target separation](ADM-10B-partner-membership-actor-target-separation.md)
+- [Identity, onboarding and executor-eligibility topology](engineering/identity-eligibility-onboarding-topology.md) — driver KYC, partner membership/contracts, hub approval and integration-client prerequisites.
 - [Reasoned hub-admin mutations](ADM-10D-reasoned-hub-admin-mutations.md)
 - [Workspace authorization contract](workspace-authorization-contract-wsp-02.md)
 - [Admin audit coverage](admin-audit-coverage.md)
