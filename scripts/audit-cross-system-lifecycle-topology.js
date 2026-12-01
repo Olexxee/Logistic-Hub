@@ -56,6 +56,10 @@ try {
       "Unmodeled Prisma status/state enums: " + report.counts.unmodeledStatusEnums,
       "Model fields attached to unmodeled status/state enums: " + report.counts.unmodeledStatusEnumModelFields,
       "Source status writes attached to unmodeled enums: " + report.counts.unmodeledStatusEnumSourceWriteSites,
+      "Source-observed status transitions in unmodeled enums: " + report.counts.unmodeledStatusEnumObservedTransitions,
+      "Cyclic status components in unmodeled enums: " + report.counts.unmodeledStatusEnumCycleComponents,
+      "Initial status writes in unmodeled enums: " + report.counts.unmodeledStatusEnumInitialStateWrites,
+      "Unresolved/dynamic status writes in unmodeled enums: " + report.counts.unmodeledStatusEnumUnresolvedWrites,
       "Frontend/backend lifecycle links: " + report.counts.frontendBackendLifecycleLinks,
     ].join("\n") + "\n");
   } else if (format === "json") {
