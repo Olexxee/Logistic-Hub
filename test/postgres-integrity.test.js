@@ -1349,7 +1349,7 @@ test("PostgreSQL serializes duplicate pickup and delivery verification on the as
 
       const expectedAssignmentStatus = action === "PICKUP" ? "PICKUP_CONFIRMED" : "COMPLETED";
       const expectedBookingStatus = action === "PICKUP" ? "TRIP_IN_PROGRESS" : "COMPLETED";
-      const successful = outcomes.filter(result => result?.status === expectedAssignmentStatus);
+      const successful = outcomes.filter(result => result?.status === expectedAssignmentStatus && result?.conflict !== true);
       const conflicts = outcomes.filter(result => result?.conflict === true);
       assert.equal(successful.length, 1, `${action}: exactly one concurrent verification must complete`);
       assert.equal(conflicts.length, 1, `${action}: the competing verification must observe the completed transition`);
