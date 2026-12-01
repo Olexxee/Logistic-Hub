@@ -1,0 +1,328 @@
+import { readdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SRC = path.join(ROOT, "src");
+
+async function walk(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...await walk(absolute));
+    else if (entry.isFile() && entry.name.endsWith(".js")) files.push(absolute);
+  }
+  return files;
+}
+const relative = file => path.relative(ROOT, file).split(path.sep).join("/");
+
+function matchingParen(source, openIndex) {
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  let lineComment = false;
+  let blockComment = false;
+  for (let index = openIndex; index < source.length; index += 1) {
+    const character = source[index];
+    const next = source[index + 1];
+    if (lineComment) {
+      if (character === "\n") lineComment = false;
+      continue;
+    }
+    if (blockComment) {
+      if (character === "*" && next === "/") { blockComment = false; index += 1; }
+      continue;
+    }
+    if (quote) {
+      if (escaped) { escaped = false; continue; }
+      if (character === "\\") { escaped = true; continue; }
+      if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "/" && next === "/") { lineComment = true; index += 1; continue; }
+    if (character === "/" && next === "*") { blockComment = true; index += 1; continue; }
+    if (character === "'" || character === '"' || character === "\`") { quote = character; continue; }
+    if (character === "(") depth += 1;
+    if (character === ")") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+function splitTopLevel(source) {
+  const parts = [];
+  let start = 0;
+  let paren = 0, bracket = 0, brace = 0;
+  let quote = null, escaped = false, lineComment = false, blockComment = false;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index], next = source[index + 1];
+    if (lineComment) { if (character === "\n") lineComment = false; continue; }
+    if (blockComment) { if (character === "*" && next === "/") { blockComment = false; index += 1; } continue; }
+    if (quote) {
+      if (escaped) { escaped = false; continue; }
+      if (character === "\\") { escaped = true; continue; }
+      if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "/" && next === "/") { lineComment = true; index += 1; continue; }
+    if (character === "/" && next === "*") { blockComment = true; index += 1; continue; }
+    if (character === "'" || character === '"' || character === "\`") { quote = character; continue; }
+    if (character === "(") paren += 1;
+    else if (character === ")") paren -= 1;
+    else if (character === "[") bracket += 1;
+    else if (character === "]") bracket -= 1;
+    else if (character === "{") brace += 1;
+    else if (character === "}") brace -= 1;
+    else if (character === "," && paren === 0 && bracket === 0 && brace === 0) {
+      parts.push(source.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  const last = source.slice(start).trim();
+  if (last) parts.push(last);
+  return parts;
+}
+
+function extractCalls(source, pattern) {
+  const calls = [];
+  for (const match of source.matchAll(pattern)) {
+    const open = source.indexOf("(", match.index);
+    const close = matchingParen(source, open);
+    if (close < 0) continue;
+    calls.push({
+      index: match.index,
+      end: close + 1,
+      callee: match[0].replace(/\s*\($/, "").trim(),
+      args: splitTopLevel(source.slice(open + 1, close)),
+      rawArgs: source.slice(open + 1, close),
+    });
+  }
+  return calls;
+}
+
+function literalString(value) {
+  const text = value?.trim() ?? "";
+  const match = text.match(/^(['"])([\s\S]*)\1$/);
+  return match ? match[2] : null;
+}
+
+function importMap(source, importer) {
+  const map = new Map();
+  const pattern = /import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g;
+  for (const match of source.matchAll(pattern)) {
+    if (!match[2].startsWith(".")) continue;
+    const base = path.resolve(path.dirname(importer), match[2]);
+    const candidates = [base, base + ".js", path.join(base, "index.js")];
+    const resolved = candidates.find(candidate => existsSync(candidate) && path.extname(candidate) === ".js");
+    if (!resolved) continue;
+    for (const item of match[1].split(",")) {
+      const [imported, local] = item.trim().split(/\s+as\s+/);
+      map.set((local ?? imported).trim(), relative(resolved));
+    }
+  }
+  return map;
+}
+
+function combinePath(prefix, routePath) {
+  const combined = (prefix.replace(/\/+$/, "") + "/" + routePath.replace(/^\/+/, "")).replace(/\/+/g, "/");
+  return combined.startsWith("/") ? combined : "/" + combined;
+}
+
+const files = (await walk(SRC)).sort((a, b) => a.localeCompare(b));
+const sourceByPath = new Map();
+for (const file of files) sourceByPath.set(relative(file), await readFile(file, "utf8"));
+
+const appPath = "src/app.js";
+const appSource = sourceByPath.get(appPath);
+if (!appSource) throw new Error("Express application entrypoint not found.");
+
+const appImports = importMap(appSource, path.join(ROOT, appPath));
+const appMounts = [];
+for (const call of extractCalls(appSource, /\bapp\.use\s*\(/g)) {
+  const basePath = literalString(call.args[0]);
+  if (!basePath) continue;
+  const routerArg = call.args.find(arg => {
+    const identifier = arg.trim();
+    return appImports.has(identifier) && /Router$/.test(identifier);
+  });
+  if (!routerArg) continue;
+  const router = routerArg.trim();
+  appMounts.push({
+    router,
+    sourceFile: appImports.get(router),
+    basePath,
+    guards: call.args.filter(arg => arg !== call.args[0] && arg.trim() !== router),
+    order: appMounts.length + 1,
+  });
+}
+
+function classifySignals(expressions, routePath, routeSource) {
+  const text = expressions.join("\n");
+  const webhookSignature = /webhook/i.test(routePath) && /verifySignature|timingSafeEqual|createHmac|signature/i.test(routeSource);
+  return {
+    authentication: /\b(requireAuth|authMiddleware|requireIntegrationAuth|authenticate|requireRole|roleMiddleware|requireAdmin|requireIntegrationScope|adminAccess|supportAccess|requirePartner)\b/i.test(text) || webhookSignature,
+    authorization: /\b(requireRole|roleMiddleware|requireAdmin|requireIntegrationScope|adminAccess|supportAccess|requirePartner)\b/i.test(text),
+    csrfOrTrustedBrowser: /\b(csrf|requireTrustedBrowserRequest|trustedBrowser)\b/i.test(text),
+    requestValidation: /\b(validate|safeParse|parse)\s*\(/i.test(text),
+    rateLimiting: /\b(rate.?limit|createPersistentRateLimit|authRateLimit|refreshRateLimit)\b/i.test(text),
+    idempotency: /idempotency/i.test(text),
+    webhookSignature,
+    asyncErrorWrapper: /\b(asyncWrapper|asyncHandler|asyncWrap)\b/i.test(text),
+  };
+}
+
+const routeFiles = files.filter(file => /\.routes?\.js$/.test(file));
+const endpoints = [];
+const routeFileReports = [];
+const routeFilesNotDirectlyMounted = [];
+const unsupportedChainedRouteFiles = [];
+
+for (const file of routeFiles) {
+  const filePath = relative(file);
+  const source = sourceByPath.get(filePath);
+  const imports = importMap(source, file);
+  const fileMounts = appMounts.filter(mount => mount.sourceFile === filePath);
+  const calls = extractCalls(source, /\brouter\.(use|get|post|put|patch|delete|options|head|all)\s*\(/g)
+    .sort((a, b) => a.index - b.index);
+  const inherited = [];
+  const endpointsInFile = [];
+
+  for (const call of calls) {
+    if (call.callee.endsWith(".use")) {
+      const pathPrefix = literalString(call.args[0]);
+      const expressions = pathPrefix === null ? call.args : call.args.slice(1);
+      inherited.push({ pathPrefix, expressions, line: source.slice(0, call.index).split("\n").length });
+      continue;
+    }
+    const routePath = literalString(call.args[0]);
+    if (routePath === null) continue;
+    const method = call.callee.split(".").at(-1).toUpperCase();
+    const routeExpressions = call.args.slice(1);
+    const priorRouterMiddleware = inherited
+      .filter(item => item.pathPrefix === null || routePath === item.pathPrefix || routePath.startsWith(item.pathPrefix.replace(/\/+$/, "") + "/"))
+      .flatMap(item => item.expressions);
+    const routeLine = source.slice(0, call.index).split("\n").length;
+
+    for (const mount of fileMounts) {
+      const expressions = [...mount.guards, ...priorRouterMiddleware, ...routeExpressions];
+      const signals = classifySignals(expressions, routePath, source);
+      const fullPath = combinePath(mount.basePath, routePath);
+      const mutation = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+      const publicRoute = /\/auth\/(register|login|password\/forgot|password\/reset|verify-email(?:\/resend)?|refresh)$/.test(fullPath)
+        || /\/webhook\/paystack$/.test(fullPath)
+        || /\/health(?:\/|$)/.test(fullPath)
+        || fullPath === "/";
+      const findings = [];
+      if (mutation && !signals.authentication && !publicRoute) findings.push("REVIEW_AUTHENTICATION_SIGNAL");
+      if (mutation && !signals.requestValidation) findings.push("REVIEW_VALIDATION_SIGNAL");
+      if (mutation && /payment|refund|booking|shipment|dispatch|assign|settlement|reconcile|return|cancel|approve/i.test(fullPath) && !signals.idempotency) {
+        findings.push("REVIEW_IDEMPOTENCY_REQUIREMENT");
+      }
+      const endpoint = {
+        method,
+        localPath: routePath,
+        fullPath,
+        module: filePath.split("/")[2] ?? "unknown",
+        sourceFile: filePath,
+        line: routeLine,
+        mountOrder: mount.order,
+        mountGuards: mount.guards,
+        routerMiddleware: priorRouterMiddleware,
+        routeMiddlewareAndHandlers: routeExpressions,
+        middlewareNames: [...new Set(expressions.flatMap(expression => [...expression.matchAll(/\b([A-Za-z_$][\w$]*)\s*(?=\(|,|$)/g)].map(match => match[1])))],
+        signals,
+        mutation,
+        publicRouteHeuristic: publicRoute,
+        reviewCandidates: findings,
+        importedControllers: [...imports.entries()].filter(([name, target]) => /controller/i.test(name) || /\.controller\.js$/.test(target)).map(([, target]) => target),
+        importedServices: [...imports.values()].filter(target => /\.service\.js$/.test(target)),
+      };
+      endpoints.push(endpoint);
+      endpointsInFile.push(endpoint);
+    }
+  }
+
+  const chainedCount = [...source.matchAll(/\brouter\.route\s*\(/g)].length;
+  if (chainedCount) unsupportedChainedRouteFiles.push({ file: filePath, registrations: chainedCount });
+  if (!fileMounts.length) routeFilesNotDirectlyMounted.push(filePath);
+  routeFileReports.push({
+    file: filePath,
+    module: filePath.split("/")[2] ?? "unknown",
+    mounted: fileMounts.length > 0,
+    mounts: fileMounts,
+    endpointCount: endpointsInFile.length,
+    inheritedMiddlewareRegistrations: inherited.length,
+    controllerImports: [...imports.values()].filter(target => /\.controller\.js$/.test(target)),
+    serviceImports: [...imports.values()].filter(target => /\.service\.js$/.test(target)),
+    unresolvedChainedRouteRegistrations: chainedCount,
+  });
+}
+
+const reviewCandidates = endpoints.flatMap(endpoint => endpoint.reviewCandidates.map(code => ({
+  code,
+  method: endpoint.method,
+  path: endpoint.fullPath,
+  sourceFile: endpoint.sourceFile,
+  line: endpoint.line,
+})));
+const report = {
+  reportType: "LOGISTIC_HUB_ROUTE_SECURITY_TOPOLOGY",
+  schemaVersion: 1,
+  source: "Static Express app mounts, router.use middleware, literal route registrations and route-file imports.",
+  counts: {
+    mountedRouterFiles: new Set(appMounts.map(item => item.sourceFile)).size,
+    routerMounts: appMounts.length,
+    routeFiles: routeFiles.length,
+    mountedRouteFiles: routeFileReports.filter(item => item.mounted).length,
+    endpointRegistrations: endpoints.length,
+    mutationEndpoints: endpoints.filter(item => item.mutation).length,
+    endpointsWithAuthenticationSignal: endpoints.filter(item => item.signals.authentication).length,
+    endpointsWithAuthorizationSignal: endpoints.filter(item => item.signals.authorization).length,
+    endpointsWithValidationSignal: endpoints.filter(item => item.signals.requestValidation).length,
+    endpointsWithRateLimitSignal: endpoints.filter(item => item.signals.rateLimiting).length,
+    endpointsWithIdempotencySignal: endpoints.filter(item => item.signals.idempotency).length,
+    endpointsWithCsrfSignal: endpoints.filter(item => item.signals.csrfOrTrustedBrowser).length,
+    reviewCandidates: reviewCandidates.length,
+    routeFilesNotDirectlyMounted: routeFilesNotDirectlyMounted.length,
+    unsupportedChainedRouteFiles: unsupportedChainedRouteFiles.length,
+  },
+  mounts: appMounts,
+  endpoints: endpoints.sort((a, b) => a.fullPath.localeCompare(b.fullPath) || a.method.localeCompare(b.method)),
+  routeFiles: routeFileReports.sort((a, b) => a.file.localeCompare(b.file)),
+  reviewCandidates,
+  routeFilesNotDirectlyMounted,
+  unsupportedChainedRouteFiles,
+  interpretation: [
+    "Security signals are static evidence, not proof of correct authorization, resource ownership, validation coverage or vulnerability.",
+    "Public-route classification is heuristic and exists only to avoid flagging known authentication/webhook/health entrypoints as missing authentication.",
+    "Inline handlers are scanned for validation calls, but dynamic middleware factories and computed route paths may be incomplete.",
+    "File-level controller/service imports are not attributed to a specific handler invocation.",
+    "Review candidates require human inspection; do not automatically add authentication, idempotency or validators based solely on this report.",
+    "Chained router.route(...).get/post registrations are counted as unsupported and must be inspected separately.",
+  ],
+};
+
+const format = process.argv.find(arg => arg.startsWith("--format="))?.split("=")[1] ?? "json";
+if (format === "summary") {
+  process.stdout.write([
+    "Router mounts: " + report.counts.routerMounts,
+    "Route files: " + report.counts.routeFiles,
+    "Mounted route files: " + report.counts.mountedRouteFiles,
+    "Endpoint registrations: " + report.counts.endpointRegistrations,
+    "Mutation endpoints: " + report.counts.mutationEndpoints,
+    "Authentication signal: " + report.counts.endpointsWithAuthenticationSignal,
+    "Authorization signal: " + report.counts.endpointsWithAuthorizationSignal,
+    "Validation signal: " + report.counts.endpointsWithValidationSignal,
+    "Rate-limit signal: " + report.counts.endpointsWithRateLimitSignal,
+    "Idempotency signal: " + report.counts.endpointsWithIdempotencySignal,
+    "Review candidates: " + report.counts.reviewCandidates,
+    "Route files not directly mounted: " + report.counts.routeFilesNotDirectlyMounted,
+    "Unsupported chained route files: " + report.counts.unsupportedChainedRouteFiles,
+  ].join("\n") + "\n");
+} else {
+  process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+}
