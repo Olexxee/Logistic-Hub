@@ -24,12 +24,12 @@ export function parsePrismaEnums(schema) {
 
 export function parsePrismaEnumFieldUsage(schema, enums = parsePrismaEnums(schema)) {
   const fields = [];
-  const modelPattern = /^\\s*model\\s+([A-Za-z0-9_]+)\\s*\\{([\\s\\S]*?)^\\s*\\}/gm;
+  const modelPattern = /^\s*model\s+([A-Za-z0-9_]+)\s*\{([\s\S]*?)^\s*\}/gm;
   for (const match of schema.matchAll(modelPattern)) {
     const model = match[1];
-    for (const rawLine of match[2].split("\\n")) {
+    for (const rawLine of match[2].split("\n")) {
       const line = rawLine.replace(/\/\/.*$/, "").trim();
-      const field = /^([A-Za-z_][A-Za-z0-9_]*)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\?|\\[\\])?(?:\\s|$)/.exec(line);
+      const field = /^([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)(?:\?|\[\])?(?:\s|$)/.exec(line);
       if (!field || !enums.has(field[2])) continue;
       fields.push({
         model,
