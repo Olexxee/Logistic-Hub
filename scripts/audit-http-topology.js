@@ -139,7 +139,10 @@ for (const filePath of routeFiles) {
           sourceFile: filePath,
           module,
           line,
-          mountOrder: mount.order,
+          mountOrder: mount.rootMountOrder,
+          mountDepth: mount.depth,
+          mountChain: mount.chain,
+          mountGuards: mount.guards,
         });
       }
     }
