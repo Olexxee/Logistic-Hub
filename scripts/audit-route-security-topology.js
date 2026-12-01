@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectExpressRouteMounts } from "./lib/express-route-mounts.js";
+import { collectExpressRouteMounts, expressRouterMethodPattern } from "./lib/express-route-mounts.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.join(ROOT, "src");
@@ -210,7 +210,7 @@ for (const file of routeFiles) {
   const imports = importMap(source, file);
   const aliases = localMiddlewareAliases(source);
   const fileMounts = appMounts.filter(mount => mount.sourceFile === filePath);
-  const calls = extractCalls(source, /\brouter\.(use|get|post|put|patch|delete|options|head|all)\s*\(/g)
+  const calls = extractCalls(source, expressRouterMethodPattern(source, "use|get|post|put|patch|delete|options|head|all"))
     .sort((a, b) => a.index - b.index);
   const inherited = [];
   const endpointsInFile = [];
