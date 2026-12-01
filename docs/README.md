@@ -47,6 +47,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 ### Geography and serviceability
 
 - [Geography and route-pricing readiness](geo-readiness-and-route-pricing-audit.md)
+- [Geography and serviceability topology](engineering/geography-serviceability-topology.md) — canonical administrative boundaries, service zones, route availability, hubs and activation prerequisites.
 - [Service-zone boundary contract](geo-02-boundary-contract.md)
 - [Coordinate-to-zone resolution](geo-03-coordinate-service-zone-resolution.md)
 - [Service-zone readiness](geo-04-service-zone-readiness-audit.md)
