@@ -14,6 +14,10 @@ test("Prisma ownership inventory reports repository candidates and non-repositor
   assert.ok(report.counts.sourceFilesScanned > 100);
   assert.ok(report.counts.modelDelegateUsages > 0);
   assert.ok(report.ownershipCandidates.some(item => item.candidateRepositoryModules.length > 0));
+  const driverProfile = report.ownershipCandidates.find(item => item.model === "DriverProfile");
+  assert.ok(driverProfile.writeAccessingModules.length > 0);
+  assert.ok(Array.isArray(driverProfile.nonRepositoryWriteModules));
+  assert.ok(report.counts.directWritesOutsideRepository >= 0);
   assert.ok(Array.isArray(report.rawSqlFiles));
   assert.ok(Array.isArray(report.transactionFiles));
 });
