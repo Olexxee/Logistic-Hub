@@ -104,6 +104,8 @@ jobs:
           npm run architecture:ownership:summary
           npm run architecture:layers:summary
           npm run architecture:workflows:summary
+          node scripts/audit-cross-system-lifecycle-topology.js > topology-artifacts/cross-system-lifecycle.json
+          npm run architecture:lifecycle:summary
           npm run architecture:http:summary
           npm run architecture:integrations:summary
           npm run architecture:events:summary
@@ -117,6 +119,8 @@ jobs:
           npm run architecture:contracts:summary
           node scripts/audit-cross-system-authorization-topology.js > topology-artifacts/cross-system-authorization.json
           npm run architecture:authorization:summary
+          node scripts/audit-cross-system-lifecycle-topology.js --authorization=topology-artifacts/cross-system-authorization.json > topology-artifacts/cross-system-lifecycle.json
+          npm run architecture:lifecycle:summary
       - name: Test graph algorithms and topology analyzers
         run: |
           node --test \
@@ -132,7 +136,8 @@ jobs:
             test/event-topology.test.js \
             test/route-security-topology.test.js \
             test/cross-repository-contract-topology.test.js \
-            test/cross-system-authorization-topology.test.js
+            test/cross-system-authorization-topology.test.js \
+            test/cross-system-lifecycle-topology.test.js
       - name: Upload topology reports
         uses: actions/upload-artifact@v4
         with:
