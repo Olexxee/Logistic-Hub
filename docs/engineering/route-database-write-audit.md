@@ -140,7 +140,7 @@ The manual operational settlement slice has now been extracted from the route mo
 
 New tests cover replay behavior, payment-reference reuse, insufficient funds, conditional settlement claims, ledger debit/credit symmetry, event/audit writes, serialization retry and the explicit account row lock. These are unit-level tests. A concurrent PostgreSQL integration test is still required before declaring the shared-funds race closed.
 
-The original baseline inventory above remains as historical evidence. After this slice merges, rerun `architecture:model-ownership` and confirm the manual-settlement route contributes zero direct writes. The remaining auth and partner-quote route writes are still open.
+The original baseline inventory above remains as historical evidence. The Application Topology workflow on this branch has now independently regenerated the model-ownership report and confirms the manual-settlement route contributes zero direct route writes. The whole backend report moved from 14 route-write call sites / 23 occurrences across three route files to 8 call sites / 14 occurrences across two route files. The remaining auth and partner-quote route writes are still open. Artifact: workflow run `46653938928`, source SHA `6e1eb851b70ccacdd61bb997adaab40c19a4485b`.
 
 ## 6. Verification status
 
