@@ -95,6 +95,10 @@ The data inventory parses Prisma models and relation fields that declare both lo
 
 This is a relational dependency graph, not a model-ownership map. It does not infer which module is allowed to mutate a model, which transaction boundary governs a write, or whether cascade behavior is safe. Those require repository/service call-site inspection and explicit ownership decisions. The current schema includes one self-relation on HubCustodyPackageEvent (the opening/closing custody-event chain); its strongly connected component is a legitimate relational self-reference, not evidence of a schema defect.
 
+## Layer dependency topology
+
+Run `npm run architecture:layers` to inspect import boundaries between repositories, routes, controllers, validators, middleware, services, workers and shared infrastructure. This complements the model-ownership report: the former analyzes code dependencies; the latter observes Prisma delegate access. Candidate boundary findings are diagnostic until reviewed against runtime behavior and approved layering rules. See [Layer dependency audit](layer-dependency-audit.md).
+
 ## Required next graph layers
 
 | Layer | Required evidence | Expected output |
