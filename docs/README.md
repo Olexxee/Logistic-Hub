@@ -133,5 +133,5 @@ Across the three Logistic Hub repositories, the README inventory contains six fi
 
 ## Engineering audits
 - [Booking-to-delivery lifecycle source audit](engineering/booking-delivery-lifecycle-source-audit.md) — source-backed transitions, transaction boundaries, event evidence and unresolved lifecycle risks.
-- [Route-layer database write audit](engineering/route-database-write-audit.md) — original 14-call-site inventory, risk classification and refactor sequencing; CI now enforces zero route/controller writes.
+- [Route-layer database write audit](engineering/route-database-write-audit.md) — original 14-usage-group inventory, risk classification and refactor sequencing; CI now enforces zero route/controller writes.
 - [ParcelBooking aggregate ownership audit](engineering/parcel-booking-aggregate-ownership-audit.md) — 10 non-repository write call sites across eight modules, transaction/event classification and recommended persistence boundary.
