@@ -19,13 +19,13 @@ The analyzer maps Prisma model names to their generated delegate names, scans Ja
 - Raw SQL files: source files using Prisma raw-query or raw-execution APIs.
 - Transaction files: source files invoking Prisma $transaction.
 
-The CI artifact contains one ownership-candidate record per Prisma model, including repository candidate modules, all accessing modules, per-file methods and operation types.
+The CI artifact contains one ownership-candidate record per Prisma model, including repository candidate modules, all accessing modules, read modules, write modules, repository read/write modules, non-repository read/write modules, per-file methods and operation types. The summary separately counts direct reads and writes outside repository files, plus models written by multiple repository or non-repository modules.
 
 ## Interpretation rules
 
 A repository module that references a model is only an ownership candidate. It is not proof of exclusive domain ownership or permission to mutate the aggregate.
 
-A model accessed from multiple repository modules requires explicit review. Some shared reference or identity models may legitimately be read by multiple modules, while write ownership should normally be narrower and explicit.
+A model accessed from multiple repository modules requires explicit review. Some shared reference or identity models may legitimately be read by multiple modules, while write ownership should normally be narrower and explicit. A model written by multiple modules outside repositories deserves particular scrutiny because it may obscure aggregate ownership and transaction coordination.
 
 Delegate access outside a repository file is a review signal, not an automatic defect. Inspect existing transaction conventions, shared persistence helpers and service boundaries before refactoring. The analyzer deliberately does not enforce a new layering rule by itself.
 
