@@ -95,7 +95,10 @@
     "test:cross-repository-contract-topology": "node --test test/cross-repository-contract-topology.test.js",
     "architecture:authorization": "node scripts/audit-cross-system-authorization-topology.js",
     "architecture:authorization:summary": "node scripts/audit-cross-system-authorization-topology.js --format=summary",
-    "test:cross-system-authorization-topology": "node --test test/cross-system-authorization-topology.test.js"
+    "test:cross-system-authorization-topology": "node --test test/cross-system-authorization-topology.test.js",
+    "architecture:lifecycle": "node scripts/audit-cross-system-lifecycle-topology.js",
+    "architecture:lifecycle:summary": "node scripts/audit-cross-system-lifecycle-topology.js --format=summary",
+    "test:cross-system-lifecycle-topology": "node --test test/cross-system-lifecycle-topology.test.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
