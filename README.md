@@ -111,6 +111,7 @@ Do not equate executor selection with automated dispatch. Readiness, executor se
 ## Geography evidence and service-region readiness
 
 - [Nigeria source-lineage and geometry evidence review](docs/geography/nigeria-source-lineage-evidence-review-2026-11-30.md) — diagnostic comparison, provenance limitations and human-review priorities; no identity approvals.
+- [Osun crosswalk evidence review — 30 November 2026](docs/geography/nigeria-osun-crosswalk-evidence-review-2026-11-30.md) — 31-candidate evidence triage, official Osun LGA inventory, spatial divergence findings and explicit no-approval disposition.
 - [Nigeria National Geospatial Repository evidence request](docs/geography/nigeria-national-geospatial-repository-evidence-request.md) — draft source-owner request and receipt/validation checklist; not yet sent.
 - [Nigeria boundary human-review package](https://github.com/Olexxee/Logistic-Hub/pull/367) — source geometry and review registers; diagnostic only.
 
