@@ -193,7 +193,7 @@ export function collectExpressRouteMounts({ root, appPath = "src/app.js", source
         continue;
       }
       const inherited = inheritedMiddleware
-        .filter(item => item.pathPrefix === null || item.pathPrefix === "" || item.pathPrefix === "/" || childPath === item.pathPrefix || childPath.startsWith(item.pathPrefix.replace(/\\/+$/, "") + "/"))
+        .filter(item => item.pathPrefix === null || item.pathPrefix === "" || item.pathPrefix === "/" || childPath === item.pathPrefix || childPath.startsWith(item.pathPrefix.replace(/\/+$/, "") + "/"))
         .flatMap(item => item.expressions);
       const middleware = [...inherited, ...candidates.filter(value => value.trim() !== selected.expression.trim())];
       const nested = {
