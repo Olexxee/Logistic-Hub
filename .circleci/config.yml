@@ -88,9 +88,9 @@ jobs:
           name: Generate application topology reports
           command: |
             mkdir -p /tmp/application-topology
-            npm run architecture:topology > /tmp/application-topology/source-dependencies.json
-            npm run architecture:runtime > /tmp/application-topology/runtime-composition.json
-            npm run architecture:data > /tmp/application-topology/prisma-relations.json
+            node scripts/audit-application-topology.js > /tmp/application-topology/source-dependencies.json
+            node scripts/audit-runtime-topology.js > /tmp/application-topology/runtime-composition.json
+            node scripts/audit-data-topology.js > /tmp/application-topology/prisma-relations.json
       - store_artifacts:
           path: /tmp/application-topology
           destination: application-topology
