@@ -93,6 +93,7 @@ jobs:
             node scripts/audit-data-topology.js > /tmp/application-topology/prisma-relations.json
             node scripts/audit-model-ownership.js > /tmp/application-topology/model-ownership.json
             node scripts/audit-layer-topology.js > /tmp/application-topology/layer-dependencies.json
+            node scripts/audit-workflow-topology.js > /tmp/application-topology/workflow-state-machines.json
       - store_artifacts:
           path: /tmp/application-topology
           destination: application-topology
