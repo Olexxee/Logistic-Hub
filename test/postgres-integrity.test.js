@@ -1387,3 +1387,103 @@ test("PostgreSQL serializes duplicate pickup and delivery verification on the as
     }
   }
 });
+
+
+test("PostgreSQL keeps a cancelled parcel cancelled when payment succeeds late and opens refund review", { skip: !enabled }, async () => {
+  const tag = suffix();
+  const reference = `LATE-CANCEL-PAY-${tag}`;
+  let country;
+  let state;
+  let zone;
+  let sender;
+  let booking;
+  let attempt;
+
+  try {
+    country = await prisma.country.create({ data: { code: `T${tag}`, name: `Late Payment Country ${tag}` } });
+    state = await prisma.state.create({ data: { countryId: country.id, code: `S${tag}`, name: `Late Payment State ${tag}` } });
+    zone = await prisma.serviceZone.create({ data: { stateId: state.id, code: `Z${tag}`, name: `Late Payment Zone ${tag}` } });
+    sender = await prisma.user.create({ data: { fullName: `Late Payment Sender ${tag}`, status: "ACTIVE" } });
+    booking = await prisma.parcelBooking.create({
+      data: {
+        publicReference: `LATE-CANCEL-BOOKING-${tag}`,
+        senderId: sender.id,
+        pickupServiceZoneId: zone.id,
+        destinationServiceZoneId: zone.id,
+        status: "CANCELLED",
+        paymentStatus: "INITIALIZED",
+        pickupAddress: "Late payment pickup",
+        pickupLatitude: 6.5244,
+        pickupLongitude: 3.3792,
+        destinationAddress: "Late payment destination",
+        destinationLatitude: 6.6018,
+        destinationLongitude: 3.3515,
+        recipientName: "Late Payment Recipient",
+        recipientPhone: "+2348000000000",
+        parcelCategory: "DOCUMENT",
+        parcelSize: "SMALL",
+        connectionFeeMinor: 300n,
+        pricingSnapshot: { source: "late-payment-cancellation-integrity-test" },
+      },
+    });
+    attempt = await prisma.paymentAttempt.create({
+      data: {
+        parcelBookingId: booking.id,
+        provider: "PAYSTACK",
+        providerReference: reference,
+        idempotencyKey: `LATE-CANCEL-KEY-${tag}`,
+        status: "INITIALIZED",
+        amountMinor: 4300n,
+        currency: "NGN",
+      },
+    });
+
+    const repository = createPaymentsRepository(prisma);
+    const result = await repository.settle({
+      reference,
+      amountMinor: 4300n,
+      currency: "NGN",
+      providerPayload: { event: "charge.success", reference },
+      providerEventId: `late-cancel-event-${tag}`,
+      eventType: "charge.success",
+      payloadHash: `late-cancel-hash-${tag}`,
+    });
+
+    assert.equal(result.status, "settled_after_cancellation");
+    assert.equal(result.bookingId, booking.id);
+    assert.ok(result.refundRequestReference);
+    assert.ok(result.supportTicketReference);
+
+    const [persistedBooking, persistedAttempt, refund, ticket, events, activeAssignments] = await Promise.all([
+      prisma.parcelBooking.findUnique({ where: { id: booking.id } }),
+      prisma.paymentAttempt.findUnique({ where: { id: attempt.id } }),
+      prisma.refundRequest.findUnique({ where: { idempotencyKey: `late-payment-cancellation-${attempt.id}` } }),
+      prisma.supportTicket.findUnique({ where: { publicReference: result.supportTicketReference } }),
+      prisma.bookingEvent.findMany({ where: { parcelBookingId: booking.id } }),
+      prisma.driverAssignment.count({ where: { parcelBookingId: booking.id, status: { in: ["AWAITING_PAYMENT", "ACCEPTED", "ARRIVED_AT_PICKUP", "PICKUP_CONFIRMED", "IN_PROGRESS", "ARRIVED_AT_DESTINATION"] } } }),
+    ]);
+
+    assert.equal(persistedBooking.status, "CANCELLED");
+    assert.equal(persistedBooking.paymentStatus, "SUCCEEDED");
+    assert.equal(persistedAttempt.status, "SUCCEEDED");
+    assert.equal(refund.status, "PENDING_REVIEW");
+    assert.equal(refund.amountMinor, 4300n);
+    assert.equal(refund.requestedByUserId, sender.id);
+    assert.equal(ticket.status, "OPEN");
+    assert.equal(ticket.priority, "HIGH");
+    assert.equal(events.filter(event => event.eventType === "PAYMENT_CAPTURED_AFTER_CANCELLATION").length, 1);
+    assert.equal(activeAssignments, 0);
+  } finally {
+    if (booking) {
+      await prisma.supportTicket.deleteMany({ where: { bookingId: booking.id } });
+      await prisma.refundRequest.deleteMany({ where: { parcelBookingId: booking.id } });
+      await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: booking.id } });
+      await prisma.paymentAttempt.deleteMany({ where: { parcelBookingId: booking.id } });
+      await prisma.parcelBooking.deleteMany({ where: { id: booking.id } });
+    }
+    if (sender) await prisma.user.deleteMany({ where: { id: sender.id } });
+    if (zone) await prisma.serviceZone.deleteMany({ where: { id: zone.id } });
+    if (state) await prisma.state.deleteMany({ where: { id: state.id } });
+    if (country) await prisma.country.deleteMany({ where: { id: country.id } });
+  }
+});

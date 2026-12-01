@@ -20,6 +20,70 @@ async function flagReversedPaymentWebhook(tx, eventKey, { attempt, reference, ev
  });
  return { replay: false, status: "reconciliation_required", reference, reason: "PAYMENT_ALREADY_REVERSED" };
 }
+
+async function createLateCancellationRefundReview(tx, { attempt, booking, bookingType, reference }) {
+ const userId = booking.senderId ?? booking.passengerId;
+ if (!userId) throw Object.assign(new Error("A cancelled booking with a captured payment has no customer owner for refund review."), { statusCode: 409, code: "LATE_PAYMENT_REFUND_OWNER_MISSING" });
+ const suffix = attempt.id.slice(-12).toUpperCase();
+ const refundPublicReference = "RF-LATE-PAYMENT-" + suffix;
+ const refundIdempotencyKey = "late-payment-cancellation-" + attempt.id;
+ const supportTicketReference = "SUP-LATE-PAYMENT-" + suffix;
+ let refund = await tx.refundRequest.findUnique({ where: { idempotencyKey: refundIdempotencyKey } });
+ if (!refund) {
+  refund = await tx.refundRequest.create({
+   data: {
+    publicReference: refundPublicReference,
+    paymentAttemptId: attempt.id,
+    ...(bookingType === "PARCEL" ? { parcelBookingId: booking.id } : { rideBookingId: booking.id }),
+    amountMinor: attempt.amountMinor,
+    currency: attempt.currency,
+    reason: "Payment was confirmed after the booking had already been cancelled.",
+    status: "PENDING_REVIEW",
+    requestedByUserId: userId,
+    idempotencyKey: refundIdempotencyKey,
+    providerResponse: { source: "LATE_PAYMENT_AFTER_CANCELLATION", providerReference: reference },
+   },
+  });
+ }
+ let ticket = await tx.supportTicket.findUnique({ where: { publicReference: supportTicketReference } });
+ if (!ticket) {
+  ticket = await tx.supportTicket.create({
+   data: {
+    publicReference: supportTicketReference,
+    customerId: userId,
+    bookingType,
+    bookingId: booking.id,
+    ...(bookingType === "PARCEL" ? { parcelBookingId: booking.id } : { rideBookingId: booking.id }),
+    category: "REFUND",
+    subject: "Payment captured after cancellation: " + booking.publicReference,
+    description: "Paystack confirmed payment after this booking had already been cancelled. The booking remains cancelled. Refund request " + refund.publicReference + " was created for staff review; no provider refund has been issued automatically.",
+    status: "OPEN",
+    priority: "HIGH",
+   },
+  });
+ }
+ await tx.operationalAuditEvent.create({
+  data: {
+   actorUserId: null,
+   entityType: "PAYMENT_ATTEMPT",
+   entityId: attempt.id,
+   action: "PAYMENT_CAPTURED_AFTER_CANCELLATION_REFUND_REVIEW_CREATED",
+   before: { bookingStatus: "CANCELLED", paymentStatus: booking.paymentStatus, paymentAttemptStatus: attempt.status },
+   after: { bookingStatus: "CANCELLED", paymentStatus: "SUCCEEDED", paymentAttemptStatus: "SUCCEEDED", refundRequestId: refund.id, supportTicketId: ticket.id },
+   metadata: { bookingType, bookingId: booking.id, reference, refundRequestReference: refund.publicReference, supportTicketReference: ticket.publicReference },
+  },
+ });
+ return {
+  userId,
+  bookingId: booking.id,
+  bookingType,
+  publicReference: booking.publicReference,
+  refundRequestReference: refund.publicReference,
+  supportTicketReference: ticket.publicReference,
+  settledAfterCancellation: true,
+ };
+}
+
 export function createPaymentsRepository(prismaClient = prisma) {
  return {
   findBooking({bookingType,bookingId,userId}) { return bookingType === "PARCEL" ? prismaClient.parcelBooking.findFirst({where:{id:bookingId,senderId:userId},include:{assignments:{where:{status:"AWAITING_PAYMENT"},take:1,include:{driverProfile:{include:{settlementAccounts:{where:{provider:"PAYSTACK",status:"ACTIVE"},take:1}}}}}}}) : prismaClient.rideBooking.findFirst({where:{id:bookingId,passengerId:userId},include:{assignments:{where:{status:"AWAITING_PAYMENT"},take:1,include:{driverProfile:{include:{settlementAccounts:{where:{provider:"PAYSTACK",status:"ACTIVE"},take:1}}}}}}}); },
@@ -215,8 +279,47 @@ export function createPaymentsRepository(prismaClient = prisma) {
    if(attempt.status==="REVERSED") return flagReversedPaymentWebhook(tx, eventKey, { attempt, reference, eventType, providerEventId });
    if(attempt.amountMinor!==BigInt(amountMinor)||attempt.currency!==currency) throw Object.assign(new Error("Verified payment amount does not match expected amount."),{statusCode:409,code:"PAYMENT_AMOUNT_MISMATCH"});
    let settlementContext;
-   if(attempt.parcelBookingId){const b=await tx.parcelBooking.findUnique({where:{id:attempt.parcelBookingId}});if(!b||b.paymentStatus==="SUCCEEDED")throw Object.assign(new Error("Parcel booking already settled or missing."),{statusCode:409,code:"BOOKING_ALREADY_SETTLED"});if(b.paymentStatus==="REVERSED")return flagReversedPaymentWebhook(tx,eventKey,{attempt,reference,eventType,providerEventId});settlementContext={userId:b.senderId,bookingId:b.id,bookingType:"PARCEL",publicReference:b.publicReference};const manualOperational=b.pricingSnapshot?.source==="ADMIN_OPERATIONAL_TRIP";let nextStatus="DRIVER_ASSIGNED";if(manualOperational){const operationalLegs=await tx.deliveryLeg.findMany({where:{parcelBookingId:b.id},select:{metadata:true}});if(operationalLegs.some(leg=>leg.metadata?.executionType==="PARTNER"))nextStatus="AWAITING_PARTNER_ASSIGNMENT";}await tx.parcelBooking.update({where:{id:b.id},data:{paymentStatus:"SUCCEEDED",status:nextStatus,paidAt:new Date()}});if(!manualOperational){await tx.driverAssignment.updateMany({where:{parcelBookingId:b.id,status:"AWAITING_PAYMENT"},data:{status:"ACCEPTED",acceptedAt:new Date()}});await tx.deliveryLeg.updateMany({where:{parcelBookingId:b.id,status:"AWAITING_PAYMENT"},data:{status:"ASSIGNED",assignedAt:new Date()}});}await tx.bookingEvent.create({data:{parcelBookingId:b.id,eventType:"PAYMENT_CONFIRMED",fromStatus:"AWAITING_PAYMENT",toStatus:nextStatus,metadata:{reference,manualOperational}}});}
-   else if(attempt.rideBookingId){const b=await tx.rideBooking.findUnique({where:{id:attempt.rideBookingId}});if(!b||b.paymentStatus==="SUCCEEDED")throw Object.assign(new Error("Ride booking already settled or missing."),{statusCode:409,code:"BOOKING_ALREADY_SETTLED"});if(b.paymentStatus==="REVERSED")return flagReversedPaymentWebhook(tx,eventKey,{attempt,reference,eventType,providerEventId});settlementContext={userId:b.passengerId,bookingId:b.id,bookingType:"RIDE",publicReference:b.publicReference};await tx.rideBooking.update({where:{id:b.id},data:{paymentStatus:"SUCCEEDED",status:"DRIVER_ASSIGNED",paidAt:new Date()}});await tx.driverAssignment.updateMany({where:{rideBookingId:b.id,status:"AWAITING_PAYMENT"},data:{status:"ACCEPTED",acceptedAt:new Date()}});await tx.bookingEvent.create({data:{rideBookingId:b.id,eventType:"PAYMENT_CONFIRMED",fromStatus:"AWAITING_PAYMENT",toStatus:"DRIVER_ASSIGNED",metadata:{reference}}});}
+   if(attempt.parcelBookingId){
+    const b=await tx.parcelBooking.findUnique({where:{id:attempt.parcelBookingId}});
+    if(!b||b.paymentStatus==="SUCCEEDED")throw Object.assign(new Error("Parcel booking already settled or missing."),{statusCode:409,code:"BOOKING_ALREADY_SETTLED"});
+    if(b.paymentStatus==="REVERSED")return flagReversedPaymentWebhook(tx,eventKey,{attempt,reference,eventType,providerEventId});
+    if(b.status==="CANCELLED"){
+     await tx.parcelBooking.update({where:{id:b.id},data:{paymentStatus:"SUCCEEDED",paidAt:new Date()}});
+     const lateSettlement=await createLateCancellationRefundReview(tx,{attempt,booking:b,bookingType:"PARCEL",reference});
+     settlementContext=lateSettlement;
+     await tx.bookingEvent.create({data:{parcelBookingId:b.id,eventType:"PAYMENT_CAPTURED_AFTER_CANCELLATION",fromStatus:"CANCELLED",toStatus:"CANCELLED",metadata:{reference,refundRequestReference:lateSettlement.refundRequestReference,supportTicketReference:lateSettlement.supportTicketReference}}});
+    } else {
+     const manualOperational=b.pricingSnapshot?.source==="ADMIN_OPERATIONAL_TRIP";
+     let nextStatus="DRIVER_ASSIGNED";
+     if(manualOperational){
+      const operationalLegs=await tx.deliveryLeg.findMany({where:{parcelBookingId:b.id},select:{metadata:true}});
+      if(operationalLegs.some(leg=>leg.metadata?.executionType==="PARTNER"))nextStatus="AWAITING_PARTNER_ASSIGNMENT";
+     }
+     await tx.parcelBooking.update({where:{id:b.id},data:{paymentStatus:"SUCCEEDED",status:nextStatus,paidAt:new Date()}});
+     if(!manualOperational){
+      await tx.driverAssignment.updateMany({where:{parcelBookingId:b.id,status:"AWAITING_PAYMENT"},data:{status:"ACCEPTED",acceptedAt:new Date()}});
+      await tx.deliveryLeg.updateMany({where:{parcelBookingId:b.id,status:"AWAITING_PAYMENT"},data:{status:"ASSIGNED",assignedAt:new Date()}});
+     }
+     settlementContext={userId:b.senderId,bookingId:b.id,bookingType:"PARCEL",publicReference:b.publicReference};
+     await tx.bookingEvent.create({data:{parcelBookingId:b.id,eventType:"PAYMENT_CONFIRMED",fromStatus:b.status,toStatus:nextStatus,metadata:{reference,manualOperational}}});
+    }
+   }
+   else if(attempt.rideBookingId){
+    const b=await tx.rideBooking.findUnique({where:{id:attempt.rideBookingId}});
+    if(!b||b.paymentStatus==="SUCCEEDED")throw Object.assign(new Error("Ride booking already settled or missing."),{statusCode:409,code:"BOOKING_ALREADY_SETTLED"});
+    if(b.paymentStatus==="REVERSED")return flagReversedPaymentWebhook(tx,eventKey,{attempt,reference,eventType,providerEventId});
+    if(b.status==="CANCELLED"){
+     await tx.rideBooking.update({where:{id:b.id},data:{paymentStatus:"SUCCEEDED",paidAt:new Date()}});
+     const lateSettlement=await createLateCancellationRefundReview(tx,{attempt,booking:b,bookingType:"RIDE",reference});
+     settlementContext=lateSettlement;
+     await tx.bookingEvent.create({data:{rideBookingId:b.id,eventType:"PAYMENT_CAPTURED_AFTER_CANCELLATION",fromStatus:"CANCELLED",toStatus:"CANCELLED",metadata:{reference,refundRequestReference:lateSettlement.refundRequestReference,supportTicketReference:lateSettlement.supportTicketReference}}});
+    } else {
+     await tx.rideBooking.update({where:{id:b.id},data:{paymentStatus:"SUCCEEDED",status:"DRIVER_ASSIGNED",paidAt:new Date()}});
+     await tx.driverAssignment.updateMany({where:{rideBookingId:b.id,status:"AWAITING_PAYMENT"},data:{status:"ACCEPTED",acceptedAt:new Date()}});
+     settlementContext={userId:b.passengerId,bookingId:b.id,bookingType:"RIDE",publicReference:b.publicReference};
+     await tx.bookingEvent.create({data:{rideBookingId:b.id,eventType:"PAYMENT_CONFIRMED",fromStatus:b.status,toStatus:"DRIVER_ASSIGNED",metadata:{reference}}});
+    }
+   }
    else throw Object.assign(new Error("Payment attempt is not linked to a booking."),{statusCode:409,code:"PAYMENT_BOOKING_MISSING"});
    await tx.paymentAttempt.update({where:{id:attempt.id},data:{status:"SUCCEEDED",verifiedAt:new Date(),providerPayload}});
    const platform=attempt.platformAllocationMinor??0n;
@@ -235,7 +338,7 @@ export function createPaymentsRepository(prismaClient = prisma) {
     {...common,accountId:accounts[0].id,side:"DEBIT",amountMinor:platform,parcelBookingId:attempt.parcelBookingId,rideBookingId:attempt.rideBookingId},
     {...common,accountId:accounts[1].id,side:"CREDIT",amountMinor:platform,parcelBookingId:attempt.parcelBookingId,rideBookingId:attempt.rideBookingId}
    ]});}
-   await tx.providerWebhookEvent.update({where:eventKey,data:{processedAt:new Date(),processingError:null}});return {replay:false,status:"settled",reference,journalReference,...settlementContext};
+   await tx.providerWebhookEvent.update({where:eventKey,data:{processedAt:new Date(),processingError:null}});return {replay:false,status:settlementContext?.settledAfterCancellation?"settled_after_cancellation":"settled",reference,journalReference,...settlementContext};
   }); }
  };
 }
