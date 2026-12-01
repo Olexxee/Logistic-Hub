@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeCrossSystemLifecycle, extractPrismaStatusWrites, parsePrismaEnums } from "../scripts/lib/cross-system-lifecycle-topology.js";
+import { analyzeCrossSystemLifecycle, extractPrismaStatusWrites, parsePrismaEnumFieldUsage, parsePrismaEnums } from "../scripts/lib/cross-system-lifecycle-topology.js";
 
 const workflow = {
   reportType: "LOGISTIC_HUB_WORKFLOW_AND_STATE_MACHINE_TOPOLOGY",
@@ -30,6 +30,9 @@ enum DeliveryLegStatus {
 enum PaymentStatus {
   PENDING
   SUCCEEDED
+}
+model ParcelBooking {
+  paymentStatus PaymentStatus
 }`;
 const files = [
   { path: "src/modules/parcels/parcel-bookings.service.js", layer: "source", content: 'const next = "MATCHING";' },
@@ -124,4 +127,43 @@ test("links documented transitions to exact source status writes", () => {
   assert.equal(transition.evidence.sourceStatusWrite.status, "EXACT_SOURCE_STATUS_WRITE_FOUND");
   assert.equal(transition.evidence.sourceStatusWrite.exactWriteCount, 1);
   assert.equal(report.counts.transitionsWithExactSourceStatusWrites, 1);
+});
+
+test("maps unmodeled Prisma status enums to their model fields and delegates", () => {
+  const fields = parsePrismaEnumFieldUsage(schema);
+  assert.ok(fields.some(field =>
+    field.model === "ParcelBooking"
+    && field.delegate === "parcelBooking"
+    && field.field === "paymentStatus"
+    && field.enumName === "PaymentStatus"
+  ));
+});
+
+test("extracts nonstandard status field writes such as paymentStatus", () => {
+  const writes = extractPrismaStatusWrites(
+    'await tx.parcelBooking.updateMany({ where: { paymentStatus: "INITIALIZED" }, data: { paymentStatus: "SUCCEEDED" } });',
+    "src/modules/payments/payments.repository.js",
+    "paymentStatus",
+  );
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].statusField, "paymentStatus");
+  assert.deepEqual(writes[0].from, { kind: "STATIC", value: "INITIALIZED" });
+  assert.deepEqual(writes[0].to, { kind: "STATIC", value: "SUCCEEDED" });
+});
+
+test("unmodeled status enums include source write inventories", () => {
+  const sourceFiles = [
+    ...files,
+    {
+      path: "src/modules/payments/payments.repository.js",
+      layer: "source",
+      content: 'await tx.parcelBooking.updateMany({ where: { paymentStatus: "PENDING" }, data: { paymentStatus: "SUCCEEDED" } });',
+    },
+  ];
+  const report = analyzeCrossSystemLifecycle({ workflow, schema, files: sourceFiles });
+  const payment = report.unmodeledStatusEnums.find(item => item.enumName === "PaymentStatus");
+  assert.equal(payment.modelFields[0].delegate, "parcelBooking");
+  assert.equal(payment.modelFields[0].field, "paymentStatus");
+  assert.equal(payment.sourceWriteSites.length, 1);
+  assert.equal(payment.sourceWriteSites[0].statusField, "paymentStatus");
 });
