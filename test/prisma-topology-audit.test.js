@@ -12,6 +12,7 @@ test("Prisma topology inventory discovers relational models and foreign-key depe
   assert.equal(report.reportType, "LOGISTIC_HUB_PRISMA_RELATIONAL_TOPOLOGY");
   assert.ok(report.counts.models >= 100);
   assert.ok(report.counts.foreignKeyRelations >= 150);
+  assert.equal(report.counts.unresolvedRelationTargets, 0);
   assert.ok(report.modelGraph.nodes.some(node => node.id === "ParcelBooking"));
   assert.ok(report.relations.some(relation => relation.from === "User"));
 });
