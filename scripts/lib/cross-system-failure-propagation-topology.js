@@ -64,10 +64,26 @@ export function analyzeFailurePropagation({ runtime, integrations, events, deplo
   addEdge(edges, "fault:render-process", "component:backend-api", "failure-propagates-to", "Backend API is hosted by the Render service.");
   addCapability("db-backed-api-operations");
   addEdge(edges, "component:backend-api", "capability:db-backed-api-operations", "serves-capability", "Backend Express API serves both frontend applications.");
+  scenarios.push({
+    faultDomain: "fault:render-process",
+    provider: "Render",
+    failureMode: "backend service process unavailable, crash loop, out-of-memory or failed health checks",
+    impact: "Backend API and every worker in the same process become unavailable together.",
+    configurationState: "DOCUMENTED_RUNTIME_BOUNDARY_NOT_LIVE_VERIFIED",
+    recoveryEvidence: null,
+  });
 
   addNode(nodes, { id: "fault:neon-postgresql", type: "fault-domain", provider: "Neon PostgreSQL", scope: "primary-database", failureMode: "connection failure, unavailable compute, exhausted connections or query failure" });
   addEdge(edges, "fault:neon-postgresql", "component:backend-api", "failure-propagates-to", "Prisma datasource uses DATABASE_URL and the database is the backend's primary persistence boundary.");
   addEdge(edges, "fault:neon-postgresql", "capability:db-backed-api-operations", "degrades-capability", "DB-backed API operations depend on primary persistence.", { impact: "broad" });
+  scenarios.push({
+    faultDomain: "fault:neon-postgresql",
+    provider: "Neon PostgreSQL",
+    failureMode: "database unavailable, unreachable or rejecting connections/queries",
+    impact: "DB-backed API operations and durable worker queue processing are degraded; health-only routes may have different behavior.",
+    configurationState: "DOCUMENTED_DATABASE_BOUNDARY_NOT_LIVE_VERIFIED",
+    recoveryEvidence: null,
+  });
 
   const workerById = new Map((events.workers ?? []).map(worker => [worker.id, worker]));
   const embedded = new Set((runtime.embeddedWorkers ?? []).filter(worker => worker.startedAtStartup).map(worker => worker.factory));
@@ -134,6 +150,16 @@ export function analyzeFailurePropagation({ runtime, integrations, events, deplo
       failureMode: scenario.mode,
     });
     const capabilities = providerCapability(scenario.id);
+    const providerWorker = ({
+      resend: "email-outbox",
+      "partner-webhooks": "partner-webhook-delivery",
+    })[scenario.id];
+    if (providerWorker && workerById.has(providerWorker)) {
+      addEdge(edges, faultId, "component:worker:" + providerWorker, "failure-propagates-to", provider.dataBoundary, {
+        impact: scenario.gated ? "gated-not-currently-active" : "feature-scoped",
+        recovery: scenario.recovery,
+      });
+    }
     for (const capability of capabilities) {
       addCapability(capability);
       addEdge(edges, faultId, "capability:" + capability, "degrades-capability", provider.dataBoundary, {
@@ -160,8 +186,12 @@ export function analyzeFailurePropagation({ runtime, integrations, events, deplo
     addNode(nodes, { id: componentId, type: "frontend-component", application: frontend.application, repository: frontend.repository });
     addEdge(edges, faultId, componentId, "failure-propagates-to", "Vercel hosts this frontend application.");
     const capability = frontend.application === "logistichub" ? "customer-web-journeys" : "operational-workspaces";
+    const apiCapability = frontend.application === "logistichub" ? "customer-api-backed-journeys" : "operational-api-backed-workspaces";
     addCapability(capability);
+    addCapability(apiCapability);
     addEdge(edges, componentId, "capability:" + capability, "blocks-capability", "The corresponding frontend is unavailable; backend services remain a separate fault domain.");
+    addEdge(edges, componentId, "capability:" + apiCapability, "blocks-capability", "Frontend assets/client runtime are unavailable.");
+    addEdge(edges, "component:backend-api", "capability:" + apiCapability, "degrades-capability", "Backend API failure breaks data/actions while a separately hosted frontend shell may still load.");
     scenarios.push({
       faultDomain: faultId,
       provider: "Vercel",
