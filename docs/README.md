@@ -10,6 +10,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Cross-system authorization topology](engineering/cross-system-authorization-topology.md) — links frontend route guards, API call sites, OpenAPI security requirements and backend endpoint security signals.
 - [Cross-system lifecycle topology](engineering/cross-system-lifecycle-topology.md) — reconciles documented state machines with Prisma enums and source/test evidence.
 - [Cross-system deployment topology](engineering/cross-system-deployment-topology.md) — maps repository, CI, Vercel, Render, Neon and embedded-worker dependencies.
+- [Cross-system failure propagation topology](engineering/cross-system-failure-propagation-topology.md) — maps shared failure domains, provider impacts, worker retries and affected capabilities.
 - [Initial application topology findings](engineering/application-topology-findings-2026-12-01.md) — first measured coupling clusters, runtime worker finding and review sequence.
 - [Prisma model ownership audit](engineering/model-ownership-audit.md) — candidate repository ownership, direct access and transaction-boundary inventory.
 - [Initial model ownership findings](engineering/model-ownership-findings-2026-12-01.md) — measured multi-module writes and route-layer persistence findings.
