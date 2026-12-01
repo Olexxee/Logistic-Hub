@@ -129,3 +129,8 @@ For every implementation phase:
 ## README inventory
 
 Across the three Logistic Hub repositories, the README inventory contains six files: the backend root README, this documentation index, two Nigeria reference-data READMEs, the operational frontend root README and the Customer frontend root README. Each has a distinct landing-page, navigation or source-provenance purpose; none is currently a deletion candidate. The two data/reference README files must remain beside their datasets. This index removes the need to duplicate the full documentation catalogue in the backend root README; it does not authorize bulk deletion of detailed records or dated evidence.
+
+
+## Engineering audits
+- [Booking-to-delivery lifecycle source audit](engineering/booking-delivery-lifecycle-source-audit.md) — source-backed transitions, transaction boundaries, event evidence and unresolved lifecycle risks.
+- [Route-layer database write audit](engineering/route-database-write-audit.md) — exact 14-call-site inventory, risk classification and refactor sequencing.
