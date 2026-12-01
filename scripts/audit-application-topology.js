@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { buildDirectedGraph, topologicalSort } from "../src/shared/architecture/dependency-graph.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCE_ROOT = path.join(ROOT, "src");
+const SOURCE_ROOTS = ["src", "seed", "scripts"].map(directory => path.join(ROOT, directory));
 const IMPORT_PATTERN = /(?:^|\n)\s*(?:import\s+(?:[\s\S]*?\s+from\s+)?|export\s+(?:[\s\S]*?\s+from\s+))["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/gm;
 
 async function walk(directory) {
@@ -32,6 +32,8 @@ function resolveLocalImport(importer, specifier) {
 
 function architectureGroup(sourcePath) {
   const parts = sourcePath.split("/");
+  if (parts[0] === "scripts") return "tooling:scripts";
+  if (parts[0] === "seed") return "platform:seed";
   if (parts[1] === "modules" && parts[2]) return `module:${parts[2]}`;
   if (parts[1] === "shared" && parts[2]) return `shared:${parts[2]}`;
   if (parts[1] === "app.js" || parts[1] === "server.js") return "application";
@@ -47,7 +49,7 @@ function toDot(graph, title) {
   return lines.join("\n");
 }
 
-const files = await walk(SOURCE_ROOT);
+const files = (await Promise.all(SOURCE_ROOTS.map(walk))).flat().sort((a, b) => a.localeCompare(b));
 const fileNodes = files.map(file => ({ id: relativeSourcePath(file) }));
 const fileEdges = [];
 const unresolvedImports = [];
@@ -89,7 +91,7 @@ const moduleOrder = topologicalSort(moduleGraph);
 const report = {
   reportType: "LOGISTIC_HUB_APPLICATION_TOPOLOGY",
   schemaVersion: 1,
-  source: "static local JavaScript ESM import/export analysis under src/",
+  source: "static local JavaScript ESM import/export analysis under src/, seed/ and scripts/",
   semantics: "Edges point from imported dependency to importing consumer.",
   counts: {
     sourceFiles: fileGraph.nodes.length,
@@ -104,7 +106,7 @@ const report = {
   entrypoints: ["src/server.js", "src/app.js"],
   limitations: [
     "Static import topology does not infer runtime calls, dependency injection, database relations, queues, events, HTTP integrations or business prerequisites.",
-    "Computed/dynamic imports and non-JavaScript resources are not represented.",
+    "Computed/dynamic imports and non-JavaScript resources are not represented. Tests are excluded from the production source graph.",
     "An acyclic import graph does not prove correct business workflow ordering or safe runtime behavior.",
   ],
 };
