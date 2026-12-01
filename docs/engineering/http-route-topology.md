@@ -11,7 +11,7 @@ npm run architecture:http:summary
 
 The analyzer joins router imports and mount prefixes from src/app.js with literal router method registrations in route files. Each endpoint record includes HTTP method, local route path, mounted API path, source file, module, source line and mount order.
 
-It also inventories route-file imports by layer: controllers, services, repositories, validators and middleware. These are file-level dependencies and are not attributed to individual endpoint handlers.
+It also inventories route-file imports by layer: controllers, services, repositories, validators and middleware. Endpoint-level security signals are reported separately by [Route security topology](route-security-topology.md). These are file-level dependencies and are not attributed to individual endpoint handlers.
 
 ## Interpretation
 
