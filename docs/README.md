@@ -10,6 +10,8 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Initial model ownership findings](engineering/model-ownership-findings-2026-12-01.md) — measured multi-module writes and route-layer persistence findings.
 - [Layer dependency audit](engineering/layer-dependency-audit.md) — repository/service/controller/route import boundaries and candidate violations.
 - [Initial layer topology findings](engineering/layer-topology-findings-2026-12-01.md) — measured route-to-service imports and cross-module dependency review.
+- [Workflow and state-machine topology](engineering/workflow-state-machine-topology.md) — documented booking, ride, assignment, delivery-leg and activation graphs.
+- [Initial workflow topology findings](engineering/workflow-topology-findings-2026-12-01.md) — measured transition coverage, expected retry cycle and remaining workflow graphs.
 - [Operational status](operational-status.md) — dated repository and deployment evidence with explicit verification boundaries.
 - [Technical foundation](technical-foundation.md) — runtime, architecture and implementation conventions.
 - [Foundation decisions](foundation-decisions.md) — durable product and engineering decisions.
