@@ -68,12 +68,37 @@ It runs Kahn's topological sorting and reports strongly connected components whe
 
 Static import analysis does **not** infer runtime function calls, database foreign keys, repository ownership, dependency injection, event/outbox delivery, queue consumers, HTTP calls, configuration gates, or business prerequisites. It does not prove that a workflow is safe or that a module can operate independently. Dynamic/computed imports and non-JavaScript resources are outside the initial analyzer.
 
+## Runtime composition topology
+
+Run:
+
+```sh
+npm run architecture:runtime
+npm run architecture:runtime:summary
+```
+
+The runtime inventory reads the actual Express application and server entrypoint. It records 45 mounted router registrations at the inspected baseline, their registration order, base paths, router import paths, explicit mount guards, terminal handlers and embedded worker factories/startup calls. Express registration order is a sequence and is deliberately not passed through topological sorting.
+
+This also distinguishes a worker factory that is imported or a start function that is defined from a worker that is explicitly invoked at startup. That distinction prevents the architecture document from claiming that every defined worker is active.
+
+## Prisma relational topology
+
+Run:
+
+```sh
+npm run architecture:data
+npm run architecture:data:summary
+```
+
+The data inventory parses Prisma models and relation fields that declare both local foreign-key fields and referenced fields. Edges point from referenced parent model to the model containing the foreign key. It reports model counts, relation counts, self-relations, unresolved relation targets and strongly connected components.
+
+This is a relational dependency graph, not a model-ownership map. It does not infer which module is allowed to mutate a model, which transaction boundary governs a write, or whether cascade behavior is safe. Those require repository/service call-site inspection and explicit ownership decisions.
+
 ## Required next graph layers
 
 | Layer | Required evidence | Expected output |
 |---|---|---|
-| Runtime composition | `server.js`, `app.js`, router mounts, worker factories and poll loops | Entrypoint/router/worker graph |
-| Persistence ownership | Prisma models, repository query/write usage, transaction boundaries | Model-to-owner and cross-owner access matrix |
+| Persistence ownership | Repository query/write usage, service call graph and transaction boundaries | Model-to-owner and cross-owner access matrix |
 | Workflow orchestration | Services, state machines, outbox events, job handlers and idempotency | Workflow DAGs and transition graphs |
 | External systems | Environment schema, provider clients, webhook routes and outbound calls | Integration/dependency graph |
 | Operational prerequisites | Explicit readiness checks, feature gates and activation services | Conditional prerequisite DAGs |
