@@ -8,6 +8,7 @@ import { createIntegrationWebhookOperationsService } from "../src/modules/integr
 import { createIntegrationQuoteService } from "../src/modules/integrations/integration-quote.service.js";
 import { createHubServiceTariffsService } from "../src/modules/partner-pricing/hub-service-tariffs.service.js";
 import { createPartnerPricingAdminService } from "../src/modules/partner-pricing/partner-pricing.admin.service.js";
+import { createAssignmentsRepository } from "../src/modules/assignments/assignments.repository.js";
 
 const enabled = process.env.RUN_POSTGRES_INTEGRITY_TESTS === "true";
 const prisma = new PrismaClient();
@@ -1250,4 +1251,139 @@ test("PostgreSQL serializes concurrent partner and hub tariff rate-card versions
   ]);
   assert.deepEqual(persistedPartnerCards.map(card => card.version), [1, 2]);
   assert.deepEqual(persistedHubCards.map(card => card.version), [1, 2]);
+});
+
+
+test("PostgreSQL serializes duplicate pickup and delivery verification on the assignment row", { skip: !enabled }, async () => {
+  const repository = createAssignmentsRepository(prisma);
+
+  for (const action of ["PICKUP", "DELIVERY"]) {
+    const tag = suffix();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 5 * 60_000);
+    let country;
+    let state;
+    let zone;
+    let passenger;
+    let driverUser;
+    let driverProfile;
+    let ride;
+    let assignment;
+    let token;
+
+    try {
+      country = await prisma.country.create({
+        data: { code: `T${tag}`, name: `Verification Race Country ${tag}` },
+      });
+      state = await prisma.state.create({
+        data: { countryId: country.id, code: `S${tag}`, name: `Verification Race State ${tag}` },
+      });
+      zone = await prisma.serviceZone.create({
+        data: { stateId: state.id, code: `Z${tag}`, name: `Verification Race Zone ${tag}` },
+      });
+      passenger = await prisma.user.create({
+        data: { fullName: `Verification Race Passenger ${tag}`, status: "ACTIVE" },
+      });
+      driverUser = await prisma.user.create({
+        data: { fullName: `Verification Race Driver ${tag}`, role: "DRIVER", status: "ACTIVE" },
+      });
+      driverProfile = await prisma.driverProfile.create({
+        data: {
+          userId: driverUser.id,
+          verificationStatus: "VERIFIED",
+          kycTier: "FULL",
+          isOnline: true,
+          isAvailable: true,
+        },
+      });
+      ride = await prisma.rideBooking.create({
+        data: {
+          publicReference: `VERIFY-RACE-${action}-${tag}`,
+          passengerId: passenger.id,
+          pickupServiceZoneId: zone.id,
+          destinationServiceZoneId: zone.id,
+          status: action === "PICKUP" ? "PICKUP_VERIFICATION_PENDING" : "TRIP_COMPLETION_PENDING",
+          paymentStatus: "SUCCEEDED",
+          pickupAddress: "Verification race pickup",
+          pickupLatitude: 6.5244,
+          pickupLongitude: 3.3792,
+          destinationAddress: "Verification race destination",
+          destinationLatitude: 6.6018,
+          destinationLongitude: 3.3515,
+          vehicleType: "CAR",
+          driverFareMinor: 1000n,
+          connectionFeeMinor: 300n,
+          customerPayableMinor: 1300n,
+          pricingSnapshot: { source: "postgres-integrity-verification-race" },
+        },
+      });
+      assignment = await prisma.driverAssignment.create({
+        data: {
+          rideBookingId: ride.id,
+          driverProfileId: driverProfile.id,
+          status: action === "PICKUP" ? "ARRIVED_AT_PICKUP" : "ARRIVED_AT_DESTINATION",
+          agreedFareMinor: 1000n,
+          currency: "NGN",
+        },
+      });
+      token = await prisma.verificationToken.create({
+        data: {
+          rideBookingId: ride.id,
+          action: action === "PICKUP" ? "RIDE_PICKUP" : "RIDE_COMPLETION",
+          tokenHash: `verification-race-${action}-${tag}`,
+          expiresAt,
+        },
+      });
+
+      const verificationInput = {
+        assignmentId: assignment.id,
+        driverUserId: driverUser.id,
+        action,
+        tokenHash: token.tokenHash,
+        now,
+      };
+      const outcomes = await Promise.all([
+        repository.verifyCode(verificationInput),
+        repository.verifyCode(verificationInput),
+      ]);
+
+      const expectedAssignmentStatus = action === "PICKUP" ? "PICKUP_CONFIRMED" : "COMPLETED";
+      const expectedBookingStatus = action === "PICKUP" ? "TRIP_IN_PROGRESS" : "COMPLETED";
+      const successful = outcomes.filter(result => result?.status === expectedAssignmentStatus && result?.conflict !== true);
+      const conflicts = outcomes.filter(result => result?.conflict === true);
+      assert.equal(successful.length, 1, `${action}: exactly one concurrent verification must complete`);
+      assert.equal(conflicts.length, 1, `${action}: the competing verification must observe the completed transition`);
+
+      const [persistedAssignment, persistedRide, persistedToken, events, payouts, persistedDriver] = await Promise.all([
+        prisma.driverAssignment.findUnique({ where: { id: assignment.id } }),
+        prisma.rideBooking.findUnique({ where: { id: ride.id } }),
+        prisma.verificationToken.findUnique({ where: { id: token.id } }),
+        prisma.bookingEvent.findMany({ where: { rideBookingId: ride.id } }),
+        prisma.driverPayout.findMany({ where: { rideBookingId: ride.id } }),
+        prisma.driverProfile.findUnique({ where: { id: driverProfile.id } }),
+      ]);
+
+      assert.equal(persistedAssignment.status, expectedAssignmentStatus);
+      assert.equal(persistedRide.status, expectedBookingStatus);
+      assert.equal(persistedToken.status, "CONSUMED");
+      assert.equal(persistedToken.consumedByUserId, driverUser.id);
+      assert.equal(events.filter(event => event.eventType === (action === "PICKUP" ? "PICKUP_VERIFIED" : "COMPLETION_VERIFIED")).length, 1);
+      assert.equal(payouts.length, action === "DELIVERY" ? 1 : 0);
+      assert.equal(persistedDriver.completedJobs, action === "DELIVERY" ? 1 : 0);
+    } finally {
+      if (ride) {
+        await prisma.driverPayout.deleteMany({ where: { rideBookingId: ride.id } });
+        await prisma.bookingEvent.deleteMany({ where: { rideBookingId: ride.id } });
+        await prisma.verificationToken.deleteMany({ where: { rideBookingId: ride.id } });
+        await prisma.driverAssignment.deleteMany({ where: { rideBookingId: ride.id } });
+        await prisma.rideBooking.deleteMany({ where: { id: ride.id } });
+      }
+      if (driverProfile) await prisma.driverProfile.deleteMany({ where: { id: driverProfile.id } });
+      const userIds = [passenger?.id, driverUser?.id].filter(Boolean);
+      if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      if (zone) await prisma.serviceZone.deleteMany({ where: { id: zone.id } });
+      if (state) await prisma.state.deleteMany({ where: { id: state.id } });
+      if (country) await prisma.country.deleteMany({ where: { id: country.id } });
+    }
+  }
 });

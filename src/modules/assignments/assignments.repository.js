@@ -14,12 +14,20 @@ export function isAllowedAssignmentTransition(currentStatus, nextStatus) {
  return (ASSIGNMENT_TRANSITIONS[currentStatus] ?? []).includes(nextStatus);
 }
 
+function isSerializableConflict(error) {
+ if (error?.code === "P2034") return true;
+ if (error?.code !== "P2010") return false;
+ const sqlState = String(error?.meta?.code ?? "");
+ const message = String(error?.meta?.message ?? error?.message ?? "");
+ return sqlState === "40001" || /could not serialize access due to concurrent update/i.test(message);
+}
+
 async function serializableTransaction(prismaClient, callback) {
  for (let attempt = 0; ; attempt += 1) {
   try {
    return await prismaClient.$transaction(callback, { isolationLevel: "Serializable" });
   } catch (error) {
-   if (error?.code !== "P2034" || attempt >= 2) throw error;
+   if (!isSerializableConflict(error) || attempt >= 2) throw error;
   }
  }
 }
