@@ -77,7 +77,9 @@
     "architecture:data": "node scripts/audit-data-topology.js",
     "architecture:data:summary": "node scripts/audit-data-topology.js --format=summary",
     "architecture:ownership": "node scripts/audit-model-ownership.js",
-    "architecture:ownership:summary": "node scripts/audit-model-ownership.js --format=summary"
+    "architecture:ownership:summary": "node scripts/audit-model-ownership.js --format=summary",
+    "architecture:layers": "node scripts/audit-layer-topology.js",
+    "architecture:layers:summary": "node scripts/audit-layer-topology.js --format=summary"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
