@@ -101,7 +101,13 @@ const report = {
     unresolvedRelativeImports: unresolvedImports.length,
   },
   fileGraph: { ...fileOrder, edges: fileGraph.edges },
-  architectureGraph: { ...moduleOrder, nodes: moduleGraph.nodes, edges: moduleGraph.edges },
+  architectureGraph: {
+    topologicalOrder: moduleOrder.order,
+    blockedGroups: moduleOrder.blockedNodes,
+    stronglyConnectedGroups: moduleOrder.cycles,
+    nodes: moduleGraph.nodes,
+    edges: moduleGraph.edges,
+  },
   unresolvedImports: unresolvedImports.sort((a, b) => a.importer.localeCompare(b.importer) || a.specifier.localeCompare(b.specifier)),
   entrypoints: ["src/server.js", "src/app.js"],
   limitations: [
@@ -122,9 +128,10 @@ if (format === "dot") {
     `Cross-group dependencies: ${report.counts.crossGroupDependencies}`,
     `Unresolved relative imports: ${report.counts.unresolvedRelativeImports}`,
     `File graph acyclic: ${fileOrder.acyclic}`,
-    `Architecture graph acyclic: ${moduleOrder.acyclic}`,
-    `File cycles: ${fileOrder.cycles.length}`,
-    `Architecture cycles: ${moduleOrder.cycles.length}`,
+    `File-level import graph acyclic: ${fileOrder.acyclic}`,
+    `File-level import cycles: ${fileOrder.cycles.length}`,
+    `Mutually coupled architecture groups: ${moduleOrder.cycles.length}`,
+    `Groups in mutual-coupling components: ${moduleOrder.cycles.reduce((total, component) => total + component.length, 0)}`,
   ].join("\n") + "\n");
 } else if (format === "json") {
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
