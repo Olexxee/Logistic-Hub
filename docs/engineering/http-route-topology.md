@@ -9,15 +9,15 @@ npm run architecture:http
 npm run architecture:http:summary
 \`\`\`
 
-The analyzer joins router imports and mount prefixes from src/app.js with literal router method registrations in route files. Each endpoint record includes HTTP method, local route path, mounted API path, source file, module, source line and mount order.
+The analyzer identifies Express Router instances by their Router() declarations (not by assuming the variable is named `router`), joins router imports and mount prefixes from src/app.js with literal route registrations, and recursively expands statically imported nested router factories and instances passed to router.use(). It carries forward middleware registered before each nested mount, preserving Express registration order and path-prefix scope. Each endpoint record includes HTTP method, local route path, mounted API path, source file, module, source line and mount order.
 
-It also inventories route-file imports by layer: controllers, services, repositories, validators and middleware. These are file-level dependencies and are not attributed to individual endpoint handlers.
+It also inventories route-file imports by layer: controllers, services, repositories, validators and middleware. Endpoint-level security signals are reported separately by [Route security topology](route-security-topology.md). These are file-level dependencies and are not attributed to individual endpoint handlers.
 
 ## Interpretation
 
 - A route registration is not proof that a request is reachable in the current production deployment.
 - A mounted router can still be guarded by authentication, role, feature or runtime configuration checks.
-- Route files not directly mounted in app.js may be nested under another router, intentionally disabled, legacy or missing a mount. The first analyzer does not fully expand nested router.use() mounts; review before treating them as unreachable or deleting them.
+- The mount graph recursively expands statically imported router factories or instances passed to router.use(). Route files still outside the graph may be dynamically mounted, intentionally disabled or legacy; review before treating them as unreachable or deleting them.
 - Literal route paths are discovered. Computed paths, unusual factories, nested routers and dynamic route construction may be incomplete.
 - Direct Prisma calls in routes are captured by the model-ownership analyzer, even when the route imports a database client rather than a repository.
 - The route-to-service import graph is a separate report. Do not assume every imported service is called by every endpoint in that file.

@@ -1,7 +1,7 @@
 # Logistic Hub — Application-wide architecture topology
 
 **Status:** Static source, runtime, data, ownership, layer, workflow, HTTP, external-integration and initial durable-event inventories; full business-workflow reconciliation remains incomplete.  
-**Source baseline:** `main` at `81a2734248c7f81d93e08f122a095bb52a443744` (1 December 2026).  
+**Source baseline:** `main` at `86b5c2c887a46498c6e438bf28e0e3922e5ef5f6` (1 December 2026).  
 **Scope:** Backend application under `src/`.
 
 ## Objective
@@ -15,6 +15,10 @@ Maintain an evidence-backed model of the whole backend rather than a collection 
 5. **External integration topology** — databases, payment/email/maps providers and partner APIs.
 
 These are related graphs, not one interchangeable graph. A source import edge does not prove a business prerequisite.
+
+## Product-wide system boundary
+
+The backend analyzer is not, by itself, the whole Logistic Hub product map. The product spans the backend API, the operational web application and the separate Customer web application. See [Cross-repository system topology](system-topology.md) for repository ownership, deployment boundaries, external dependencies and the remaining frontend topology work.
 
 ## Current application composition observed in source
 
@@ -102,6 +106,10 @@ Run `npm run architecture:layers` to inspect import boundaries between repositor
 ## External integration topology
 
 Run `npm run architecture:integrations` to inventory provider configuration keys, source references, literal endpoint hosts, network call sites, inbound webhook routes and activation/security gates. The analyzer covers PostgreSQL, Google Maps, Resend, Paystack, Cloudinary, Firebase/Google Cloud Storage and partner-configured webhook destinations. It distinguishes inbound provider callbacks (such as Paystack) from partner webhook endpoint-management routes; partner webhook delivery is outbound. It reports environment variable names only; it never reads or emits secret values, connection strings or dynamic webhook URLs. This is a source inventory, not a live provider-account or production-configuration check. See [External integration topology](external-integration-topology.md).
+
+## Route security topology
+
+Run `npm run architecture:route-security` to join Express mounts, router-level middleware and literal endpoint registrations. The report inventories authentication, authorization, CSRF, validation, rate-limit, idempotency, webhook-signature and async-error-wrapper signals per endpoint. It produces review candidates for human inspection; it does not certify authorization or automatically classify an endpoint as vulnerable. Dynamic and chained route declarations remain explicit limitations. See [Route security topology](route-security-topology.md).
 
 ## Runtime event topology
 

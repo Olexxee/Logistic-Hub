@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { collectExpressRouteMounts, expressRouterCalls, literalRouteString } from "./lib/express-route-mounts.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.join(ROOT, "src");
@@ -69,45 +70,20 @@ function parseImports(source, importer) {
   return imports;
 }
 
-const appPath = path.join(SRC, "app.js");
-const appSource = await readFile(appPath, "utf8");
-const appImports = new Map();
-const namedPattern = /import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g;
-for (const match of appSource.matchAll(namedPattern)) {
-  const resolved = resolveLocalImport(appPath, match[2]);
-  if (!resolved) continue;
-  for (const binding of match[1].split(",")) {
-    const [imported, local] = binding.trim().split(/\s+as\s+/);
-    appImports.set((local ?? imported).trim(), relativePath(resolved));
-  }
-}
-
-const mounts = [];
-const mountPattern = /app\.use\(\s*["']([^"']+)["']\s*,\s*([^;]+?)\);/g;
-for (const match of appSource.matchAll(mountPattern)) {
-  const bindings = match[2].match(/[A-Za-z_$][\w$]*/g) ?? [];
-  const router = bindings.find(binding => /Router$/.test(binding));
-  if (!router) continue;
-  mounts.push({
-    router,
-    basePath: match[1],
-    sourceFile: appImports.get(router) ?? null,
-    guards: bindings.filter(binding => binding !== router && binding !== "app"),
-    order: mounts.length + 1,
-  });
-}
-
 const allFiles = await walk(SRC);
-const routeFiles = allFiles.filter(file => /\.routes\.js$|\.route\.js$/.test(file));
+const routeFiles = allFiles.filter(file => /\.routes\.js$|\.route\.js$/.test(file)).map(relativePath);
+const sourceByPath = new Map();
+for (const file of allFiles) sourceByPath.set(relativePath(file), await readFile(file, "utf8"));
+const appPath = "src/app.js";
+const mountTopology = collectExpressRouteMounts({ root: ROOT, appPath, sourceByPath, routeFiles });
+const mounts = mountTopology.rootMounts;
+const mountContexts = mountTopology.contexts;
 const endpoints = [];
 const routeInventory = [];
 const mountedRouteFiles = new Set();
-const routePattern = /\brouter\.(get|post|put|patch|delete|options|head|all)\s*\(\s*(["'])([^"']+)\2/g;
-const chainedPattern = /\brouter\.route\s*\(\s*(["'])([^"']+)\1/g;
-
-for (const file of routeFiles) {
-  const source = await readFile(file, "utf8");
-  const filePath = relativePath(file);
+for (const filePath of routeFiles) {
+  const source = sourceByPath.get(filePath);
+  const file = path.join(ROOT, filePath);
   const module = filePath.split("/")[2] ?? "unknown";
   const imports = parseImports(source, file);
   const serviceImports = imports.filter(item => item.layer === "SERVICE");
@@ -121,12 +97,13 @@ for (const file of routeFiles) {
     sourceLayer: item.layer,
   }))).filter(item => /auth|role|permission|require|validate|rate|csrf|owner|scope|admin/i.test(item.binding));
 
-  const fileMounts = mounts.filter(mount => mount.sourceFile === filePath);
+  const fileMounts = mountContexts.filter(mount => mount.sourceFile === filePath);
   const fileEndpoints = [];
-  for (const match of source.matchAll(routePattern)) {
-    const method = match[1].toUpperCase();
-    const routePath = match[3];
-    const line = source.slice(0, match.index).split("\n").length;
+  for (const call of expressRouterCalls(source, "get|post|put|patch|delete|options|head|all")) {
+    const routePath = literalRouteString(call.args[0]);
+    if (routePath === null) continue;
+    const method = call.method.toUpperCase();
+    const line = source.slice(0, call.index).split("\n").length;
     for (const mount of fileMounts) {
       fileEndpoints.push({
         method,
@@ -137,15 +114,20 @@ for (const file of routeFiles) {
         sourceFile: filePath,
         module,
         line,
-        mountOrder: mount.order,
+        mountOrder: mount.rootMountOrder,
+        mountDepth: mount.depth,
+        mountChain: mount.chain,
+        mountGuards: mount.guards,
       });
     }
   }
-  for (const match of source.matchAll(chainedPattern)) {
-    const routePath = match[2];
-    const line = source.slice(0, match.index).split("\n").length;
-    const chainMethods = [...source.slice(match.index + match[0].length, source.indexOf(";", match.index) < 0 ? undefined : source.indexOf(";", match.index))
-      .matchAll(/\.\s*(get|post|put|patch|delete|options|head|all)\s*\(/g)].map(item => item[1].toUpperCase());
+  for (const call of expressRouterCalls(source, "route")) {
+    const routePath = literalRouteString(call.args[0]);
+    if (routePath === null) continue;
+    const line = source.slice(0, call.index).split("\n").length;
+    const semicolon = source.indexOf(";", call.end);
+    const tail = source.slice(call.end, semicolon < 0 ? undefined : semicolon);
+    const chainMethods = [...tail.matchAll(/\.\s*(get|post|put|patch|delete|options|head|all)\s*\(/g)].map(item => item[1].toUpperCase());
     for (const mount of fileMounts) {
       for (const method of chainMethods.length ? chainMethods : ["CHAINED"]) {
         fileEndpoints.push({
@@ -157,7 +139,10 @@ for (const file of routeFiles) {
           sourceFile: filePath,
           module,
           line,
-          mountOrder: mount.order,
+          mountOrder: mount.rootMountOrder,
+          mountDepth: mount.depth,
+          mountChain: mount.chain,
+          mountGuards: mount.guards,
         });
       }
     }
@@ -181,7 +166,7 @@ for (const file of routeFiles) {
   });
 }
 
-const mountedRoutersWithoutSource = mounts.filter(mount => !mount.sourceFile);
+const mountedRoutersWithoutSource = mountTopology.mountedRoutersWithoutSource;
 const report = {
   reportType: "LOGISTIC_HUB_HTTP_ROUTE_TOPOLOGY",
   schemaVersion: 1,
@@ -189,8 +174,10 @@ const report = {
   counts: {
     routeFiles: routeFiles.length,
     mountedRouteFiles: mountedRouteFiles.size,
-    routeFilesNotDirectlyMounted: routeFiles.length - mountedRouteFiles.size,
+    routeFilesNotMounted: mountTopology.routeFilesNotMounted.length,
+    nestedMountedRouteFiles: new Set(mountTopology.nestedMounts.map(item => item.sourceFile)).size,
     routerMounts: mounts.length,
+    nestedRouterMounts: mountTopology.nestedMounts.length,
     endpointRegistrations: endpoints.length,
     uniqueMethodPathPairs: new Set(endpoints.map(item => item.method + " " + item.fullPath)).size,
     routeFilesImportingServices: routeInventory.filter(item => item.serviceImports.length > 0).length,
@@ -200,14 +187,18 @@ const report = {
     mountedRoutersWithoutSource: mountedRoutersWithoutSource.length,
   },
   mounts,
+  nestedMounts: mountTopology.nestedMounts,
+  routeFilesNotMounted: mountTopology.routeFilesNotMounted,
+  unresolvedNestedMounts: mountTopology.unresolvedNestedMounts,
+  mountCycles: mountTopology.mountCycles,
   endpoints: endpoints.sort((a, b) => a.fullPath.localeCompare(b.fullPath) || a.method.localeCompare(b.method) || a.sourceFile.localeCompare(b.sourceFile)),
   routeFiles: routeInventory.sort((a, b) => a.file.localeCompare(b.file)),
   mountedRoutersWithoutSource,
   interpretation: [
     "Endpoint records are source registrations, not proof the endpoint is reachable, authorized correctly or enabled in production.",
     "File-level service/controller/validator/middleware imports are not attributed to individual endpoints.",
-    "Only literal router method paths are discovered. Computed paths, nested routers and unusual route factories may be incomplete.",
-    "Route files not directly mounted in app.js may be nested, intentionally disabled or legacy; nested router mounts are not fully expanded by this first inventory, so review before treating them as unreachable or deleting them.",
+    "Only literal router method paths and statically imported nested router factories/instances are discovered. Computed paths and unusual route factories may be incomplete.",
+    "The mount graph recursively expands imported router factories passed to router.use(). Route files still outside the graph may be legacy, intentionally disabled or dynamically mounted; review before deletion.",
     "Route-level direct Prisma access is reported separately by the model ownership analyzer.",
   ],
 };
@@ -217,8 +208,9 @@ if (format === "summary") {
   process.stdout.write([
     "Route files: " + report.counts.routeFiles,
     "Mounted route files: " + report.counts.mountedRouteFiles,
-    "Route files not directly mounted in app.js: " + report.counts.routeFilesNotDirectlyMounted,
-    "Router mounts: " + report.counts.routerMounts,
+    "Route files not reachable from app mount graph: " + report.counts.routeFilesNotMounted,
+    "Router mounts in app.js: " + report.counts.routerMounts,
+    "Nested router mounts: " + report.counts.nestedRouterMounts,
     "Endpoint registrations: " + report.counts.endpointRegistrations,
     "Unique method/path pairs: " + report.counts.uniqueMethodPathPairs,
     "Route files importing services: " + report.counts.routeFilesImportingServices,

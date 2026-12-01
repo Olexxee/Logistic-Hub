@@ -4,7 +4,8 @@ This is the navigation entry point for backend engineering, product contracts, o
 
 ## Start here
 
-- [Application-wide architecture topology](engineering/application-topology.md) — architecture graph scope, module inventory, static analyzer and next graph layers.
+- [Application-wide architecture topology](engineering/application-topology.md) — backend architecture graph scope, module inventory, static analyzer and next graph layers.
+- [Cross-repository system topology](engineering/system-topology.md) — backend, operational frontend, Customer frontend, database, external systems and cross-repository contracts.
 - [Initial application topology findings](engineering/application-topology-findings-2026-12-01.md) — first measured coupling clusters, runtime worker finding and review sequence.
 - [Prisma model ownership audit](engineering/model-ownership-audit.md) — candidate repository ownership, direct access and transaction-boundary inventory.
 - [Initial model ownership findings](engineering/model-ownership-findings-2026-12-01.md) — measured multi-module writes and route-layer persistence findings.
@@ -13,6 +14,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Workflow and state-machine topology](engineering/workflow-state-machine-topology.md) — documented booking, ride, assignment, delivery-leg and activation graphs.
 - [Initial workflow topology findings](engineering/workflow-topology-findings-2026-12-01.md) — measured transition coverage, expected retry cycle and remaining workflow graphs.
 - [HTTP route topology](engineering/http-route-topology.md) — mounted Express routers, endpoint registrations and file-level handler dependencies.
+- [Route security topology](engineering/route-security-topology.md) — effective mount/router/route middleware signals and endpoint-level security review candidates.
 - [External integration topology](engineering/external-integration-topology.md) — provider configuration, endpoint hosts, network call sites, webhook routes and security gates.
 - [Runtime event topology](engineering/runtime-event-topology.md) — durable event producers, outbox/webhook consumers, retries, dead-letter paths and embedded worker lifecycle.
 - [Operational status](operational-status.md) — dated repository and deployment evidence with explicit verification boundaries.
