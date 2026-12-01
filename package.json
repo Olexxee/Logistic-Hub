@@ -79,7 +79,9 @@
     "architecture:ownership": "node scripts/audit-model-ownership.js",
     "architecture:ownership:summary": "node scripts/audit-model-ownership.js --format=summary",
     "architecture:layers": "node scripts/audit-layer-topology.js",
-    "architecture:layers:summary": "node scripts/audit-layer-topology.js --format=summary"
+    "architecture:layers:summary": "node scripts/audit-layer-topology.js --format=summary",
+    "architecture:workflows": "node scripts/audit-workflow-topology.js",
+    "architecture:workflows:summary": "node scripts/audit-workflow-topology.js --format=summary"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
