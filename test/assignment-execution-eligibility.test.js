@@ -38,6 +38,7 @@ test("pickup arrival is blocked when current driver capability or identity eligi
   let assignmentWrites = 0;
   const assignment = baseAssignment();
   const tx = {
+    $queryRaw: async () => [],
     serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
     driverAssignment: {
       findUnique: async () => assignment,
@@ -224,6 +225,7 @@ test("pickup verification refuses custody transfer when parcel execution eligibi
   let tokenReads = 0;
   let tokenWrites = 0;
   const tx = {
+    $queryRaw: async () => [],
     serviceZone: { findMany: async () => [{ id: "zone_origin" }, { id: "zone_destination" }] },
     driverAssignment: { findUnique: async () => assignment },
     driverProfile: { findFirst: async () => null },
@@ -246,6 +248,48 @@ test("pickup verification refuses custody transfer when parcel execution eligibi
   assert.equal(result.ineligible.code, "DRIVER_EXECUTION_ELIGIBILITY_CHANGED");
   assert.equal(tokenReads, 0);
   assert.equal(tokenWrites, 0);
+});
+
+test("pickup and delivery verification lock the leg before the assignment and re-read state", async () => {
+  const initial = baseAssignment({
+    deliveryLegId: "leg_1",
+    deliveryLeg: { id: "leg_1", sequence: 1, type: "DIRECT" },
+    status: "ARRIVED_AT_DESTINATION",
+  });
+  const locks = [];
+  let assignmentReads = 0;
+  let tokenReads = 0;
+  const tx = {
+    $queryRaw: async (strings, ...values) => {
+      locks.push({ sql: strings.join("?"), values });
+      return [];
+    },
+    driverAssignment: {
+      findUnique: async () => {
+        assignmentReads += 1;
+        return assignmentReads === 1 ? initial : { ...initial, status: "COMPLETED" };
+      },
+    },
+    verificationToken: {
+      findFirst: async () => { tokenReads += 1; return { id: "token_1", failedAttempts: 0, tokenHash: "valid_hash" }; },
+    },
+  };
+  const repository = createAssignmentsRepository({ $transaction: callback => callback(tx) });
+
+  const result = await repository.verifyCode({
+    assignmentId: initial.id,
+    driverUserId: "driver_user_1",
+    action: "DELIVERY",
+    tokenHash: "valid_hash",
+    now,
+  });
+
+  assert.deepEqual(locks.map(lock => lock.values[0]), ["leg_1", initial.id]);
+  assert.match(locks[0].sql, /delivery_legs/);
+  assert.match(locks[1].sql, /driver_assignments/);
+  assert.equal(assignmentReads, 2);
+  assert.equal(tokenReads, 0, "a competing custody completion must be observed before reading a verification token");
+  assert.deepEqual(result, { conflict: true, status: "COMPLETED" });
 });
 
 test("serializable assignment checks retry PostgreSQL serialization conflicts", async () => {
@@ -376,6 +420,7 @@ test("Admin safety hold blocks pickup and delivery verification before reading o
     let tokenReads = 0;
     let tokenWrites = 0;
     const tx = {
+      $queryRaw: async () => [],
       driverAssignment: { findUnique: async () => assignment },
       verificationToken: {
         findFirst: async () => { tokenReads += 1; return { id: "token_1", failedAttempts: 0, tokenHash: "valid_hash" }; },
