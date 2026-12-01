@@ -22,6 +22,26 @@ export function parsePrismaEnums(schema) {
   return enums;
 }
 
+export function parsePrismaEnumFieldUsage(schema, enums = parsePrismaEnums(schema)) {
+  const fields = [];
+  const modelPattern = /^\\s*model\\s+([A-Za-z0-9_]+)\\s*\\{([\\s\\S]*?)^\\s*\\}/gm;
+  for (const match of schema.matchAll(modelPattern)) {
+    const model = match[1];
+    for (const rawLine of match[2].split("\\n")) {
+      const line = rawLine.replace(/\\/\\/.*$/, "").trim();
+      const field = /^([A-Za-z_][A-Za-z0-9_]*)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\?|\\[\\])?(?:\\s|$)/.exec(line);
+      if (!field || !enums.has(field[2])) continue;
+      fields.push({
+        model,
+        delegate: model[0].toLowerCase() + model.slice(1),
+        field: field[1],
+        enumName: field[2],
+      });
+    }
+  }
+  return fields;
+}
+
 function containsToken(source, token) {
   return new RegExp("\\b" + token + "\\b").test(source);
 }
@@ -177,7 +197,7 @@ function maskNonCode(source) {
   return output.join("");
 }
 
-export function extractPrismaStatusWrites(source, filePath = "unknown") {
+export function extractPrismaStatusWrites(source, filePath = "unknown", statusField = "status") {
   const writes = [];
   const code = maskNonCode(source);
   const callPattern = /\b(?:tx|prismaClient|prisma|db)\.([A-Za-z_$][\w$]*)\.(updateMany|update|create|upsert)\s*\(/g;
@@ -188,16 +208,17 @@ export function extractPrismaStatusWrites(source, filePath = "unknown") {
     const call = source.slice(open + 1, close);
     const data = objectPropertyBody(call, "data");
     if (data === null) continue;
-    const toExpression = propertyExpression(data, "status");
+    const toExpression = propertyExpression(data, statusField);
     if (toExpression === null) continue;
     const where = objectPropertyBody(call, "where");
-    const fromExpression = where === null ? null : propertyExpression(where, "status");
+    const fromExpression = where === null ? null : propertyExpression(where, statusField);
     const method = match[2];
     const prefix = source.slice(0, match.index);
     writes.push({
       file: filePath,
       line: prefix.split("\n").length,
       delegate: match[1],
+      statusField,
       method,
       from: method === "create" ? { kind: "INITIAL", value: null } : statusValue(fromExpression),
       to: statusValue(toExpression),
@@ -352,9 +373,23 @@ export function analyzeCrossSystemLifecycle({ workflow, schema, files, authoriza
   const enums = parsePrismaEnums(schema);
   const lifecycles = LIFECYCLE_DEFINITIONS.map(definition =>
     lifecycleFor(definition, workflow.stateMachines?.[definition.key], enums, files));
+  const enumFieldUsage = parsePrismaEnumFieldUsage(schema, enums);
   const unmodeledStatusEnums = [...enums.entries()]
     .filter(([name]) => /(?:Status|State)$/.test(name) && !LIFECYCLE_DEFINITIONS.some(definition => definition.enumName === name))
-    .map(([name, values]) => ({ enumName: name, values, candidate: "REVIEW_LIFECYCLE_SCOPE" }));
+    .map(([name, values]) => {
+      const modelFields = enumFieldUsage.filter(field => field.enumName === name);
+      const sourceWriteSites = modelFields.flatMap(field => files
+        .filter(file => file.layer === "source")
+        .flatMap(file => extractPrismaStatusWrites(file.content, file.path, field.field))
+        .filter(write => write.delegate === field.delegate));
+      return {
+        enumName: name,
+        values,
+        modelFields,
+        sourceWriteSites,
+        candidate: "REVIEW_LIFECYCLE_SCOPE",
+      };
+    });
   const graphNodes = [];
   const graphEdges = [];
   for (const lifecycle of lifecycles) {
@@ -409,6 +444,8 @@ export function analyzeCrossSystemLifecycle({ workflow, schema, files, authoriza
       transitionsWithSourceAndTestCooccurrence: lifecycles.reduce((sum, item) => sum + item.counts.transitionsWithSourceAndTestCooccurrence, 0),
       transitionsWithNoCooccurrence: lifecycles.reduce((sum, item) => sum + item.counts.transitionsWithNoCooccurrence, 0),
       unmodeledStatusEnums: unmodeledStatusEnums.length,
+      unmodeledStatusEnumModelFields: unmodeledStatusEnums.reduce((sum, item) => sum + item.modelFields.length, 0),
+      unmodeledStatusEnumSourceWriteSites: unmodeledStatusEnums.reduce((sum, item) => sum + item.sourceWriteSites.length, 0),
       frontendBackendLifecycleLinks: frontendBackendEdges.length,
     },
     interpretation: [
