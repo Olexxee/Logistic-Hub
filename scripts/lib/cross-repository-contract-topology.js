@@ -86,6 +86,7 @@ function frontendSources(report, repository) {
       method: call.method ? String(call.method).toUpperCase() : null,
       methodAlternatives,
       methodPathAlternatives,
+      methodExpression: call.methodExpression ?? null,
       pathExpression: call.pathExpression ?? null,
       pathAlternatives,
       idempotencyKeySignal: Boolean(call.idempotencyKeySignal),
