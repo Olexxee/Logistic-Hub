@@ -30,6 +30,7 @@ enum DeliveryLegStatus {
 enum PaymentStatus {
   PENDING
   SUCCEEDED
+  FAILED
 }
 model ParcelBooking {
   paymentStatus PaymentStatus
