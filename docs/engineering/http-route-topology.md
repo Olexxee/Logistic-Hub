@@ -17,7 +17,7 @@ It also inventories route-file imports by layer: controllers, services, reposito
 
 - A route registration is not proof that a request is reachable in the current production deployment.
 - A mounted router can still be guarded by authentication, role, feature or runtime configuration checks.
-- Unmounted route files may be intentionally disabled, legacy or missing a mount; review before enabling or deleting them.
+- Route files not directly mounted in app.js may be nested under another router, intentionally disabled, legacy or missing a mount. The first analyzer does not fully expand nested router.use() mounts; review before treating them as unreachable or deleting them.
 - Literal route paths are discovered. Computed paths, unusual factories, nested routers and dynamic route construction may be incomplete.
 - Direct Prisma calls in routes are captured by the model-ownership analyzer, even when the route imports a database client rather than a repository.
 - The route-to-service import graph is a separate report. Do not assume every imported service is called by every endpoint in that file.
