@@ -87,7 +87,9 @@
     "architecture:integrations": "node scripts/audit-integration-topology.js",
     "architecture:integrations:summary": "node scripts/audit-integration-topology.js --format=summary",
     "architecture:events": "node scripts/audit-event-topology.js",
-    "architecture:events:summary": "node scripts/audit-event-topology.js --format=summary"
+    "architecture:events:summary": "node scripts/audit-event-topology.js --format=summary",
+    "architecture:route-security": "node scripts/audit-route-security-topology.js",
+    "architecture:route-security:summary": "node scripts/audit-route-security-topology.js --format=summary"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
