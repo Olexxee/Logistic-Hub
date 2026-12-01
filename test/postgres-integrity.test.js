@@ -1567,8 +1567,8 @@ test("PostgreSQL does not reopen a completed booking when a late payment success
     assert.ok(audit);
   } finally {
     if (booking) {
-      await prisma.operationalAuditEvent.deleteMany({ where: { entityType: "PAYMENT_ATTEMPT", entityId: attempt?.id } });
-      await prisma.providerWebhookEvent.deleteMany({ where: { provider: "PAYSTACK", providerEventId } });
+      if (attempt) await prisma.operationalAuditEvent.deleteMany({ where: { entityType: "PAYMENT_ATTEMPT", entityId: attempt.id } });
+      if (providerEventId) await prisma.providerWebhookEvent.deleteMany({ where: { provider: "PAYSTACK", providerEventId } });
       await prisma.paymentAttempt.deleteMany({ where: { parcelBookingId: booking.id } });
       await prisma.parcelBooking.deleteMany({ where: { id: booking.id } });
     }
