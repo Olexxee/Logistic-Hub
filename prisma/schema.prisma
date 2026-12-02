@@ -614,6 +614,7 @@ model User {
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
   uploadedMediaAssets MediaAsset[] @relation("MediaAssetUploader")
   savedCustomerAddresses SavedCustomerAddress[]
+  resolvedProviderWebhookEvents ProviderWebhookEvent[] @relation("ProviderWebhookEventResolver")
 
   @@index([role, status])
   @@map("users")
@@ -2050,9 +2051,14 @@ model ProviderWebhookEvent {
   processedAt     DateTime?
   processingError String?
   receivedAt      DateTime  @default(now())
+  resolvedAt      DateTime?
+  resolvedByUserId String?
+  resolutionNote  String?
+  resolvedByUser  User?     @relation("ProviderWebhookEventResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
 
   @@unique([provider, providerEventId])
   @@index([provider, processedAt, receivedAt])
+  @@index([resolvedAt, receivedAt])
   @@map("provider_webhook_events")
 }
 
