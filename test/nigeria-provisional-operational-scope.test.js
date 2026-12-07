@@ -244,7 +244,8 @@ test("resolves an explicitly enabled reviewed Osun scope using approved mapping 
   assert.equal(prepared.operationalMode, "REVIEWED_SCOPED");
   assert.equal(prepared.states.length, 1);
   assert.equal(prepared.lgas.length, 30);
-  assert.equal(prepared.provisionalScopes[0].mappingMode, "REVIEWED");
+  assert.equal(prepared.operationalScopes[0].mappingMode, "REVIEWED");
+  assert.equal(prepared.provisionalScopes.length, 0);
   const resolved = resolveNigeriaAdministrativePoint(prepared, { longitude: 0.5, latitude: 0.5 });
   assert.equal(resolved.status, "resolved");
   assert.equal(resolved.stateId, canonicalState.id);
