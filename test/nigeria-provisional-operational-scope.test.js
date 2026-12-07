@@ -165,8 +165,8 @@ function approvedMapping({ feature, level, canonicalTarget, parentFeature = null
     },
     corroboratingSource: {
       datasetKey: "OCHA_NGA_COD_AB_V01",
-      featureId: \`ocha-\${feature.sourceFeatureId}\`,
-      code: \`OCHA-\${feature.sourceCode}\`,
+      featureId: `ocha-${feature.sourceFeatureId}`,
+      code: `OCHA-${feature.sourceCode}`,
       name: feature.sourceName,
       ...(level === "LGA" ? {
         parentFeatureId: "ocha-osun",
@@ -201,7 +201,7 @@ function approvedMapping({ feature, level, canonicalTarget, parentFeature = null
     },
   };
   return {
-    id: \`approved-\${level.toLowerCase()}-\${feature.id}\`,
+    id: `approved-${level.toLowerCase()}-${feature.id}`,
     datasetId: dataset.id,
     featureId: feature.id,
     featureLevel: level,
