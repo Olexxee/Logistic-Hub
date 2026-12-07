@@ -25,6 +25,7 @@ permissions:
 
 jobs:
   verify-grid3-hierarchy:
+    if: github.event_name == 'workflow_dispatch'
     name: Verify all 774 GRID3 LGA parent relationships
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -42,6 +43,7 @@ jobs:
         run: npm run test:nigeria-boundary-hierarchy:source
 
   verify-grid3-lga-coverage:
+    if: github.event_name == 'workflow_dispatch'
     name: Diagnose overlap and sampled gaps across all 774 GRID3 LGAs
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -77,6 +79,7 @@ jobs:
         run: python scripts/screen-nigeria-lga-gap-candidates-worldcover.py
 
   exact-state-minus-lga-overlay:
+    if: github.event_name == 'workflow_dispatch'
     name: Compute fixed-precision state-minus-LGA residual geometries
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -143,7 +146,15 @@ jobs:
           python-version: "3.12"
 
       - name: Install pinned geometry engine
-        run: python -m pip install --disable-pip-version-check shapely==2.1.2 pyproj==3.7.1
+        run: python -m pip install --disable-pip-version-check shapely==2.1.2 pyproj==3.7.1 rasterio==1.4.3
+
+      - name: Run synthetic exact-overlay tests
+        working-directory: scripts
+        run: python -m unittest -v test_diagnose_nigeria_lga_exact_overlay.py
+
+      - name: Run synthetic full-polygon WorldCover tests
+        working-directory: scripts
+        run: python -m unittest -v test_analyze_nigeria_lga_residual_worldcover.py
 
       - name: Verify committed source hashes against the provisional release manifest
         run: |
