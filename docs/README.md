@@ -57,6 +57,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Controlled operational-zone activation](geo-09-controlled-operational-zone-activation.md)
 - [Scoped provisional administrative geography](geo-10-scoped-provisional-administrative-geography.md)
 - [Pending Nigeria crosswalk import](geo-11-pending-nigeria-crosswalk-import.md)
+- [Reviewed scoped boundary resolution and service-zone activation](geo-12-reviewed-scoped-boundary-resolution.md)
 - [Nigeria reference geography](nigeria-geography-reference-data.md)
 - [Boundary diagnostics runbook](nigeria-boundary-diagnostics-runbook.md)
 - [Geography evidence and adjudication records](geography/)
