@@ -210,7 +210,7 @@ function approvedMapping({ feature, level, canonicalTarget, parentFeature = null
     reviewStatus: "APPROVED",
     canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
     mappingMethod: classification,
-    reviewedByUserId,
+    reviewedByUserId: reviewerUserId,
     reviewedAt,
     evidence: {
       canonicalSnapshot: {
