@@ -118,6 +118,7 @@ function reviewedMappingMatches({
   }
 
   return mapping?.reviewStatus === APPROVED &&
+    mapping.featureLevel === level &&
     mapping.mappingMethod === decision?.classification &&
     mapping.canonicalSnapshotKey === expectedCanonicalSnapshotKey &&
     evidence?.canonicalSnapshot?.key === expectedCanonicalSnapshotKey &&
