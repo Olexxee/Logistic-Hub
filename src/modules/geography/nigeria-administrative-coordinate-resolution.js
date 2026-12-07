@@ -157,7 +157,7 @@ function reviewedMappingMatches({
     (spatialStatus !== "MATERIAL_DIVERGENCE" || Boolean(review?.spatialConflictDisposition));
 }
 
-function prepareProvisionalScopedSnapshot({
+function preparePendingDatasetScopedSnapshot({
   dataset, features, stateMappings, lgaMappings, canonicalStates,
   operationalScopes, expectedCanonicalSnapshotKey, canonicalSnapshotDigest,
 }) {
@@ -314,13 +314,14 @@ function prepareProvisionalScopedSnapshot({
     status: "ready", operationalMode, datasetId: dataset.id,
     sourceVersion: dataset.sourceVersion, canonicalSnapshotKey: expectedCanonicalSnapshotKey,
     canonicalSnapshotDigest, states: preparedStates, lgas: preparedLgas,
-    provisionalScopes: scopeSummaries,
+    provisionalScopes: mappingMode === "PROVISIONAL" ? scopeSummaries : [],
     operationalScopes: scopeSummaries,
   };
 }
 /**
- * Builds an immutable resolver. Verified snapshots remain nationwide; provisional
- * snapshots are accepted only for explicitly enabled, hash-pinned State scopes.
+ * Builds an immutable resolver. Verified snapshots remain nationwide; pending
+ * datasets are accepted only for explicitly enabled, hash-pinned State scopes with
+ * either complete provisional evidence or complete approved review evidence.
  */
 export function prepareNigeriaAdministrativeBoundaries({
   dataset, features = [], stateMappings = [], lgaMappings = [], canonicalStates = [],
@@ -335,7 +336,7 @@ export function prepareNigeriaAdministrativeBoundaries({
     });
   }
   if (dataset.verificationStatus === "PENDING") {
-    return prepareProvisionalScopedSnapshot({
+    return preparePendingDatasetScopedSnapshot({
       dataset, features, stateMappings, lgaMappings, canonicalStates, operationalScopes,
       expectedCanonicalSnapshotKey, canonicalSnapshotDigest,
     });
