@@ -69,6 +69,14 @@ Evidence: [Nigeria boundary hierarchy workflow](https://github.com/Olexxee/Logis
 - No conversion of provisional mappings to approved mappings.
 - Legal-boundary status remains `NOT_CERTIFIED`.
 
+## Full 811-row crosswalk verification
+
+The Prisma CI workflow now creates a separate ephemeral PostgreSQL database, applies migrations, seeds the canonical Nigeria inventory, imports the exact pinned GRID3 reference features, and runs the pending-crosswalk importer in dry-run mode.
+
+That dry run must validate all 37 State and 774 LGA rows against source feature IDs/codes/names, geometry hashes, canonical targets, parent-State hierarchy, pinned source/crosswalk hashes and canonical snapshot digest. It must report 811 pending candidate mappings, zero approvals, no operational scope, and no crosswalk database mutation.
+
+This is a disposable CI database. It does not import mappings into production and does not authorize national or Osun operational scope.
+
 ## Verification
 
 Focused automated coverage must prove:
