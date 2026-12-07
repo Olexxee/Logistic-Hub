@@ -54,6 +54,7 @@ export async function loadOperationalNigeriaAdministrativeBoundarySnapshot(prism
       select: {
         id: true, datasetId: true, featureId: true, stateId: true,
         reviewStatus: true, canonicalSnapshotKey: true, mappingMethod: true, evidence: true,
+        reviewedByUserId: true, reviewedAt: true,
       },
     }),
     prismaClient.administrativeBoundaryLgaMapping.findMany({
@@ -61,6 +62,7 @@ export async function loadOperationalNigeriaAdministrativeBoundarySnapshot(prism
       select: {
         id: true, datasetId: true, featureId: true, stateId: true, lgaId: true,
         reviewStatus: true, canonicalSnapshotKey: true, mappingMethod: true, evidence: true,
+        reviewedByUserId: true, reviewedAt: true,
       },
     }),
     prismaClient.state.findMany({
