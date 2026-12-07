@@ -91,6 +91,71 @@ function prepareVerifiedSnapshot({
   };
 }
 
+function reviewedMappingMatches({
+  mapping, feature, level, dataset, canonicalState, canonicalTarget, parentFeature,
+  expectedCanonicalSnapshotKey, canonicalSnapshotDigest,
+}) {
+  const evidence = mapping?.evidence;
+  const decision = evidence?.decision;
+  const review = decision?.decision;
+  const source = decision?.source;
+  const corroboratingSource = decision?.corroboratingSource;
+  const publisherEvidence = Array.isArray(decision?.evidence) ? decision.evidence : [];
+  const publishers = new Set(publisherEvidence
+    .filter(item => item?.publisher?.trim() && item?.url?.trim() &&
+      item?.evidenceType?.trim() && Array.isArray(item.supports) &&
+      item.supports.length > 0 && item?.relevanceRationale?.trim())
+    .map(item => item.publisher.trim().toLocaleLowerCase("en")));
+  const requiredPublishers = level === "LGA" ? 2 : 1;
+  const spatialStatus = decision?.spatialAssessment?.status;
+  const reviewedAt = mapping?.reviewedAt;
+  const evidenceReviewedAt = review?.reviewedAt;
+  let timestampsMatch = false;
+  if (reviewedAt instanceof Date && evidenceReviewedAt) {
+    const parsed = new Date(evidenceReviewedAt);
+    timestampsMatch = Number.isFinite(parsed.getTime()) &&
+      parsed.toISOString() === reviewedAt.toISOString();
+  }
+
+  return mapping?.reviewStatus === APPROVED &&
+    mapping.mappingMethod === decision?.classification &&
+    mapping.canonicalSnapshotKey === expectedCanonicalSnapshotKey &&
+    evidence?.canonicalSnapshot?.key === expectedCanonicalSnapshotKey &&
+    evidence?.canonicalSnapshot?.digest === canonicalSnapshotDigest &&
+    evidence?.adjudicationSchemaVersion === 1 &&
+    decision?.schemaVersion === 1 &&
+    decision?.level === level &&
+    mapping.stateId === canonicalState.id &&
+    decision?.canonical?.stateId === canonicalState.id &&
+    decision?.canonical?.stateName === (level === "STATE" ? canonicalTarget?.name : canonicalState.name) &&
+    (level !== "LGA" || (
+      mapping.lgaId === canonicalTarget?.id &&
+      decision?.canonical?.lgaId === canonicalTarget?.id &&
+      decision?.canonical?.lgaName === canonicalTarget?.name &&
+      decision?.canonical?.parentStateId === canonicalState.id
+    )) &&
+    source?.datasetKey === dataset.sourceKey &&
+    source?.featureId === feature?.sourceFeatureId &&
+    source?.code === (feature?.sourceCode ?? "") &&
+    source?.name === feature?.sourceName &&
+    (level !== "LGA" || (
+      source?.parentFeatureId === parentFeature?.sourceFeatureId &&
+      source?.parentCode === (feature?.parentSourceCode ?? "") &&
+      source?.parentName === (feature?.parentSourceName ?? "")
+    )) &&
+    Boolean(corroboratingSource?.datasetKey) &&
+    corroboratingSource.datasetKey !== dataset.sourceKey &&
+    Boolean(corroboratingSource?.featureId && corroboratingSource?.code && corroboratingSource?.name) &&
+    Boolean(mapping.reviewedByUserId) &&
+    timestampsMatch &&
+    Boolean(review?.rationale?.trim()) &&
+    review?.status === APPROVED &&
+    review?.reviewerUserId === mapping.reviewedByUserId &&
+    publishers.size >= requiredPublishers &&
+    ["CONSISTENT", "MATERIAL_DIVERGENCE"].includes(spatialStatus) &&
+    (spatialStatus !== "MATERIAL_DIVERGENCE" || Boolean(review?.spatialConflictDisposition));
+}
+
 function prepareProvisionalScopedSnapshot({
   dataset, features, stateMappings, lgaMappings, canonicalStates,
   operationalScopes, expectedCanonicalSnapshotKey, canonicalSnapshotDigest,
@@ -105,6 +170,7 @@ function prepareProvisionalScopedSnapshot({
       dataset.sourceVersion !== NIGERIA_PROVISIONAL_SOURCE_VERSION) {
     return invalid("provisional-source-version-invalid", "PROVISIONAL_SOURCE_VERSION_UNSUPPORTED");
   }
+
   const stateById = new Map(canonicalStates.map(state => [state.id, state]));
   const selectedScopes = [];
   for (const scope of enabledScopes) {
@@ -131,52 +197,101 @@ function prepareProvisionalScopedSnapshot({
   const usedStateFeatures = new Set();
   const usedLgaFeatures = new Set();
   const usedCanonicalLgas = new Set();
+  const scopeModes = new Set();
 
   for (const { scope, state } of selectedScopes) {
-    const stateCandidates = allStateFeatures.filter(feature =>
-      stateMapRows.some(mapping => mapping.featureId === feature.id && mapping.stateId === state.id));
-    if (stateCandidates.length !== 1) return invalid("provisional-state-mapping-invalid", "PROVISIONAL_STATE_MAPPING_INCOMPLETE");
-    const stateFeature = stateCandidates[0];
-    const stateMapping = stateMapRows.find(mapping => mapping.featureId === stateFeature.id);
-    if (!stateFeature.sourceCode || stateFeature.validationStatus !== "STRUCTURE_VALIDATED" ||
-        stateMapping.reviewStatus !== "PENDING" ||
-        stateMapping.mappingMethod !== PROVISIONAL_MAPPING_METHOD ||
-        stateMapping.canonicalSnapshotKey !== expectedCanonicalSnapshotKey ||
-        stateMapping.evidence?.crosswalkSha256 !== scope.crosswalkSha256 ||
-        stateMapping.evidence?.provisionalOperationalUse !== true ||
+    const stateMappingsForScope = stateMapRows.filter(mapping => mapping.stateId === state.id);
+    if (stateMappingsForScope.length !== 1) {
+      return invalid("provisional-state-mapping-invalid", "PROVISIONAL_STATE_MAPPING_INCOMPLETE");
+    }
+    const stateMapping = stateMappingsForScope[0];
+    const stateFeature = allStateFeatures.find(feature => feature.id === stateMapping.featureId);
+    if (!stateFeature || !stateFeature.sourceCode || stateMapping.stateId !== state.id ||
+        stateFeature.validationStatus !== "STRUCTURE_VALIDATED" ||
         !validateServiceZoneBoundary(stateFeature.geometry).valid ||
         sha256(stableStringify(stateFeature.geometry)) !== stateFeature.geometrySha256) {
       return invalid("provisional-state-mapping-invalid", "PROVISIONAL_STATE_MAPPING_EVIDENCE_INVALID");
     }
-    if (usedStateFeatures.has(stateFeature.id)) return invalid("provisional-state-mapping-invalid", "PROVISIONAL_STATE_FEATURE_REUSED");
-    usedStateFeatures.add(stateFeature.id);
-    preparedStates.push({ featureId: stateFeature.id, stateId: state.id, geometry: stateFeature.geometry });
+    if (usedStateFeatures.has(stateFeature.id)) {
+      return invalid("provisional-state-mapping-invalid", "PROVISIONAL_STATE_FEATURE_REUSED");
+    }
 
     const lgaFeatures = allLgaFeatures.filter(feature => feature.parentSourceCode === stateFeature.sourceCode);
     if (lgaFeatures.length !== scope.expectedLgaCount) {
       return invalid("provisional-lga-coverage-incomplete", "PROVISIONAL_LGA_FEATURE_COUNT_MISMATCH");
     }
-    const lgaByFeature = new Map(lgaMapRows.filter(mapping => lgaFeatures.some(feature => feature.id === mapping.featureId))
-      .map(mapping => [mapping.featureId, mapping]));
-    if (lgaByFeature.size !== scope.expectedLgaCount) {
+    const scopedLgaMappings = lgaMapRows.filter(mapping => mapping.stateId === state.id);
+    if (scopedLgaMappings.length !== scope.expectedLgaCount) {
       return invalid("provisional-lga-mapping-incomplete", "PROVISIONAL_LGA_MAPPING_INCOMPLETE");
     }
+    const lgaByFeature = new Map(scopedLgaMappings.map(mapping => [mapping.featureId, mapping]));
+    if (lgaByFeature.size !== scope.expectedLgaCount) {
+      return invalid("provisional-lga-mapping-incomplete", "PROVISIONAL_LGA_MAPPING_DUPLICATE");
+    }
+
     const canonicalLgas = state.lgas ?? [];
     const canonicalLgaIds = new Set(canonicalLgas.map(lga => lga.id));
+    if (canonicalLgaIds.size !== scope.expectedLgaCount) {
+      return invalid("provisional-lga-coverage-incomplete", "PROVISIONAL_CANONICAL_LGA_COUNT_MISMATCH");
+    }
+
+    const mappingsForScope = [stateMapping, ...scopedLgaMappings];
+    const pendingMode = mappingsForScope.every(mapping =>
+      mapping.reviewStatus === "PENDING" &&
+      mapping.mappingMethod === PROVISIONAL_MAPPING_METHOD &&
+      mapping.canonicalSnapshotKey === expectedCanonicalSnapshotKey &&
+      mapping.evidence?.crosswalkSha256 === scope.crosswalkSha256 &&
+      mapping.evidence?.provisionalOperationalUse === true
+    );
+    const reviewedMode = mappingsForScope.every(mapping => mapping.reviewStatus === APPROVED);
+    if (!pendingMode && !reviewedMode) {
+      return invalid("provisional-mapping-state-invalid", "PROVISIONAL_MAPPING_REVIEW_STATE_MIXED_OR_UNSUPPORTED");
+    }
+    const mappingMode = reviewedMode ? "REVIEWED" : "PROVISIONAL";
+    scopeModes.add(mappingMode);
+
+    if (pendingMode) {
+      if (stateMapping.stateId !== state.id) {
+        return invalid("provisional-state-mapping-invalid", "PROVISIONAL_STATE_MAPPING_TARGET_MISMATCH");
+      }
+    } else if (!reviewedMappingMatches({
+      mapping: stateMapping, feature: stateFeature, level: "STATE", dataset,
+      canonicalState: state, canonicalTarget: state,
+      expectedCanonicalSnapshotKey, canonicalSnapshotDigest,
+    })) {
+      return invalid("reviewed-state-mapping-invalid", "REVIEWED_STATE_MAPPING_EVIDENCE_INVALID");
+    }
+
+    usedStateFeatures.add(stateFeature.id);
+    preparedStates.push({ featureId: stateFeature.id, stateId: state.id, geometry: stateFeature.geometry });
+
     for (const feature of lgaFeatures) {
       const mapping = lgaByFeature.get(feature.id);
-      if (!mapping || mapping.reviewStatus !== "PENDING" ||
-          mapping.mappingMethod !== PROVISIONAL_MAPPING_METHOD ||
-          mapping.canonicalSnapshotKey !== expectedCanonicalSnapshotKey ||
-          mapping.stateId !== state.id || !canonicalLgaIds.has(mapping.lgaId) ||
-          mapping.evidence?.crosswalkSha256 !== scope.crosswalkSha256 ||
-          mapping.evidence?.provisionalOperationalUse !== true ||
+      const canonicalLga = canonicalLgas.find(lga => lga.id === mapping?.lgaId);
+      if (!mapping || !canonicalLga || mapping.stateId !== state.id ||
           usedLgaFeatures.has(feature.id) || usedCanonicalLgas.has(mapping.lgaId) ||
           feature.validationStatus !== "STRUCTURE_VALIDATED" ||
           !validateServiceZoneBoundary(feature.geometry).valid ||
           sha256(stableStringify(feature.geometry)) !== feature.geometrySha256) {
         return invalid("provisional-lga-mapping-invalid", "PROVISIONAL_LGA_MAPPING_EVIDENCE_INVALID");
       }
+
+      if (pendingMode) {
+        if (mapping.reviewStatus !== "PENDING" ||
+            mapping.mappingMethod !== PROVISIONAL_MAPPING_METHOD ||
+            mapping.canonicalSnapshotKey !== expectedCanonicalSnapshotKey ||
+            mapping.evidence?.crosswalkSha256 !== scope.crosswalkSha256 ||
+            mapping.evidence?.provisionalOperationalUse !== true) {
+          return invalid("provisional-lga-mapping-invalid", "PROVISIONAL_LGA_MAPPING_EVIDENCE_INVALID");
+        }
+      } else if (!reviewedMappingMatches({
+        mapping, feature, level: "LGA", dataset,
+        canonicalState: state, canonicalTarget: canonicalLga, parentFeature: stateFeature,
+        expectedCanonicalSnapshotKey, canonicalSnapshotDigest,
+      })) {
+        return invalid("reviewed-lga-mapping-invalid", "REVIEWED_LGA_MAPPING_EVIDENCE_INVALID");
+      }
+
       usedLgaFeatures.add(feature.id);
       usedCanonicalLgas.add(mapping.lgaId);
       preparedLgas.push({
@@ -185,17 +300,25 @@ function prepareProvisionalScopedSnapshot({
     }
   }
 
+  if (scopeModes.size !== 1) {
+    return invalid("provisional-mapping-state-invalid", "OPERATIONAL_SCOPES_MUST_USE_ONE_MAPPING_MODE");
+  }
+  const mappingMode = [...scopeModes][0];
+  const operationalMode = mappingMode === "REVIEWED" ? "REVIEWED_SCOPED" : "PROVISIONAL_SCOPED";
+  const scopeSummaries = selectedScopes.map(({ scope, state }) => ({
+    id: scope.id, stateId: state.id, stateCode: state.code, stateName: state.name,
+    expectedLgaCount: scope.expectedLgaCount, crosswalkSha256: scope.crosswalkSha256,
+    mappingMode,
+  }));
+
   return {
-    status: "ready", operationalMode: "PROVISIONAL_SCOPED", datasetId: dataset.id,
+    status: "ready", operationalMode, datasetId: dataset.id,
     sourceVersion: dataset.sourceVersion, canonicalSnapshotKey: expectedCanonicalSnapshotKey,
     canonicalSnapshotDigest, states: preparedStates, lgas: preparedLgas,
-    provisionalScopes: selectedScopes.map(({ scope, state }) => ({
-      id: scope.id, stateId: state.id, stateCode: state.code, stateName: state.name,
-      expectedLgaCount: scope.expectedLgaCount, crosswalkSha256: scope.crosswalkSha256,
-    })),
+    provisionalScopes: scopeSummaries,
+    operationalScopes: scopeSummaries,
   };
 }
-
 /**
  * Builds an immutable resolver. Verified snapshots remain nationwide; provisional
  * snapshots are accepted only for explicitly enabled, hash-pinned State scopes.
