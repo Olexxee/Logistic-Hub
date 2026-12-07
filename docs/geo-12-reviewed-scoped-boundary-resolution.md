@@ -54,7 +54,7 @@ Results across all 37 States and 774 LGAs:
 - 4 States have State-minus-LGA residual geometry; these are not automatically classified as land gaps.
 - Osun has 30 LGAs, zero interior overlap, zero outside-parent area and zero State-minus-LGA residual at the declared 0.01 m projected precision.
 
-The separate live-source hierarchy and coverage diagnostics also completed successfully: 774/774 LGA parent relationships valid, zero overlap pairs and zero unverified States. Seven uncovered sample points were reported in Lagos only; sampling is diagnostic, not proof of exact coverage.
+A live-source diagnostic run on 7 December reported 774/774 LGA parent relationships valid, zero overlap pairs and zero unverified States. Seven uncovered sample points were reported in Lagos only; sampling is diagnostic, not proof of exact coverage. Live-source acquisition can receive HTTP 304 responses from ArcGIS, so those volatile checks are now manual-dispatch diagnostics rather than pull-request gates. The pinned-source overlay and its synthetic tests remain pull-request gates.
 
 The residual WorldCover screen is not legal or cadastral evidence. Across all residuals, 97.3793% of sampled pixels were water, wetland or mangrove, but 1,596 non-water review-candidate features (64,646 pixel centres) remain flagged for manual interpretation. No coverage certification is claimed.
 
