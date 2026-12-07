@@ -237,13 +237,7 @@ function prepareProvisionalScopedSnapshot({
     }
 
     const mappingsForScope = [stateMapping, ...scopedLgaMappings];
-    const pendingMode = mappingsForScope.every(mapping =>
-      mapping.reviewStatus === "PENDING" &&
-      mapping.mappingMethod === PROVISIONAL_MAPPING_METHOD &&
-      mapping.canonicalSnapshotKey === expectedCanonicalSnapshotKey &&
-      mapping.evidence?.crosswalkSha256 === scope.crosswalkSha256 &&
-      mapping.evidence?.provisionalOperationalUse === true
-    );
+    const pendingMode = mappingsForScope.every(mapping => mapping.reviewStatus === "PENDING");
     const reviewedMode = mappingsForScope.every(mapping => mapping.reviewStatus === APPROVED);
     if (!pendingMode && !reviewedMode) {
       return invalid("provisional-mapping-state-invalid", "PROVISIONAL_MAPPING_REVIEW_STATE_MIXED_OR_UNSUPPORTED");
@@ -252,8 +246,12 @@ function prepareProvisionalScopedSnapshot({
     scopeModes.add(mappingMode);
 
     if (pendingMode) {
-      if (stateMapping.stateId !== state.id) {
-        return invalid("provisional-state-mapping-invalid", "PROVISIONAL_STATE_MAPPING_TARGET_MISMATCH");
+      if (stateMapping.stateId !== state.id ||
+          stateMapping.mappingMethod !== PROVISIONAL_MAPPING_METHOD ||
+          stateMapping.canonicalSnapshotKey !== expectedCanonicalSnapshotKey ||
+          stateMapping.evidence?.crosswalkSha256 !== scope.crosswalkSha256 ||
+          stateMapping.evidence?.provisionalOperationalUse !== true) {
+        return invalid("provisional-state-mapping-invalid", "PROVISIONAL_STATE_MAPPING_EVIDENCE_INVALID");
       }
     } else if (!reviewedMappingMatches({
       mapping: stateMapping, feature: stateFeature, level: "STATE", dataset,
