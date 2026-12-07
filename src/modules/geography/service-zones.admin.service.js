@@ -173,9 +173,12 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     overlappingZoneIds: [],
     ...(serviceType === "PARCEL_DELIVERY" ? {
       canonicalGeographyMode: canonicalBoundaries.operationalMode ?? "VERIFIED",
-      provisionalOperationalScope: canonicalBoundaries.operationalMode === "PROVISIONAL_SCOPED"
-        ? canonicalBoundaries.provisionalScopes?.find(scope => scope.stateId === zone.stateId) ?? null
-        : null,
+      ...(canonicalBoundaries.operationalMode === "PROVISIONAL_SCOPED" ? {
+        provisionalOperationalScope: canonicalBoundaries.provisionalScopes?.find(scope => scope.stateId === zone.stateId) ?? null,
+      } : {}),
+      ...(canonicalBoundaries.operationalMode === "REVIEWED_SCOPED" ? {
+        scopedOperationalGeography: canonicalBoundaries.operationalScopes?.find(scope => scope.stateId === zone.stateId) ?? null,
+      } : {}),
       ...(zone.lgaId ? { canonicalLgaContainment: "VALID", overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE" } : {}),
     } : {}),
   };
