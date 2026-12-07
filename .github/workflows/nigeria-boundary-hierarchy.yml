@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - "src/modules/geography/**"
+      - "data/reference/nigeria/**"
       - "scripts/download-nigeria-boundaries.js"
       - "scripts/verify-nigeria-boundary-hierarchy-source.js"
       - "scripts/verify-nigeria-boundary-coverage-source.js"
@@ -127,3 +128,64 @@ jobs:
             nigeria-lga-non-water-review-candidates.geojson
           if-no-files-found: error
           retention-days: 14
+
+  verify-pinned-grid3-overlay:
+    name: Verify topology of the pinned operational reference snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned geometry engine
+        run: python -m pip install --disable-pip-version-check shapely==2.1.2 pyproj==3.7.1
+
+      - name: Verify committed source hashes against the provisional release manifest
+        run: |
+          node --input-type=module <<'NODE'
+          import { createHash } from "node:crypto";
+          import { readFileSync } from "node:fs";
+
+          const directory = "data/reference/nigeria";
+          const manifest = JSON.parse(readFileSync(directory + "/manifest.json", "utf8"));
+          const provisional = JSON.parse(readFileSync(directory + "/provisional/manifest-v1.json", "utf8"));
+          const digest = path => createHash("sha256").update(readFileSync(path)).digest("hex");
+          const states = digest(directory + "/" + manifest.files.states.filename);
+          const lgas = digest(directory + "/" + manifest.files.lgas.filename);
+          const actual = states + "-" + lgas;
+          if (states !== manifest.files.states.sha256 || lgas !== manifest.files.lgas.sha256) {
+            throw new Error("Committed GRID3 files do not match data/reference/nigeria/manifest.json.");
+          }
+          if (actual !== provisional.source.sourceVersion) {
+            throw new Error("Pinned GRID3 files do not match provisional/manifest-v1.json.");
+          }
+          console.log("PINNED_SOURCE_VERSION=" + actual);
+          NODE
+
+      - name: Run exact fixed-precision overlay on committed pinned geometry
+        run: |
+          mkdir -p artifacts/pinned-grid3-topology
+          python scripts/diagnose-nigeria-lga-exact-overlay.py \
+            --states data/reference/nigeria/grid3-nigeria-states.geojson \
+            --lgas data/reference/nigeria/grid3-nigeria-lgas.geojson \
+            --json-output artifacts/pinned-grid3-topology/exact-overlay-report.json \
+            --geojson-output artifacts/pinned-grid3-topology/state-minus-lga-residuals.geojson
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const manifest = JSON.parse(readFileSync("data/reference/nigeria/provisional/manifest-v1.json", "utf8"));
+          writeFileSync("artifacts/pinned-grid3-topology/source-version.txt", manifest.source.sourceVersion + "\n");
+          NODE
+
+      - name: Upload pinned-source topology evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: nigeria-pinned-grid3-topology-${{ github.run_id }}
+          path: artifacts/pinned-grid3-topology/
+          if-no-files-found: error
+          retention-days: 14
+
