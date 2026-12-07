@@ -41,6 +41,25 @@ Parcel corridor tariffs remain a separate route-pricing prerequisite and are not
 
 Activation audit metadata records the canonical geography mode. Reviewed scoped activation is recorded as `REVIEWED_SCOPED`; provisional activation remains `PROVISIONAL_SCOPED`.
 
+## Pinned-source topology evidence (7 December 2026)
+
+The pinned GRID3 files were independently hash-checked against both `data/reference/nigeria/manifest.json` and `provisional/manifest-v1.json` before running the exact fixed-precision overlay.
+
+Pinned source version:
+`78873f2e0fbae84812b8dcbc1bbddc46d89e352ceda11c0c08096e159c71a2b4-e7c307ce519b79d4bc50df87214ef82bb00c99e380d1abe78cef99821810d4c9`
+
+Results across all 37 States and 774 LGAs:
+- 0 States with positive-area LGA interior overlap.
+- 0 States with LGA union outside its parent State.
+- 4 States have State-minus-LGA residual geometry; these are not automatically classified as land gaps.
+- Osun has 30 LGAs, zero interior overlap, zero outside-parent area and zero State-minus-LGA residual at the declared 0.01 m projected precision.
+
+The separate live-source hierarchy and coverage diagnostics also completed successfully: 774/774 LGA parent relationships valid, zero overlap pairs and zero unverified States. Seven uncovered sample points were reported in Lagos only; sampling is diagnostic, not proof of exact coverage.
+
+The residual WorldCover screen is not legal or cadastral evidence. Across all residuals, 97.3793% of sampled pixels were water, wetland or mangrove, but 1,596 non-water review-candidate features (64,646 pixel centres) remain flagged for manual interpretation. No coverage certification is claimed.
+
+Evidence: [Nigeria boundary hierarchy workflow](https://github.com/Olexxee/Logistic-Hub/actions/runs/47831059827). The workflow uploads the pinned-source overlay report and residual geometries as an artifact. The pinned job verifies the committed source hashes before analysis and performs no database or service-zone writes.
+
 ## Safety boundaries
 
 - No automatic identity approval or dataset attestation.
@@ -62,7 +81,7 @@ Focused automated coverage must prove:
 Run on Node 22:
 ```powershell
 node --test test/nigeria-provisional-operational-scope.test.js
-node --test test/service-zones-admin.service.test.js test/service-zones-readiness.test.js
+node --test test/service-zones-admin.service.test.js test/service-zones-readiness.test.js test/service-zones-reviewed-scoped-activation.test.js
 npm run db:validate
 npm run api:validate
 npm test
