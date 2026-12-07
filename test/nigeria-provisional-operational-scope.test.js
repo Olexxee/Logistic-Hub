@@ -55,7 +55,7 @@ for (let i = 1; i <= 30; i += 1) {
   const code = `300${String(i).padStart(2, "0")}`;
   const feature = {
     id, datasetId: dataset.id, level: "LGA", sourceFeatureId: String(28100 + i),
-    sourceName: `Osun LGA ${i}`, sourceCode: code, parentSourceCode: "OS",
+    sourceName: `Osun LGA ${i}`, sourceCode: code, parentSourceCode: "OS", parentSourceName: "Osun",
     validationStatus: "STRUCTURE_VALIDATED",
     geometry: polygon(column * 1.5 + 0.1, row * 1.5 + 0.1, column * 1.5 + 1.1, row * 1.5 + 1.1),
   };
