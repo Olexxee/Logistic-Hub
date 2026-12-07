@@ -55,7 +55,7 @@ for (let i = 1; i <= 30; i += 1) {
   const code = `300${String(i).padStart(2, "0")}`;
   const feature = {
     id, datasetId: dataset.id, level: "LGA", sourceFeatureId: String(28100 + i),
-    sourceName: `Osun LGA ${i}`, sourceCode: code, parentSourceCode: "OS",
+    sourceName: `Osun LGA ${i}`, sourceCode: code, parentSourceCode: "OS", parentSourceName: "Osun",
     validationStatus: "STRUCTURE_VALIDATED",
     geometry: polygon(column * 1.5 + 0.1, row * 1.5 + 0.1, column * 1.5 + 1.1, row * 1.5 + 1.1),
   };
@@ -141,4 +141,168 @@ test("does not permit provisional operation for a State outside the explicit rol
     operationalScopes: [{ ...operationalScope, canonicalSnapshotDigest: digest }],
   }));
   assert.equal(prepared.reason, "PROVISIONAL_OPERATIONAL_SCOPE_STALE_OR_UNSUPPORTED");
+});
+
+
+function approvedMapping({ feature, level, canonicalTarget, parentFeature = null }) {
+  const reviewerUserId = "reviewer-approved";
+  const reviewedAt = new Date("2026-11-30T12:00:00.000Z");
+  const classification = "EXACT_NAME_AND_HIERARCHY";
+  const decision = {
+    schemaVersion: 1,
+    level,
+    classification,
+    source: {
+      datasetKey: dataset.sourceKey,
+      featureId: feature.sourceFeatureId,
+      code: feature.sourceCode,
+      name: feature.sourceName,
+      ...(level === "LGA" ? {
+        parentFeatureId: parentFeature.sourceFeatureId,
+        parentCode: feature.parentSourceCode,
+        parentName: feature.parentSourceName,
+      } : {}),
+    },
+    corroboratingSource: {
+      datasetKey: "OCHA_NGA_COD_AB_V01",
+      featureId: `ocha-${feature.sourceFeatureId}`,
+      code: `OCHA-${feature.sourceCode}`,
+      name: feature.sourceName,
+      ...(level === "LGA" ? {
+        parentFeatureId: "ocha-osun",
+        parentCode: "NG030",
+        parentName: "Osun",
+      } : {}),
+    },
+    canonical: level === "STATE"
+      ? { stateId: canonicalState.id, stateName: canonicalState.name }
+      : {
+        stateId: canonicalState.id,
+        stateName: canonicalState.name,
+        parentStateId: canonicalState.id,
+        lgaId: canonicalTarget.id,
+        lgaName: canonicalTarget.name,
+      },
+    spatialAssessment: { status: "CONSISTENT", overlapRatio: 1, rationale: "Independent polygon comparison reviewed." },
+    evidence: (level === "LGA" ? ["National Bureau of Statistics", "Independent administrative source"] : ["National Bureau of Statistics"])
+      .map(publisher => ({
+        publisher,
+        url: "https://example.gov.ng/administrative-reference",
+        evidenceType: "OFFICIAL_ADMINISTRATIVE_REFERENCE",
+        supports: ["identity", "hierarchy"],
+        relevanceRationale: "Supports the source-to-canonical administrative identity.",
+      })),
+    decision: {
+      status: "APPROVED",
+      reviewerUserId,
+      reviewedAt: reviewedAt.toISOString(),
+      rationale: "Identity and hierarchy evidence independently reviewed.",
+      spatialConflictDisposition: null,
+    },
+  };
+  return {
+    id: `approved-${level.toLowerCase()}-${feature.id}`,
+    datasetId: dataset.id,
+    featureId: feature.id,
+    featureLevel: level,
+    stateId: canonicalState.id,
+    ...(level === "LGA" ? { lgaId: canonicalTarget.id } : {}),
+    reviewStatus: "APPROVED",
+    canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+    mappingMethod: classification,
+    reviewedByUserId: reviewerUserId,
+    reviewedAt,
+    evidence: {
+      canonicalSnapshot: {
+        key: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+        digest: canonicalSnapshotDigest,
+      },
+      adjudicationSchemaVersion: 1,
+      decision,
+    },
+  };
+}
+
+test("resolves an explicitly enabled reviewed Osun scope using approved mapping evidence", () => {
+  const approvedState = approvedMapping({
+    feature: stateFeature,
+    level: "STATE",
+    canonicalTarget: canonicalState,
+  });
+  const approvedLgas = lgaFeatures.map((feature, index) => approvedMapping({
+    feature,
+    level: "LGA",
+    canonicalTarget: canonicalState.lgas[index],
+    parentFeature: stateFeature,
+  }));
+  const prepared = prepareNigeriaAdministrativeBoundaries(fixture({
+    stateMappings: [approvedState],
+    lgaMappings: approvedLgas,
+  }));
+
+  assert.equal(prepared.status, "ready");
+  assert.equal(prepared.operationalMode, "REVIEWED_SCOPED");
+  assert.equal(prepared.states.length, 1);
+  assert.equal(prepared.lgas.length, 30);
+  assert.equal(prepared.operationalScopes[0].mappingMode, "REVIEWED");
+  assert.equal(prepared.provisionalScopes.length, 0);
+  const resolved = resolveNigeriaAdministrativePoint(prepared, { longitude: 0.5, latitude: 0.5 });
+  assert.equal(resolved.status, "resolved");
+  assert.equal(resolved.stateId, canonicalState.id);
+  assert.equal(resolved.lgaId, canonicalState.lgas[0].id);
+  assert.equal(resolved.operationalMode, "REVIEWED_SCOPED");
+});
+
+test("does not mix pending provisional and approved reviewed mappings in one scope", () => {
+  const approvedState = approvedMapping({
+    feature: stateFeature,
+    level: "STATE",
+    canonicalTarget: canonicalState,
+  });
+  const approvedFirstLga = approvedMapping({
+    feature: lgaFeatures[0],
+    level: "LGA",
+    canonicalTarget: canonicalState.lgas[0],
+    parentFeature: stateFeature,
+  });
+  const mixedLgas = [approvedFirstLga, ...lgaMappings.slice(1)];
+  const prepared = prepareNigeriaAdministrativeBoundaries(fixture({
+    stateMappings: [approvedState],
+    lgaMappings: mixedLgas,
+  }));
+  assert.equal(prepared.status, "provisional-mapping-state-invalid");
+  assert.equal(prepared.reason, "PROVISIONAL_MAPPING_REVIEW_STATE_MIXED_OR_UNSUPPORTED");
+});
+
+test("rejects reviewed mappings whose persisted decision no longer matches the source feature", () => {
+  const approvedState = approvedMapping({
+    feature: stateFeature,
+    level: "STATE",
+    canonicalTarget: canonicalState,
+  });
+  const approvedLgas = lgaFeatures.map((feature, index) => approvedMapping({
+    feature,
+    level: "LGA",
+    canonicalTarget: canonicalState.lgas[index],
+    parentFeature: stateFeature,
+  }));
+  approvedLgas[0] = {
+    ...approvedLgas[0],
+    evidence: {
+      ...approvedLgas[0].evidence,
+      decision: {
+        ...approvedLgas[0].evidence.decision,
+        source: {
+          ...approvedLgas[0].evidence.decision.source,
+          name: "Tampered source name",
+        },
+      },
+    },
+  };
+  const prepared = prepareNigeriaAdministrativeBoundaries(fixture({
+    stateMappings: [approvedState],
+    lgaMappings: approvedLgas,
+  }));
+  assert.equal(prepared.status, "reviewed-lga-mapping-invalid");
+  assert.equal(prepared.reason, "REVIEWED_LGA_MAPPING_EVIDENCE_INVALID");
 });

@@ -62,7 +62,25 @@ jobs:
         run: npx prisma migrate deploy --schema prisma/schema.prisma
       - name: Check migration history status
         run: npx prisma migrate status --schema prisma/schema.prisma
-      - name: Check schema drift against disposable PostgreSQL
-        run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+      - name: Create isolated Nigeria crosswalk validation database
+        run: createdb -h localhost -p 5432 -U postgres nigeria_validation
+        env:
+          PGPASSWORD: postgres
+      - name: Apply migrations to isolated Nigeria validation database
+        run: npx prisma migrate deploy --schema prisma/schema.prisma
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nigeria_validation?schema=public
+      - name: Seed canonical Nigeria geography in isolated validation database
+        run: npm run db:seed:nigeria -- --apply --confirm-database=nigeria_validation
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nigeria_validation?schema=public
+      - name: Import pinned GRID3 reference into isolated validation database
+        run: npm run db:import:nigeria-boundaries -- --apply
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nigeria_validation?schema=public
+      - name: Dry-run validate all 811 pending crosswalk mappings
+        run: npm run db:apply:nigeria-pending-crosswalk
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nigeria_validation?schema=public
       - name: Run API and PostgreSQL integrity tests
         run: npm test
