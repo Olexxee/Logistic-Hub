@@ -22,6 +22,14 @@ export function createFinanceController(service) {
       const data = await service.listRefunds({ status: req.query.status });
       res.status(200).json({ success: true, data });
     }),
+    resolveProviderWebhookException: asyncWrapper(async (req, res) => {
+      const data = await service.resolveProviderWebhookException({
+        id: req.params.eventId,
+        user: req.user,
+        resolutionNote: req.body.resolutionNote,
+      });
+      res.status(200).json({ success: true, data });
+    }),
     reconciliation: asyncWrapper(async (_req, res) => {
       const data = await service.reconciliation();
       res.status(200).json({ success: true, data });
