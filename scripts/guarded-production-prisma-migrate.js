@@ -9,6 +9,16 @@ export const EXPECTED_PRODUCTION_MIGRATION = "20261130130000_provisional_admin_o
 const MIGRATIONS_DIRECTORY = resolve("prisma/migrations");
 
 export function getPendingMigrationNames(migrationNames, historyRows) {
+  const available = new Set(migrationNames);
+  const unknownApplied = historyRows.filter(
+    row => row.finished_at && !row.rolled_back_at && !available.has(row.migration_name),
+  );
+  if (unknownApplied.length) {
+    throw new Error(
+      "Production contains successful migrations missing from this checkout: " +
+      unknownApplied.map(row => row.migration_name).join(", "),
+    );
+  }
   const unresolved = historyRows.filter(row => !row.finished_at && !row.rolled_back_at);
   if (unresolved.length) {
     throw new Error(
