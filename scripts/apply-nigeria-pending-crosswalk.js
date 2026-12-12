@@ -251,8 +251,7 @@ async function main() {
     });
     if (!actor) throw new Error("The mapping actor must be an active ADMIN user.");
     const currentDataset = await tx.administrativeBoundaryDataset.findUnique({ where: { id: dataset.id } });
-    if (!currentDataset || currentDataset.updatedAt.getTime() !== dataset.updatedAt.getTime() ||
-        currentDataset.verificationRevision !== dataset.verificationRevision ||
+    if (!currentDataset || currentDataset.verificationRevision !== dataset.verificationRevision ||
         currentDataset.verificationStatus !== "PENDING") {
       throw new Error("The source dataset changed after dry-run. Regenerate and review the plan.");
     }

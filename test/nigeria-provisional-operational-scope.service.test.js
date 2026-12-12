@@ -70,15 +70,15 @@ async function fixture({ existingScope = null } = {}) {
     administrativeBoundaryFeature: { findMany: async args => { featureFindManyArgs = args; return features; } },
     administrativeBoundaryStateMapping: {
       findFirst: async () => null,
-      findUnique: async () => approvedStateMapping,
-      findMany: async () => approvedStateMapping ? [approvedStateMapping] : [],
-      upsert: async args => { writes.stateMappings.push(args); return { id: "state-map", ...args.create }; },
+      findUnique: async () => approvedStateMapping ?? (writes.stateMappings[0] ? { id: "state-map", ...writes.stateMappings[0] } : null),
+      findMany: async () => approvedStateMapping ? [approvedStateMapping] : writes.stateMappings.map((row, index) => ({ id: `state-map-${index}`, ...row })),
+      createMany: async ({ data }) => { writes.stateMappings.push(...data); return { count: data.length }; },
     },
     administrativeBoundaryLgaMapping: {
       findFirst: async () => null,
       findUnique: async () => null,
-      findMany: async () => { lgaMappingFindManyCalls += 1; return approvedLgaMappings; },
-      upsert: async args => { writes.lgaMappings.push(args); return { id: `lga-map-${writes.lgaMappings.length}`, ...args.create }; },
+      findMany: async () => { lgaMappingFindManyCalls += 1; return [...approvedLgaMappings, ...writes.lgaMappings.map((row, index) => ({ id: `lga-map-${index + 1}`, ...row }))]; },
+      createMany: async ({ data }) => { writes.lgaMappings.push(...data); return { count: data.length }; },
     },
     administrativeBoundaryOperationalScope: {
       findUnique: async () => existingScope,
@@ -117,16 +117,17 @@ test("enables only the pinned Osun provisional scope and leaves all identity map
   assert.equal(result.serviceZonesModified, false);
   assert.equal(f.writes.stateMappings.length, 1);
   assert.equal(f.writes.lgaMappings.length, 30);
-  assert.equal(f.lgaMappingFindManyCalls, 2, "LGA target conflicts and existing mappings are loaded in two batch reads.");
+  assert.equal(f.lgaMappingFindManyCalls, 3, "LGA target conflicts, existing mappings, and post-insert integrity are batch-read.");
   assert.equal(f.writes.transactionOptions.isolationLevel, "Serializable");
   assert.equal(f.writes.transactionOptions.maxWait, 10000);
   assert.equal(f.writes.transactionOptions.timeout, 60000);
-  assert.ok(f.writes.stateMappings.every(row => row.create.reviewStatus === "PENDING"));
-  assert.ok(f.writes.lgaMappings.every(row => row.create.reviewStatus === "PENDING"));
-  assert.ok(f.writes.lgaMappings.every(row => row.create.mappingMethod === "PROVISIONAL_CROSSWALK_V1"));
+  assert.ok(f.writes.stateMappings.every(row => row.reviewStatus === "PENDING"));
+  assert.ok(f.writes.lgaMappings.every(row => row.reviewStatus === "PENDING"));
+  assert.ok(f.writes.lgaMappings.every(row => row.mappingMethod === "PROVISIONAL_CROSSWALK_V1"));
   assert.equal(f.writes.scope.status, "ENABLED");
   assert.equal(f.writes.scope.crosswalkSha256, NIGERIA_PROVISIONAL_CROSSWALK_SHA256);
   assert.equal(f.writes.datasetUpdate.data.verificationRevision.increment, 1);
+  assert.equal(Object.hasOwn(f.writes.datasetUpdate.where, "updatedAt"), false, "scope writes compare the authoritative revision only");
   assert.equal(f.writes.audit.action, "NIGERIA_PROVISIONAL_OPERATIONAL_SCOPE_ENABLED");
   assert.equal(f.writes.audit.metadata.otherStatesEnabled, false);
 });

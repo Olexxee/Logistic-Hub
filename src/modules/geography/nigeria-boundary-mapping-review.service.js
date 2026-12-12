@@ -241,6 +241,12 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient, digest
         };
 
         const before = mappingSummary(existing);
+        const revision = await tx.administrativeBoundaryDataset.updateMany({
+          where: { id: dataset.id, verificationRevision: dataset.verificationRevision, verificationStatus: "PENDING" },
+          data: { verificationRevision: { increment: 1 } },
+        });
+        if (revision.count !== 1) throw conflict("BOUNDARY_DATASET_CHANGED", "The boundary dataset changed during review. Reload and retry.");
+
         const saved = reviewStatus === "REJECTED"
           ? { id: existing?.id ?? feature.id, ...data }
           : level === "STATE"
@@ -250,12 +256,6 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient, digest
             : existing
               ? await tx.administrativeBoundaryLgaMapping.update({ where: { id: existing.id }, data })
               : await tx.administrativeBoundaryLgaMapping.create({ data });
-
-        const revision = await tx.administrativeBoundaryDataset.updateMany({
-          where: { id: dataset.id, verificationRevision: dataset.verificationRevision, updatedAt: dataset.updatedAt },
-          data: { verificationRevision: { increment: 1 } },
-        });
-        if (revision.count !== 1) throw conflict("BOUNDARY_DATASET_CHANGED", "The boundary dataset changed during review. Reload and retry.");
 
         await writeOperationalAuditEvent(tx, {
           actorUserId: actor.id,
@@ -285,12 +285,16 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient, digest
           }
         }
 
+        const currentDataset = await tx.administrativeBoundaryDataset.findUnique({
+          where: { id: dataset.id },
+          select: { verificationRevision: true },
+        });
         return {
           mapping: mappingSummary(saved),
           persisted: reviewStatus === "APPROVED",
           canonicalSnapshotKey,
           canonicalSnapshotDigest,
-          datasetVerificationRevision: dataset.verificationRevision + 1,
+          datasetVerificationRevision: currentDataset?.verificationRevision ?? dataset.verificationRevision + 1,
         };
         });
       } catch (error) {

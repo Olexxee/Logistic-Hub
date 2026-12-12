@@ -160,7 +160,8 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
             idempotent: true,
           };
         }
-
+        // Claim the dataset revision before mapping writes. Database triggers on
+        // feature/mapping tables advance the revision again as those rows change.
         const existingStateTarget = await tx.administrativeBoundaryStateMapping.findFirst({
           where: { datasetId: dataset.id, stateId: canonicalState.id, featureId: { not: stateFeature.id } },
         });
@@ -171,28 +172,31 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
         if (stateMapping && (stateMapping.reviewStatus !== "PENDING" || stateMapping.stateId !== canonicalState.id)) {
           throw conflict("PROVISIONAL_STATE_MAPPING_CONFLICT", "The existing Osun State identity mapping has a conflicting decision or target.");
         }
-        await tx.administrativeBoundaryStateMapping.upsert({
-          where: { datasetId_featureId: { datasetId: dataset.id, featureId: stateFeature.id } },
-          create: {
-            datasetId: dataset.id, featureId: stateFeature.id, stateId: canonicalState.id,
-            canonicalSnapshotKey: CANONICAL_SNAPSHOT_KEY, reviewStatus: "PENDING",
-            mappingMethod: MAPPING_METHOD,
-            evidence: {
-              provisionalOperationalUse: true, legalBoundaryStatus: "NOT_CERTIFIED",
-              crosswalkSha256: crosswalk.digest, sourceFeatureId: stateFeature.sourceFeatureId,
-              canonicalCode: canonicalState.code, candidateBasis: crosswalk.stateRow.candidate_basis,
-            },
-          },
-          update: {
-            canonicalSnapshotKey: CANONICAL_SNAPSHOT_KEY, reviewStatus: "PENDING",
-            mappingMethod: MAPPING_METHOD, reviewedByUserId: null, reviewedAt: null,
-            evidence: {
-              provisionalOperationalUse: true, legalBoundaryStatus: "NOT_CERTIFIED",
-              crosswalkSha256: crosswalk.digest, sourceFeatureId: stateFeature.sourceFeatureId,
-              canonicalCode: canonicalState.code, candidateBasis: crosswalk.stateRow.candidate_basis,
-            },
-          },
-        });
+        if (stateMapping && stateMapping.mappingMethod !== MAPPING_METHOD) {
+          throw conflict("PROVISIONAL_STATE_MAPPING_CONFLICT", "The existing Osun State mapping was not created from the pinned provisional crosswalk.");
+        }
+        if (!stateMapping) {
+          await tx.administrativeBoundaryStateMapping.createMany({
+            data: [{
+              datasetId: dataset.id, featureId: stateFeature.id, stateId: canonicalState.id,
+              canonicalSnapshotKey: CANONICAL_SNAPSHOT_KEY, reviewStatus: "PENDING",
+              mappingMethod: MAPPING_METHOD,
+              evidence: {
+                provisionalOperationalUse: true, legalBoundaryStatus: "NOT_CERTIFIED",
+                crosswalkSha256: crosswalk.digest, sourceFeatureId: stateFeature.sourceFeatureId,
+                canonicalCode: canonicalState.code, candidateBasis: crosswalk.stateRow.candidate_basis,
+              },
+            }],
+            skipDuplicates: true,
+          });
+          const insertedStateMapping = await tx.administrativeBoundaryStateMapping.findUnique({
+            where: { datasetId_featureId: { datasetId: dataset.id, featureId: stateFeature.id } },
+          });
+          if (!insertedStateMapping || insertedStateMapping.reviewStatus !== "PENDING" ||
+              insertedStateMapping.stateId !== canonicalState.id || insertedStateMapping.mappingMethod !== MAPPING_METHOD) {
+            throw conflict("PROVISIONAL_STATE_MAPPING_CONFLICT", "The Osun State mapping changed while the provisional scope was being enabled.");
+          }
+        }
 
         const lgaFeatureIds = lgaFeaturePairs.map(({ feature }) => feature.id);
         const canonicalLgaIds = lgaFeaturePairs.map(({ canonicalLga }) => canonicalLga.id);
@@ -213,15 +217,18 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
         const targetConflictByLgaId = new Map(targetConflicts.map(mapping => [mapping.lgaId, mapping]));
         const existingMappingByFeatureId = new Map(existingLgaMappings.map(mapping => [mapping.featureId, mapping]));
 
+        const missingLgaMappingRows = [];
         for (const { row, feature, canonicalLga } of lgaFeaturePairs) {
           if (targetConflictByLgaId.has(canonicalLga.id)) {
             throw conflict("PROVISIONAL_LGA_TARGET_ALREADY_MAPPED", `The canonical LGA ${canonicalLga.name} is already assigned to another source feature.`);
           }
           const existing = existingMappingByFeatureId.get(feature.id);
           if (existing && (existing.reviewStatus !== "PENDING" ||
-              existing.stateId !== canonicalState.id || existing.lgaId !== canonicalLga.id)) {
+              existing.stateId !== canonicalState.id || existing.lgaId !== canonicalLga.id ||
+              existing.mappingMethod !== MAPPING_METHOD)) {
             throw conflict("PROVISIONAL_LGA_MAPPING_CONFLICT", `The existing mapping for ${row.source_name} has a conflicting decision or target.`);
           }
+          if (existing) continue;
           const evidence = {
             provisionalOperationalUse: true,
             legalBoundaryStatus: "NOT_CERTIFIED",
@@ -238,19 +245,30 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
               bestOverlapCandidateCode: row.best_overlap_candidate_code || null,
             },
           };
-          await tx.administrativeBoundaryLgaMapping.upsert({
-            where: { datasetId_featureId: { datasetId: dataset.id, featureId: feature.id } },
-            create: {
-              datasetId: dataset.id, featureId: feature.id, stateId: canonicalState.id, lgaId: canonicalLga.id,
-              canonicalSnapshotKey: CANONICAL_SNAPSHOT_KEY, reviewStatus: "PENDING",
-              mappingMethod: MAPPING_METHOD, evidence,
-            },
-            update: {
-              stateId: canonicalState.id, lgaId: canonicalLga.id,
-              canonicalSnapshotKey: CANONICAL_SNAPSHOT_KEY, reviewStatus: "PENDING",
-              mappingMethod: MAPPING_METHOD, reviewedByUserId: null, reviewedAt: null, evidence,
-            },
+          missingLgaMappingRows.push({
+            datasetId: dataset.id, featureId: feature.id, stateId: canonicalState.id, lgaId: canonicalLga.id,
+            canonicalSnapshotKey: CANONICAL_SNAPSHOT_KEY, reviewStatus: "PENDING",
+            mappingMethod: MAPPING_METHOD, evidence,
           });
+        }
+        if (missingLgaMappingRows.length) {
+          await tx.administrativeBoundaryLgaMapping.createMany({
+            data: missingLgaMappingRows,
+            skipDuplicates: true,
+          });
+        }
+        const finalLgaMappings = await tx.administrativeBoundaryLgaMapping.findMany({
+          where: { datasetId: dataset.id, featureId: { in: lgaFeatureIds } },
+          select: { id: true, featureId: true, stateId: true, lgaId: true, reviewStatus: true, mappingMethod: true },
+        });
+        const finalMappingByFeatureId = new Map(finalLgaMappings.map(mapping => [mapping.featureId, mapping]));
+        if (finalLgaMappings.length !== 30 || lgaFeaturePairs.some(({ feature, canonicalLga }) => {
+          const mapping = finalMappingByFeatureId.get(feature.id);
+          return !mapping || mapping.reviewStatus !== "PENDING" ||
+            mapping.stateId !== canonicalState.id || mapping.lgaId !== canonicalLga.id ||
+            mapping.mappingMethod !== MAPPING_METHOD;
+        })) {
+          throw conflict("PROVISIONAL_LGA_MAPPING_CONFLICT", "The complete Osun LGA mapping set changed while the provisional scope was being enabled.");
         }
 
         const scope = await tx.administrativeBoundaryOperationalScope.upsert({
@@ -266,7 +284,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
           },
         });
         const revision = await tx.administrativeBoundaryDataset.updateMany({
-          where: { id: dataset.id, verificationRevision: dataset.verificationRevision, updatedAt: dataset.updatedAt, verificationStatus: "PENDING" },
+          where: { id: dataset.id, verificationRevision: dataset.verificationRevision, verificationStatus: "PENDING" },
           data: { verificationRevision: { increment: 1 } },
         });
         if (revision.count !== 1) throw conflict("BOUNDARY_DATASET_CHANGED", "The source dataset changed while the provisional operational scope was being enabled.");

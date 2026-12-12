@@ -93,15 +93,16 @@ async function main() {
       where: {
         id: context.dataset.id,
         sourceVersion: context.dataset.sourceVersion,
-        updatedAt: context.dataset.updatedAt,
         verificationRevision: context.dataset.verificationRevision,
         verificationStatus: "PENDING",
       },
       data: {
         verificationStatus: "VERIFIED",
         verificationReportSha256: suppliedDigest,
+        verificationCanonicalSnapshotDigest: context.report.canonicalSnapshotDigest,
         verifiedAt: new Date(),
         verifiedByUserId: reviewer.id,
+        verificationRevision: { increment: 1 },
       },
     });
     if (result.count !== 1) {

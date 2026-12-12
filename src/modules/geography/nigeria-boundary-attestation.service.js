@@ -7,6 +7,7 @@ import { prepareNigeriaBoundaryImport } from "./nigeria-boundary-import.js";
 import {
   buildNigeriaBoundaryAttestationReport,
   nigeriaBoundaryAttestationReportDigest,
+  nigeriaCanonicalGeographySnapshotDigest,
 } from "./nigeria-boundary-attestation.js";
 
 const SOURCE_KEY = "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES";
@@ -14,26 +15,60 @@ const DATA_DIRECTORY = resolve(process.cwd(), "data/reference/nigeria");
 const conflict = (code, message) => Object.assign(new Error(message), { statusCode: 409, code });
 const notFound = (code, message) => Object.assign(new Error(message), { statusCode: 404, code });
 const unavailable = (code, message) => Object.assign(new Error(message), { statusCode: 503, code });
+const reportCacheByClient = new WeakMap();
+let sourceReleasePromise;
 
 async function loadSourceRelease() {
-  try {
-    const [statesRaw, lgasRaw, manifestRaw] = await Promise.all([
+  if (sourceReleasePromise) return sourceReleasePromise;
+  sourceReleasePromise = (async () => {
+    try {
+      const [statesRaw, lgasRaw, manifestRaw] = await Promise.all([
       readFile(resolve(DATA_DIRECTORY, "grid3-nigeria-states.geojson"), "utf8"),
       readFile(resolve(DATA_DIRECTORY, "grid3-nigeria-lgas.geojson"), "utf8"),
       readFile(resolve(DATA_DIRECTORY, "manifest.json"), "utf8"),
     ]);
-    const manifest = JSON.parse(manifestRaw);
-    return prepareNigeriaBoundaryImport({ statesRaw, lgasRaw, manifest });
-  } catch (error) {
-    throw unavailable(
+      const manifest = JSON.parse(manifestRaw);
+      return prepareNigeriaBoundaryImport({ statesRaw, lgasRaw, manifest });
+    } catch (error) {
+      throw unavailable(
       "BOUNDARY_SOURCE_RELEASE_UNAVAILABLE",
-      `The pinned Nigerian boundary source release is unavailable or failed integrity validation: ${error.message}`,
-    );
+        `The pinned Nigerian boundary source release is unavailable or failed integrity validation: ${error.message}`,
+      );
+    }
+  })();
+  try {
+    return await sourceReleasePromise;
+  } catch (error) {
+    sourceReleasePromise = undefined;
+    throw error;
   }
 }
 
-async function readReportContext(client, sourceRelease) {
+async function loadReportCacheContext(client, sourceRelease) {
   const dataset = await client.administrativeBoundaryDataset.findUnique({
+    where: {
+      sourceKey_sourceVersion: {
+        sourceKey: SOURCE_KEY,
+        sourceVersion: sourceRelease.dataset.sourceVersion,
+      },
+    },
+  });
+  if (!dataset) throw notFound("BOUNDARY_DATASET_NOT_FOUND", "The exact pinned GRID3 release has not been imported.");
+  const canonicalStates = await client.state.findMany({
+    where: { country: { code: "NG" } },
+    include: { lgas: true, country: { select: { code: true } } },
+    orderBy: { id: "asc" },
+  });
+  const canonicalSnapshotDigest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
+  return {
+    dataset,
+    canonicalStates,
+    cacheKey: `${dataset.id}:${dataset.sourceVersion}:${dataset.verificationRevision}:${dataset.verificationStatus}:${canonicalSnapshotDigest}`,
+  };
+}
+
+async function readReportContext(client, sourceRelease, cacheContext = null) {
+  const dataset = cacheContext?.dataset ?? await client.administrativeBoundaryDataset.findUnique({
     where: {
       sourceKey_sourceVersion: {
         sourceKey: SOURCE_KEY,
@@ -46,7 +81,7 @@ async function readReportContext(client, sourceRelease) {
     client.administrativeBoundaryFeature.findMany({ where: { datasetId: dataset.id } }),
     client.administrativeBoundaryStateMapping.findMany({ where: { datasetId: dataset.id } }),
     client.administrativeBoundaryLgaMapping.findMany({ where: { datasetId: dataset.id } }),
-    client.state.findMany({
+    cacheContext?.canonicalStates ? Promise.resolve(cacheContext.canonicalStates) : client.state.findMany({
       where: { country: { code: "NG" } },
       include: { lgas: true, country: { select: { code: true } } },
       orderBy: { id: "asc" },
@@ -77,7 +112,22 @@ export function createNigeriaBoundaryAttestationService({ prismaClient = default
   return {
     async getReport() {
       const sourceRelease = await sourceReleaseLoader();
-      const context = await readReportContext(prismaClient, sourceRelease);
+      const cacheContext = await loadReportCacheContext(prismaClient, sourceRelease);
+      const cached = reportCacheByClient.get(prismaClient);
+      if (cached?.cacheKey === cacheContext.cacheKey) {
+        return {
+          report: { ...cached.report, generatedAt: new Date().toISOString() },
+          reportSha256: cached.reportSha256,
+          approvalAllowed: cached.report.outcome === "READY_FOR_HUMAN_ATTESTATION"
+            && cacheContext.dataset.verificationStatus === "PENDING",
+        };
+      }
+      const context = await readReportContext(prismaClient, sourceRelease, cacheContext);
+      reportCacheByClient.set(prismaClient, {
+        cacheKey: cacheContext.cacheKey,
+        report: context.report,
+        reportSha256: context.reportSha256,
+      });
       return {
         report: context.report,
         reportSha256: context.reportSha256,
@@ -126,7 +176,6 @@ export function createNigeriaBoundaryAttestationService({ prismaClient = default
           where: {
             id: fresh.dataset.id,
             sourceVersion: fresh.dataset.sourceVersion,
-            updatedAt: fresh.dataset.updatedAt,
             verificationRevision: fresh.dataset.verificationRevision,
             verificationStatus: "PENDING",
           },
@@ -136,6 +185,7 @@ export function createNigeriaBoundaryAttestationService({ prismaClient = default
             verificationCanonicalSnapshotDigest: fresh.report.canonicalSnapshotDigest,
             verifiedAt: now,
             verifiedByUserId: reviewer.id,
+            verificationRevision: { increment: 1 },
           },
         });
         if (result.count !== 1) {
@@ -156,7 +206,7 @@ export function createNigeriaBoundaryAttestationService({ prismaClient = default
           },
           after: {
             verificationStatus: "VERIFIED",
-            verificationRevision: fresh.dataset.verificationRevision,
+            verificationRevision: fresh.dataset.verificationRevision + 1,
             verificationReportSha256: reportSha256,
             verificationCanonicalSnapshotDigest: fresh.report.canonicalSnapshotDigest,
             verifiedAt: now,

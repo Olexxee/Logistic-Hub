@@ -65,7 +65,7 @@ function fixture(level = "STATE", { digest = NIGERIA_CANONICAL_SNAPSHOT_DIGEST, 
     user: { findUnique: async () => ({ id: "admin-reviewer", role: "ADMIN", status: "ACTIVE" }) },
     administrativeBoundaryDataset: {
       findUnique: async ({ where }) => where.id === corroboratingDataset.id ? corroboratingDataset : dataset,
-      updateMany: async args => { writes.revision = args; return { count: 1 }; },
+      updateMany: async args => { writes.revision = args; dataset.verificationRevision += 1; return { count: 1 }; },
     },
     administrativeBoundaryFeature: {
       findFirst: async ({ where }) => where.datasetId === sourceFeature.datasetId && where.level === level ? sourceFeature
@@ -138,6 +138,8 @@ test("State review persists the snapshot version key separately from the digest"
   assert.equal(f.writes.audit.metadata.canonicalSnapshotDigest, NIGERIA_CANONICAL_SNAPSHOT_DIGEST);
   assert.equal(f.writes.mapping.reviewedByUserId, "admin-reviewer");
   assert.ok(f.writes.mapping.reviewedAt instanceof Date);
+  assert.equal(f.writes.revision.where.verificationRevision, 4);
+  assert.equal(Object.hasOwn(f.writes.revision.where, "updatedAt"), false, "the monotonic revision is the sole dataset concurrency token");
 });
 
 test("LGA review uses the same snapshot contract and requires an approved parent State", async () => {
