@@ -266,7 +266,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
           },
         });
         const revision = await tx.administrativeBoundaryDataset.updateMany({
-          where: { id: dataset.id, verificationRevision: dataset.verificationRevision, updatedAt: dataset.updatedAt, verificationStatus: "PENDING" },
+          where: { id: dataset.id, verificationRevision: dataset.verificationRevision, verificationStatus: "PENDING" },
           data: { verificationRevision: { increment: 1 } },
         });
         if (revision.count !== 1) throw conflict("BOUNDARY_DATASET_CHANGED", "The source dataset changed while the provisional operational scope was being enabled.");
