@@ -7,7 +7,25 @@ import { isServiceAvailabilityEffective } from "./service-availability.js";
 import { isPermittedNestedServiceZoneOverlap } from "./service-zone-resolution.js";
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
-function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
+function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, coverageScope: value.coverageScope ?? (value.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"), lgaIds: (value.lgaAssociations ?? []).map(item => item.lgaId).sort(), code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
+function normalizeCoverageScope(input, current = null) {
+  const changesScope = Object.hasOwn(input, "coverageScope") || Object.hasOwn(input, "lgaIds") || Object.hasOwn(input, "lgaId");
+  if (!changesScope && current) return { changesScope: false };
+  const lgaIds = Object.hasOwn(input, "lgaIds") ? [...new Set(input.lgaIds)] :
+    Object.hasOwn(input, "lgaId") ? (input.lgaId ? [input.lgaId] : []) :
+    (current?.lgaAssociations ?? []).map(item => item.lgaId);
+  const coverageScope = input.coverageScope ?? (changesScope
+    ? (lgaIds.length ? "SELECTED_LGAS" : "STATE_WIDE")
+    : current?.coverageScope ?? (current?.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"));
+  if (coverageScope === "SELECTED_LGAS" && !lgaIds.length) throw conflict("SERVICE_ZONE_LGA_ASSOCIATION_REQUIRED", "Select at least one LGA for a selected-LGA service zone.");
+  if (coverageScope === "STATE_WIDE" && lgaIds.length) throw conflict("STATE_WIDE_ZONE_CANNOT_SELECT_LGAS", "A State-wide service zone cannot also have selected LGA associations.");
+  return { changesScope: true, coverageScope, lgaIds, lgaId: lgaIds.length === 1 ? lgaIds[0] : null };
+}
+async function assertLgasBelongToState(tx, lgaIds, stateId) {
+  if (!lgaIds.length) return;
+  const rows = await tx.lGA.findMany({ where: { id: { in: lgaIds }, stateId }, select: { id: true } });
+  if (rows.length !== lgaIds.length) throw conflict("LGA_STATE_MISMATCH", "Every selected LGA must belong to the service zone's parent State.");
+}
 async function serializableTransaction(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -81,9 +99,15 @@ function canonicalAdministrativeContainment(zone, prepared) {
   if (!zoneBoundary.valid) {
     return { valid: false, status: "ZONE_BOUNDARY_INVALID", reason: "SERVICE_ZONE_BOUNDARY_INVALID" };
   }
-  const isLgaSpecific = Boolean(zone.lgaId);
+  const selectedLgas = zone.coverageScope === "SELECTED_LGAS" ? (zone.lgaAssociations ?? []).map(item => item.lga ?? item) : [];
+  if (zone.coverageScope === "SELECTED_LGAS" && selectedLgas.length > 1) {
+    return { valid: false, status: "MULTI_LGA_BOOKING_RESOLUTION_PENDING", reason: "MULTI_LGA_BOOKING_RESOLUTION_PENDING", administrativeLevel: "LGA", selectedLgaIds: selectedLgas.map(item => item.id ?? item.lgaId), operationalMode: prepared.operationalMode ?? "VERIFIED" };
+  }
+  if (zone.coverageScope === "SELECTED_LGAS" && selectedLgas.length === 0 && !zone.lgaId) return { valid: false, status: "MAPPING_MISMATCH", reason: "SERVICE_ZONE_LGA_ASSOCIATION_REQUIRED" };
+  const isLgaSpecific = zone.coverageScope === "SELECTED_LGAS" || Boolean(zone.lgaId);
+  const selectedLgaId = selectedLgas[0]?.id ?? selectedLgas[0]?.lgaId ?? zone.lgaId;
   const canonicalFeature = isLgaSpecific
-    ? prepared.lgas.find(item => item.lgaId === zone.lgaId)
+    ? prepared.lgas.find(item => item.lgaId === selectedLgaId)
     : prepared.states.find(item => item.stateId === zone.stateId);
   const level = isLgaSpecific ? "LGA" : "STATE";
   if (!canonicalFeature || canonicalFeature.stateId !== zone.stateId) {
@@ -265,17 +289,20 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const canonicalContainment = serviceType === "PARCEL_DELIVERY"
           ? canonicalAdministrativeContainment(zone, canonicalBoundaries)
           : { valid: true, status: "NOT_APPLICABLE" };
-        if (!canonicalContainment.valid) {
-          blockers.push(canonicalContainment.status === "UNAVAILABLE"
-            ? (zone.lgaId ? "CANONICAL_LGA_BOUNDARY_UNAVAILABLE" : "CANONICAL_STATE_BOUNDARY_UNAVAILABLE")
-            : (zone.lgaId ? "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH" : "SERVICE_ZONE_STATE_BOUNDARY_MISMATCH"));
-        }
+        if (!canonicalContainment.valid) blockers.push(
+          canonicalContainment.status === "MULTI_LGA_BOOKING_RESOLUTION_PENDING" ? "MULTI_LGA_BOOKING_RESOLUTION_PENDING" :
+          canonicalContainment.status === "UNAVAILABLE"
+            ? (zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? "CANONICAL_LGA_BOUNDARY_UNAVAILABLE" : "CANONICAL_STATE_BOUNDARY_UNAVAILABLE")
+            : (zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH" : "SERVICE_ZONE_STATE_BOUNDARY_MISMATCH")
+        );
         if (!availabilityEffective) blockers.push("SERVICE_AVAILABILITY_INACTIVE");
         if (serviceType !== "PARCEL_DELIVERY" && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
         return {
           id: zone.id, code: zone.code, name: zone.name,
           state: { id: zone.state.id, code: zone.state.code, name: zone.state.name },
+          coverageScope: zone.coverageScope ?? (zone.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"),
           lga: zone.lga ? { id: zone.lga.id, code: zone.lga.code, name: zone.lga.name } : null,
+          lgas: (zone.lgaAssociations ?? []).map(item => item.lga ?? item).filter(Boolean).map(lga => ({ id: lga.id ?? lga.lgaId, code: lga.code ?? null, name: lga.name ?? null })),
           isActive: zone.isActive, geographyActive, boundary,
           canonicalAdministrativeContainment: canonicalContainment,
           canonicalLgaContainment: zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
@@ -394,11 +421,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const state = await tx.state.findUnique({ where: { id: input.stateId }, include: { country: true } });
         if (!state) return null;
         if (!state.isActive || !state.country.isActive) throw conflict("GEOGRAPHY_INACTIVE", "A service zone can only be created under an active state and country.");
-        if (input.lgaId) {
-          const lga = await tx.lGA.findUnique({ where: { id: input.lgaId } });
-          if (!lga || lga.stateId !== state.id) throw conflict("LGA_STATE_MISMATCH", "The selected LGA must belong to the selected state.");
-        }
-        const created = await r.create({ ...input, isActive: false });
+        const scope = normalizeCoverageScope(input);
+        await assertLgasBelongToState(tx, scope.lgaIds, state.id);
+        const created = await r.create({ ...input, ...(scope.changesScope ? { coverageScope: scope.coverageScope, lgaId: scope.lgaId, lgaIds: scope.lgaIds } : {}), isActive: false });
         await writeOperationalAuditEvent(tx, { actorUserId, entityType: "SERVICE_ZONE", entityId: created.id, action: "SERVICE_ZONE_CREATED", after: snapshot(created) });
         return created;
       });
@@ -406,13 +431,12 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async update(id, input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
-        if (input.lgaId) {
-          const lga = await tx.lGA.findUnique({ where: { id: input.lgaId } });
-          if (!lga || lga.stateId !== current.stateId) throw conflict("LGA_STATE_MISMATCH", "The selected LGA must belong to the service zone's state.");
-        }
-        if (Object.hasOwn(input, "lgaId") && input.lgaId !== current.lgaId) {
+        const scope = normalizeCoverageScope(input, current);
+        if (scope.changesScope) {
+          if (current.isActive) throw conflict("SERVICE_ZONE_MUST_BE_INACTIVE_TO_CHANGE_LGA_SCOPE", "Deactivate the service zone before changing its administrative LGA associations.");
+          await assertLgasBelongToState(tx, scope.lgaIds, current.stateId);
           const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
-          if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before changing the service zone's LGA.");
+          if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before changing the service zone's administrative LGA associations.");
         }
         let boundaryReadiness = null;
         if (current.isActive && Object.hasOwn(input, "boundaryGeoJson")) {
@@ -425,7 +449,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
             }));
           }
         }
-        const updated = await r.update(id, input);
+        const updated = await r.update(id, { ...input, ...(scope.changesScope ? { coverageScope: scope.coverageScope, lgaId: scope.lgaId, lgaIds: scope.lgaIds, stateId: current.stateId } : {}) });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_UPDATED",
           before: snapshot(current), after: snapshot(updated),

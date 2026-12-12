@@ -10,6 +10,8 @@ const boundaryGeoJsonSchema = z.unknown().superRefine((value, context) => {
 export const createServiceZoneAdminSchema = z.object({
   stateId: z.string().trim().min(1).max(128),
   lgaId: z.string().trim().min(1).max(128).nullable().optional(),
+  coverageScope: z.enum(["STATE_WIDE", "SELECTED_LGAS"]).optional(),
+  lgaIds: z.array(z.string().trim().min(1).max(128)).max(100).optional(),
   code: z.string().trim().min(2).max(40).regex(/^[A-Z0-9_-]+$/),
   name: z.string().trim().min(2).max(120),
   boundaryGeoJson: z.union([z.null(), boundaryGeoJsonSchema]).optional(),
