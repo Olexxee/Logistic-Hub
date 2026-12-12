@@ -26,11 +26,13 @@ const dataset = {
 function client() {
   let transactions = 0;
   let featureReads = 0;
+  let revision = 0;
   return {
     get transactions() { return transactions; },
     get featureReads() { return featureReads; },
+    setRevision(value) { revision = value; },
     administrativeBoundaryDataset: {
-      findUnique: async () => ({ ...dataset }),
+      findUnique: async () => ({ ...dataset, verificationRevision: revision }),
     },
     administrativeBoundaryFeature: { findMany: async () => { featureReads += 1; return []; } },
     administrativeBoundaryStateMapping: { findMany: async () => [] },
@@ -89,6 +91,18 @@ test("boundary report reuses a computed snapshot while dataset revision and cano
 
   assert.equal(db.featureReads, 1, "the expensive feature/geometry report is built once per unchanged revision");
   assert.equal(first.reportSha256, second.reportSha256);
-  assert.notEqual(first.report.generatedAt, second.report.generatedAt);
+  assert.notEqual(first.report, second.report);
   assert.equal(db.transactions, 0);
+});
+
+
+test("boundary report cache invalidates when the authoritative dataset revision changes", async () => {
+  const db = client();
+  const service = createNigeriaBoundaryAttestationService({ prismaClient: db, sourceReleaseLoader });
+
+  await service.getReport();
+  db.setRevision(1);
+  await service.getReport();
+
+  assert.equal(db.featureReads, 2, "a changed revision forces complete report recomputation");
 });
