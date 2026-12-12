@@ -49,6 +49,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 ### Geography and serviceability
 
 - [GEO-MULTI-01 — Service-zone geographic scope](geo-multi-01-service-zone-lga-scope.md) — additive schema and compatibility migration for explicit multi-LGA service-zone scope.
+- [GEO-MULTI-02 — Admin scope and readiness](geo-multi-02-admin-scope-readiness.md) — transactional LGA association administration and fail-closed readiness while booking resolution is pending.
 - [Geography and route-pricing readiness](geo-readiness-and-route-pricing-audit.md)
 - [Geography and serviceability topology](engineering/geography-serviceability-topology.md) — canonical administrative boundaries, service zones, route availability, hubs and activation prerequisites.
 - [Service-zone boundary contract](geo-02-boundary-contract.md)
