@@ -141,6 +141,7 @@ test("fast boundary overview returns grouped counts without loading geometry or 
   assert.equal(overview.counts.sourceFeatures.lgas, 774);
   assert.equal(overview.counts.canonicalGeography.lgas, 30);
   assert.equal(overview.osun.sourceLgaFeatureCount, 30);
+  assert.equal(overview.osun.pendingStateMappings, 1);
   assert.equal(overview.osun.pendingLgaMappings, 30);
   assert.equal(overview.provisionalOsunEligible, true);
   assert.equal(db.featureReads, 0, "the overview must not load any feature geometry");
