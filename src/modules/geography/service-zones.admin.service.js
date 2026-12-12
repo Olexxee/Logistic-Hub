@@ -301,10 +301,10 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
       const needsParcelAssessment = serviceType === "PARCEL_DELIVERY" || parcelActivationConfigured;
       const [globalPricingRules, parcelRouteRates, parcelRouteAvailability] = await Promise.all([
         read.listGlobalPricingRules({ serviceTypes: SERVICE_TYPES, now }),
-        needsParcelAssessment && zones.length
+        serviceType === "PARCEL_DELIVERY" && zones.length
           ? read.listParcelRouteRatesForZones({ zoneIds: zones.map(zone => zone.id) })
           : Promise.resolve([]),
-        needsParcelAssessment && zones.length
+        serviceType === "PARCEL_DELIVERY" && zones.length
           ? read.listParcelRouteAvailabilityForZones({ zoneIds: zones.map(zone => zone.id) })
           : Promise.resolve([]),
       ]);
