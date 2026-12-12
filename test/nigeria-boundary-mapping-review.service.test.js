@@ -65,7 +65,7 @@ function fixture(level = "STATE", { digest = NIGERIA_CANONICAL_SNAPSHOT_DIGEST, 
     user: { findUnique: async () => ({ id: "admin-reviewer", role: "ADMIN", status: "ACTIVE" }) },
     administrativeBoundaryDataset: {
       findUnique: async ({ where }) => where.id === corroboratingDataset.id ? corroboratingDataset : dataset,
-      updateMany: async args => { writes.revision = args; return { count: 1 }; },
+      updateMany: async args => { writes.revision = args; dataset.verificationRevision += 1; return { count: 1 }; },
     },
     administrativeBoundaryFeature: {
       findFirst: async ({ where }) => where.datasetId === sourceFeature.datasetId && where.level === level ? sourceFeature
