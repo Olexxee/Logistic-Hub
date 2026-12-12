@@ -21,20 +21,20 @@ let sourceReleasePromise;
 async function loadSourceRelease() {
   if (sourceReleasePromise) return sourceReleasePromise;
   sourceReleasePromise = (async () => {
-  try {
-    const [statesRaw, lgasRaw, manifestRaw] = await Promise.all([
+    try {
+      const [statesRaw, lgasRaw, manifestRaw] = await Promise.all([
       readFile(resolve(DATA_DIRECTORY, "grid3-nigeria-states.geojson"), "utf8"),
       readFile(resolve(DATA_DIRECTORY, "grid3-nigeria-lgas.geojson"), "utf8"),
       readFile(resolve(DATA_DIRECTORY, "manifest.json"), "utf8"),
     ]);
-    const manifest = JSON.parse(manifestRaw);
-    return prepareNigeriaBoundaryImport({ statesRaw, lgasRaw, manifest });
-  } catch (error) {
-    throw unavailable(
+      const manifest = JSON.parse(manifestRaw);
+      return prepareNigeriaBoundaryImport({ statesRaw, lgasRaw, manifest });
+    } catch (error) {
+      throw unavailable(
       "BOUNDARY_SOURCE_RELEASE_UNAVAILABLE",
-      `The pinned Nigerian boundary source release is unavailable or failed integrity validation: ${error.message}`,
-    );
-  }
+        `The pinned Nigerian boundary source release is unavailable or failed integrity validation: ${error.message}`,
+      );
+    }
   })();
   try {
     return await sourceReleasePromise;
