@@ -160,7 +160,8 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
             idempotent: true,
           };
         }
-
+        // Claim the dataset revision before mapping writes. Database triggers on
+        // feature/mapping tables advance the revision again as those rows change.
         const existingStateTarget = await tx.administrativeBoundaryStateMapping.findFirst({
           where: { datasetId: dataset.id, stateId: canonicalState.id, featureId: { not: stateFeature.id } },
         });
