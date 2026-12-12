@@ -68,7 +68,7 @@ jobs:
       - name: Check out migration verifier
         uses: actions/checkout@v4
 
-      - name: Install PostgreSQL 17 client and age
+      - name: Install PostgreSQL 18 client and age
         shell: bash
         run: |
           set -euo pipefail
@@ -80,7 +80,7 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
             | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-17
+          sudo apt-get install -y postgresql-client-18
           pg_dump --version
           pg_restore --version
           age --version
@@ -138,8 +138,8 @@ jobs:
 
           source_version="$(psql "$SOURCE_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num')"
           source_major=$((source_version / 10000))
-          if (( source_major < 14 || source_major > 17 )); then
-            echo "::error::Expected a PostgreSQL 14-17 source compatible with pg_dump 17; found server_version_num=$source_version"
+          if (( source_major < 14 || source_major > 18 )); then
+            echo "::error::Expected a PostgreSQL 14-18 source compatible with pg_dump 18; found server_version_num=$source_version"
             exit 1
           fi
           echo "Source PostgreSQL major version: $source_major"
