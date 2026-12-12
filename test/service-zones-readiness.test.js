@@ -77,12 +77,14 @@ function serviceFor(zones, globalPricingRules = [], canonicalLgaBoundary = {"typ
       administrativeBoundaryFeature: { findMany: async ({ where }) => [
         { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalLgaBoundary },
         { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: canonicalLgaBoundary },
+        { id: "lga-feature-2", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-2", parentSourceCode: "STATE-1", geometry: canonicalLgaBoundary },
       ] },
       administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
         { id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
       ] },
       administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [
         { id: "lga-map", datasetId: where.datasetId, featureId: "lga-feature", stateId: "state-1", lgaId: "lga-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+        { id: "lga-map-2", datasetId: where.datasetId, featureId: "lga-feature-2", stateId: "state-1", lgaId: "lga-2", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
       ] },
       state: { findMany: async () => [{ id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", isActive: true, country: { code: "NG" }, lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }] }] },
     },
@@ -175,7 +177,7 @@ test("readiness recognizes an effective global pricing fallback", async () => {
   assert.equal(result.zones[0].pricingConfigured, true);
   assert.equal(result.zones[0].bookingReady, true);
 });
-test("readiness exposes multi-LGA associations but blocks activation until booking resolution is upgraded", async () => {
+test("readiness validates multi-LGA coverage against the union of canonical LGA boundaries", async () => {
   const result = await serviceFor([zone("multi-lga-zone", {
     coverageScope: "SELECTED_LGAS", lgaId: null,
     lgaAssociations: [
@@ -186,6 +188,9 @@ test("readiness exposes multi-LGA associations but blocks activation until booki
   const item = result.zones[0];
   assert.equal(item.coverageScope, "SELECTED_LGAS");
   assert.deepEqual(item.lgas.map(lga => lga.id), ["lga-1", "lga-2"]);
-  assert.equal(item.blockers.includes("MULTI_LGA_BOOKING_RESOLUTION_PENDING"), true);
-  assert.equal(item.zoneActivationReady, false);
+  assert.equal(item.canonicalLgaContainment.valid, true);
+  assert.equal(item.canonicalLgaContainment.status, "VALID");
+  assert.equal(item.blockers.includes("MULTI_LGA_BOOKING_RESOLUTION_PENDING"), false);
+  assert.equal(item.bookingReady, true);
+  assert.equal(item.zoneActivationReady, true);
 });
