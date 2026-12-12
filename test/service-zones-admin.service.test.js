@@ -478,6 +478,10 @@ test("State-wide activation validates an overlapping active multi-LGA zone using
     zoneActive: false,
     lgaId: null,
     boundaryGeoJson: worldBoundary,
+    lgaAssociations: [
+      { lgaId: "lga-1", lga: { id: "lga-1" } },
+      { lgaId: "lga-2", lga: { id: "lga-2" } },
+    ],
     canonicalLgaBoundaries: [firstLga, secondLga],
     overlappingZones: [activeMultiLgaZone],
   });
