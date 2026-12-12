@@ -4,6 +4,7 @@ import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
 import { prisma as defaultPrisma } from "../../db/prisma.js";
 import { prepareNigeriaBoundaryImport } from "./nigeria-boundary-import.js";
+import { NIGERIA_PROVISIONAL_SOURCE_VERSION } from "./nigeria-administrative-coordinate-resolution.js";
 import {
   buildNigeriaBoundaryAttestationReport,
   nigeriaBoundaryAttestationReportDigest,
@@ -98,7 +99,7 @@ async function readReportContext(client, sourceRelease, cacheContext = null) {
 }
 
 async function loadFastOverview(client) {
-  const sourceVersion = NIGERIA_GEOGRAPHY_SOURCE.version;
+  const sourceVersion = NIGERIA_PROVISIONAL_SOURCE_VERSION;
   const dataset = await client.administrativeBoundaryDataset.findUnique({
     where: { sourceKey_sourceVersion: { sourceKey: SOURCE_KEY, sourceVersion } },
     select: {
