@@ -7629,6 +7629,16 @@ paths:
                             name: { type: string }
                             isActive: { type: boolean }
                             geographyActive: { type: boolean }
+                            coverageScope: { type: string, enum: [STATE_WIDE, SELECTED_LGAS] }
+                            lgas:
+                              type: array
+                              items:
+                                type: object
+                                required: [id, name]
+                                properties:
+                                  id: { type: string }
+                                  code: { type: [string, 'null'] }
+                                  name: { type: string }
                             boundary:
                               type: object
                               required: [status, issues]
