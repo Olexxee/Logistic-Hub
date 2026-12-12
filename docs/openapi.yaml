@@ -11003,6 +11003,14 @@ components:
                 properties:
                   lgaId: { type: string }
                   lga: { $ref: '#/components/schemas/LgaResource' }
+            lgaAssociations:
+              type: array
+              items:
+                type: object
+                required: [lgaId, lga]
+                properties:
+                  lgaId: { type: string }
+                  lga: { $ref: '#/components/schemas/LgaResource' }
             availability:
               type: array
               items: { $ref: '#/components/schemas/ServiceAvailabilityResource' }

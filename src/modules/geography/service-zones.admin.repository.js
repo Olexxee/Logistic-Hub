@@ -29,7 +29,6 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
       include: {
         state: { include: { country: true } },
         lga: true,
-        coverageScope: true,
         lgaAssociations: { include: { lga: true } },
         availability: { where: { serviceType } },
         coverage: { where: { serviceType, isEnabled: true }, select: { id: true } },
@@ -98,7 +97,7 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
     findVerifiedNigeriaAdministrativeBoundarySnapshot: () => loadOperationalNigeriaAdministrativeBoundarySnapshot(prismaClient),
     findById: (id) => prismaClient.serviceZone.findUnique({
       where: { id },
-      include: { state: { include: { country: true } }, lga: true, availability: true },
+      include: { state: { include: { country: true } }, lga: true, lgaAssociations: { include: { lga: true } }, availability: true },
     }),
     create: ({ lgaIds, ...data }) => prismaClient.serviceZone.create({ data: { ...data, ...(lgaIds ? { lgaAssociations: { create: lgaIds.map(lgaId => ({ lgaId, stateId: data.stateId })) } } : {}) }, include: { state: { include: { country: true } }, lga: true, lgaAssociations: { include: { lga: true } }, availability: true } }),
     update: (id, { lgaIds, stateId, ...data }) => prismaClient.serviceZone.update({ where: { id }, data: { ...data, ...(lgaIds ? { lgaAssociations: { deleteMany: {}, create: lgaIds.map(lgaId => ({ lgaId, stateId })) } } : {}) }, include: { state: { include: { country: true } }, lga: true, lgaAssociations: { include: { lga: true } }, availability: true } }),

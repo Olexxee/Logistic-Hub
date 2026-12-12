@@ -25,7 +25,7 @@ function normalizeCoverageScope(input, current = null) {
 async function assertLgasBelongToState(tx, lgaIds, stateId) {
   if (!lgaIds.length) return;
   const rows = typeof tx.lGA.findMany === "function"
-    ? await tx.lGA.findMany({ where: { id: { in: lgaIds }, stateId }, select: { id: true } })
+    ? await tx.lGA.findMany({ where: { id: { in: lgaIds }, stateId }, select: { id: true, stateId: true } })
     : await Promise.all(lgaIds.map(id => tx.lGA.findUnique({ where: { id } })));
   if (rows.length !== lgaIds.length || rows.some(row => !row || row.stateId !== stateId)) {
     throw conflict("LGA_STATE_MISMATCH", "Every selected LGA must belong to the service zone's parent State.");
