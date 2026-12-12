@@ -7677,12 +7677,22 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, code, name, isActive, state, lga, hasLgaAssignment, parcelAvailability]
+                          required: [id, code, name, isActive, state, lga, coverageScope, lgaAssociations, hasLgaAssignment, parcelAvailability]
                           properties:
                             id: { type: string }
                             code: { type: string }
                             name: { type: string }
                             isActive: { type: boolean }
+                            coverageScope: { type: string, enum: [STATE_WIDE, SELECTED_LGAS] }
+                            lgaAssociations:
+                              type: array
+                              items:
+                                type: object
+                                required: [id, code, name]
+                                properties:
+                                  id: { type: string }
+                                  code: { type: [string, 'null'] }
+                                  name: { type: [string, 'null'] }
                             state:
                               type: object
                               required: [code, name, isActive, country]

@@ -52,7 +52,16 @@ export function createServiceZonesDiagnosticsService({ prismaClient }) {
           isActive: zone.isActive,
           state: zone.state,
           lga: zone.lga,
-          hasLgaAssignment: Boolean(zone.lgaId),
+          coverageScope: zone.coverageScope ?? (zone.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"),
+          lgaAssociations: (zone.lgaAssociations ?? []).map(item => {
+            const lga = item.lga ?? item;
+            return {
+              id: lga.id ?? item.lgaId,
+              code: lga.code ?? null,
+              name: lga.name ?? null,
+            };
+          }),
+          hasLgaAssignment: Boolean(zone.lgaId || zone.lgaAssociations?.length),
           parcelAvailability: zone.availability.map(item => ({
             isEnabled: item.isEnabled,
             startsAt: item.startsAt,

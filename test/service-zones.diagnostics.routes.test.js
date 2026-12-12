@@ -44,12 +44,26 @@ async function requestAs(role) {
     serviceZone: {
       findMany: async args => {
         calls.push(["zones", args]);
-        return [{
-          id: "zone-1", code: "EMERSON", name: "Emerson", isActive: true, lgaId: "lga-1",
-          state: { code: "NG-XX", name: "Example State", isActive: true, country: { code: "NG", isActive: true } },
-          lga: { code: "LGA-1", name: "Example LGA" },
-          availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
-        }];
+        return [
+          {
+            id: "zone-delyx", code: "NG-OS-IS", name: "Delyx Ife Central", isActive: false,
+            lgaId: null, coverageScope: "SELECTED_LGAS",
+            lgaAssociations: [
+              { lgaId: "lga-ife-central", lga: { id: "lga-ife-central", code: "NG030011", name: "Ife Central" } },
+              { lgaId: "lga-ife-east", lga: { id: "lga-ife-east", code: "NG030012", name: "Ife East" } },
+            ],
+            state: { code: "NG-OS", name: "Osun", isActive: true, country: { code: "NG", isActive: true } },
+            lga: null,
+            availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
+          },
+          {
+            id: "zone-emerson", code: "OS-OS-OSU", name: "Emerson", isActive: true, lgaId: "lga-1",
+            coverageScope: "SELECTED_LGAS", lgaAssociations: [],
+            state: { code: "NG-OS", name: "Osun", isActive: true, country: { code: "NG", isActive: true } },
+            lga: { code: "NG030030", name: "Osogbo" },
+            availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
+          },
+        ];
       },
     },
   };
@@ -84,7 +98,15 @@ test("canonical boundary diagnostics expose verification metadata and counts wit
   assert.equal(result.body.data.datasets[0].hasVerificationReportChecksum, true);
   assert.equal(result.body.data.latestDatasetInventory.featureCount, 2);
   assert.deepEqual(result.body.data.latestDatasetInventory.lgaMappingReviewCounts, { PENDING: 1 });
-  assert.equal(result.body.data.relevantZones[0].code, "EMERSON");
+  assert.deepEqual(result.body.data.relevantZones.map(zone => zone.code), ["NG-OS-IS", "OS-OS-OSU"]);
+  const delyx = result.body.data.relevantZones[0];
+  assert.equal(delyx.coverageScope, "SELECTED_LGAS");
+  assert.equal(delyx.hasLgaAssignment, true);
+  assert.deepEqual(delyx.lgaAssociations.map(lga => lga.code), ["NG030011", "NG030012"]);
+  assert.deepEqual(result.calls.find(([kind]) => kind === "zones")[1].where.OR[0],
+    { name: { contains: "Delyx", mode: "insensitive" } });
+  assert.deepEqual(result.calls.find(([kind]) => kind === "zones")[1].where.OR[2],
+    { code: { in: ["NG-OS-IS", "OS-OS-OSU"] } });
   const serialized = JSON.stringify(result.body);
   assert.equal(serialized.includes("geometry"), false);
   assert.equal(serialized.includes("verificationReportSha256"), false);
