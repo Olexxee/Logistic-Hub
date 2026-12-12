@@ -77,8 +77,12 @@ test("fails closed when the expected dataset is absent", () => {
 import { sha256NormalizedTextLineEndings } from "./grid3-source-integrity.js";
 
 test("normalizes CRLF checkout line endings before verifying pinned source hashes", () => {
-  const canonical = '{"type":"FeatureCollection","features":[]}\\n{"name":"Osun"}\\n';
-  const windows = canonical.replace(/\\n/g, "\\r\\n");
+  const canonical = [
+    '{"type":"FeatureCollection","features":[]}',
+    '{"name":"Osun"}',
+    "",
+  ].join("\n");
+  const windows = canonical.replace(/\n/g, "\r\n");
   const expectedHash = hash(canonical);
 
   assert.equal(sha256NormalizedTextLineEndings(canonical), expectedHash);
