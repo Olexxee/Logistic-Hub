@@ -11,6 +11,8 @@ import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { isServiceAvailabilityEffective } from "./service-availability.js";
 import { isPermittedNestedServiceZoneOverlap } from "./service-zone-resolution.js";
 
+const SERVICE_TYPES = ["PARCEL_DELIVERY", "PASSENGER_RIDE", "HUB_POINT", "BUSINESS_LOGISTICS"];
+
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, coverageScope: value.coverageScope ?? (value.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"), lgaIds: (value.lgaAssociations ?? []).map(item => item.lgaId).sort(), code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
 function normalizeCoverageScope(input, current = null) {
@@ -293,16 +295,20 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async listReadiness(serviceType = "PARCEL_DELIVERY") {
       const now = clock();
       const zones = await read.listReadiness({ serviceType, now });
+      const parcelActivationConfigured = zones.some(zone =>
+        (zone.availability ?? []).some(item => item.serviceType === "PARCEL_DELIVERY" && item.isEnabled)
+      );
+      const needsParcelAssessment = serviceType === "PARCEL_DELIVERY" || parcelActivationConfigured;
       const [globalPricingRules, parcelRouteRates, parcelRouteAvailability] = await Promise.all([
-        read.listGlobalPricingRules({ serviceType, now }),
-        serviceType === "PARCEL_DELIVERY" && zones.length
+        read.listGlobalPricingRules({ serviceTypes: SERVICE_TYPES, now }),
+        needsParcelAssessment && zones.length
           ? read.listParcelRouteRatesForZones({ zoneIds: zones.map(zone => zone.id) })
           : Promise.resolve([]),
-        serviceType === "PARCEL_DELIVERY" && zones.length
+        needsParcelAssessment && zones.length
           ? read.listParcelRouteAvailabilityForZones({ zoneIds: zones.map(zone => zone.id) })
           : Promise.resolve([]),
       ]);
-      const canonicalBoundaries = serviceType === "PARCEL_DELIVERY" && zones.length > 0
+      const canonicalBoundaries = needsParcelAssessment && zones.length > 0
         ? await loadCanonicalAdministrativeBoundaries(read)
         : null;
       const assessed = zones.map(zone => {
@@ -312,11 +318,13 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           const result = validateServiceZoneBoundary(zone.boundaryGeoJson);
           boundary = { status: result.valid ? "VALID" : "INVALID", issues: result.issues };
         }
-        const availability = zone.availability[0] ?? null;
+        const availability = zone.availability.find(item => item.serviceType === serviceType) ?? null;
         const availabilityEffective = availabilityIsEffective(availability, now);
         const geographyActive = Boolean(zone.state?.isActive && zone.state?.country?.isActive);
-        const pricingConfigured = zone.pricingRules.length > 0 || globalPricingRules.length > 0;
-        const enabledDriverCoverageCount = zone.coverage.length;
+        const servicePricingRules = zone.pricingRules.filter(rule => rule.serviceType === serviceType);
+        const serviceGlobalPricingRules = globalPricingRules.filter(rule => rule.serviceType === serviceType);
+        const pricingConfigured = servicePricingRules.length > 0 || serviceGlobalPricingRules.length > 0;
+        const enabledDriverCoverageCount = zone.coverage.filter(item => item.serviceType === serviceType).length;
         const corridorPricing = serviceType === "PARCEL_DELIVERY"
           ? assessZoneCorridorPricing(zone.id, parcelRouteRates, parcelRouteAvailability, now)
           : null;
@@ -348,7 +356,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           availability: availability ? { isEnabled: availability.isEnabled, startsAt: availability.startsAt, endsAt: availability.endsAt, effective: availabilityEffective } : null,
           pricingConfigured, enabledDriverCoverageCount,
           bookingReady: blockers.length === 0,
-          zoneActivationReady: blockers.every(code => code === "ZONE_INACTIVE"),
+          zoneActivationReady: false,
           corridorPricingRequired: serviceType === "PARCEL_DELIVERY",
           corridorPricingConfigured: corridorPricing ? corridorPricing.corridorsWithEffectivePricing > 0 : null,
           corridorPricing,
@@ -428,9 +436,80 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           }
         }
       }
+      const activationReadinessByZoneId = new Map();
+      for (let i = 0; i < zones.length; i += 1) {
+        const candidate = zones[i];
+        const assessment = assessed[i];
+        const activationBlockers = [];
+        const enabledServices = (candidate.availability ?? []).filter(item => item.isEnabled);
+        if (!assessment.geographyActive) activationBlockers.push("GEOGRAPHY_INACTIVE");
+        if (assessment.boundary.status === "MISSING") activationBlockers.push("BOUNDARY_MISSING");
+        if (assessment.boundary.status === "INVALID") activationBlockers.push("BOUNDARY_INVALID");
+        if (enabledServices.length === 0) activationBlockers.push("SERVICE_AVAILABILITY_REQUIRED");
+        const serviceChecks = [];
+
+        for (const availability of enabledServices) {
+          const serviceBlockers = [];
+          const effective = availabilityIsEffective(availability, now);
+          if (!effective) serviceBlockers.push("SERVICE_AVAILABILITY_INACTIVE");
+          if (availability.serviceType !== "PARCEL_DELIVERY") {
+            const hasEffectivePricing = candidate.pricingRules.some(rule => rule.serviceType === availability.serviceType) ||
+              globalPricingRules.some(rule => rule.serviceType === availability.serviceType);
+            if (!hasEffectivePricing) serviceBlockers.push("PRICING_UNAVAILABLE");
+          }
+          if (availability.serviceType === "PARCEL_DELIVERY") {
+            const canonical = canonicalAdministrativeContainment(candidate, canonicalBoundaries);
+            if (!canonical.valid) {
+              serviceBlockers.push(canonical.status === "UNAVAILABLE"
+                ? (candidate.coverageScope === "SELECTED_LGAS" || candidate.lgaId ? "CANONICAL_LGA_BOUNDARY_UNAVAILABLE" : "CANONICAL_STATE_BOUNDARY_UNAVAILABLE")
+                : (candidate.coverageScope === "SELECTED_LGAS" || candidate.lgaId ? "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH" : "SERVICE_ZONE_STATE_BOUNDARY_MISMATCH"));
+            }
+          }
+
+          if (effective && assessment.geographyActive && assessment.boundary.status === "VALID") {
+            for (let j = 0; j < zones.length; j += 1) {
+              if (i === j) continue;
+              const activeZone = zones[j];
+              if (!activeZone.isActive || !activeZone.state?.isActive || !activeZone.state?.country?.isActive) continue;
+              if (assessed[j].boundary.status !== "VALID") continue;
+              const activeAvailability = (activeZone.availability ?? []).find(item => item.serviceType === availability.serviceType);
+              if (!availabilityIsEffective(activeAvailability, now)) continue;
+              if (!serviceZoneBoundariesOverlapValidated(candidate.boundaryGeoJson, activeZone.boundaryGeoJson)) continue;
+              if (!isPermittedNestedServiceZoneOverlap(candidate, activeZone, availability.serviceType)) {
+                serviceBlockers.push("ACTIVE_ZONE_BOUNDARY_OVERLAP");
+                break;
+              }
+              if (availability.serviceType === "PARCEL_DELIVERY") {
+                const activeCanonical = canonicalAdministrativeContainment(activeZone, canonicalBoundaries);
+                if (!activeCanonical.valid) {
+                  serviceBlockers.push(activeZone.coverageScope === "SELECTED_LGAS" || activeZone.lgaId
+                    ? "ACTIVE_ZONE_CANONICAL_LGA_INVALID"
+                    : "ACTIVE_ZONE_CANONICAL_STATE_INVALID");
+                  break;
+                }
+              }
+            }
+          }
+          serviceChecks.push({
+            serviceType: availability.serviceType,
+            ready: serviceBlockers.length === 0,
+            blockers: serviceBlockers,
+          });
+          activationBlockers.push(...serviceBlockers);
+        }
+
+        const uniqueBlockers = [...new Set(activationBlockers)];
+        activationReadinessByZoneId.set(candidate.id, {
+          ready: uniqueBlockers.length === 0,
+          blockers: uniqueBlockers,
+          services: serviceChecks,
+        });
+      }
+
       for (const zone of assessed) {
         zone.activationConflicts = activationConflictsByZoneId.get(zone.id);
-        zone.zoneActivationReady = zone.blockers.every(code => code === "ZONE_INACTIVE");
+        zone.activationReadiness = activationReadinessByZoneId.get(zone.id);
+        zone.zoneActivationReady = zone.activationReadiness.ready;
       }
       return {
         serviceType, assessedAt: now,
