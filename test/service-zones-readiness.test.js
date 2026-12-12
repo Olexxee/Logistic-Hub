@@ -61,7 +61,12 @@ function zone(id, options = {}) {
   };
 }
 
-function serviceFor(zones, globalPricingRules = [], canonicalLgaBoundary = {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]}) {
+function serviceFor(
+  zones,
+  globalPricingRules = [],
+  canonicalLgaBoundary = {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]},
+  canonicalLgaBoundaries = [canonicalLgaBoundary],
+) {
   return createServiceZonesAdminService({
     clock: () => now,
     prismaClient: {
@@ -76,17 +81,20 @@ function serviceFor(zones, globalPricingRules = [], canonicalLgaBoundary = {"typ
       }) },
       administrativeBoundaryFeature: { findMany: async ({ where }) => [
         { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalLgaBoundary },
-        { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: canonicalLgaBoundary },
-        { id: "lga-feature-2", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-2", parentSourceCode: "STATE-1", geometry: canonicalLgaBoundary },
+        ...canonicalLgaBoundaries.map((geometry, index) => ({
+          id: `lga-feature-${index + 1}`, datasetId: where.datasetId, level: "LGA",
+          sourceCode: `LGA-${index + 1}`, parentSourceCode: "STATE-1", geometry,
+        })),
       ] },
       administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
         { id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
       ] },
-      administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [
-        { id: "lga-map", datasetId: where.datasetId, featureId: "lga-feature", stateId: "state-1", lgaId: "lga-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
-        { id: "lga-map-2", datasetId: where.datasetId, featureId: "lga-feature-2", stateId: "state-1", lgaId: "lga-2", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
-      ] },
-      state: { findMany: async () => [{ id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", isActive: true, country: { code: "NG" }, lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }] }] },
+      administrativeBoundaryLgaMapping: { findMany: async ({ where }) => canonicalLgaBoundaries.map((_, index) => ({
+        id: `lga-map-${index + 1}`, datasetId: where.datasetId, featureId: `lga-feature-${index + 1}`,
+        stateId: "state-1", lgaId: `lga-${index + 1}`, reviewStatus: "APPROVED",
+        canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+      })) },
+      state: { findMany: async () => [{ id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", isActive: true, country: { code: "NG" }, lgas: canonicalLgaBoundaries.map((_, index) => ({ id: `lga-${index + 1}`, stateId: "state-1", code: `LGA-${index + 1}`, name: `Test LGA ${index + 1}` })) }] },
     },
   });
 }
@@ -184,7 +192,10 @@ test("readiness validates multi-LGA coverage against the union of canonical LGA 
       { lgaId: "lga-1", lga: { id: "lga-1", code: "LGA-1", name: "Test LGA 1" } },
       { lgaId: "lga-2", lga: { id: "lga-2", code: "LGA-2", name: "Test LGA 2" } },
     ],
-  })]).listReadiness();
+  })], [], undefined, [
+    { type: "Polygon", coordinates: [[[3, 6], [3.5, 6], [3.5, 7], [3, 7], [3, 6]]] },
+    { type: "Polygon", coordinates: [[[3.5, 6], [4, 6], [4, 7], [3.5, 7], [3.5, 6]]] },
+  ]).listReadiness();
   const item = result.zones[0];
   assert.equal(item.coverageScope, "SELECTED_LGAS");
   assert.deepEqual(item.lgas.map(lga => lga.id), ["lga-1", "lga-2"]);
