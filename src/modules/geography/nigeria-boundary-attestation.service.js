@@ -97,6 +97,142 @@ async function readReportContext(client, sourceRelease, cacheContext = null) {
   return { dataset, report, reportSha256: nigeriaBoundaryAttestationReportDigest(report) };
 }
 
+async function loadFastOverview(client) {
+  const sourceVersion = NIGERIA_GEOGRAPHY_SOURCE.version;
+  const dataset = await client.administrativeBoundaryDataset.findUnique({
+    where: { sourceKey_sourceVersion: { sourceKey: SOURCE_KEY, sourceVersion } },
+    select: {
+      id: true, sourceKey: true, sourceVersion: true, verificationStatus: true,
+      verificationRevision: true, verificationReportSha256: true,
+      verificationCanonicalSnapshotDigest: true, verifiedAt: true, retrievedAt: true,
+      license: true, attribution: true,
+    },
+  });
+  const canonicalStates = await client.state.findMany({
+    where: { country: { code: "NG" } },
+    select: {
+      id: true, code: true, name: true, isActive: true,
+      _count: { select: { lgas: true } },
+    },
+    orderBy: { id: "asc" },
+  });
+  if (!dataset) {
+    return {
+      source: { sourceKey: SOURCE_KEY, sourceVersion },
+      dataset: null,
+      counts: {
+        sourceFeatures: { total: 0, states: 0, lgas: 0, structureValidated: 0 },
+        stateMappings: { total: 0, byStatus: {} },
+        lgaMappings: { total: 0, byStatus: {} },
+        canonicalGeography: {
+          states: canonicalStates.length,
+          lgas: canonicalStates.reduce((total, state) => total + state._count.lgas, 0),
+        },
+      },
+      osun: {
+        statePresent: canonicalStates.some(state => state.code === "NG-OS"),
+        canonicalLgaCount: canonicalStates.find(state => state.code === "NG-OS")?._count.lgas ?? 0,
+        sourceStateFeatureCount: 0, sourceLgaFeatureCount: 0,
+        stateMappingCount: 0, lgaMappingCount: 0, pendingLgaMappings: 0,
+        operationalScopeStatus: null,
+      },
+      operationalScopes: [],
+      provisionalOsunEligible: false,
+      assessedAt: new Date().toISOString(),
+    };
+  }
+
+  const [featureGroups, stateMappingGroups, lgaMappingGroups, operationalScopes,
+    osunSourceStateFeatureCount, osunSourceLgaFeatureCount] = await Promise.all([
+    client.administrativeBoundaryFeature.groupBy({
+      by: ["level", "validationStatus"], where: { datasetId: dataset.id }, _count: { _all: true },
+    }),
+    client.administrativeBoundaryStateMapping.groupBy({
+      by: ["reviewStatus", "stateId"], where: { datasetId: dataset.id }, _count: { _all: true },
+    }),
+    client.administrativeBoundaryLgaMapping.groupBy({
+      by: ["reviewStatus", "stateId"], where: { datasetId: dataset.id }, _count: { _all: true },
+    }),
+    client.administrativeBoundaryOperationalScope.findMany({
+      where: { datasetId: dataset.id },
+      select: {
+        id: true, stateId: true, status: true, crosswalkSha256: true,
+        canonicalSnapshotDigest: true, expectedLgaCount: true, enabledAt: true,
+        disabledAt: true, state: { select: { code: true, name: true } },
+      },
+      orderBy: [{ state: { code: "asc" } }],
+    }),
+    client.administrativeBoundaryFeature.count({
+      where: { datasetId: dataset.id, level: "STATE", sourceName: "Osun" },
+    }),
+    client.administrativeBoundaryFeature.count({
+      where: { datasetId: dataset.id, level: "LGA", parentSourceName: "Osun" },
+    }),
+  ]);
+
+  const countGroups = groups => groups.reduce((total, group) => total + group._count._all, 0);
+  const byStatus = groups => groups.reduce((result, group) => {
+    result[group.reviewStatus] = (result[group.reviewStatus] ?? 0) + group._count._all;
+    return result;
+  }, {});
+  const stateMappingCount = stateMappingGroups
+    .filter(group => group.stateId === canonicalStates.find(state => state.code === "NG-OS")?.id)
+    .reduce((total, group) => total + group._count._all, 0);
+  const osunLgaMappingGroups = lgaMappingGroups
+    .filter(group => group.stateId === canonicalStates.find(state => state.code === "NG-OS")?.id);
+  const osunLgaMappingCount = countGroups(osunLgaMappingGroups);
+  const pendingOsunLgaMappings = osunLgaMappingGroups
+    .filter(group => group.reviewStatus === "PENDING")
+    .reduce((total, group) => total + group._count._all, 0);
+  const osunState = canonicalStates.find(state => state.code === "NG-OS");
+  const sourceFeatureTotal = countGroups(featureGroups);
+  const structureValidated = featureGroups
+    .filter(group => group.validationStatus === "STRUCTURE_VALIDATED")
+    .reduce((total, group) => total + group._count._all, 0);
+  const operationalScope = operationalScopes.find(scope => scope.state.code === "NG-OS") ?? null;
+  const provisionalOsunEligible = dataset.sourceKey === SOURCE_KEY &&
+    dataset.sourceVersion === sourceVersion &&
+    dataset.verificationStatus === "PENDING" &&
+    !dataset.verifiedAt &&
+    !dataset.verificationReportSha256 &&
+    Boolean(osunState) &&
+    osunState._count.lgas === 30 &&
+    osunSourceStateFeatureCount === 1 &&
+    osunSourceLgaFeatureCount === 30;
+
+  return {
+    source: { sourceKey: SOURCE_KEY, sourceVersion },
+    dataset,
+    counts: {
+      sourceFeatures: {
+        total: sourceFeatureTotal,
+        states: featureGroups.filter(group => group.level === "STATE").reduce((total, group) => total + group._count._all, 0),
+        lgas: featureGroups.filter(group => group.level === "LGA").reduce((total, group) => total + group._count._all, 0),
+        structureValidated,
+      },
+      stateMappings: { total: countGroups(stateMappingGroups), byStatus: byStatus(stateMappingGroups) },
+      lgaMappings: { total: countGroups(lgaMappingGroups), byStatus: byStatus(lgaMappingGroups) },
+      canonicalGeography: {
+        states: canonicalStates.length,
+        lgas: canonicalStates.reduce((total, state) => total + state._count.lgas, 0),
+      },
+    },
+    osun: {
+      statePresent: Boolean(osunState),
+      canonicalLgaCount: osunState?._count.lgas ?? 0,
+      sourceStateFeatureCount: osunSourceStateFeatureCount,
+      sourceLgaFeatureCount: osunSourceLgaFeatureCount,
+      stateMappingCount,
+      lgaMappingCount: osunLgaMappingCount,
+      pendingLgaMappings: pendingOsunLgaMappings,
+      operationalScopeStatus: operationalScope?.status ?? null,
+    },
+    operationalScopes,
+    provisionalOsunEligible,
+    assessedAt: new Date().toISOString(),
+  };
+}
+
 async function serializable(client, callback) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -110,6 +246,10 @@ async function serializable(client, callback) {
 export function createNigeriaBoundaryAttestationService({ prismaClient = defaultPrisma, sourceReleaseLoader = loadSourceRelease } = {}) {
   if (!prismaClient) throw new TypeError("A Prisma client is required.");
   return {
+    async getOverview() {
+      return loadFastOverview(prismaClient);
+    },
+
     async getReport() {
       const sourceRelease = await sourceReleaseLoader();
       const cacheContext = await loadReportCacheContext(prismaClient, sourceRelease);
