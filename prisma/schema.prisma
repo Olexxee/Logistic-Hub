@@ -538,6 +538,11 @@ enum AdministrativeBoundaryMappingReviewStatus {
   REJECTED
 }
 
+enum ServiceZoneCoverageScope {
+  STATE_WIDE
+  SELECTED_LGAS
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // IDENTITY & AUTH
 // ═════════════════════════════════════════════════════════════════════════════
@@ -887,6 +892,7 @@ model LGA {
 
   state State         @relation(fields: [stateId], references: [id], onDelete: Restrict)
   zones ServiceZone[]
+  serviceZoneAssociations ServiceZoneLga[]
   administrativeBoundaryMappings AdministrativeBoundaryLgaMapping[] @relation("AdministrativeBoundaryLgaMappingLga")
 
   @@unique([id, stateId])
@@ -1032,6 +1038,7 @@ model ServiceZone {
   id             String  @id @default(cuid())
   stateId        String
   lgaId          String?
+  coverageScope  ServiceZoneCoverageScope @default(STATE_WIDE)
   code           String
   name           String
   isActive       Boolean @default(false)
@@ -1041,6 +1048,7 @@ model ServiceZone {
 
   state                    State                 @relation(fields: [stateId], references: [id], onDelete: Restrict)
   lga                      LGA?                  @relation(fields: [lgaId, stateId], references: [id, stateId], onDelete: Restrict)
+  lgaAssociations           ServiceZoneLga[]
   availability             ServiceAvailability[]
   coverage                 DriverCoverage[]
   pickupParcelBookings     ParcelBooking[]       @relation("ParcelPickupZone")
@@ -1064,9 +1072,24 @@ model ServiceZone {
   hubIntakeDispositions HubIntakeDisposition[] @relation("HubIntakeDispositionDestinationZone")
 
   @@unique([stateId, code])
+  @@unique([id, stateId])
   @@index([stateId, isActive])
   @@index([lgaId])
   @@map("service_zones")
+}
+
+model ServiceZoneLga {
+  serviceZoneId String
+  lgaId         String
+  stateId       String
+  createdAt     DateTime @default(now())
+
+  serviceZone ServiceZone @relation(fields: [serviceZoneId, stateId], references: [id, stateId], onDelete: Cascade, map: "service_zone_lgas_zone_state_fkey")
+  lga         LGA         @relation(fields: [lgaId, stateId], references: [id, stateId], onDelete: Restrict, map: "service_zone_lgas_lga_state_fkey")
+
+  @@id([serviceZoneId, lgaId])
+  @@index([stateId, lgaId])
+  @@map("service_zone_lgas")
 }
 
 model PlatformRouteAvailability {
