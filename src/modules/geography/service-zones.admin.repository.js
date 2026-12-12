@@ -91,6 +91,8 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
       where: { id: { not: excludeZoneId }, isActive: true },
       include: {
         state: { include: { country: true } },
+        lga: true,
+        lgaAssociations: { include: { lga: true } },
         availability: { where: { serviceType } },
       },
     }),

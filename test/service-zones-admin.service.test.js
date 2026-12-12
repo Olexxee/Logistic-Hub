@@ -12,22 +12,35 @@ function fixture({
   activeHubs = 0,
   availability = [{ id: "availability-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
   lgaId = null,
+  coverageScope = null,
+  lgaAssociations = [],
   zoneActive = true,
   boundaryGeoJson = square,
   pricingRules = [{ id: "pricing-1", serviceZoneId: "zone-1" }],
   overlappingZones = [],
   canonicalLgaBoundary = worldBoundary,
+  canonicalLgaBoundaries = null,
   canonicalStateBoundary = worldBoundary,
   verifiedDataset = true,
   canonicalSnapshotDigest = null,
 } = {}) {
+  const lgaRows = lgaAssociations.length
+    ? lgaAssociations.map((association, index) => ({
+        id: association.lgaId ?? association.lga?.id ?? association.id,
+        stateId: "state-1",
+        code: association.lga?.code ?? `LGA-${index + 1}`,
+        name: association.lga?.name ?? `Test LGA ${index + 1}`,
+      }))
+    : [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }];
+  const lgaGeometries = canonicalLgaBoundaries ?? lgaRows.map(() => canonicalLgaBoundary);
   const zone = {
-    id: "zone-1", stateId: "state-1", lgaId, code: "ZONE1", name: "Central Zone", isActive: zoneActive,
+    id: "zone-1", stateId: "state-1", lgaId, ...(coverageScope ? { coverageScope } : {}),
+    lgaAssociations, code: "ZONE1", name: "Central Zone", isActive: zoneActive,
     boundaryGeoJson,
     state: { id: "state-1", isActive: true, country: { id: "country-1", isActive: true } },
     availability,
   };
-  const canonicalStates = [{ id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", country: { code: "NG" }, lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }] }];
+  const canonicalStates = [{ id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", country: { code: "NG" }, lgas: lgaRows }];
   let updatedZone = null;
   let upsertedAvailability = null;
   const auditEvents = [];
@@ -55,14 +68,19 @@ function fixture({
     }) : null },
     administrativeBoundaryFeature: { findMany: async ({ where }) => [
       { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalStateBoundary },
-      { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: canonicalLgaBoundary },
+      ...lgaRows.map((lga, index) => ({
+        id: `lga-feature-${index + 1}`, datasetId: where.datasetId, level: "LGA",
+        sourceCode: lga.code, parentSourceCode: "STATE-1", geometry: lgaGeometries[index],
+      })),
     ] },
     administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
       { id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
     ] },
-    administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [
-      { id: "lga-map", datasetId: where.datasetId, featureId: "lga-feature", stateId: "state-1", lgaId: "lga-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
-    ] },
+    administrativeBoundaryLgaMapping: { findMany: async ({ where }) => lgaRows.map((lga, index) => ({
+      id: `lga-map-${index + 1}`, datasetId: where.datasetId, featureId: `lga-feature-${index + 1}`,
+      stateId: "state-1", lgaId: lga.id, reviewStatus: "APPROVED",
+      canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+    })) },
     state: { findMany: async () => canonicalStates.map(state => ({ ...state, isActive: true })) },
     operationalAuditEvent: { create: async ({ data }) => { auditEvents.push(data); return { id: "audit-1", ...data }; } },
   };
@@ -410,4 +428,61 @@ test("parcel readiness reports published effective corridor pricing separately f
   assert.equal(report.zones[0].corridorPricing.availableCorridorsWithoutEffectivePricing, 0);
   assert.equal(report.summary.corridorsWithEffectivePricing, 1);
   assert.equal(report.zones[0].zoneActivationReady, true);
+});
+
+
+test("multi-LGA parcel activation validates the complete canonical LGA union and audits selected IDs", async () => {
+  const firstLga = { type: "Polygon", coordinates: [[[3, 6], [3.5, 6], [3.5, 7], [3, 7], [3, 6]]] };
+  const secondLga = { type: "Polygon", coordinates: [[[3.5, 6], [4, 6], [4, 7], [3.5, 7], [3.5, 6]]] };
+  const f = fixture({
+    zoneActive: false,
+    coverageScope: "SELECTED_LGAS",
+    lgaId: null,
+    lgaAssociations: [
+      { lgaId: "lga-1", lga: { id: "lga-1" } },
+      { lgaId: "lga-2", lga: { id: "lga-2" } },
+    ],
+    boundaryGeoJson: square,
+    canonicalLgaBoundaries: [firstLga, secondLga],
+    overlappingZones: [{
+      id: "state-wide", stateId: "state-1", lgaId: null, coverageScope: "STATE_WIDE",
+      code: "STATE", boundaryGeoJson: worldBoundary,
+      state: { isActive: true, country: { isActive: true } },
+      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
+    }],
+  });
+  const result = await f.service.setActive("zone-1", true, "admin-1");
+  assert.equal(result.isActive, true);
+  assert.equal(f.auditEvents.length, 1);
+  const readiness = f.auditEvents[0].metadata.activationReadiness[0];
+  assert.equal(readiness.canonicalLgaContainment, "VALID");
+  assert.deepEqual(readiness.canonicalLgaIds, ["lga-1", "lga-2"]);
+  assert.equal(readiness.overlapPolicy, "LGA_SPECIFIC_OVERRIDES_STATE_WIDE");
+});
+
+test("State-wide activation validates an overlapping active multi-LGA zone using its loaded associations", async () => {
+  const firstLga = { type: "Polygon", coordinates: [[[3, 6], [3.5, 6], [3.5, 7], [3, 7], [3, 6]]] };
+  const secondLga = { type: "Polygon", coordinates: [[[3.5, 6], [4, 6], [4, 7], [3.5, 7], [3.5, 6]]] };
+  const activeMultiLgaZone = {
+    id: "active-multi-lga", stateId: "state-1", lgaId: null,
+    coverageScope: "SELECTED_LGAS",
+    lgaAssociations: [
+      { lgaId: "lga-1", lga: { id: "lga-1" } },
+      { lgaId: "lga-2", lga: { id: "lga-2" } },
+    ],
+    code: "MULTI", boundaryGeoJson: square,
+    state: { isActive: true, country: { isActive: true } },
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
+  };
+  const f = fixture({
+    zoneActive: false,
+    lgaId: null,
+    boundaryGeoJson: worldBoundary,
+    canonicalLgaBoundaries: [firstLga, secondLga],
+    overlappingZones: [activeMultiLgaZone],
+  });
+  const result = await f.service.setActive("zone-1", true, "admin-1");
+  assert.equal(result.isActive, true);
+  assert.equal(f.updateCalls, 1);
+  assert.equal(f.auditEvents.length, 1);
 });

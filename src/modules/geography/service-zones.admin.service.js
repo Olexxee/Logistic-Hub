@@ -236,7 +236,13 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
       ...(canonicalBoundaries.operationalMode === "REVIEWED_SCOPED" ? {
         scopedOperationalGeography: canonicalBoundaries.operationalScopes?.find(scope => scope.stateId === zone.stateId) ?? null,
       } : {}),
-      ...(zone.lgaId ? { canonicalLgaContainment: "VALID", overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE" } : {}),
+      ...(zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? {
+        canonicalLgaContainment: "VALID",
+        canonicalLgaIds: zone.coverageScope === "SELECTED_LGAS"
+          ? (zone.lgaAssociations ?? []).map(item => item.lgaId ?? item.lga?.id ?? item.id).filter(Boolean).sort()
+          : [zone.lgaId],
+        overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE",
+      } : {}),
     } : {}),
   };
 }

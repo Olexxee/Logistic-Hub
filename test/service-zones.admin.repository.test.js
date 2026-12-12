@@ -38,3 +38,24 @@ test("route pricing zone options include inactive zones and expose boundary and 
   assert.equal(receivedArgs.select.isActive, true);
   assert.deepEqual(receivedArgs.select.availability.where, { serviceType: "PARCEL_DELIVERY" });
 });
+
+
+test("active-zone overlap lookup includes selected-LGA associations for canonical validation", async () => {
+  let receivedArgs;
+  const prismaClient = {
+    serviceZone: {
+      findMany: async args => {
+        receivedArgs = args;
+        return [];
+      },
+    },
+  };
+  const repository = createServiceZonesAdminRepository({ prismaClient });
+  await repository.listActiveZonesForService({
+    excludeZoneId: "candidate-zone",
+    serviceType: "PARCEL_DELIVERY",
+  });
+  assert.deepEqual(receivedArgs.include.lgaAssociations, { include: { lga: true } });
+  assert.equal(receivedArgs.include.lga, true);
+  assert.deepEqual(receivedArgs.include.availability.where, { serviceType: "PARCEL_DELIVERY" });
+});
