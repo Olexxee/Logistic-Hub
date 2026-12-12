@@ -252,7 +252,7 @@ export function createNigeriaBoundaryMappingReviewService({ prismaClient, digest
               : await tx.administrativeBoundaryLgaMapping.create({ data });
 
         const revision = await tx.administrativeBoundaryDataset.updateMany({
-          where: { id: dataset.id, verificationRevision: dataset.verificationRevision, updatedAt: dataset.updatedAt },
+          where: { id: dataset.id, verificationRevision: dataset.verificationRevision },
           data: { verificationRevision: { increment: 1 } },
         });
         if (revision.count !== 1) throw conflict("BOUNDARY_DATASET_CHANGED", "The boundary dataset changed during review. Reload and retry.");
