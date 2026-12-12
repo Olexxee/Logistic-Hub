@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { sha256NormalizedTextLineEndings } from "./grid3-source-integrity.js";
 const sha = value => createHash("sha256").update(value).digest("hex");
 function stableStringify(value) {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
@@ -57,7 +58,7 @@ function toRecord(feature, level) {
 export function prepareNigeriaBoundaryImport({statesRaw,lgasRaw,manifest,expectedStates=37,expectedLgas=774,expectedFctAreaCouncils=6}) {
   const states=JSON.parse(statesRaw), lgas=JSON.parse(lgasRaw), issues=[];
   for (const [key,raw] of [["states",statesRaw],["lgas",lgasRaw]]) {
-    if (sha(raw)!==manifest?.files?.[key]?.sha256) issues.push(`${key}: SHA-256 does not match manifest.`);
+    if (sha256NormalizedTextLineEndings(raw)!==manifest?.files?.[key]?.sha256) issues.push(`${key}: SHA-256 does not match manifest.`);
   }
   if (states.type!=="FeatureCollection"||!Array.isArray(states.features)) issues.push("states: invalid FeatureCollection.");
   if (lgas.type!=="FeatureCollection"||!Array.isArray(lgas.features)) issues.push("lgas: invalid FeatureCollection.");
