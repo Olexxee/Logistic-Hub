@@ -30,7 +30,7 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
         state: { include: { country: true } },
         lga: true,
         lgaAssociations: { include: { lga: true } },
-        availability: true,
+        availability: { select: { serviceType: true, isEnabled: true, startsAt: true, endsAt: true } },
         coverage: { where: { isEnabled: true }, select: { id: true, serviceType: true } },
         pricingRules: {
           where: {
