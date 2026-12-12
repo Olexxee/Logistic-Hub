@@ -16,7 +16,7 @@ The revision is authoritative; `updatedAt` remains ordinary record metadata and 
 | Provisional/reviewed operational scope enable or disable (`nigeria-provisional-operational-scope.service.js`) | Compares the captured revision and increments once in the scope/mapping/audit transaction. |
 | Human dataset attestation (API and `scripts/attest-nigeria-boundary-dataset.js`) | Compares the captured revision and increments on the transition to VERIFIED. |
 
-All report-relevant mutations must follow this contract. New scripts or services that write source features, mappings, or verification status must increment the dataset revision in the same transaction. Do not add `updatedAt` to the compare-and-swap predicate.
+All report-relevant mutations must follow this contract. New scripts or services that write source features, mappings, or verification status must advance the dataset revision in the same transaction. The database triggers on source-feature and mapping tables also increment the revision and invalidate attestation. Runtime services therefore claim the captured revision before their writes; they must not compare against that old revision after trigger-backed writes have advanced it. Do not add `updatedAt` to the compare-and-swap predicate.
 
 ## Report computation cache
 
