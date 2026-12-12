@@ -1,0 +1,42 @@
+name: Apply guarded production Prisma migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type APPLY-OSUN-OPERATIONAL-SCOPE-SCHEMA to authorize this exact schema migration
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: logistic-hub-production-schema-migrations
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'APPLY-OSUN-OPERATIONAL-SCOPE-SCHEMA'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production-migrations
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Validate Prisma schema
+        run: npm run db:validate
+      - name: Apply only the expected pending migration
+        run: node scripts/guarded-production-prisma-migrate.js
+        env:
+          DATABASE_URL: ${{ secrets.NEON_PRODUCTION_DATABASE_URL }}
+          CONFIRM_PRODUCTION_MIGRATION: ${{ inputs.confirmation }}
