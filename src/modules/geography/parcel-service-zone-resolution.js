@@ -1,5 +1,8 @@
 import { prepareServiceZoneBoundaries, resolveServiceZoneForPoint } from "./service-zone-resolution.js";
-import { serviceZoneBoundaryContainsValidated } from "./geojson-boundary.js";
+import {
+  serviceZoneBoundaryContainsValidated,
+  serviceZoneBoundaryContainedByUnionValidated,
+} from "./geojson-boundary.js";
 import {
   prepareNigeriaAdministrativeBoundaries,
   resolveNigeriaAdministrativePoint,
@@ -18,25 +21,16 @@ export async function assertParcelServiceableZoneIds(tx, zoneIds, now = new Date
   }
   const zones = await tx.serviceZone.findMany({
     where: {
-      id: { in: requiredIds },
-      isActive: true,
+      id: { in: requiredIds }, isActive: true,
       state: { isActive: true, country: { isActive: true } },
       availability: { some: activeParcelAvailability(now) },
     },
     select: { id: true },
   });
   if (zones.length !== requiredIds.length) {
-    throw new ConflictError(
-      "Pickup and destination zones must both retain active parcel-delivery availability.",
-      "PARCEL_SERVICE_UNAVAILABLE",
-    );
+    throw new ConflictError("Pickup and destination zones must both retain active parcel-delivery availability.", "PARCEL_SERVICE_UNAVAILABLE");
   }
   return requiredIds;
-}
-
-async function loadVerifiedAdministrativeSnapshot(tx) {
-  return loadOperationalNigeriaAdministrativeBoundarySnapshot(tx);
-
 }
 
 function requireAdministrativePoint(prepared, coordinates, label) {
@@ -52,25 +46,33 @@ function requireAdministrativePoint(prepared, coordinates, label) {
 
 function assertZoneAdministrativeConsistency(zone, resolved, prepared, label) {
   if (zone.state?.id !== resolved.stateId) {
-    throw new ConflictError(
-      "The " + label + " service zone belongs to a different administrative State than the coordinate.",
-      "SERVICE_ZONE_GEOGRAPHY_MISMATCH",
-    );
+    throw new ConflictError("The " + label + " service zone belongs to a different administrative State than the coordinate.", "SERVICE_ZONE_GEOGRAPHY_MISMATCH");
+  }
+  if (zone.coverageScope === "SELECTED_LGAS") {
+    const selectedLgaIds = (zone.lgaAssociations ?? [])
+      .filter(item => item.stateId === resolved.stateId).map(item => item.lgaId);
+    if (!selectedLgaIds.includes(resolved.lgaId)) {
+      throw new ConflictError("The " + label + " service zone does not include the canonical LGA resolved from its coordinates.", "SERVICE_ZONE_LGA_MISMATCH");
+    }
+    const canonicalLgas = selectedLgaIds.map(lgaId =>
+      prepared.lgas.find(item => item.lgaId === lgaId && item.stateId === resolved.stateId));
+    if (canonicalLgas.some(item => !item)
+      || !serviceZoneBoundaryContainedByUnionValidated(canonicalLgas.map(item => item.geometry), zone.boundaryGeoJson)) {
+      throw new ConflictError(
+        "The " + label + " selected-LGA parcel service-zone boundary is not fully contained by the union of its operational canonical LGA boundaries.",
+        "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH",
+      );
+    }
+    return;
   }
   if (zone.lga?.id && zone.lga.id !== resolved.lgaId) {
-    throw new ConflictError(
-      "The " + label + " service zone is assigned to a different LGA than the coordinate.",
-      "SERVICE_ZONE_LGA_MISMATCH",
-    );
+    throw new ConflictError("The " + label + " service zone is assigned to a different LGA than the coordinate.", "SERVICE_ZONE_LGA_MISMATCH");
   }
   if (zone.lga?.id) {
     const canonicalLga = prepared.lgas.find(item => item.lgaId === zone.lga.id);
     if (!canonicalLga || canonicalLga.stateId !== zone.state.id
       || !serviceZoneBoundaryContainsValidated(canonicalLga.geometry, zone.boundaryGeoJson)) {
-      throw new ConflictError(
-        "The " + label + " parcel service-zone boundary is not fully contained by its operational canonical LGA boundary.",
-        "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH",
-      );
+      throw new ConflictError("The " + label + " parcel service-zone boundary is not fully contained by its operational canonical LGA boundary.", "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH");
     }
   }
 }
@@ -78,55 +80,7 @@ function assertZoneAdministrativeConsistency(zone, resolved, prepared, label) {
 export async function resolveParcelServiceZonesByCoordinates(tx, {
   pickup, destination, pickupZoneHint, destinationZoneHint, now = new Date(),
 }) {
-  const zones = await tx.serviceZone.findMany({
-    where: {
-      isActive: true,
-      state: { isActive: true, country: { isActive: true, code: "NG" } },
-      availability: { some: activeParcelAvailability(now) },
-    },
-    select: {
-      id: true, code: true, name: true, boundaryGeoJson: true,
-      state: { select: { id: true, code: true, name: true } },
-      lga: { select: { id: true, code: true, name: true } },
-    },
-  });
-  const prepared = prepareServiceZoneBoundaries(zones);
-  if (prepared.status !== "ready") {
-    throw new ConflictError(
-      "A service-zone boundary is invalid. Route resolution is temporarily unavailable.",
-      "SERVICE_ZONE_BOUNDARY_INVALID",
-    );
-  }
-  const resolve = point => resolveServiceZoneForPoint(prepared, point);
-  const pickupResult = resolve(pickup);
-  const destinationResult = resolve(destination);
-
-  for (const [label, result] of [["pickup", pickupResult], ["destination", destinationResult]]) {
-    if (result.status === "ambiguous") {
-      throw new ConflictError(
-        `The ${label} coordinates match overlapping service zones. The route cannot be priced safely.`,
-        "SERVICE_ZONE_AMBIGUOUS",
-      );
-    }
-    if (result.status !== "resolved") {
-      throw new ConflictError(
-        `The ${label} coordinates are outside active parcel-delivery service zones.`,
-        "SERVICE_ZONE_NOT_SERVICEABLE",
-      );
-    }
-  }
-
-  const pickupZone = pickupResult.zone;
-  const destinationZone = destinationResult.zone;
-  if ((pickupZoneHint && pickupZoneHint !== pickupZone.id)
-    || (destinationZoneHint && destinationZoneHint !== destinationZone.id)) {
-    throw new ConflictError(
-      "The supplied service-zone hints do not match the zones resolved from the coordinates.",
-      "SERVICE_ZONE_RESOLUTION_MISMATCH",
-    );
-  }
-
-  const snapshot = await loadVerifiedAdministrativeSnapshot(tx);
+  const snapshot = await loadOperationalNigeriaAdministrativeBoundarySnapshot(tx);
   if (!snapshot) {
     throw new ConflictError(
       "Neither a verified administrative dataset nor an enabled provisional State scope is available. Parcel quote validation is temporarily unavailable.",
@@ -135,8 +89,7 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
   }
   const canonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
   const administrative = prepareNigeriaAdministrativeBoundaries({
-    ...snapshot,
-    expectedCanonicalSnapshotKey: canonicalSnapshotKey,
+    ...snapshot, expectedCanonicalSnapshotKey: canonicalSnapshotKey,
   });
   if (administrative.status !== "ready") {
     throw new ConflictError(
@@ -144,9 +97,52 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
       administrative.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE",
     );
   }
-
   const pickupAdministrative = requireAdministrativePoint(administrative, pickup, "pickup");
   const destinationAdministrative = requireAdministrativePoint(administrative, destination, "destination");
+
+  const zones = await tx.serviceZone.findMany({
+    where: {
+      isActive: true,
+      state: { isActive: true, country: { isActive: true, code: "NG" } },
+      availability: { some: activeParcelAvailability(now) },
+    },
+    select: {
+      id: true, code: true, name: true, boundaryGeoJson: true, coverageScope: true,
+      state: { select: { id: true, code: true, name: true } },
+      lga: { select: { id: true, code: true, name: true } },
+      lgaAssociations: { select: { lgaId: true, stateId: true } },
+    },
+  });
+
+  const resolve = (coordinates, location, label) => {
+    const eligibleZones = zones.filter(zone => {
+      if (zone.state?.id !== location.stateId) return false;
+      if (zone.coverageScope === "SELECTED_LGAS") {
+        return (zone.lgaAssociations ?? []).some(item => item.stateId === location.stateId && item.lgaId === location.lgaId);
+      }
+      return zone.lga?.id ? zone.lga.id === location.lgaId : true;
+    });
+    const prepared = prepareServiceZoneBoundaries(eligibleZones);
+    if (prepared.status !== "ready") {
+      throw new ConflictError("A service-zone boundary is invalid. Route resolution is temporarily unavailable.", "SERVICE_ZONE_BOUNDARY_INVALID");
+    }
+    const result = resolveServiceZoneForPoint(prepared, coordinates, location);
+    if (result.status === "ambiguous") {
+      throw new ConflictError(`The ${label} coordinates match overlapping service zones. The route cannot be priced safely.`, "SERVICE_ZONE_AMBIGUOUS");
+    }
+    if (result.status !== "resolved") {
+      throw new ConflictError(`The ${label} coordinates are outside active parcel-delivery service zones.`, "SERVICE_ZONE_NOT_SERVICEABLE");
+    }
+    return result.zone;
+  };
+
+  const pickupZone = resolve(pickup, pickupAdministrative, "pickup");
+  const destinationZone = resolve(destination, destinationAdministrative, "destination");
+  if ((pickupZoneHint && pickupZoneHint !== pickupZone.id)
+    || (destinationZoneHint && destinationZoneHint !== destinationZone.id)) {
+    throw new ConflictError("The supplied service-zone hints do not match the zones resolved from the coordinates.", "SERVICE_ZONE_RESOLUTION_MISMATCH");
+  }
+
   assertZoneAdministrativeConsistency(pickupZone, pickupAdministrative, administrative, "Pickup");
   assertZoneAdministrativeConsistency(destinationZone, destinationAdministrative, administrative, "Destination");
 
