@@ -127,6 +127,7 @@ test("enables only the pinned Osun provisional scope and leaves all identity map
   assert.equal(f.writes.scope.status, "ENABLED");
   assert.equal(f.writes.scope.crosswalkSha256, NIGERIA_PROVISIONAL_CROSSWALK_SHA256);
   assert.equal(f.writes.datasetUpdate.data.verificationRevision.increment, 1);
+  assert.equal(Object.hasOwn(f.writes.datasetUpdate.where, "updatedAt"), false, "scope writes compare the authoritative revision only");
   assert.equal(f.writes.audit.action, "NIGERIA_PROVISIONAL_OPERATIONAL_SCOPE_ENABLED");
   assert.equal(f.writes.audit.metadata.otherStatesEnabled, false);
 });
