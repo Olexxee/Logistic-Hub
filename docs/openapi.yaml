@@ -7560,6 +7560,16 @@ paths:
                             isActive: { type: boolean }
                             state: { type: object, additionalProperties: true }
                             geographyActive: { type: boolean }
+                            coverageScope: { type: string, enum: [STATE_WIDE, SELECTED_LGAS] }
+                            lgas:
+                              type: array
+                              items:
+                                type: object
+                                required: [id, name]
+                                properties:
+                                  id: { type: string }
+                                  code: { type: [string, 'null'] }
+                                  name: { type: string }
                             boundary: { type: object, additionalProperties: true }
                             canonicalAdministrativeContainment: { type: object, additionalProperties: true }
                             canonicalLgaContainment: { type: object, additionalProperties: true }
@@ -7573,7 +7583,7 @@ paths:
       tags: [Service zones]
       operationId: getServiceZoneReadinessAdmin
       summary: Audit service-zone readiness and active boundary overlaps
-      description: Reports booking blockers for each zone, canonical administrative containment, configured driver-coverage counts, and active zone boundary overlaps. For parcel zones, State-wide boundaries are checked against canonical State geometry and LGA-specific boundaries against canonical LGA geometry. An overlap is blocking for the requested service only when both zones currently have effective availability. This assessment does not activate a zone.
+      description: Reports service-specific booking blockers, canonical administrative containment, configured driver-coverage counts, and active zone boundary overlaps. It also reports activation readiness across every enabled service type on each zone; activation is blocked if any enabled service fails its geography, availability, pricing, or overlap checks. Driver dispatch coverage and parcel corridor tariffs remain separate from geographic zone activation. This assessment does not activate a zone.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -7612,7 +7622,7 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, code, name, isActive, geographyActive, boundary, canonicalAdministrativeContainment, canonicalLgaContainment, availability, pricingConfigured, enabledDriverCoverageCount, bookingReady, zoneActivationReady, corridorPricingRequired, corridorPricingConfigured, dispatchCoverageConfigured, blockers]
+                          required: [id, code, name, isActive, geographyActive, coverageScope, lgas, boundary, canonicalAdministrativeContainment, canonicalLgaContainment, availability, pricingConfigured, enabledDriverCoverageCount, bookingReady, zoneActivationReady, activationReadiness, corridorPricingRequired, corridorPricingConfigured, dispatchCoverageConfigured, blockers]
                           properties:
                             id: { type: string }
                             code: { type: string }
@@ -7631,7 +7641,22 @@ paths:
                             pricingConfigured: { type: boolean }
                             enabledDriverCoverageCount: { type: integer, minimum: 0 }
                             bookingReady: { type: boolean }
-                            zoneActivationReady: { type: boolean }
+                            zoneActivationReady: { type: boolean, description: "True only when all enabled service types pass the activation checks." }
+                            activationReadiness:
+                              type: object
+                              required: [ready, blockers, services]
+                              properties:
+                                ready: { type: boolean }
+                                blockers: { type: array, items: { type: string } }
+                                services:
+                                  type: array
+                                  items:
+                                    type: object
+                                    required: [serviceType, ready, blockers]
+                                    properties:
+                                      serviceType: { $ref: '#/components/schemas/ServiceType' }
+                                      ready: { type: boolean }
+                                      blockers: { type: array, items: { type: string } }
                             corridorPricingRequired: { type: boolean }
                             corridorPricingConfigured: { type: [boolean, 'null'] }
                             dispatchCoverageConfigured: { type: boolean }
