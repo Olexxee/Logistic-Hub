@@ -56,9 +56,9 @@ function zone(id, options = {}) {
     boundaryGeoJson: options.boundaryGeoJson === undefined ? squareA : options.boundaryGeoJson,
     state: { id: "state-1", code: "NG-LA", name: "Lagos", isActive: options.geographyActive ?? true, country: { isActive: true } },
     lga: options.lgaId === null ? null : { id: options.lgaId ?? "lga-1", code: "IKEJA", name: "Ikeja" },
-    availability: options.availability === false ? [] : [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
-    coverage: options.coverage === false ? [] : [{ id: "coverage-1" }],
-    pricingRules: options.pricing === false ? [] : [{ id: "pricing-1" }],
+    availability: Array.isArray(options.availability) ? options.availability : options.availability === false ? [] : [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }, ...(options.extraAvailability ?? [])],
+    coverage: options.coverage === false ? [] : [{ id: "coverage-1", serviceType: "PARCEL_DELIVERY" }, ...(options.extraCoverage ?? [])],
+    pricingRules: options.pricing === false ? [] : [{ id: "pricing-1", serviceType: "PARCEL_DELIVERY" }, ...(options.extraPricingRules ?? [])],
   };
 }
 
@@ -176,6 +176,7 @@ test("parcel zone readiness separates activation from corridor pricing and drive
   const byId = Object.fromEntries(result.zones.map(item => [item.id, item]));
   assert.equal(byId["ready-no-coverage"].bookingReady, true);
   assert.equal(byId["ready-no-coverage"].dispatchCoverageConfigured, false);
+  assert.equal(byId["ready-no-coverage"].zoneActivationReady, true, "dispatch coverage is separate from geographic zone activation");
   assert.equal(byId["missing-boundary"].blockers.includes("BOUNDARY_MISSING"), true);
   assert.equal(byId["missing-pricing"].pricingConfigured, false);
   assert.equal(byId["missing-pricing"].blockers.includes("PRICING_UNAVAILABLE"), false);
@@ -193,7 +194,7 @@ test("readiness reports invalid stored boundaries without crashing the full audi
   assert.equal(result.overlapWarnings.length, 0);
 });
 test("readiness recognizes an effective global pricing fallback", async () => {
-  const result = await serviceFor([zone("zone-global-pricing", { pricing: false })], [{ id: "global-pricing-1" }]).listReadiness();
+  const result = await serviceFor([zone("zone-global-pricing", { pricing: false })], [{ id: "global-pricing-1", serviceType: "PARCEL_DELIVERY" }]).listReadiness();
   assert.equal(result.zones[0].pricingConfigured, true);
   assert.equal(result.zones[0].bookingReady, true);
 });
@@ -216,4 +217,36 @@ test("readiness validates multi-LGA coverage against the union of canonical LGA 
   assert.equal(item.blockers.includes("MULTI_LGA_BOOKING_RESOLUTION_PENDING"), false);
   assert.equal(item.bookingReady, true);
   assert.equal(item.zoneActivationReady, true);
+});
+
+
+test("activation readiness aggregates every enabled service instead of only the selected audit service", async () => {
+  const passengerRide = { serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null };
+  const candidate = zone("multi-service-zone", {
+    isActive: false,
+    extraAvailability: [passengerRide],
+  });
+  const result = await serviceFor([candidate]).listReadiness("PARCEL_DELIVERY");
+  const assessment = result.zones[0];
+
+  assert.equal(assessment.bookingReady, false, "the selected-service audit still reports the inactive zone");
+  assert.equal(assessment.activationReadiness.ready, false);
+  assert.equal(assessment.activationReadiness.services.find(item => item.serviceType === "PARCEL_DELIVERY").ready, true);
+  assert.deepEqual(assessment.activationReadiness.services.find(item => item.serviceType === "PASSENGER_RIDE").blockers, ["PRICING_UNAVAILABLE"]);
+  assert.equal(assessment.zoneActivationReady, false, "the zone cannot activate while any enabled service is not ready");
+});
+
+
+test("activation readiness detects overlaps in a non-selected enabled service", async () => {
+  const rideAvailability = { serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null };
+  const ridePrice = { id: "ride-price", serviceType: "PASSENGER_RIDE" };
+  const active = zone("active-ride-zone", { extraAvailability: [rideAvailability], extraPricingRules: [ridePrice] });
+  const candidate = zone("candidate-ride-zone", { isActive: false, boundaryGeoJson: squareOverlap, extraAvailability: [rideAvailability], extraPricingRules: [ridePrice] });
+  const result = await serviceFor([active, candidate]).listReadiness("PARCEL_DELIVERY");
+  const assessment = result.zones.find(item => item.id === "candidate-ride-zone");
+  const rideCheck = assessment.activationReadiness.services.find(item => item.serviceType === "PASSENGER_RIDE");
+
+  assert.equal(rideCheck.ready, false);
+  assert.equal(rideCheck.blockers.includes("ACTIVE_ZONE_BOUNDARY_OVERLAP"), true);
+  assert.equal(assessment.zoneActivationReady, false);
 });

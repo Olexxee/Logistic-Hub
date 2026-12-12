@@ -30,23 +30,23 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
         state: { include: { country: true } },
         lga: true,
         lgaAssociations: { include: { lga: true } },
-        availability: { where: { serviceType } },
-        coverage: { where: { serviceType, isEnabled: true }, select: { id: true } },
+        availability: { select: { serviceType: true, isEnabled: true, startsAt: true, endsAt: true } },
+        coverage: { where: { isEnabled: true }, select: { id: true, serviceType: true } },
         pricingRules: {
           where: {
-            serviceType, isActive: true, effectiveFrom: { lte: now },
+            isActive: true, effectiveFrom: { lte: now },
             AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gte: now } }] }],
           },
-          select: { id: true },
+          select: { id: true, serviceType: true },
         },
       },
     }),
-    listGlobalPricingRules: ({ serviceType, now }) => prismaClient.pricingRule.findMany({
+    listGlobalPricingRules: ({ serviceTypes, now }) => prismaClient.pricingRule.findMany({
       where: {
-        serviceZoneId: null, serviceType, isActive: true, effectiveFrom: { lte: now },
+        serviceZoneId: null, serviceType: { in: serviceTypes }, isActive: true, effectiveFrom: { lte: now },
         AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gte: now } }] }],
       },
-      select: { id: true },
+      select: { id: true, serviceType: true },
     }),
     findEffectivePricingRules: ({ serviceZoneId, serviceType, now }) => prismaClient.pricingRule.findMany({
       where: {

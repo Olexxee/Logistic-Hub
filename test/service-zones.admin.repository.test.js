@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServiceZonesAdminRepository } from "../src/modules/geography/service-zones.admin.repository.js";
 
-test("readiness repository scopes availability, coverage and pricing to service and current time", async () => {
+test("readiness repository loads enabled-service inputs and effective prices across service types", async () => {
   const calls = [];
   const prismaClient = {
     serviceZone: { findMany: async args => { calls.push(["zones", args]); return []; } },
@@ -11,13 +11,16 @@ test("readiness repository scopes availability, coverage and pricing to service 
   const repository = createServiceZonesAdminRepository({ prismaClient });
   const now = new Date("2026-11-09T12:00:00.000Z");
   await repository.listReadiness({ serviceType: "PARCEL_DELIVERY", now });
-  await repository.listGlobalPricingRules({ serviceType: "PARCEL_DELIVERY", now });
+  await repository.listGlobalPricingRules({ serviceTypes: ["PARCEL_DELIVERY", "PASSENGER_RIDE"], now });
   const zoneQuery = calls.find(([kind]) => kind === "zones")[1];
   const globalPricingQuery = calls.find(([kind]) => kind === "global-pricing")[1];
-  assert.deepEqual(zoneQuery.include.availability.where, { serviceType: "PARCEL_DELIVERY" });
-  assert.deepEqual(zoneQuery.include.coverage.where, { serviceType: "PARCEL_DELIVERY", isEnabled: true });
+  assert.equal(zoneQuery.include.availability.select.isEnabled, true);
+  assert.deepEqual(zoneQuery.include.coverage.where, { isEnabled: true });
   assert.equal(zoneQuery.include.pricingRules.where.effectiveFrom.lte, now);
+  assert.equal(zoneQuery.include.pricingRules.where.serviceType, undefined);
   assert.equal(globalPricingQuery.where.serviceZoneId, null);
+  assert.deepEqual(globalPricingQuery.where.serviceType.in, ["PARCEL_DELIVERY", "PASSENGER_RIDE"]);
+  assert.equal(globalPricingQuery.select.serviceType, true);
   assert.equal(globalPricingQuery.where.effectiveFrom.lte, now);
 });
 
