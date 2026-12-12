@@ -1,6 +1,8 @@
 name: Backend regression suite
 
 on:
+  push:
+    branches: [feat/geo-multi-02-admin-readiness]
   pull_request:
     branches: [main]
     paths:
