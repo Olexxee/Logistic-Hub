@@ -72,3 +72,26 @@ test("fails closed when the expected dataset is absent", () => {
   assert.equal(report.outcome, "FAILED");
   assert.equal(report.findings[0].code, "DATASET_NOT_FOUND");
 });
+
+
+import { sha256NormalizedTextLineEndings } from "./grid3-source-integrity.js";
+
+test("normalizes CRLF checkout line endings before verifying pinned source hashes", () => {
+  const canonical = '{"type":"FeatureCollection","features":[]}\\n{"name":"Osun"}\\n';
+  const windows = canonical.replace(/\\n/g, "\\r\\n");
+  const expectedHash = hash(canonical);
+
+  assert.equal(sha256NormalizedTextLineEndings(canonical), expectedHash);
+  assert.equal(sha256NormalizedTextLineEndings(windows), expectedHash);
+  assert.notEqual(hash(windows), expectedHash);
+});
+
+test("does not normalize standalone carriage returns or changed source content", () => {
+  const canonical = '{"name":"Osun"}\\n';
+  const changed = '{"name":"Oyo"}\\r';
+
+  assert.notEqual(
+    sha256NormalizedTextLineEndings(changed),
+    sha256NormalizedTextLineEndings(canonical)
+  );
+});
