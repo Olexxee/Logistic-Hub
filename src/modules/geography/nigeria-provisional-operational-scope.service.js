@@ -60,7 +60,7 @@ async function loadProvisionalCrosswalk() {
 async function serializable(prisma, callback) {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await prisma.$transaction(callback, { isolationLevel: "Serializable", timeout: 30000 });
+      return await prisma.$transaction(callback, { isolationLevel: "Serializable", maxWait: 10000, timeout: 60000 });
     } catch (error) {
       if (error?.code !== "P2034" || attempt >= 2) throw error;
     }
@@ -194,14 +194,30 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
           },
         });
 
+        const lgaFeatureIds = lgaFeaturePairs.map(({ feature }) => feature.id);
+        const canonicalLgaIds = lgaFeaturePairs.map(({ canonicalLga }) => canonicalLga.id);
+        const [targetConflicts, existingLgaMappings] = await Promise.all([
+          tx.administrativeBoundaryLgaMapping.findMany({
+            where: {
+              datasetId: dataset.id,
+              lgaId: { in: canonicalLgaIds },
+              featureId: { notIn: lgaFeatureIds },
+            },
+            select: { id: true, lgaId: true, featureId: true },
+          }),
+          tx.administrativeBoundaryLgaMapping.findMany({
+            where: { datasetId: dataset.id, featureId: { in: lgaFeatureIds } },
+            select: { id: true, featureId: true, stateId: true, lgaId: true, reviewStatus: true },
+          }),
+        ]);
+        const targetConflictByLgaId = new Map(targetConflicts.map(mapping => [mapping.lgaId, mapping]));
+        const existingMappingByFeatureId = new Map(existingLgaMappings.map(mapping => [mapping.featureId, mapping]));
+
         for (const { row, feature, canonicalLga } of lgaFeaturePairs) {
-          const targetConflict = await tx.administrativeBoundaryLgaMapping.findFirst({
-            where: { datasetId: dataset.id, lgaId: canonicalLga.id, featureId: { not: feature.id } },
-          });
-          if (targetConflict) throw conflict("PROVISIONAL_LGA_TARGET_ALREADY_MAPPED", `The canonical LGA ${canonicalLga.name} is already assigned to another source feature.`);
-          const existing = await tx.administrativeBoundaryLgaMapping.findUnique({
-            where: { datasetId_featureId: { datasetId: dataset.id, featureId: feature.id } },
-          });
+          if (targetConflictByLgaId.has(canonicalLga.id)) {
+            throw conflict("PROVISIONAL_LGA_TARGET_ALREADY_MAPPED", `The canonical LGA ${canonicalLga.name} is already assigned to another source feature.`);
+          }
+          const existing = existingMappingByFeatureId.get(feature.id);
           if (existing && (existing.reviewStatus !== "PENDING" ||
               existing.stateId !== canonicalState.id || existing.lgaId !== canonicalLga.id)) {
             throw conflict("PROVISIONAL_LGA_MAPPING_CONFLICT", `The existing mapping for ${row.source_name} has a conflicting decision or target.`);

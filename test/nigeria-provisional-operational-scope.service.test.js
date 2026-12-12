@@ -52,7 +52,8 @@ async function fixture({ existingScope = null } = {}) {
     license: "CC BY 4.0", attribution: "GRID3 Nigeria Operational Administrative Boundaries",
     verificationStatus: "PENDING", verificationRevision: 0, updatedAt: new Date("2026-11-30T00:00:00.000Z"),
   };
-  const writes = { stateMappings: [], lgaMappings: [], scope: null, scopeUpdate: null, audit: null, datasetUpdate: null };
+  const writes = { stateMappings: [], lgaMappings: [], scope: null, scopeUpdate: null, audit: null, datasetUpdate: null, transactionOptions: null };
+  let lgaMappingFindManyCalls = 0;
   let featureFindManyArgs = null;
   let approvedStateMapping = null;
   let approvedLgaMappings = [];
@@ -76,7 +77,7 @@ async function fixture({ existingScope = null } = {}) {
     administrativeBoundaryLgaMapping: {
       findFirst: async () => null,
       findUnique: async () => null,
-      findMany: async () => approvedLgaMappings,
+      findMany: async () => { lgaMappingFindManyCalls += 1; return approvedLgaMappings; },
       upsert: async args => { writes.lgaMappings.push(args); return { id: `lga-map-${writes.lgaMappings.length}`, ...args.create }; },
     },
     administrativeBoundaryOperationalScope: {
@@ -92,10 +93,11 @@ async function fixture({ existingScope = null } = {}) {
       create: async ({ data }) => { writes.audit = data; return { id: "audit-1", ...data }; },
     },
   };
-  const prismaClient = { $transaction: async callback => callback(tx) };
+  const prismaClient = { $transaction: async (callback, options) => { writes.transactionOptions = options; return callback(tx); } };
   return {
     service: createNigeriaProvisionalOperationalScopeService({ prismaClient, digestCanonicalSnapshot: () => NIGERIA_CANONICAL_SNAPSHOT_DIGEST }),
     writes, state, csv, tx, features, dataset,
+    get lgaMappingFindManyCalls() { return lgaMappingFindManyCalls; },
     get featureFindManyArgs() { return featureFindManyArgs; },
     setReviewedMappings: (stateMapping, lgaMappings) => { approvedStateMapping = stateMapping; approvedLgaMappings = lgaMappings; },
   };
@@ -115,6 +117,10 @@ test("enables only the pinned Osun provisional scope and leaves all identity map
   assert.equal(result.serviceZonesModified, false);
   assert.equal(f.writes.stateMappings.length, 1);
   assert.equal(f.writes.lgaMappings.length, 30);
+  assert.equal(f.lgaMappingFindManyCalls, 2, "LGA target conflicts and existing mappings are loaded in two batch reads.");
+  assert.equal(f.writes.transactionOptions.isolationLevel, "Serializable");
+  assert.equal(f.writes.transactionOptions.maxWait, 10000);
+  assert.equal(f.writes.transactionOptions.timeout, 60000);
   assert.ok(f.writes.stateMappings.every(row => row.create.reviewStatus === "PENDING"));
   assert.ok(f.writes.lgaMappings.every(row => row.create.reviewStatus === "PENDING"));
   assert.ok(f.writes.lgaMappings.every(row => row.create.mappingMethod === "PROVISIONAL_CROSSWALK_V1"));
