@@ -50,6 +50,8 @@ function zone(id, options = {}) {
   return {
     id, code: id.toUpperCase(), name: id, isActive: options.isActive ?? true,
     stateId: options.stateId ?? "state-1", lgaId: options.lgaId === undefined ? "lga-1" : options.lgaId,
+    coverageScope: options.coverageScope ?? (options.lgaId === null ? "STATE_WIDE" : "SELECTED_LGAS"),
+    lgaAssociations: options.lgaAssociations ?? (options.lgaId === null ? [] : [{ lgaId: options.lgaId ?? "lga-1", lga: { id: options.lgaId ?? "lga-1", code: "LGA-1", name: "Test LGA" } }]),
     boundaryGeoJson: options.boundaryGeoJson === undefined ? squareA : options.boundaryGeoJson,
     state: { id: "state-1", code: "NG-LA", name: "Lagos", isActive: options.geographyActive ?? true, country: { isActive: true } },
     lga: options.lgaId === null ? null : { id: options.lgaId ?? "lga-1", code: "IKEJA", name: "Ikeja" },
@@ -172,4 +174,18 @@ test("readiness recognizes an effective global pricing fallback", async () => {
   const result = await serviceFor([zone("zone-global-pricing", { pricing: false })], [{ id: "global-pricing-1" }]).listReadiness();
   assert.equal(result.zones[0].pricingConfigured, true);
   assert.equal(result.zones[0].bookingReady, true);
+});
+test("readiness exposes multi-LGA associations but blocks activation until booking resolution is upgraded", async () => {
+  const result = await serviceFor([zone("multi-lga-zone", {
+    coverageScope: "SELECTED_LGAS", lgaId: null,
+    lgaAssociations: [
+      { lgaId: "lga-1", lga: { id: "lga-1", code: "LGA-1", name: "Test LGA 1" } },
+      { lgaId: "lga-2", lga: { id: "lga-2", code: "LGA-2", name: "Test LGA 2" } },
+    ],
+  })]).listReadiness();
+  const item = result.zones[0];
+  assert.equal(item.coverageScope, "SELECTED_LGAS");
+  assert.deepEqual(item.lgas.map(lga => lga.id), ["lga-1", "lga-2"]);
+  assert.equal(item.blockers.includes("MULTI_LGA_BOOKING_RESOLUTION_PENDING"), true);
+  assert.equal(item.zoneActivationReady, false);
 });

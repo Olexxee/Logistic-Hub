@@ -1,0 +1,40 @@
+name: Backend regression suite
+
+on:
+  push:
+    branches: [feat/geo-multi-02-admin-readiness]
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "test/**"
+      - "prisma/schema.prisma"
+      - "prisma/migrations/**"
+      - "docs/openapi.yaml"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/backend-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/logistic_hub_test?schema=public
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run backend regression suite
+        run: npm test
+      - name: Validate API contract
+        run: npm run api:validate
