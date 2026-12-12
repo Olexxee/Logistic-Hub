@@ -19,7 +19,7 @@ async function main() {
     const dataset=await tx.administrativeBoundaryDataset.upsert({
       where:{sourceKey_sourceVersion:{sourceKey:prepared.dataset.sourceKey,sourceVersion:prepared.dataset.sourceVersion}},
       create:prepared.dataset,
-      update:{sourceName:prepared.dataset.sourceName,sourceUrl:prepared.dataset.sourceUrl,license:prepared.dataset.license,attribution:prepared.dataset.attribution,retrievedAt:prepared.dataset.retrievedAt,manifest:prepared.dataset.manifest,verificationRevision:{increment:1}},
+      update:{sourceName:prepared.dataset.sourceName,sourceUrl:prepared.dataset.sourceUrl,license:prepared.dataset.license,attribution:prepared.dataset.attribution,retrievedAt:prepared.dataset.retrievedAt,manifest:prepared.dataset.manifest,verificationStatus:"PENDING",verificationReportSha256:null,verificationCanonicalSnapshotDigest:null,verifiedAt:null,verifiedByUserId:null,verificationRevision:{increment:1}},
     });
     await tx.administrativeBoundaryFeature.deleteMany({where:{datasetId:dataset.id}});
     for(let i=0;i<prepared.features.length;i+=50) await tx.administrativeBoundaryFeature.createMany({data:prepared.features.slice(i,i+50).map(f=>({...f,datasetId:dataset.id}))});
