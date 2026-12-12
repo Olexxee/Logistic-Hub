@@ -26,8 +26,10 @@ test("finance oversight is ADMIN-only and exposes no payout mutation routes", ()
 
   const refundList = routes.find(route => route.path === "/admin/refunds" && route.methods.includes("get"));
   const reconciliation = routes.find(route => route.path === "/admin/reconciliation" && route.methods.includes("get"));
+  const resolveWebhookException = routes.find(route => route.path === "/admin/reconciliation/webhooks/:eventId/resolve" && route.methods.includes("patch"));
 
   assert.deepEqual(refundList?.requiredRoles, ["ADMIN"]);
   assert.deepEqual(reconciliation?.requiredRoles, ["ADMIN"]);
+  assert.deepEqual(resolveWebhookException?.requiredRoles, ["ADMIN"]);
   assert.equal(routes.some(route => route.path.startsWith("/admin/payouts")), false);
 });

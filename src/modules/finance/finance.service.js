@@ -101,6 +101,12 @@ export function createFinanceService({prismaClient,secretKey=env.PAYSTACK_SECRET
  },
  async confirmPayout({id,providerReference,user}){if(!["ADMIN","SUPPORT"].includes(user.role))throw new ForbiddenError();const payout=await repo.confirmPayout({id,providerReference,actorUserId:user.id});if(!payout)throw new NotFoundError("Driver settlement record not found.");return payout;},
  listPayouts({status}){return repo.listPayouts({status});},
+ async resolveProviderWebhookException({id,user,resolutionNote}) {
+  if(user?.role!=="ADMIN")throw new ForbiddenError("Only an administrator can resolve provider webhook exceptions.");
+  const resolved=await repo.resolveProviderWebhookException({id,actorUserId:user.id,resolutionNote});
+  if(!resolved)throw new ConflictError("Provider webhook exception is missing or has already been resolved.","PROVIDER_WEBHOOK_EXCEPTION_NOT_RESOLVABLE");
+  return resolved;
+ },
  reconciliation(){return repo.reconciliation();},
  async processRefundWebhook({payload}){const status=payload.event==="refund.processed"?"PROCESSED":payload.event==="refund.failed"?"FAILED":null;if(!status)return{ignored:true};const ref=String(payload.data?.id??payload.data?.reference??"");if(!ref)return{ignored:true};const result=await repo.updateRefundFromWebhook({providerReference:ref,status,providerResponse:{event:payload.event,id:ref}});return{updatedCount:result.count};}
 };}

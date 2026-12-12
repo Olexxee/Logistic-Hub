@@ -233,3 +233,16 @@ test("refund request cannot exceed the remaining captured balance", async () => 
     error => error.code === "REFUND_NOT_ELIGIBLE",
   );
 });
+
+
+test("provider webhook exception resolution is restricted to administrators", async () => {
+  const service = createFinanceService({ prismaClient: {} });
+  await assert.rejects(
+    () => service.resolveProviderWebhookException({
+      id: "webhook-event-1",
+      user: { id: "support-1", role: "SUPPORT" },
+      resolutionNote: "Reviewed against the settlement ledger.",
+    }),
+    error => error.code === "FORBIDDEN",
+  );
+});

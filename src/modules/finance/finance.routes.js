@@ -32,6 +32,8 @@ export function createFinanceRouter({
   const router = Router();
   const controller = createFinanceController(createFinanceService({ prismaClient }));
   const refundId = z.object({ refundId: z.string().trim().min(1).max(128) });
+  const providerWebhookEventId = z.object({ eventId: z.string().trim().min(1).max(128) });
+  const resolveProviderWebhookException = z.object({ resolutionNote: z.string().trim().min(10).max(1000) }).strict();
   const adminAccess = roleMiddleware("ADMIN");
 
   router.post(
@@ -53,6 +55,7 @@ export function createFinanceRouter({
     controller.reviewRefund,
   );
   router.get("/admin/reconciliation", authMiddleware, adminAccess, controller.reconciliation);
+  router.patch("/admin/reconciliation/webhooks/:eventId/resolve", authMiddleware, adminAccess, validate(providerWebhookEventId, "params"), validate(resolveProviderWebhookException), controller.resolveProviderWebhookException);
 
   return router;
 }

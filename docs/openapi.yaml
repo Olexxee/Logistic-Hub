@@ -6543,6 +6543,36 @@ paths:
         '200': { description: Reconciliation records. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /finance/admin/reconciliation/webhooks/{eventId}/resolve:
+    patch:
+      tags: [Finance]
+      operationId: resolveProviderWebhookException
+      summary: Record an administrator's manual resolution of a provider webhook exception
+      description: ADMIN only. Records who resolved the exception, when it was resolved, and the investigation note. This acknowledges manual investigation; it does not replay the provider event, alter the original payment or booking state, or issue a refund.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [resolutionNote]
+              properties:
+                resolutionNote: { type: string, minLength: 10, maxLength: 1000 }
+      responses:
+        '200': { description: Provider webhook exception resolution recorded. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /driver/assignments/mine:
     get:

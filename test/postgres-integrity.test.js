@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { createDriverAssignmentExpiryWorker } from "../src/shared/jobs/driver-assignment-expiry.service.js";
 import { createPaymentsRepository } from "../src/modules/payments/payments.repository.js";
+import { createFinanceRepository } from "../src/modules/finance/finance.repository.js";
 import { createIntegrationWebhookOperationsService } from "../src/modules/integrations/integration-webhook-operations.service.js";
 import { createIntegrationQuoteService } from "../src/modules/integrations/integration-quote.service.js";
 import { createHubServiceTariffsService } from "../src/modules/partner-pricing/hub-service-tariffs.service.js";
@@ -1576,5 +1577,52 @@ test("PostgreSQL does not reopen a completed booking when a late payment success
     if (zone) await prisma.serviceZone.deleteMany({ where: { id: zone.id } });
     if (state) await prisma.state.deleteMany({ where: { id: state.id } });
     if (country) await prisma.country.deleteMany({ where: { id: country.id } });
+  }
+});
+
+
+test("PostgreSQL records administrator resolution of a provider webhook exception", { skip: !enabled }, async () => {
+  const tag = suffix();
+  const providerEventId = `resolved-webhook-${tag}`;
+  let admin;
+  let event;
+
+  try {
+    admin = await prisma.user.create({
+      data: { fullName: `Webhook Resolver ${tag}`, role: "ADMIN", status: "ACTIVE" },
+    });
+    event = await prisma.providerWebhookEvent.create({
+      data: {
+        provider: "PAYSTACK",
+        providerEventId,
+        eventType: "charge.success",
+        payloadHash: `resolved-hash-${tag}`,
+        processedAt: new Date(),
+        processingError: "Provider success arrived while the booking was completed.",
+      },
+    });
+
+    const repository = createFinanceRepository(prisma);
+    const result = await repository.resolveProviderWebhookException({
+      id: event.id,
+      actorUserId: admin.id,
+      resolutionNote: "Matched the provider event against the settlement ledger and approved refund review.",
+    });
+
+    assert.equal(result.resolvedByUserId, admin.id);
+    assert.ok(result.resolvedAt instanceof Date);
+    assert.match(result.resolutionNote, /Matched the provider event/);
+    const audit = await prisma.operationalAuditEvent.findFirst({
+      where: { entityType: "PROVIDER_WEBHOOK_EVENT", entityId: event.id, action: "PROVIDER_WEBHOOK_EXCEPTION_RESOLVED" },
+    });
+    assert.ok(audit);
+    assert.equal(audit.actorUserId, admin.id);
+
+    const report = await repository.reconciliation();
+    assert.equal(report.providerWebhookExceptions.some(item => item.id === event.id), false);
+  } finally {
+    if (event) await prisma.operationalAuditEvent.deleteMany({ where: { entityType: "PROVIDER_WEBHOOK_EVENT", entityId: event.id } });
+    if (event) await prisma.providerWebhookEvent.deleteMany({ where: { id: event.id } });
+    if (admin) await prisma.user.deleteMany({ where: { id: admin.id } });
   }
 });
