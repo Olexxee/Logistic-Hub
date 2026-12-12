@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServiceZonesAdminService } from "../src/modules/geography/service-zones.admin.service.js";
 import { serviceZoneBoundariesOverlap, serviceZoneBoundaryContainsValidated } from "../src/modules/geography/geojson-boundary.js";
+import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 
 const now = new Date("2026-11-09T12:00:00.000Z");
 const squareA = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
@@ -61,7 +62,21 @@ function zone(id, options = {}) {
   };
 }
 
-function serviceFor(zones, globalPricingRules = [], canonicalLgaBoundary = {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]}) {
+function serviceFor(
+  zones,
+  globalPricingRules = [],
+  canonicalLgaBoundary = {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]},
+  canonicalLgaBoundaries = [canonicalLgaBoundary],
+) {
+  const canonicalState = {
+    id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State",
+    isActive: true, country: { code: "NG" },
+    lgas: canonicalLgaBoundaries.map((_, index) => ({
+      id: `lga-${index + 1}`, stateId: "state-1", code: `LGA-${index + 1}`,
+      name: index === 0 ? "Test LGA" : `Test LGA ${index + 1}`,
+    })),
+  };
+  const canonicalSnapshotDigest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates: [canonicalState] });
   return createServiceZonesAdminService({
     clock: () => now,
     prismaClient: {
@@ -72,19 +87,26 @@ function serviceFor(zones, globalPricingRules = [], canonicalLgaBoundary = {"typ
       administrativeBoundaryDataset: { findFirst: async () => ({
         id: "verified-dataset", sourceVersion: "grid3-test-v1", verificationStatus: "VERIFIED",
         verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
-        verificationCanonicalSnapshotDigest: "6ce8617835b725c7bca8284738858adb1895576c7aee5b32f4c02bda49687051",
+        verificationCanonicalSnapshotDigest: canonicalSnapshotDigest,
       }) },
       administrativeBoundaryFeature: { findMany: async ({ where }) => [
         { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalLgaBoundary },
-        { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: canonicalLgaBoundary },
+        ...canonicalLgaBoundaries.map((geometry, index) => ({
+          id: index === 0 ? "lga-feature" : `lga-feature-${index + 1}`,
+          datasetId: where.datasetId, level: "LGA",
+          sourceCode: `LGA-${index + 1}`, parentSourceCode: "STATE-1", geometry,
+        })),
       ] },
       administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
         { id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
       ] },
-      administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [
-        { id: "lga-map", datasetId: where.datasetId, featureId: "lga-feature", stateId: "state-1", lgaId: "lga-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
-      ] },
-      state: { findMany: async () => [{ id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", isActive: true, country: { code: "NG" }, lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }] }] },
+      administrativeBoundaryLgaMapping: { findMany: async ({ where }) => canonicalLgaBoundaries.map((_, index) => ({
+        id: index === 0 ? "lga-map" : `lga-map-${index + 1}`, datasetId: where.datasetId,
+        featureId: index === 0 ? "lga-feature" : `lga-feature-${index + 1}`,
+        stateId: "state-1", lgaId: `lga-${index + 1}`, reviewStatus: "APPROVED",
+        canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
+      })) },
+      state: { findMany: async () => [canonicalState] },
     },
   });
 }
@@ -175,17 +197,23 @@ test("readiness recognizes an effective global pricing fallback", async () => {
   assert.equal(result.zones[0].pricingConfigured, true);
   assert.equal(result.zones[0].bookingReady, true);
 });
-test("readiness exposes multi-LGA associations but blocks activation until booking resolution is upgraded", async () => {
+test("readiness validates multi-LGA coverage against the union of canonical LGA boundaries", async () => {
   const result = await serviceFor([zone("multi-lga-zone", {
     coverageScope: "SELECTED_LGAS", lgaId: null,
     lgaAssociations: [
       { lgaId: "lga-1", lga: { id: "lga-1", code: "LGA-1", name: "Test LGA 1" } },
       { lgaId: "lga-2", lga: { id: "lga-2", code: "LGA-2", name: "Test LGA 2" } },
     ],
-  })]).listReadiness();
+  })], [], undefined, [
+    { type: "Polygon", coordinates: [[[3, 6], [3.5, 6], [3.5, 7], [3, 7], [3, 6]]] },
+    { type: "Polygon", coordinates: [[[3.5, 6], [4, 6], [4, 7], [3.5, 7], [3.5, 6]]] },
+  ]).listReadiness();
   const item = result.zones[0];
   assert.equal(item.coverageScope, "SELECTED_LGAS");
   assert.deepEqual(item.lgas.map(lga => lga.id), ["lga-1", "lga-2"]);
-  assert.equal(item.blockers.includes("MULTI_LGA_BOOKING_RESOLUTION_PENDING"), true);
-  assert.equal(item.zoneActivationReady, false);
+  assert.equal(item.canonicalLgaContainment.valid, true);
+  assert.equal(item.canonicalLgaContainment.status, "VALID");
+  assert.equal(item.blockers.includes("MULTI_LGA_BOOKING_RESOLUTION_PENDING"), false);
+  assert.equal(item.bookingReady, true);
+  assert.equal(item.zoneActivationReady, true);
 });

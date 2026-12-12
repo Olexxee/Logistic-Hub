@@ -333,6 +333,19 @@ export function serviceZoneBoundaryContainsValidated(container, candidate) {
   catch { return false; }
 }
 
+export function serviceZoneBoundaryContainedByUnionValidated(containers, candidate) {
+  if (!Array.isArray(containers) || containers.length === 0) return false;
+  const candidateMulti = candidate.type === "Polygon" ? [candidate.coordinates] : candidate.coordinates;
+  try {
+    const containerMulti = containers.map(container =>
+      container.type === "Polygon" ? [container.coordinates] : container.coordinates);
+    const union = polygonClipping.union(...containerMulti);
+    return union.length > 0 && polygonClipping.difference(candidateMulti, union).length === 0;
+  } catch {
+    return false;
+  }
+}
+
 export function serviceZoneBoundariesOverlap(first, second) {
   if (!validateServiceZoneBoundary(first).valid || !validateServiceZoneBoundary(second).valid) return false;
   return serviceZoneBoundariesOverlapValidated(first, second);

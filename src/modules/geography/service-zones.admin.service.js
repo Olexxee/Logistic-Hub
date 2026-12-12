@@ -1,6 +1,11 @@
 import { createServiceZonesAdminRepository } from "./service-zones.admin.repository.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
-import { validateServiceZoneBoundary, serviceZoneBoundariesOverlapValidated, serviceZoneBoundaryContainsValidated } from "./geojson-boundary.js";
+import {
+  validateServiceZoneBoundary,
+  serviceZoneBoundariesOverlapValidated,
+  serviceZoneBoundaryContainsValidated,
+  serviceZoneBoundaryContainedByUnionValidated,
+} from "./geojson-boundary.js";
 import { prepareNigeriaAdministrativeBoundaries } from "./nigeria-administrative-coordinate-resolution.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { isServiceAvailabilityEffective } from "./service-availability.js";
@@ -105,14 +110,37 @@ function canonicalAdministrativeContainment(zone, prepared) {
     return { valid: false, status: "ZONE_BOUNDARY_INVALID", reason: "SERVICE_ZONE_BOUNDARY_INVALID" };
   }
   const selectedLgas = zone.coverageScope === "SELECTED_LGAS" ? (zone.lgaAssociations ?? []).map(item => item.lga ?? item) : [];
-  if (zone.coverageScope === "SELECTED_LGAS" && selectedLgas.length > 1) {
-    return { valid: false, status: "MULTI_LGA_BOOKING_RESOLUTION_PENDING", reason: "MULTI_LGA_BOOKING_RESOLUTION_PENDING", administrativeLevel: "LGA", selectedLgaIds: selectedLgas.map(item => item.id ?? item.lgaId), operationalMode: prepared.operationalMode ?? "VERIFIED" };
+  if (zone.coverageScope === "SELECTED_LGAS") {
+    if (selectedLgas.length === 0 && !zone.lgaId) {
+      return { valid: false, status: "MAPPING_MISMATCH", reason: "SERVICE_ZONE_LGA_ASSOCIATION_REQUIRED" };
+    }
+    const selectedLgaIds = [...new Set(selectedLgas.map(item => item.id ?? item.lgaId ?? item.lga?.id))].filter(Boolean);
+    const canonicalFeatures = selectedLgaIds.map(lgaId =>
+      prepared.lgas.find(item => item.lgaId === lgaId && item.stateId === zone.stateId));
+    if (canonicalFeatures.length !== selectedLgaIds.length || canonicalFeatures.some(item => !item)) {
+      return { valid: false, status: "MAPPING_MISMATCH", reason: "CANONICAL_LGA_MAPPING_MISMATCH", administrativeLevel: "LGA" };
+    }
+    const invalidFeature = canonicalFeatures.find(item => !validateServiceZoneBoundary(item.geometry).valid);
+    if (invalidFeature) {
+      return { valid: false, status: "CANONICAL_BOUNDARY_INVALID", reason: "CANONICAL_LGA_BOUNDARY_INVALID", administrativeLevel: "LGA" };
+    }
+    const contained = serviceZoneBoundaryContainedByUnionValidated(
+      canonicalFeatures.map(item => item.geometry),
+      zone.boundaryGeoJson,
+    );
+    return {
+      valid: contained,
+      status: contained ? "VALID" : "OUTSIDE_CANONICAL_LGA",
+      reason: contained ? null : "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL",
+      administrativeLevel: "LGA",
+      selectedLgaIds,
+      operationalMode: prepared.operationalMode ?? "VERIFIED",
+    };
   }
-  if (zone.coverageScope === "SELECTED_LGAS" && selectedLgas.length === 0 && !zone.lgaId) return { valid: false, status: "MAPPING_MISMATCH", reason: "SERVICE_ZONE_LGA_ASSOCIATION_REQUIRED" };
-  const isLgaSpecific = zone.coverageScope === "SELECTED_LGAS" || Boolean(zone.lgaId);
-  const selectedLgaId = selectedLgas[0]?.id ?? selectedLgas[0]?.lgaId ?? zone.lgaId;
+
+  const isLgaSpecific = Boolean(zone.lgaId);
   const canonicalFeature = isLgaSpecific
-    ? prepared.lgas.find(item => item.lgaId === selectedLgaId)
+    ? prepared.lgas.find(item => item.lgaId === zone.lgaId && item.stateId === zone.stateId)
     : prepared.states.find(item => item.stateId === zone.stateId);
   const level = isLgaSpecific ? "LGA" : "STATE";
   if (!canonicalFeature || canonicalFeature.stateId !== zone.stateId) {

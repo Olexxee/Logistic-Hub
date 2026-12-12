@@ -73,3 +73,14 @@ test("validates large rings above the former 2,000-position ceiling", () => {
   assert.equal(result.valid, true, result.issues.join("; "));
   assert.ok(performance.now() - startedAt < 5_000, "10k-position ring should validate within the regression budget");
 });
+
+
+test("selected-LGA containment evaluates the union of adjacent canonical LGA boundaries", async () => {
+  const { serviceZoneBoundaryContainedByUnionValidated, serviceZoneBoundaryContainsValidated } = await import("./geojson-boundary.js");
+  const westLga = polygon([[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]]);
+  const eastLga = polygon([[[2, 0], [4, 0], [4, 2], [2, 2], [2, 0]]]);
+  const spanningZone = polygon([[[1, 0.5], [3, 0.5], [3, 1.5], [1, 1.5], [1, 0.5]]]);
+  assert.equal(serviceZoneBoundaryContainsValidated(westLga, spanningZone), false);
+  assert.equal(serviceZoneBoundaryContainsValidated(eastLga, spanningZone), false);
+  assert.equal(serviceZoneBoundaryContainedByUnionValidated([westLga, eastLga], spanningZone), true);
+});

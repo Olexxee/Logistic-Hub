@@ -178,7 +178,10 @@ test("parcel booking persists server-resolved zone IDs and uses the resolved pic
 test("parcel booking rejects a client zone hint that conflicts with coordinate resolution", async () => {
   const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
-    findServiceableParcelZones: async () => [zone("authoritative-zone")],
+    findServiceableParcelZones: async () => [{
+      ...zone("authoritative-zone"), state: { id: "state-a" }, lga: { id: "lga-a" },
+    }],
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findApplicablePricingRules: async () => [],
   });
   const service = createParcelBookingsService({ repository });
@@ -348,14 +351,17 @@ test("address assessment reuses verified administrative and active service-zone 
 test("address assessment rejects coordinates outside active parcel service zones", async () => {
   const service = createParcelBookingsService({
     repository: {
-      findServiceableParcelZones: async () => [zone("pickup-zone")],
+      findServiceableParcelZones: async () => [{
+        ...zone("pickup-zone", { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] }),
+        state: { id: "state-a" }, lga: { id: "lga-a" },
+      }],
       findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     },
   });
 
   await assert.rejects(
     () => service.assessLocations({
-      input: { pickup: point(3.5, 6.5), destination: point(8, 8) },
+      input: { pickup: point(3.5, 6.5), destination: point(3.9, 6.9) },
     }),
     error => error.code === "SERVICE_ZONE_NOT_FOUND",
   );
@@ -403,4 +409,48 @@ test("address assessment fails closed when verified Nigerian boundary data is un
     }),
     error => error.code === "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
   );
+});
+
+
+test("canonical LGA eligibility excludes unrelated selected-LGA zones before polygon ambiguity checks", () => {
+  const selected = zone("selected-lga-zone", undefined, {
+    state: { id: "state-a" },
+    coverageScope: "SELECTED_LGAS",
+    lgaAssociations: [{ stateId: "state-a", lgaId: "lga-a" }],
+    lga: null,
+  });
+  const fallback = zone("state-wide-fallback", undefined, {
+    state: { id: "state-a" }, coverageScope: "STATE_WIDE", lga: null,
+  });
+  const prepared = prepareServiceZoneBoundaries([selected, fallback]);
+
+  const lgaA = resolveServiceZoneForPoint(prepared, point(3.5, 6.5), {
+    stateId: "state-a", lgaId: "lga-a",
+  });
+  assert.equal(lgaA.status, "resolved");
+  assert.equal(lgaA.zone.id, "selected-lga-zone");
+  assert.deepEqual(lgaA.supersededZoneIds, ["state-wide-fallback"]);
+
+  const lgaB = resolveServiceZoneForPoint(prepared, point(3.5, 6.5), {
+    stateId: "state-a", lgaId: "lga-b",
+  });
+  assert.equal(lgaB.status, "resolved");
+  assert.equal(lgaB.zone.id, "state-wide-fallback");
+});
+
+test("same-level selected-LGA overlaps remain ambiguous after canonical eligibility filtering", () => {
+  const prepared = prepareServiceZoneBoundaries([
+    zone("selected-a", undefined, {
+      state: { id: "state-a" }, coverageScope: "SELECTED_LGAS",
+      lgaAssociations: [{ stateId: "state-a", lgaId: "lga-a" }], lga: null,
+    }),
+    zone("selected-b", undefined, {
+      state: { id: "state-a" }, coverageScope: "SELECTED_LGAS",
+      lgaAssociations: [{ stateId: "state-a", lgaId: "lga-a" }], lga: null,
+    }),
+  ]);
+  const result = resolveServiceZoneForPoint(prepared, point(3.5, 6.5), {
+    stateId: "state-a", lgaId: "lga-a",
+  });
+  assert.equal(result.status, "ambiguous");
 });
