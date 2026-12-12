@@ -51,7 +51,7 @@ function zone(id, options = {}) {
     id, code: id.toUpperCase(), name: id, isActive: options.isActive ?? true,
     stateId: options.stateId ?? "state-1", lgaId: options.lgaId === undefined ? "lga-1" : options.lgaId,
     coverageScope: options.coverageScope ?? (options.lgaId === null ? "STATE_WIDE" : "SELECTED_LGAS"),
-    lgaAssociations: options.lgaAssociations ?? [{ lgaId: options.lgaId ?? "lga-1", lga: { id: options.lgaId ?? "lga-1", code: "LGA-1", name: "Test LGA" } }],
+    lgaAssociations: options.lgaAssociations ?? (options.lgaId === null ? [] : [{ lgaId: options.lgaId ?? "lga-1", lga: { id: options.lgaId ?? "lga-1", code: "LGA-1", name: "Test LGA" } }]),
     boundaryGeoJson: options.boundaryGeoJson === undefined ? squareA : options.boundaryGeoJson,
     state: { id: "state-1", code: "NG-LA", name: "Lagos", isActive: options.geographyActive ?? true, country: { isActive: true } },
     lga: options.lgaId === null ? null : { id: options.lgaId ?? "lga-1", code: "IKEJA", name: "Ikeja" },

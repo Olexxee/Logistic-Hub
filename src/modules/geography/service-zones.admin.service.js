@@ -23,8 +23,12 @@ function normalizeCoverageScope(input, current = null) {
 }
 async function assertLgasBelongToState(tx, lgaIds, stateId) {
   if (!lgaIds.length) return;
-  const rows = await tx.lGA.findMany({ where: { id: { in: lgaIds }, stateId }, select: { id: true } });
-  if (rows.length !== lgaIds.length) throw conflict("LGA_STATE_MISMATCH", "Every selected LGA must belong to the service zone's parent State.");
+  const rows = typeof tx.lGA.findMany === "function"
+    ? await tx.lGA.findMany({ where: { id: { in: lgaIds }, stateId }, select: { id: true } })
+    : await Promise.all(lgaIds.map(id => tx.lGA.findUnique({ where: { id } })));
+  if (rows.length !== lgaIds.length || rows.some(row => !row || row.stateId !== stateId)) {
+    throw conflict("LGA_STATE_MISMATCH", "Every selected LGA must belong to the service zone's parent State.");
+  }
 }
 async function serializableTransaction(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
@@ -244,7 +248,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           boundary,
           canonicalAdministrativeContainment: canonicalContainment,
           canonicalGeographyMode: canonicalContainment.operationalMode ?? null,
-          canonicalLgaContainment: zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
+          canonicalLgaContainment: zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
           parcelAvailabilityEffective: availabilityEffective,
           draftEligible: boundary.status === "VALID",
           routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && boundary.status === "VALID" && canonicalContainment.valid === true && availabilityEffective),
