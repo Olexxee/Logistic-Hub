@@ -69,3 +69,37 @@ test("booking location assessment uses the canonical snapshot key used by identi
   assert.equal(result.destinationAdministrativeLocation.stateId, "state-1");
   assert.equal(result.destinationAdministrativeLocation.lgaId, "lga-1");
 });
+
+
+test("booking location assessment resolves canonical geography before loading selected-LGA service zones", async () => {
+  const events = [];
+  const db = {
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => {
+      events.push("administrative-snapshot");
+      return snapshot();
+    },
+    findServiceableParcelZones: async () => {
+      events.push("service-zones");
+      return [{
+        id: "selected-zone",
+        state: { id: "state-1" },
+        coverageScope: "SELECTED_LGAS",
+        lga: null,
+        lgaAssociations: [{ stateId: "state-1", lgaId: "lga-1" }],
+        boundaryGeoJson: polygon(3.5, 4.5, 4.5, 5.5),
+      }];
+    },
+    findActiveLgaInState: async () => null,
+  };
+  const result = await assessParcelBookingLocations({
+    db,
+    now: new Date("2026-11-25T08:00:00.000Z"),
+    input: {
+      pickup: { longitude: 4, latitude: 5 },
+      destination: { longitude: 4.1, latitude: 5.1 },
+    },
+  });
+  assert.deepEqual(events, ["administrative-snapshot", "service-zones"]);
+  assert.equal(result.pickupZone.id, "selected-zone");
+  assert.equal(result.destinationZone.id, "selected-zone");
+});

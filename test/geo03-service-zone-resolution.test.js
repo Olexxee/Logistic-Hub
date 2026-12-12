@@ -404,3 +404,47 @@ test("address assessment fails closed when verified Nigerian boundary data is un
     error => error.code === "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
   );
 });
+
+
+test("canonical LGA eligibility excludes unrelated selected-LGA zones before polygon ambiguity checks", () => {
+  const selected = zone("selected-lga-zone", undefined, {
+    state: { id: "state-a" },
+    coverageScope: "SELECTED_LGAS",
+    lgaAssociations: [{ stateId: "state-a", lgaId: "lga-a" }],
+    lga: null,
+  });
+  const fallback = zone("state-wide-fallback", undefined, {
+    state: { id: "state-a" }, coverageScope: "STATE_WIDE", lga: null,
+  });
+  const prepared = prepareServiceZoneBoundaries([selected, fallback]);
+
+  const lgaA = resolveServiceZoneForPoint(prepared, point(3.5, 6.5), {
+    stateId: "state-a", lgaId: "lga-a",
+  });
+  assert.equal(lgaA.status, "resolved");
+  assert.equal(lgaA.zone.id, "selected-lga-zone");
+  assert.deepEqual(lgaA.supersededZoneIds, ["state-wide-fallback"]);
+
+  const lgaB = resolveServiceZoneForPoint(prepared, point(3.5, 6.5), {
+    stateId: "state-a", lgaId: "lga-b",
+  });
+  assert.equal(lgaB.status, "resolved");
+  assert.equal(lgaB.zone.id, "state-wide-fallback");
+});
+
+test("same-level selected-LGA overlaps remain ambiguous after canonical eligibility filtering", () => {
+  const prepared = prepareServiceZoneBoundaries([
+    zone("selected-a", undefined, {
+      state: { id: "state-a" }, coverageScope: "SELECTED_LGAS",
+      lgaAssociations: [{ stateId: "state-a", lgaId: "lga-a" }], lga: null,
+    }),
+    zone("selected-b", undefined, {
+      state: { id: "state-a" }, coverageScope: "SELECTED_LGAS",
+      lgaAssociations: [{ stateId: "state-a", lgaId: "lga-a" }], lga: null,
+    }),
+  ]);
+  const result = resolveServiceZoneForPoint(prepared, point(3.5, 6.5), {
+    stateId: "state-a", lgaId: "lga-a",
+  });
+  assert.equal(result.status, "ambiguous");
+});
