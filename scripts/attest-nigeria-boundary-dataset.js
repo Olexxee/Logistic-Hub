@@ -99,6 +99,7 @@ async function main() {
       data: {
         verificationStatus: "VERIFIED",
         verificationReportSha256: suppliedDigest,
+        verificationCanonicalSnapshotDigest: context.report.canonicalSnapshotDigest,
         verifiedAt: new Date(),
         verifiedByUserId: reviewer.id,
         verificationRevision: { increment: 1 },
