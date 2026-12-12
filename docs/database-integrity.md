@@ -54,3 +54,21 @@ The database cannot, with a row-level CHECK alone, guarantee that multiple ledge
 7. Apply the migration chain to staging only after review. Production migration execution requires separate explicit approval.
 
 Passing `prisma validate` or `prisma generate` alone is not proof that PostgreSQL constraints or migrations work. The CI migration path now exercises the committed SQL rather than constructing an untracked baseline.
+
+
+## Guarded production Prisma migrations
+
+Production schema migrations use `.github/workflows/production-schema-migrations.yml`, not ad hoc SQL and not the disposable-database CI workflow.
+
+Before the first run:
+
+1. Create a GitHub Actions environment named `production-migrations`.
+2. Configure required reviewers / deployment protection rules for that environment.
+3. Add the environment secret `NEON_PRODUCTION_DATABASE_URL` with the Neon **direct, unpooled** connection string for the production `neondb` database. Do not use a `-pooler` hostname.
+4. Keep the secret restricted to the `production-migrations` environment.
+
+The workflow is manually dispatched from `main` and requires the exact confirmation `APPLY-OSUN-OPERATIONAL-SCOPE-SCHEMA`. Its preflight compares the committed migration directories with `_prisma_migrations` and refuses to proceed if any migration other than `20261130130000_provisional_admin_operational_scopes` is pending, if migration history contains an unresolved failure, if the table already exists without a successful migration record, or if the applied checksum differs from the committed SQL.
+
+The workflow runs `prisma migrate deploy`, then verifies the successful migration record, checksum, table existence, empty initial table, and absence of remaining pending migrations. It does not create an operational-scope row, approve mappings, attest a dataset, or modify service zones.
+
+A successful workflow run confirms only the schema migration. Enabling the Osun scope remains a separate, explicitly authorized operation.
