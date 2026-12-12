@@ -30,3 +30,13 @@ test("fails closed when migration history contains an unresolved failed migratio
     /unresolved failed migrations/,
   );
 });
+
+test("fails closed when production has a successful migration absent from the checkout", () => {
+  assert.throws(
+    () => getPendingMigrationNames(
+      [EXPECTED_PRODUCTION_MIGRATION],
+      [{ migration_name: "removed-migration", finished_at: new Date(), rolled_back_at: null }],
+    ),
+    /missing from this checkout/,
+  );
+});
