@@ -1,6 +1,6 @@
 # GEO-MULTI-03 — Canonical LGA-first parcel booking resolution
 
-**Status:** Implementation in progress on `feat/geo-multi-03-booking-resolution`. Not approved for production rollout.  
+**Status:** Implemented, merged to `main` at `f6f234cd626872ed275b3a61099da75be95b69c6`, and deployed to Render. Operational rollout remains subject to each zone's independent readiness and activation checks.  
 **Scope:** Parcel booking location assessment, booking-time validation, quote revalidation, service-zone readiness, and selected-LGA boundary containment.  
 **Production safety:** No production database, migration, boundary geometry, service-zone association, pricing, route, or booking data is changed by this phase.
 
@@ -22,7 +22,7 @@
 - Existing State-wide and legacy single-LGA zone semantics are preserved.
 - An unrelated selected-LGA zone cannot create a false overlap or mask a valid State-wide fallback.
 - A selected-LGA zone with missing associations, missing canonical LGA mapping, or geometry outside the associated LGA union is not booking-ready.
-- The multi-LGA activation blocker may be removed only after all regression workflows pass on the final PR head.
+- Multi-LGA booking resolution is implemented; zone activation remains an explicit, separately validated Admin action.
 - No automatic LGA associations are assigned to Delyx or Emerson. No existing geometry is clipped, replaced, or activated.
 - Provisional operational geography remains subject to its existing scope and verification rules; this phase does not approve or attest any boundary mapping.
 
