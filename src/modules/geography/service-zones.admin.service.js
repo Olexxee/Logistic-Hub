@@ -438,10 +438,10 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const current = await r.findById(id); if (!current) return null;
         const scope = normalizeCoverageScope(input, current);
         if (scope.changesScope) {
-          if (current.isActive) throw conflict("SERVICE_ZONE_MUST_BE_INACTIVE_TO_CHANGE_LGA_SCOPE", "Deactivate the service zone before changing its administrative LGA associations.");
-          await assertLgasBelongToState(tx, scope.lgaIds, current.stateId);
           const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
           if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before changing the service zone's administrative LGA associations.");
+          if (current.isActive) throw conflict("SERVICE_ZONE_MUST_BE_INACTIVE_TO_CHANGE_LGA_SCOPE", "Deactivate the service zone before changing its administrative LGA associations.");
+          await assertLgasBelongToState(tx, scope.lgaIds, current.stateId);
         }
         let boundaryReadiness = null;
         if (current.isActive && Object.hasOwn(input, "boundaryGeoJson")) {
