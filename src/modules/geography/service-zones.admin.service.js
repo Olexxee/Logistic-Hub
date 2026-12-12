@@ -130,7 +130,7 @@ function canonicalAdministrativeContainment(zone, prepared) {
     );
     return {
       valid: contained,
-      status: contained ? "VALID" : "OUTSIDE_CANONICAL_LGA_UNION",
+      status: contained ? "VALID" : "OUTSIDE_CANONICAL_LGA",
       reason: contained ? null : "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL",
       administrativeLevel: "LGA",
       selectedLgaIds,
