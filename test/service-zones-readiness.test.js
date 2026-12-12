@@ -176,6 +176,7 @@ test("parcel zone readiness separates activation from corridor pricing and drive
   const byId = Object.fromEntries(result.zones.map(item => [item.id, item]));
   assert.equal(byId["ready-no-coverage"].bookingReady, true);
   assert.equal(byId["ready-no-coverage"].dispatchCoverageConfigured, false);
+  assert.equal(byId["ready-no-coverage"].zoneActivationReady, true, "dispatch coverage is separate from geographic zone activation");
   assert.equal(byId["missing-boundary"].blockers.includes("BOUNDARY_MISSING"), true);
   assert.equal(byId["missing-pricing"].pricingConfigured, false);
   assert.equal(byId["missing-pricing"].blockers.includes("PRICING_UNAVAILABLE"), false);
@@ -233,4 +234,19 @@ test("activation readiness aggregates every enabled service instead of only the 
   assert.equal(assessment.activationReadiness.services.find(item => item.serviceType === "PARCEL_DELIVERY").ready, true);
   assert.deepEqual(assessment.activationReadiness.services.find(item => item.serviceType === "PASSENGER_RIDE").blockers, ["PRICING_UNAVAILABLE"]);
   assert.equal(assessment.zoneActivationReady, false, "the zone cannot activate while any enabled service is not ready");
+});
+
+
+test("activation readiness detects overlaps in a non-selected enabled service", async () => {
+  const rideAvailability = { serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null };
+  const ridePrice = { id: "ride-price", serviceType: "PASSENGER_RIDE" };
+  const active = zone("active-ride-zone", { extraAvailability: [rideAvailability], extraPricingRules: [ridePrice] });
+  const candidate = zone("candidate-ride-zone", { isActive: false, boundaryGeoJson: squareOverlap, extraAvailability: [rideAvailability], extraPricingRules: [ridePrice] });
+  const result = await serviceFor([active, candidate]).listReadiness("PARCEL_DELIVERY");
+  const assessment = result.zones.find(item => item.id === "candidate-ride-zone");
+  const rideCheck = assessment.activationReadiness.services.find(item => item.serviceType === "PASSENGER_RIDE");
+
+  assert.equal(rideCheck.ready, false);
+  assert.equal(rideCheck.blockers.includes("ACTIVE_ZONE_BOUNDARY_OVERLAP"), true);
+  assert.equal(assessment.zoneActivationReady, false);
 });
