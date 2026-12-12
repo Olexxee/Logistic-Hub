@@ -126,7 +126,6 @@ export function createNigeriaBoundaryAttestationService({ prismaClient = default
           where: {
             id: fresh.dataset.id,
             sourceVersion: fresh.dataset.sourceVersion,
-            updatedAt: fresh.dataset.updatedAt,
             verificationRevision: fresh.dataset.verificationRevision,
             verificationStatus: "PENDING",
           },
@@ -136,6 +135,7 @@ export function createNigeriaBoundaryAttestationService({ prismaClient = default
             verificationCanonicalSnapshotDigest: fresh.report.canonicalSnapshotDigest,
             verifiedAt: now,
             verifiedByUserId: reviewer.id,
+            verificationRevision: { increment: 1 },
           },
         });
         if (result.count !== 1) {
@@ -156,7 +156,7 @@ export function createNigeriaBoundaryAttestationService({ prismaClient = default
           },
           after: {
             verificationStatus: "VERIFIED",
-            verificationRevision: fresh.dataset.verificationRevision,
+            verificationRevision: fresh.dataset.verificationRevision + 1,
             verificationReportSha256: reportSha256,
             verificationCanonicalSnapshotDigest: fresh.report.canonicalSnapshotDigest,
             verifiedAt: now,
