@@ -25,12 +25,14 @@ const dataset = {
 
 function client() {
   let transactions = 0;
+  let featureReads = 0;
   return {
     get transactions() { return transactions; },
+    get featureReads() { return featureReads; },
     administrativeBoundaryDataset: {
       findUnique: async () => ({ ...dataset }),
     },
-    administrativeBoundaryFeature: { findMany: async () => [] },
+    administrativeBoundaryFeature: { findMany: async () => { featureReads += 1; return []; } },
     administrativeBoundaryStateMapping: { findMany: async () => [] },
     administrativeBoundaryLgaMapping: { findMany: async () => [] },
     state: { findMany: async () => [] },
@@ -74,5 +76,19 @@ test("attestation refuses a matching report that still contains findings", async
     service.attest({ actorUserId: "admin-1", reportSha256: report.reportSha256 }),
     error => error.code === "BOUNDARY_DATASET_REVIEW_REQUIRED" && error.statusCode === 409,
   );
+  assert.equal(db.transactions, 0);
+});
+
+
+test("boundary report reuses a computed snapshot while dataset revision and canonical digest are unchanged", async () => {
+  const db = client();
+  const service = createNigeriaBoundaryAttestationService({ prismaClient: db, sourceReleaseLoader });
+
+  const first = await service.getReport();
+  const second = await service.getReport();
+
+  assert.equal(db.featureReads, 1, "the expensive feature/geometry report is built once per unchanged revision");
+  assert.equal(first.reportSha256, second.reportSha256);
+  assert.notEqual(first.report.generatedAt, second.report.generatedAt);
   assert.equal(db.transactions, 0);
 });
