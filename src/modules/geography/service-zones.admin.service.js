@@ -460,7 +460,8 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           if (availability.serviceType === "PARCEL_DELIVERY") {
             const canonical = canonicalAdministrativeContainment(candidate, canonicalBoundaries);
             if (!canonical.valid) {
-              serviceBlockers.push(canonical.status === "UNAVAILABLE"
+              serviceBlockers.push(canonical.status === "MULTI_LGA_BOOKING_RESOLUTION_PENDING" ? "MULTI_LGA_BOOKING_RESOLUTION_PENDING" :
+                canonical.status === "UNAVAILABLE"
                 ? (candidate.coverageScope === "SELECTED_LGAS" || candidate.lgaId ? "CANONICAL_LGA_BOUNDARY_UNAVAILABLE" : "CANONICAL_STATE_BOUNDARY_UNAVAILABLE")
                 : (candidate.coverageScope === "SELECTED_LGAS" || candidate.lgaId ? "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH" : "SERVICE_ZONE_STATE_BOUNDARY_MISMATCH"));
             }
