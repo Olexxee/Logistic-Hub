@@ -134,7 +134,7 @@ async function loadFastOverview(client) {
         statePresent: canonicalStates.some(state => state.code === "NG-OS"),
         canonicalLgaCount: canonicalStates.find(state => state.code === "NG-OS")?._count.lgas ?? 0,
         sourceStateFeatureCount: 0, sourceLgaFeatureCount: 0,
-        stateMappingCount: 0, lgaMappingCount: 0, pendingLgaMappings: 0,
+        stateMappingCount: 0, pendingStateMappings: 0, lgaMappingCount: 0, pendingLgaMappings: 0,
         operationalScopeStatus: null,
       },
       operationalScopes: [],
@@ -176,8 +176,11 @@ async function loadFastOverview(client) {
     result[group.reviewStatus] = (result[group.reviewStatus] ?? 0) + group._count._all;
     return result;
   }, {});
-  const stateMappingCount = stateMappingGroups
-    .filter(group => group.stateId === canonicalStates.find(state => state.code === "NG-OS")?.id)
+  const osunStateMappingGroups = stateMappingGroups
+    .filter(group => group.stateId === canonicalStates.find(state => state.code === "NG-OS")?.id);
+  const stateMappingCount = countGroups(osunStateMappingGroups);
+  const pendingOsunStateMappings = osunStateMappingGroups
+    .filter(group => group.reviewStatus === "PENDING")
     .reduce((total, group) => total + group._count._all, 0);
   const osunLgaMappingGroups = lgaMappingGroups
     .filter(group => group.stateId === canonicalStates.find(state => state.code === "NG-OS")?.id);
@@ -199,7 +202,9 @@ async function loadFastOverview(client) {
     Boolean(osunState) &&
     osunState._count.lgas === 30 &&
     osunSourceStateFeatureCount === 1 &&
-    osunSourceLgaFeatureCount === 30;
+    osunSourceLgaFeatureCount === 30 &&
+    osunStateMappingGroups.every(group => group.reviewStatus === "PENDING") &&
+    osunLgaMappingGroups.every(group => group.reviewStatus === "PENDING");
 
   return {
     source: { sourceKey: SOURCE_KEY, sourceVersion },
@@ -224,6 +229,7 @@ async function loadFastOverview(client) {
       sourceStateFeatureCount: osunSourceStateFeatureCount,
       sourceLgaFeatureCount: osunSourceLgaFeatureCount,
       stateMappingCount,
+      pendingStateMappings: pendingOsunStateMappings,
       lgaMappingCount: osunLgaMappingCount,
       pendingLgaMappings: pendingOsunLgaMappings,
       operationalScopeStatus: operationalScope?.status ?? null,
