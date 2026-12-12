@@ -32,12 +32,35 @@ function client() {
     get featureReads() { return featureReads; },
     setRevision(value) { revision = value; },
     administrativeBoundaryDataset: {
-      findUnique: async () => ({ ...dataset, verificationRevision: revision }),
+      findUnique: async ({ where }) => ({
+        ...dataset,
+        sourceKey: where.sourceKey_sourceVersion.sourceKey,
+        sourceVersion: where.sourceKey_sourceVersion.sourceVersion,
+        verificationRevision: revision,
+      }),
     },
-    administrativeBoundaryFeature: { findMany: async () => { featureReads += 1; return []; } },
-    administrativeBoundaryStateMapping: { findMany: async () => [] },
-    administrativeBoundaryLgaMapping: { findMany: async () => [] },
-    state: { findMany: async () => [] },
+    administrativeBoundaryFeature: {
+      findMany: async () => { featureReads += 1; return []; },
+      groupBy: async () => [
+        { level: "STATE", validationStatus: "STRUCTURE_VALIDATED", _count: { _all: 37 } },
+        { level: "LGA", validationStatus: "STRUCTURE_VALIDATED", _count: { _all: 774 } },
+      ],
+      count: async ({ where }) => where.level === "STATE" ? 1 : 30,
+    },
+    administrativeBoundaryStateMapping: {
+      findMany: async () => [],
+      groupBy: async () => [{ reviewStatus: "PENDING", stateId: "osun-state", _count: { _all: 1 } }],
+    },
+    administrativeBoundaryLgaMapping: {
+      findMany: async () => [],
+      groupBy: async () => [{ reviewStatus: "PENDING", stateId: "osun-state", _count: { _all: 30 } }],
+    },
+    administrativeBoundaryOperationalScope: { findMany: async () => [] },
+    state: {
+      findMany: async args => args.select
+        ? [{ id: "osun-state", code: "NG-OS", name: "Osun", isActive: true, _count: { lgas: 30 } }]
+        : [],
+    },
     $transaction: async () => { transactions += 1; },
   };
 }
@@ -105,4 +128,22 @@ test("boundary report cache invalidates when the authoritative dataset revision 
   await service.getReport();
 
   assert.equal(db.featureReads, 2, "a changed revision forces complete report recomputation");
+});
+
+
+test("fast boundary overview returns grouped counts without loading geometry or building the full report", async () => {
+  const db = client();
+  const service = createNigeriaBoundaryAttestationService({ prismaClient: db, sourceReleaseLoader });
+  const overview = await service.getOverview();
+
+  assert.equal(overview.dataset.sourceKey, "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES");
+  assert.equal(overview.counts.sourceFeatures.states, 37);
+  assert.equal(overview.counts.sourceFeatures.lgas, 774);
+  assert.equal(overview.counts.canonicalGeography.lgas, 30);
+  assert.equal(overview.osun.sourceLgaFeatureCount, 30);
+  assert.equal(overview.osun.pendingStateMappings, 1);
+  assert.equal(overview.osun.pendingLgaMappings, 30);
+  assert.equal(overview.provisionalOsunEligible, true);
+  assert.equal(db.featureReads, 0, "the overview must not load any feature geometry");
+  assert.equal(db.transactions, 0);
 });

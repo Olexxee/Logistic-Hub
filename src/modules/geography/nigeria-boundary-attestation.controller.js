@@ -8,6 +8,13 @@ const attestSchema = z.object({
 export function createNigeriaBoundaryAttestationController({ prismaClient }) {
   const service = createNigeriaBoundaryAttestationService({ prismaClient });
   return {
+    getOverview: async (_req, res, next) => {
+      try {
+        return res.status(200).json({ success: true, data: await service.getOverview() });
+      } catch (error) {
+        return next(error);
+      }
+    },
     getReport: async (_req, res, next) => {
       try {
         return res.status(200).json({ success: true, data: await service.getReport() });

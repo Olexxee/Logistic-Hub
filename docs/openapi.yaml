@@ -6902,6 +6902,38 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /geography/admin/boundary-datasets/nigeria/attestation-overview:
+    get:
+      tags: [Geography administration]
+      operationId: getNigeriaBoundaryAttestationOverview
+      summary: Load lightweight Nigerian boundary dataset and scope diagnostics
+      description: Returns dataset metadata, grouped feature and mapping counts, canonical geography counts and provisional Osun scope status. Does not load geometry, build the full attestation report, approve mappings, or mutate data.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Lightweight read-only boundary overview.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [source, dataset, counts, osun, operationalScopes, provisionalOsunEligible, assessedAt]
+                    properties:
+                      source: { type: object, additionalProperties: true }
+                      dataset: { type: [object, 'null'], additionalProperties: true }
+                      counts: { type: object, additionalProperties: true }
+                      osun: { type: object, additionalProperties: true }
+                      operationalScopes: { type: array, items: { type: object, additionalProperties: true } }
+                      provisionalOsunEligible: { type: boolean }
+                      assessedAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /geography/admin/boundary-datasets/nigeria/attestation-report:
     get:
       tags: [Geography administration]
