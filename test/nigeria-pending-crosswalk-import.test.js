@@ -2,12 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const scriptPath = new URL("../scripts/apply-nigeria-pending-crosswalk.js", import.meta.url);
 const source = await readFile(scriptPath, "utf8");
 
 test("pending crosswalk importer parses as valid Node ESM", () => {
-  const result = spawnSync(process.execPath, ["--check", scriptPath.pathname], { encoding: "utf8" });
+  const result = spawnSync(
+    process.execPath,
+    ["--check", fileURLToPath(scriptPath)],
+    { encoding: "utf8" }
+  );
   assert.equal(result.status, 0, result.stderr || result.stdout);
 });
 
