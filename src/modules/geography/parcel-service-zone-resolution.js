@@ -131,6 +131,12 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
       throw new ConflictError(`The ${label} coordinates match overlapping service zones. The route cannot be priced safely.`, "SERVICE_ZONE_AMBIGUOUS");
     }
     if (result.status !== "resolved") {
+      // Do not use an administratively ineligible polygon to select a zone.
+      // If it is the sole polygon match, retain a precise mismatch diagnosis.
+      const diagnostic = resolveServiceZoneForPoint(prepareServiceZoneBoundaries(zones), coordinates);
+      if (diagnostic.status === "resolved") {
+        assertZoneAdministrativeConsistency(diagnostic.zone, location, administrative, label === "pickup" ? "Pickup" : "Destination");
+      }
       throw new ConflictError(`The ${label} coordinates are outside active parcel-delivery service zones.`, "SERVICE_ZONE_NOT_SERVICEABLE");
     }
     return result.zone;

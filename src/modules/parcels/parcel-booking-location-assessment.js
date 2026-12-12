@@ -91,6 +91,15 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
       throw new ConflictError(`The ${label} coordinate falls in more than one eligible active parcel service zone.`, "SERVICE_ZONE_AMBIGUOUS");
     }
     if (result.status !== "resolved") {
+      // Diagnostic-only pass: an ineligible zone must never be selected, but
+      // a sole polygon match can explain a canonical State/LGA mismatch.
+      const diagnostic = resolveServiceZoneForPoint(
+        prepareServiceZoneBoundaries(serviceableZones),
+        point,
+      );
+      if (diagnostic.status === "resolved") {
+        assertServiceZoneAdministrativeIdentity(diagnostic.zone, location, label);
+      }
       throw new ConflictError(`The ${label} coordinate is outside active parcel service coverage.`, "SERVICE_ZONE_NOT_FOUND");
     }
     return result.zone;

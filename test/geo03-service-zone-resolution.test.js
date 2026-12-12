@@ -178,7 +178,10 @@ test("parcel booking persists server-resolved zone IDs and uses the resolved pic
 test("parcel booking rejects a client zone hint that conflicts with coordinate resolution", async () => {
   const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
-    findServiceableParcelZones: async () => [zone("authoritative-zone")],
+    findServiceableParcelZones: async () => [{
+      ...zone("authoritative-zone"), state: { id: "state-a" }, lga: { id: "lga-a" },
+    }],
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findApplicablePricingRules: async () => [],
   });
   const service = createParcelBookingsService({ repository });
@@ -348,14 +351,17 @@ test("address assessment reuses verified administrative and active service-zone 
 test("address assessment rejects coordinates outside active parcel service zones", async () => {
   const service = createParcelBookingsService({
     repository: {
-      findServiceableParcelZones: async () => [zone("pickup-zone")],
+      findServiceableParcelZones: async () => [{
+        ...zone("pickup-zone", { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] }),
+        state: { id: "state-a" }, lga: { id: "lga-a" },
+      }],
       findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     },
   });
 
   await assert.rejects(
     () => service.assessLocations({
-      input: { pickup: point(3.5, 6.5), destination: point(8, 8) },
+      input: { pickup: point(3.5, 6.5), destination: point(3.9, 6.9) },
     }),
     error => error.code === "SERVICE_ZONE_NOT_FOUND",
   );
