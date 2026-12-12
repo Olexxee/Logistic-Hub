@@ -13,6 +13,7 @@ function normalizeCoverageScope(input, current = null) {
   if (!changesScope && current) return { changesScope: false };
   const lgaIds = Object.hasOwn(input, "lgaIds") ? [...new Set(input.lgaIds)] :
     Object.hasOwn(input, "lgaId") ? (input.lgaId ? [input.lgaId] : []) :
+    input.coverageScope === "STATE_WIDE" ? [] :
     (current?.lgaAssociations ?? []).map(item => item.lgaId);
   const coverageScope = input.coverageScope ?? (changesScope
     ? (lgaIds.length ? "SELECTED_LGAS" : "STATE_WIDE")
@@ -309,7 +310,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           lgas: (zone.lgaAssociations ?? []).map(item => item.lga ?? item).filter(Boolean).map(lga => ({ id: lga.id ?? lga.lgaId, code: lga.code ?? null, name: lga.name ?? null })),
           isActive: zone.isActive, geographyActive, boundary,
           canonicalAdministrativeContainment: canonicalContainment,
-          canonicalLgaContainment: zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
+          canonicalLgaContainment: zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
           availability: availability ? { isEnabled: availability.isEnabled, startsAt: availability.startsAt, endsAt: availability.endsAt, effective: availabilityEffective } : null,
           pricingConfigured, enabledDriverCoverageCount,
           bookingReady: blockers.length === 0,
