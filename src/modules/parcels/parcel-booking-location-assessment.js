@@ -71,7 +71,7 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
   const serviceableZones = await db.findServiceableParcelZones(now);
   function requireResolvedZone(location, label) {
     const result = resolveServiceZoneForAdministrativeLocation(serviceableZones, location);
-    if (result.status === "ambiguous") {
+    if (result.status === "invalid-boundary") {\n      throw new ConflictError("A legacy service-zone boundary is invalid and must be reconciled by an administrator.", "SERVICE_ZONE_BOUNDARY_INVALID");\n    }\n    if (result.status === "ambiguous") {
       throw new ConflictError(`More than one active parcel service zone is configured for the ${label} State.`, "STATE_SERVICE_ZONE_AMBIGUOUS");
     }
     if (result.status !== "resolved") {
