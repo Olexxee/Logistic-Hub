@@ -245,49 +245,12 @@ test("sender State/LGA assertions are still checked against canonical coordinate
   await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-lga-mismatch", input: makeInput("state-a", "lga-other") }), error => error.code === "SENDER_GEOGRAPHY_MISMATCH");
 });
 
-test("LGA-specific service zone must agree with the verified coordinate LGA", async () => {
-  const repository = repositoryWithTransaction({
-    findByIdempotencyKey: async () => null,
-    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: { id: "lga-other" } }],
-    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
-    findApplicablePricingRules: async () => [],
-  });
-  const service = createParcelBookingsService({ repository });
-  const input = {
-    pickupAddress: "Test address", pickup: { latitude: 6.5, longitude: 3.5 },
-    destinationAddress: "Test address", destination: { latitude: 6.5, longitude: 3.5 },
-    recipientName: "Recipient", recipientPhone: "+2348000000000", parcelCategory: "documents", parcelSize: "small",
-  };
-  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-zone-lga-mismatch", input }),
-    error => error.code === "SERVICE_ZONE_LGA_MISMATCH");
-});
-
-test("parcel booking rejects an LGA zone polygon that extends beyond the canonical LGA even when the requested point is inside", async () => {
-  const protrudingBoundary = {
-    type: "Polygon",
-    coordinates: [[[2.5, 5.5], [4.5, 5.5], [4.5, 7.5], [2.5, 7.5], [2.5, 5.5]]],
-  };
-  const repository = repositoryWithTransaction({
-    findByIdempotencyKey: async () => null,
-    findServiceableParcelZones: async () => [{
-      ...zone("protruding-zone", protrudingBoundary),
-      state: { id: "state-a" },
-      lga: { id: "lga-a" },
-    }],
-    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
-    findApplicablePricingRules: async () => [],
-  });
-  const service = createParcelBookingsService({ repository });
-  const input = {
-    pickupAddress: "Ikeja", pickup: { latitude: 6.5, longitude: 3.5 },
-    destinationAddress: "Ikeja", destination: { latitude: 6.5, longitude: 3.5 },
-    recipientName: "Recipient", recipientPhone: "+2348000000000",
-    parcelCategory: "documents", parcelSize: "small",
-  };
-  await assert.rejects(
-    () => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-protruding-lga-zone", input }),
-    error => error.code === "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH",
-  );
+test("legacy LGA-specific zone fields do not constrain State-level service-zone resolution", () => {
+  const result = resolveServiceZoneForAdministrativeLocation([
+    { id: "legacy-zone", state: { id: "state-a" }, lga: { id: "lga-other" }, coverageScope: "SELECTED_LGAS" },
+  ], { stateId: "state-a", lgaId: "lga-a" });
+  assert.equal(result.status, "resolved");
+  assert.equal(result.zone.id, "legacy-zone");
 });
 
 test("sender LGA must be an active Nigerian LGA belonging to the submitted State", async () => {
