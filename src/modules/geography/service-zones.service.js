@@ -33,7 +33,7 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
           id: true,
           code: true,
           name: true,
-          state: { select: { code: true, name: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } }, country: { select: { code: true, name: true } } } },
+          state: { select: { id: true, code: true, name: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } }, country: { select: { code: true, name: true } } } },
           availability: {
             where: activeAvailability,
             orderBy: { serviceType: "asc" },
@@ -44,7 +44,10 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
 
       if (zones.length === 0) return [];
 
-      const eligibleZones = zones;
+      const zoneCountByState = new Map();
+      for (const zone of zones) zoneCountByState.set(zone.state.id, (zoneCountByState.get(zone.state.id) ?? 0) + 1);
+      // Fail closed for legacy duplicate active zones instead of exposing two service areas for one State.
+      const eligibleZones = zones.filter(zone => zoneCountByState.get(zone.state.id) === 1);
 
       const serviceTypes = [...new Set(
         eligibleZones.flatMap((zone) => zone.availability.map((item) => item.serviceType))
