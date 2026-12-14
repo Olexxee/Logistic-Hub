@@ -79,7 +79,8 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
           name: zone.name,
           country: zone.state.country,
           state: { code: zone.state.code, name: zone.state.name },
-          lga: zone.lga,
+          lga: null,
+          lgas: zone.state.lgas,
           services: zone.availability
             .filter((item) =>
               (!filters.serviceType || item.serviceType === filters.serviceType) &&
