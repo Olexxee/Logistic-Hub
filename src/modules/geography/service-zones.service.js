@@ -56,7 +56,7 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
       const eligibleZones = [...zonesByState.values()].flatMap(group => {
         const stateWide = group.filter(zone => !zone.lga?.id && !zone.lgaId && zone.coverageScope !== "SELECTED_LGAS");
         if (stateWide.length === 1) return stateWide;
-        if (stateWide.length > 1) return [];
+        if (stateWide.length > 1) return group.map(zone => ({ ...zone, _legacyPolygonScoped: true }));
         // Transitional compatibility: retain existing LGA-specific zones until
         // their IDs and dependent records have been reconciled into a State zone.
         return group;
@@ -96,6 +96,7 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
           lga: zone.lga ?? null,
           lgas: zone.state.lgas,
           legacyLgaScoped: Boolean(zone.lgaId || zone.coverageScope === "SELECTED_LGAS"),
+          legacyPolygonScoped: Boolean(zone._legacyPolygonScoped),
           services: zone.availability
             .filter((item) =>
               (!filters.serviceType || item.serviceType === filters.serviceType) &&
