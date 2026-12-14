@@ -89,6 +89,9 @@ export function resolveServiceZoneForAdministrativeLocation(zones, administrativ
     (zone.state?.id ?? zone.stateId) === administrativeLocation.stateId
   );
   if (stateZones.length === 0) return { status: "not-found" };
+  if (stateZones.length === 1) {
+    return { status: "resolved", zone: stateZones[0], resolution: "STATE_WIDE" };
+  }
 
   // New records are State-wide. Prefer a single State-wide record when present.
   // Until legacy LGA records are reconciled, retain their prior LGA-based lookup
