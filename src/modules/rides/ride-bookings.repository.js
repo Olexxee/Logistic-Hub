@@ -26,6 +26,10 @@ export function createRideBookingsRepository({ prismaClient }) {
         select: {
           id: true,
           state: { select: { id: true, code: true, name: true } },
+          lgaId: true,
+          coverageScope: true,
+          lga: { select: { id: true } },
+          lgaAssociations: { select: { stateId: true, lgaId: true } },
         },
       });
     },
