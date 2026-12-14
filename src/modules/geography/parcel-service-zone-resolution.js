@@ -70,7 +70,7 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
       availability: { some: activeParcelAvailability(now) },
     },
     select: {
-      id: true, code: true, name: true, stateId: true, lgaId: true, coverageScope: true,
+      id: true, code: true, name: true, stateId: true, lgaId: true, coverageScope: true, boundaryGeoJson: true,
       state: { select: { id: true, code: true, name: true } },
       lga: { select: { id: true } },
       lgaAssociations: { select: { stateId: true, lgaId: true } },
