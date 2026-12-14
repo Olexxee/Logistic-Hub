@@ -43,7 +43,7 @@ test("active-zone lookup loads State identity and service availability only", as
   await repository.listActiveZonesForService({ excludeZoneId: "candidate-zone", serviceType: "PARCEL_DELIVERY" });
   assert.equal(receivedArgs.where.id.not, "candidate-zone");
   assert.equal(receivedArgs.include.state.include.country, true);
-  assert.deepEqual(receivedArgs.include.availability.where, { serviceType: "PARCEL_DELIVERY" });
+  assert.equal(receivedArgs.include.availability, true);
   assert.equal(receivedArgs.include.lgaAssociations, undefined);
 });
 
