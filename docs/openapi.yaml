@@ -1855,7 +1855,7 @@ paths:
       tags: [Admin]
       operationId: createAdminHubPoint
       summary: Register a pending hub point
-      description: Coordinates must lie inside the selected service-zone boundary. Hub activation is blocked until operator contact, seven-day opening hours, accepted parcel types, capacity and active parcel service availability are configured.
+      description: Coordinates must resolve to the same canonical Nigerian State as the selected State service zone. Custom service-zone polygons are not required. Hub activation is blocked until operator contact, seven-day opening hours, accepted parcel types, capacity and active parcel service availability are configured.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -2003,7 +2003,7 @@ paths:
       tags: [Admin]
       operationId: updateAdminHubPoint
       summary: Update hub operational details
-      description: Coordinate changes and service-zone reassignment are rejected unless the resulting hub point lies inside a valid selected service-zone boundary.
+      description: Coordinate changes and service-zone reassignment are rejected unless the hub coordinates resolve to the same canonical State as the selected State service zone.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
