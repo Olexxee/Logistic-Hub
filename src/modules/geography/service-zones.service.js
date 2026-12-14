@@ -1,5 +1,4 @@
 import { listServiceZonesQuerySchema } from "./service-zones.schemas.js";
-import { validateServiceZoneBoundary } from "./geojson-boundary.js";
 import { activeServiceAvailabilityWhere } from "./service-availability.js";
 
 export function createServiceZonesService({ prismaClient, clock = () => new Date() }) {
@@ -24,7 +23,7 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
             ...(filters.serviceType ? { serviceType: filters.serviceType } : {}),
           },
         },
-        ...(filters.lgaCode ? { lga: { is: { code: filters.lgaCode } } } : {}),
+        ...(filters.lgaCode ? { state: { lgas: { some: { code: filters.lgaCode } } } } : {}),
       };
 
       const zones = await prismaClient.serviceZone.findMany({
@@ -47,10 +46,7 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
 
       if (zones.length === 0) return [];
 
-      const eligibleZones = zones.filter((zone) =>
-        validateServiceZoneBoundary(zone.boundaryGeoJson).valid
-      );
-      if (eligibleZones.length === 0) return [];
+      const eligibleZones = zones;
 
       const serviceTypes = [...new Set(
         eligibleZones.flatMap((zone) => zone.availability.map((item) => item.serviceType))
