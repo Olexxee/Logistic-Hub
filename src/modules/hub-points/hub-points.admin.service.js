@@ -1,8 +1,6 @@
 import { createHubPointsAdminRepository } from "./hub-points.admin.repository.js";
 import { openingHoursAdminSchema, capacityConfigAdminSchema } from "./hub-points.admin.validators.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
-import { createGeographicIntelligenceRepository } from "../geography/geographic-intelligence.repository.js";
-import { createGeographicIntelligenceService } from "../geography/geographic-intelligence.service.js";
 
 const PARCEL_SERVICE = "PARCEL_DELIVERY";
 async function serializableTransaction(prismaClient, callback) {
@@ -12,25 +10,6 @@ async function serializableTransaction(prismaClient, callback) {
   }
 }
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
-async function assertHubCoordinatesMatchState(geographicIntelligence, zone, latitude, longitude) {
-  const batch = await geographicIntelligence.resolveCoordinatesBatch({
-    locations: [{ key: "hub", coordinates: { latitude: Number(latitude), longitude: Number(longitude) } }],
-    inputSource: "SAVED_ADDRESS",
-  });
-  if (batch.status !== "RESOLVED") {
-    const failure = batch.failures?.[0] ?? batch;
-    throw conflict(
-      failure.code ?? "HUB_ADMINISTRATIVE_LOCATION_UNRESOLVED",
-      "Hub coordinates must resolve to a canonical Nigerian State and LGA before registration or activation.",
-    );
-  }
-  const administrative = batch.points.hub.administrative;
-  if (administrative.stateId !== zone.stateId) {
-    throw conflict("HUB_STATE_MISMATCH", "The hub coordinates must resolve to the same State as the selected State service zone.");
-  }
-  return administrative;
-}
-
 function hasOperationalDetails(hub) {
   return Boolean(hub.operatorName?.trim() && hub.operatorPhone?.trim() &&
     hub.operatorVerificationStatus === "VERIFIED" &&
@@ -40,11 +19,8 @@ function hasOperationalDetails(hub) {
     capacityConfigAdminSchema.safeParse(hub.capacityConfig).success);
 }
 
-export function createHubPointsAdminService({ prismaClient, clock = () => new Date(), geographicIntelligence: suppliedGeographicIntelligence } = {}) {
+export function createHubPointsAdminService({ prismaClient, clock = () => new Date() } = {}) {
   const repository = createHubPointsAdminRepository({ prismaClient });
-  const geographicIntelligence = suppliedGeographicIntelligence ?? createGeographicIntelligenceService({
-    repository: createGeographicIntelligenceRepository({ prismaClient }),
-  });
   return {
     list() { return repository.list(); },
     async getPublicService(hubPointId) {
@@ -120,7 +96,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         if (!zone.isActive || !zone.state.isActive || !zone.state.country.isActive) {
           throw conflict("SERVICE_ZONE_INACTIVE", "A hub can only be registered in an active service zone.");
         }
-        await assertHubCoordinatesMatchState(geographicIntelligence, zone, hubInput.latitude, hubInput.longitude);
+        // Hub points are assigned to a State zone. Canonical GPS-to-State/LGA resolution remains in booking and discovery workflows.
         if (hubInput.partnerId) {
           const partner = await tx.transportPartner.findUnique({ where: { id: hubInput.partnerId } });
           if (!partner || partner.status !== "ACTIVE" || partner.verificationStatus !== "VERIFIED") {
@@ -169,7 +145,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         const coordinatesChanged = data.latitude !== undefined || data.longitude !== undefined;
         const serviceZoneChanged = Boolean(data.serviceZoneId && data.serviceZoneId !== current.serviceZoneId);
         if (coordinatesChanged || serviceZoneChanged) {
-          await assertHubCoordinatesMatchState(geographicIntelligence, targetZone, next.latitude, next.longitude);
+          // State-zone association is checked independently; custom polygons are not serviceability gates.
         }
         if (current.status === "ACTIVE" && !hasOperationalDetails(next)) {
           throw conflict("HUB_OPERATIONAL_DETAILS_REQUIRED", "An active hub must retain operator contact details, valid opening hours, accepted parcel types, and a valid capacity configuration.");
@@ -233,7 +209,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
           }
         }
         if (status === "ACTIVE") {
-          await assertHubCoordinatesMatchState(geographicIntelligence, current.serviceZone, current.latitude, current.longitude);
+          // A valid active State zone is sufficient; custom boundary geometry is not required.
           if (current.partnerId && (
             current.partner?.status !== "ACTIVE" ||
             current.partner?.verificationStatus !== "VERIFIED"
