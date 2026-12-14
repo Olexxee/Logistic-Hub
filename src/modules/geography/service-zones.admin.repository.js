@@ -1,5 +1,3 @@
-import { loadOperationalNigeriaAdministrativeBoundarySnapshot } from "./nigeria-administrative-snapshot.repository.js";
-
 export function createServiceZonesAdminRepository({ prismaClient }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
   return {
@@ -92,7 +90,6 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
         availability: { where: { serviceType } },
       },
     }),
-    findVerifiedNigeriaAdministrativeBoundarySnapshot: () => loadOperationalNigeriaAdministrativeBoundarySnapshot(prismaClient),
     findById: (id) => prismaClient.serviceZone.findUnique({
       where: { id },
       include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true },
