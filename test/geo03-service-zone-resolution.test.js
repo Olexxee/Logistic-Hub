@@ -325,8 +325,8 @@ test("address assessment uses State coverage regardless of custom polygon extent
   const result = await service.assessLocations({
     input: { pickup: point(3.5, 6.5), destination: point(3.9, 6.9) },
   });
-  assert.equal(result.pickupZone.id, "pickup-zone");
-  assert.equal(result.destinationZone.id, "pickup-zone");
+  assert.equal(result.pickup.serviceZoneId, "pickup-zone");
+  assert.equal(result.destination.serviceZoneId, "pickup-zone");
 });
 
 test("address assessment rejects State/LGA assertions that disagree with verified coordinate resolution", async () => {
