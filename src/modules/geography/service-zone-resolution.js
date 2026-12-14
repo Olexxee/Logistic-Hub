@@ -77,3 +77,18 @@ export function isPermittedNestedServiceZoneOverlap(first, second, serviceType) 
   return Boolean(specific.boundaryGeoJson && statewide.boundaryGeoJson
     && serviceZoneBoundaryContainsValidated(statewide.boundaryGeoJson, specific.boundaryGeoJson));
 }
+
+/**
+ * State-only service-zone resolution. Administrative GPS resolution remains a
+ * separate concern; the resolved State selects the service zone while the LGA
+ * remains a regional location identity only.
+ */
+export function resolveServiceZoneForAdministrativeLocation(zones, administrativeLocation) {
+  if (!administrativeLocation?.stateId) return { status: "not-found" };
+  const matches = zones.filter(zone =>
+    (zone.state?.id ?? zone.stateId) === administrativeLocation.stateId
+  );
+  if (matches.length === 0) return { status: "not-found" };
+  if (matches.length > 1) return { status: "ambiguous", zoneIds: matches.map(zone => zone.id) };
+  return { status: "resolved", zone: matches[0], resolution: "STATE_WIDE" };
+}
