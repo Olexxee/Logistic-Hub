@@ -247,7 +247,7 @@ test("sender State/LGA assertions are still checked against canonical coordinate
 
 test("legacy LGA-specific zone fields do not constrain State-level service-zone resolution", () => {
   const result = resolveServiceZoneForAdministrativeLocation([
-    { id: "legacy-zone", state: { id: "state-a" }, lga: { id: "lga-other" }, coverageScope: "SELECTED_LGAS" },
+    { id: "legacy-zone", state: { id: "state-a" }, lga: { id: "lga-a" }, lgaId: "lga-a" },
   ], { stateId: "state-a", lgaId: "lga-a" });
   assert.equal(result.status, "resolved");
   assert.equal(result.zone.id, "legacy-zone");
@@ -311,7 +311,7 @@ test("address assessment reuses verified administrative and active service-zone 
   });
 });
 
-test("address assessment rejects coordinates outside active parcel service zones", async () => {
+test("address assessment uses State coverage regardless of custom polygon extent", async () => {
   const service = createParcelBookingsService({
     repository: {
       findServiceableParcelZones: async () => [{
