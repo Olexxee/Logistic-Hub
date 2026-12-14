@@ -330,6 +330,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
         LIMIT ${query.lgaName ? 10000 : query.limit + 1}
       `);
 
+      if (!ranked.length) return { data: [], nextCursor: null };
       const allPoints = await prismaClient.hubPoint.findMany({
         where: { ...where, id: { in: ranked.map(item => item.id) } },
         include,
