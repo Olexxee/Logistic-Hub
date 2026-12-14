@@ -322,7 +322,6 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
         JOIN service_zones sz ON sz.id = hp."serviceZoneId"
         JOIN states st ON st.id = sz."stateId"
         JOIN countries co ON co.id = st."countryId"
-        LEFT JOIN lgas l ON l.id = sz."lgaId" AND l."stateId" = sz."stateId"
         LEFT JOIN transport_partners tp ON tp.id = hp."partnerId"
         JOIN service_availability sa ON sa."serviceZoneId" = sz.id
         JOIN hub_public_services ps ON ps."hubPointId" = hp.id
@@ -340,13 +339,15 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
         include,
       });
       const byId = new Map(points.map(point => [point.id, point]));
-      const data = pageRanks.flatMap(item => {
+      const rankedPoints = pageRanks.flatMap(item => {
         const point = byId.get(item.id);
-        return point ? [{
-          ...serializeDiscoverableHubPoint(point),
-          distanceMeters: Math.round(Number(item.distanceMeters)),
-        }] : [];
+        return point ? [{ ...point, distanceMeters: Math.round(Number(item.distanceMeters)) }] : [];
       });
+      const enriched = await resolveHubLgaMetadata(rankedPoints, { prismaClient, geographicIntelligence, strict: false });
+      const data = enriched.map(point => ({
+        ...serializeDiscoverableHubPoint(point),
+        distanceMeters: point.distanceMeters,
+      }));
       const last = pageRanks[pageRanks.length - 1];
       const nextCursor = hasMore ? Buffer.from(JSON.stringify({
         v: 1,
@@ -354,8 +355,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
         distanceMeters: Number(last.distanceMeters),
         id: last.id,
       })).toString("base64url") : null;
-      const enriched = await resolveHubLgaMetadata(data, { prismaClient, geographicIntelligence, strict: false });
-      return { data: enriched.map(serializeDiscoverableHubPoint), nextCursor };
+      return { data, nextCursor };
     },
   };
 }
