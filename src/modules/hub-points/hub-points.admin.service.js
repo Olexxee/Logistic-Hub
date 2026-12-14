@@ -1,7 +1,8 @@
 import { createHubPointsAdminRepository } from "./hub-points.admin.repository.js";
 import { openingHoursAdminSchema, capacityConfigAdminSchema } from "./hub-points.admin.validators.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
-import { validateServiceZoneBoundary, classifyPointInValidatedServiceZoneBoundary } from "../geography/geojson-boundary.js";
+import { createGeographicIntelligenceRepository } from "../geography/geographic-intelligence.repository.js";
+import { createGeographicIntelligenceService } from "../geography/geographic-intelligence.service.js";
 
 const PARCEL_SERVICE = "PARCEL_DELIVERY";
 async function serializableTransaction(prismaClient, callback) {
@@ -11,6 +12,25 @@ async function serializableTransaction(prismaClient, callback) {
   }
 }
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
+async function assertHubCoordinatesMatchState(geographicIntelligence, zone, latitude, longitude) {
+  const batch = await geographicIntelligence.resolveCoordinatesBatch({
+    locations: [{ key: "hub", coordinates: { latitude: Number(latitude), longitude: Number(longitude) } }],
+    inputSource: "SAVED_ADDRESS",
+  });
+  if (batch.status !== "RESOLVED") {
+    const failure = batch.failures?.[0] ?? batch;
+    throw conflict(
+      failure.code ?? "HUB_ADMINISTRATIVE_LOCATION_UNRESOLVED",
+      "Hub coordinates must resolve to a canonical Nigerian State and LGA before registration or activation.",
+    );
+  }
+  const administrative = batch.points.hub.administrative;
+  if (administrative.stateId !== zone.stateId) {
+    throw conflict("HUB_STATE_MISMATCH", "The hub coordinates must resolve to the same State as the selected State service zone.");
+  }
+  return administrative;
+}
+
 function hasOperationalDetails(hub) {
   return Boolean(hub.operatorName?.trim() && hub.operatorPhone?.trim() &&
     hub.operatorVerificationStatus === "VERIFIED" &&
@@ -20,8 +40,11 @@ function hasOperationalDetails(hub) {
     capacityConfigAdminSchema.safeParse(hub.capacityConfig).success);
 }
 
-export function createHubPointsAdminService({ prismaClient, clock = () => new Date() }) {
+export function createHubPointsAdminService({ prismaClient, clock = () => new Date(), geographicIntelligence: suppliedGeographicIntelligence } = {}) {
   const repository = createHubPointsAdminRepository({ prismaClient });
+  const geographicIntelligence = suppliedGeographicIntelligence ?? createGeographicIntelligenceService({
+    repository: createGeographicIntelligenceRepository({ prismaClient }),
+  });
   return {
     list() { return repository.list(); },
     async getPublicService(hubPointId) {
@@ -97,16 +120,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         if (!zone.isActive || !zone.state.isActive || !zone.state.country.isActive) {
           throw conflict("SERVICE_ZONE_INACTIVE", "A hub can only be registered in an active service zone.");
         }
-        const boundary = validateServiceZoneBoundary(zone.boundaryGeoJson);
-        if (!boundary.valid) {
-          throw conflict("HUB_SERVICE_ZONE_BOUNDARY_INVALID", "A hub can only be registered in a service zone with a valid configured boundary.");
-        }
-        const location = classifyPointInValidatedServiceZoneBoundary(
-          zone.boundaryGeoJson, [hubInput.longitude, hubInput.latitude],
-        );
-        if (location !== "inside" && location !== "boundary") {
-          throw conflict("HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", "The hub coordinates must fall inside the selected service-zone boundary.");
-        }
+        await assertHubCoordinatesMatchState(geographicIntelligence, zone, hubInput.latitude, hubInput.longitude);
         if (hubInput.partnerId) {
           const partner = await tx.transportPartner.findUnique({ where: { id: hubInput.partnerId } });
           if (!partner || partner.status !== "ACTIVE" || partner.verificationStatus !== "VERIFIED") {
@@ -155,16 +169,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
         const coordinatesChanged = data.latitude !== undefined || data.longitude !== undefined;
         const serviceZoneChanged = Boolean(data.serviceZoneId && data.serviceZoneId !== current.serviceZoneId);
         if (coordinatesChanged || serviceZoneChanged) {
-          const boundary = validateServiceZoneBoundary(targetZone?.boundaryGeoJson);
-          if (!boundary.valid) {
-            throw conflict("HUB_SERVICE_ZONE_BOUNDARY_INVALID", "Hub coordinates must be associated with a service zone that has a valid configured boundary.");
-          }
-          const location = classifyPointInValidatedServiceZoneBoundary(
-            targetZone.boundaryGeoJson, [next.longitude, next.latitude],
-          );
-          if (location !== "inside" && location !== "boundary") {
-            throw conflict("HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", "Hub coordinates must fall inside the selected service-zone boundary.");
-          }
+          await assertHubCoordinatesMatchState(geographicIntelligence, targetZone, next.latitude, next.longitude);
         }
         if (current.status === "ACTIVE" && !hasOperationalDetails(next)) {
           throw conflict("HUB_OPERATIONAL_DETAILS_REQUIRED", "An active hub must retain operator contact details, valid opening hours, accepted parcel types, and a valid capacity configuration.");
@@ -228,16 +233,7 @@ export function createHubPointsAdminService({ prismaClient, clock = () => new Da
           }
         }
         if (status === "ACTIVE") {
-          const boundary = validateServiceZoneBoundary(current.serviceZone?.boundaryGeoJson);
-          if (!boundary.valid) {
-            throw conflict("HUB_SERVICE_ZONE_BOUNDARY_INVALID", "A hub can only be activated when its current service-zone boundary is valid.");
-          }
-          const hubLocation = classifyPointInValidatedServiceZoneBoundary(
-            current.serviceZone.boundaryGeoJson, [Number(current.longitude), Number(current.latitude)],
-          );
-          if (hubLocation !== "inside" && hubLocation !== "boundary") {
-            throw conflict("HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", "The hub coordinates must fall inside the current service-zone boundary before activation.");
-          }
+          await assertHubCoordinatesMatchState(geographicIntelligence, current.serviceZone, current.latitude, current.longitude);
           if (current.partnerId && (
             current.partner?.status !== "ACTIVE" ||
             current.partner?.verificationStatus !== "VERIFIED"
