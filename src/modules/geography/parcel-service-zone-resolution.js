@@ -1,9 +1,5 @@
 import { resolveServiceZoneForAdministrativeLocation } from "./service-zone-resolution.js";
 import {
-  serviceZoneBoundaryContainsValidated,
-  serviceZoneBoundaryContainedByUnionValidated,
-} from "./geojson-boundary.js";
-import {
   prepareNigeriaAdministrativeBoundaries,
   resolveNigeriaAdministrativePoint,
 } from "./nigeria-administrative-coordinate-resolution.js";
