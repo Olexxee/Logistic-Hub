@@ -57,6 +57,12 @@ async function fixture({ existingScope = null } = {}) {
   let featureFindManyArgs = null;
   let approvedStateMapping = null;
   let approvedLgaMappings = [];
+  let existingProvisionalLgaMappings = [];
+  let targetConflictMappings = [];
+  const lgaMappingQueries = [];
+  const projectSelectedFields = (rows, select) => select
+    ? rows.map(row => Object.fromEntries(Object.keys(select).filter(field => select[field]).map(field => [field, row[field]])))
+    : rows;
   const tx = {
     user: {
       findUnique: async () => ({ id: "admin-1", role: "ADMIN", status: "ACTIVE" }),
@@ -77,7 +83,15 @@ async function fixture({ existingScope = null } = {}) {
     administrativeBoundaryLgaMapping: {
       findFirst: async () => null,
       findUnique: async () => null,
-      findMany: async () => { lgaMappingFindManyCalls += 1; return [...approvedLgaMappings, ...writes.lgaMappings.map((row, index) => ({ id: `lga-map-${index + 1}`, ...row }))]; },
+      findMany: async args => {
+        lgaMappingFindManyCalls += 1;
+        lgaMappingQueries.push(args);
+        const isTargetConflictQuery = Boolean(args.where?.lgaId && args.where?.featureId?.notIn);
+        const rows = isTargetConflictQuery
+          ? targetConflictMappings
+          : [...approvedLgaMappings, ...existingProvisionalLgaMappings, ...writes.lgaMappings.map((row, index) => ({ id: `lga-map-${index + 1}`, ...row }))];
+        return projectSelectedFields(rows, args.select);
+      },
       createMany: async ({ data }) => { writes.lgaMappings.push(...data); return { count: data.length }; },
     },
     administrativeBoundaryOperationalScope: {
@@ -93,15 +107,176 @@ async function fixture({ existingScope = null } = {}) {
       create: async ({ data }) => { writes.audit = data; return { id: "audit-1", ...data }; },
     },
   };
-  const prismaClient = { $transaction: async (callback, options) => { writes.transactionOptions = options; return callback(tx); } };
+  const prismaClient = {
+    $transaction: async (callback, options) => {
+      writes.transactionOptions = options;
+      const before = structuredClone(writes);
+      try {
+        return await callback(tx);
+      } catch (error) {
+        for (const key of Object.keys(before)) writes[key] = before[key];
+        throw error;
+      }
+    },
+  };
   return {
     service: createNigeriaProvisionalOperationalScopeService({ prismaClient, digestCanonicalSnapshot: () => NIGERIA_CANONICAL_SNAPSHOT_DIGEST }),
     writes, state, csv, tx, features, dataset,
     get lgaMappingFindManyCalls() { return lgaMappingFindManyCalls; },
     get featureFindManyArgs() { return featureFindManyArgs; },
+    get lgaMappingQueries() { return lgaMappingQueries; },
     setReviewedMappings: (stateMapping, lgaMappings) => { approvedStateMapping = stateMapping; approvedLgaMappings = lgaMappings; },
+    setExistingLgaMappings: mappings => { existingProvisionalLgaMappings = mappings; },
+    setTargetConflictMappings: mappings => { targetConflictMappings = mappings; },
   };
 }
+
+function makePendingLgaMappings(f) {
+  return f.features.slice(1).map((feature, index) => ({
+    id: `pending-osun-lga-map-${index + 1}`,
+    datasetId: f.dataset.id,
+    featureId: feature.id,
+    stateId: f.state.id,
+    lgaId: f.state.lgas[index].id,
+    reviewStatus: "PENDING",
+    mappingMethod: "PROVISIONAL_CROSSWALK_V1",
+    reviewedByUserId: null,
+    reviewedAt: null,
+  }));
+}
+
+function makePendingStateMapping(f) {
+  return {
+    id: "pending-osun-state-map",
+    datasetId: f.dataset.id,
+    featureId: f.features[0].id,
+    stateId: f.state.id,
+    reviewStatus: "PENDING",
+    mappingMethod: "PROVISIONAL_CROSSWALK_V1",
+    reviewedByUserId: null,
+    reviewedAt: null,
+  };
+}
+
+async function expectExistingMappingConflict(mutator, expectedCode = "PROVISIONAL_LGA_MAPPING_CONFLICT") {
+  const f = await fixture();
+  const mappings = makePendingLgaMappings(f);
+  mutator(mappings);
+  f.setExistingLgaMappings(mappings);
+  await assert.rejects(f.service.enable({
+    actorUserId: "admin-1",
+    stateCode: "NG-OS",
+    crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+    reason: "Verify provisional mapping integrity.",
+  }), { code: expectedCode, statusCode: 409 });
+  return { f, mappings };
+}
+
+test("accepts all 30 existing pending Osun mappings and selects mappingMethod from Prisma", async () => {
+  const f = await fixture();
+  const mappings = makePendingLgaMappings(f);
+  const before = structuredClone(mappings);
+  f.setReviewedMappings(makePendingStateMapping(f), []);
+  f.setExistingLgaMappings(mappings);
+
+  const result = await f.service.enable({
+    actorUserId: "admin-1",
+    stateCode: "NG-OS",
+    crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+    reason: "Enable the complete pending Osun provisional mapping set.",
+  });
+
+  assert.equal(result.status, "ENABLED");
+  assert.equal(result.expectedLgaCount, 30);
+  assert.equal(mappings.length, 30);
+  assert.equal(f.lgaMappingQueries[1].select.mappingMethod, true);
+  assert.equal(f.lgaMappingQueries[1].select.reviewStatus, true);
+  assert.equal(f.writes.lgaMappings.length, 0, "existing mappings are validated, not rewritten");
+  assert.equal(f.writes.stateMappings.length, 0, "the existing State mapping is not rewritten");
+  assert.equal(f.writes.scope.status, "ENABLED");
+  assert.deepEqual(mappings, before, "mapping decisions and evidence remain unchanged");
+});
+
+test("rejects an existing LGA mapping whose review status is not PENDING", async () => {
+  const { mappings } = await expectExistingMappingConflict(rows => { rows[0].reviewStatus = "APPROVED"; });
+  assert.equal(mappings[0].reviewStatus, "APPROVED", "the reviewed decision is not overwritten");
+});
+
+test("rejects an existing LGA mapping with the wrong canonical State", async () => {
+  await expectExistingMappingConflict(rows => { rows[0].stateId = "different-state"; });
+});
+
+test("rejects an existing LGA mapping with the wrong canonical LGA", async () => {
+  await expectExistingMappingConflict(rows => { rows[0].lgaId = "different-lga"; });
+});
+
+test("rejects an existing LGA mapping created with a different mapping method", async () => {
+  await expectExistingMappingConflict(rows => { rows[0].mappingMethod = "MANUAL_REVIEW"; });
+});
+
+test("rejects duplicate existing mappings for the same source feature", async () => {
+  await expectExistingMappingConflict(rows => { rows.push({ ...rows[0], id: "unexpected-duplicate" }); });
+});
+
+test("rejects two source features mapped to the same canonical LGA", async () => {
+  await expectExistingMappingConflict(rows => { rows[1].lgaId = rows[0].lgaId; });
+});
+
+test("rolls back earlier transactional writes when an existing LGA mapping conflicts", async () => {
+  const f = await fixture();
+  const mappings = makePendingLgaMappings(f);
+  mappings[0].reviewStatus = "APPROVED";
+  f.setExistingLgaMappings(mappings);
+
+  await assert.rejects(f.service.enable({
+    actorUserId: "admin-1",
+    stateCode: "NG-OS",
+    crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+    reason: "A conflicting reviewed mapping must abort activation.",
+  }), { code: "PROVISIONAL_LGA_MAPPING_CONFLICT", statusCode: 409 });
+
+  assert.equal(f.writes.stateMappings.length, 0, "the newly inserted State mapping is rolled back");
+  assert.equal(f.writes.lgaMappings.length, 0);
+  assert.equal(f.writes.scope, null);
+  assert.equal(f.writes.audit, null);
+});
+
+test("repeated activation is idempotent for an already-enabled matching provisional scope", async () => {
+  const f = await fixture({
+    existingScope: {
+      id: "osun-scope",
+      datasetId: "dataset-1",
+      stateId: "osun-state",
+      status: "ENABLED",
+      crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+      canonicalSnapshotDigest: NIGERIA_CANONICAL_SNAPSHOT_DIGEST,
+      expectedLgaCount: 30,
+    },
+  });
+  const result = await f.service.enable({
+    actorUserId: "admin-1",
+    stateCode: "NG-OS",
+    crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+    reason: "Repeat activation safely.",
+  });
+  assert.equal(result.idempotent, true);
+  assert.equal(f.writes.scope, null);
+  assert.equal(f.writes.audit, null);
+  assert.equal(f.writes.stateMappings.length, 0);
+  assert.equal(f.writes.lgaMappings.length, 0);
+});
+
+test("rejects a canonical LGA already mapped from an unexpected source feature", async () => {
+  const f = await fixture();
+  const externalFeature = { id: "unexpected-source-feature", lgaId: f.state.lgas[0].id, featureId: "unexpected-source-feature" };
+  f.setTargetConflictMappings([externalFeature]);
+  await assert.rejects(f.service.enable({
+    actorUserId: "admin-1",
+    stateCode: "NG-OS",
+    crosswalkSha256: NIGERIA_PROVISIONAL_CROSSWALK_SHA256,
+    reason: "An unexpected source assignment must block activation.",
+  }), { code: "PROVISIONAL_LGA_TARGET_ALREADY_MAPPED", statusCode: 409 });
+});
 
 test("enables only the pinned Osun provisional scope and leaves all identity mappings pending", async () => {
   const f = await fixture();
