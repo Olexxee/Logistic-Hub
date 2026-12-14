@@ -107,21 +107,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
       const now = clock();
       const zones = await read.listRoutePricingOptions({ serviceType });
       return zones.map(zone => {
-        const boundary = zone.boundaryGeoJson == null
-          ? { status: "MISSING", issues: ["A service-zone boundary has not been configured."] }
-          : (() => {
-              const result = validateServiceZoneBoundary(zone.boundaryGeoJson);
-              return { status: result.valid ? "VALID" : "INVALID", issues: result.issues };
-            })();
         const availability = zone.availability[0] ?? null;
         const availabilityEffective = availabilityIsEffective(availability, now);
         const geographyActive = Boolean(zone.state?.isActive && zone.state?.country?.isActive);
-        // This endpoint supplies draft tariff selectors, not activation/readiness
-        // authorization. Canonical containment is assessed by the readiness and
-        // activation paths, so listing draft options must not require a verified snapshot.
-        const canonicalContainment = serviceType === "PARCEL_DELIVERY"
-          ? { valid: null, status: "NOT_ASSESSED" }
-          : { valid: true, status: "NOT_APPLICABLE" };
         return {
           id: zone.id,
           code: zone.code,
@@ -129,13 +117,13 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           isActive: zone.isActive,
           state: { id: zone.state.id, code: zone.state.code, name: zone.state.name },
           geographyActive,
-          boundary,
-          canonicalAdministrativeContainment: canonicalContainment,
-          canonicalGeographyMode: canonicalContainment.operationalMode ?? null,
-          canonicalLgaContainment: zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
+          boundary: { status: "NOT_REQUIRED", issues: [] },
+          canonicalAdministrativeContainment: { valid: null, status: "NOT_REQUIRED" },
+          canonicalGeographyMode: "NOT_REQUIRED",
+          canonicalLgaContainment: { valid: null, status: "NOT_REQUIRED" },
           parcelAvailabilityEffective: availabilityEffective,
-          draftEligible: boundary.status === "VALID",
-          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && boundary.status === "VALID" && canonicalContainment.valid === true && availabilityEffective),
+          draftEligible: geographyActive,
+          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && availabilityEffective),
         };
       });
     },
