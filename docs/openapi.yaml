@@ -7615,7 +7615,7 @@ paths:
       tags: [Service zones]
       operationId: getServiceZoneReadinessAdmin
       summary: Audit service-zone readiness and active boundary overlaps
-      description: Reports State-level service availability, pricing prerequisites, configured driver-coverage counts, and duplicate active State-zone conflicts. It also reports activation readiness across every enabled service type on each State zone. Custom polygons, LGA associations, canonical boundary containment, and polygon overlap are not activation requirements. Driver dispatch coverage and parcel corridor tariffs remain separate from State-zone activation. This assessment does not activate a zone.
+      description: Reports State-level service availability, pricing prerequisites, configured driver-coverage counts, and duplicate active State-zone conflicts and unaudited duplicate State-zone records. It also reports activation readiness across every enabled service type on each State zone. Custom polygons, LGA associations, canonical boundary containment, and polygon overlap are not activation requirements. Driver dispatch coverage and parcel corridor tariffs remain separate from State-zone activation. This assessment does not activate a zone.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -11071,7 +11071,7 @@ components:
         id: { type: string }
         stateId: { type: string }
         lgaId: { type: [string, 'null'], deprecated: true, description: "Legacy field; new service zones are State-wide." }
-        coverageScope: { type: string, enum: [STATE_WIDE], default: STATE_WIDE }
+        coverageScope: { type: string, enum: [STATE_WIDE, SELECTED_LGAS], deprecated: true, description: "Legacy response field; new service zones are State-wide." }
         code: { type: string }
         name: { type: string }
         boundaryGeoJson: { type: [object, 'null'], deprecated: true, description: "Legacy field; custom service-zone polygons are not used for serviceability.", additionalProperties: true }
