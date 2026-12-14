@@ -36,7 +36,6 @@ auditActor = await prisma.user.create({ data: { fullName: "Hub Integration Admin
     const zoneAdmin = createServiceZonesAdminService({ prismaClient: prisma });
     zone = await zoneAdmin.create({
       stateId: state.id, code: `Z${suffix}`, name: `Hub Test Zone ${suffix}`,
-      boundaryGeoJson: { type: "Polygon", coordinates: [[[3.2, 6.4], [3.5, 6.4], [3.5, 6.7], [3.2, 6.7], [3.2, 6.4]]] },
     }, auditActor.id);
     availability = await zoneAdmin.setAvailability(zone.id, { serviceType: "PARCEL_DELIVERY", isEnabled: true }, auditActor.id);
     pricingRule = await prisma.pricingRule.create({
@@ -47,10 +46,9 @@ auditActor = await prisma.user.create({ data: { fullName: "Hub Integration Admin
         effectiveFrom: new Date(Date.now() - 60_000),
       },
     });
-    // This test covers public discovery, not activation readiness. Seed an
-    // already-active fixture directly; service-zone activation gating is
-    // tested separately and requires a verified canonical-boundary attestation.
-    zone = await prisma.serviceZone.update({ where: { id: zone.id }, data: { isActive: true } });
+    // The service zone is State-wide; parcel activation requires effective
+    // service availability but no custom polygon or canonical boundary attestation.
+    zone = await zoneAdmin.setActive(zone.id, true, auditActor.id);
     const hubAdmin = createHubPointsAdminService({ prismaClient: prisma });
     hub = await hubAdmin.create({
       serviceZoneId: zone.id,
