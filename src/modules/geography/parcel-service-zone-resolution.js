@@ -70,10 +70,8 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
       availability: { some: activeParcelAvailability(now) },
     },
     select: {
-      id: true, code: true, name: true, boundaryGeoJson: true, coverageScope: true,
+      id: true, code: true, name: true, stateId: true,
       state: { select: { id: true, code: true, name: true } },
-      lga: { select: { id: true, code: true, name: true } },
-      lgaAssociations: { select: { lgaId: true, stateId: true } },
     },
   });
 
@@ -88,15 +86,13 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
     return result.zone;
   };
 
-  const pickupZone = resolve(pickup, pickupAdministrative, "pickup");
-  const destinationZone = resolve(destination, destinationAdministrative, "destination");
+  const pickupZone = resolve(pickupAdministrative, "pickup");
+  const destinationZone = resolve(destinationAdministrative, "destination");
   if ((pickupZoneHint && pickupZoneHint !== pickupZone.id)
     || (destinationZoneHint && destinationZoneHint !== destinationZone.id)) {
     throw new ConflictError("The supplied service-zone hints do not match the zones resolved from the coordinates.", "SERVICE_ZONE_RESOLUTION_MISMATCH");
   }
 
-  assertZoneAdministrativeConsistency(pickupZone, pickupAdministrative, administrative, "Pickup");
-  assertZoneAdministrativeConsistency(destinationZone, destinationAdministrative, administrative, "Destination");
 
   return {
     pickupServiceZoneId: pickupZone.id,
