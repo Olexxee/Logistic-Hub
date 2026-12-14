@@ -352,7 +352,7 @@ test("hub registration requires a reason and audits it without persisting it on 
     serviceZoneId: "zone-1", name: "New Hub", address: "12 Allen Avenue, Ikeja",
     latitude: 6.6, longitude: 3.35,
   }).success, false);
-  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
+  const zone = { id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let createdData;
   let auditData;
   const tx = {
@@ -394,7 +394,7 @@ test("public-service settings require and transactionally audit a reason", async
 
 
 test("hub registration does not require a custom service-zone polygon", async () => {
-  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
+  const zone = { id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let createCalled = false;
   const tx = {
     serviceZone: { findUnique: async () => zone },
