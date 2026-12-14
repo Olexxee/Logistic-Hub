@@ -12,6 +12,7 @@ function fixture({
   activeZones = [],
   activeHubs = 0,
   stateExists = true,
+  stateZoneRecordCount = 1,
 } = {}) {
   const zone = {
     id: "zone-1", stateId: "state-1", lgaId: "legacy-lga", coverageScope: "SELECTED_LGAS",
@@ -31,6 +32,7 @@ function fixture({
       findUnique: async () => zone,
       findMany: async () => activeZones,
       findFirst: async () => null,
+      count: async () => stateZoneRecordCount,
       update: async ({ data }) => { updateCalls++; updatedZone = { ...zone, ...data }; return updatedZone; },
       create: async ({ data }) => { createdZone = { ...data, id: "created-zone", state: zone.state, availability: [] }; return createdZone; },
     },
@@ -47,7 +49,7 @@ function fixture({
   };
   const prismaClient = {
     ...tx,
-    serviceZone: { ...tx.serviceZone, findMany: async () => [zone] },
+    serviceZone: { ...tx.serviceZone, findMany: async () => [zone], count: async () => stateZoneRecordCount },
     pricingRule: { findMany: async () => [] },
     platformRouteRate: { findMany: async () => [] },
     platformRouteAvailability: { findMany: async () => [] },
@@ -106,6 +108,12 @@ test("non-parcel services still require effective PricingRule coverage", async (
     pricingRules: [],
   });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "PRICING_UNAVAILABLE", statusCode: 409 });
+  assert.equal(f.updateCalls, 0);
+});
+
+test("activation is blocked when legacy duplicate State-zone records require a dependency audit", async () => {
+  const f = fixture({ stateZoneRecordCount: 2 });
+  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "STATE_ZONE_CONSOLIDATION_REQUIRED", statusCode: 409 });
   assert.equal(f.updateCalls, 0);
 });
 
