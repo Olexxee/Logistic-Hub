@@ -11,10 +11,7 @@ async function serializableTransaction(prismaClient, callback) {
     try {
       return await prismaClient.$transaction(callback, {
         isolationLevel: "Serializable",
-        // Boundary validation and overlap checks can be materially slower against
-        // remote/pooler-backed PostgreSQL than ordinary metadata updates.
-        // Keep the transaction bounded, but do not let Prisma's 5s default expire
-        // a valid admin boundary save under normal network latency.
+        // Keep state-zone metadata and activation checks inside a bounded transaction.
         maxWait: 5_000,
         timeout: 15_000,
       });
@@ -154,6 +151,11 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         if (!geographyActive) blockers.push("GEOGRAPHY_INACTIVE");
         if (!availabilityEffective) blockers.push("SERVICE_AVAILABILITY_INACTIVE");
         if (serviceType !== "PARCEL_DELIVERY" && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
+        const duplicateActiveStateService = zone.isActive && zones.some(other =>
+          other.id !== zone.id && other.stateId === zone.stateId && other.isActive &&
+          availabilityIsEffective((other.availability ?? []).find(item => item.serviceType === serviceType), now)
+        );
+        if (duplicateActiveStateService) blockers.push("STATE_SERVICE_ZONE_AMBIGUOUS");
         return {
           id: zone.id, code: zone.code, name: zone.name,
           state: { id: zone.state.id, code: zone.state.code, name: zone.state.name },
