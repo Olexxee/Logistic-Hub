@@ -5,13 +5,13 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
   return {
     list: () => prismaClient.serviceZone.findMany({
       orderBy: [{ state: { name: "asc" } }, { name: "asc" }],
-      include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, lga: true, lgaAssociations: { include: { lga: true } }, availability: true },
+      include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true },
     }),
     listRoutePricingOptions: ({ serviceType }) => prismaClient.serviceZone.findMany({
       where: { state: { country: { code: "NG" } } },
       orderBy: [{ state: { name: "asc" } }, { name: "asc" }],
       select: {
-        id: true, code: true, name: true, isActive: true, stateId: true, lgaId: true, coverageScope: true, boundaryGeoJson: true, lgaAssociations: { include: { lga: { select: { id: true, code: true, name: true } } } },
+        id: true, code: true, name: true, isActive: true, stateId: true,
         state: {
           select: {
             id: true, code: true, name: true, isActive: true,
@@ -28,8 +28,6 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
       orderBy: [{ state: { name: "asc" } }, { name: "asc" }],
       include: {
         state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } },
-        lga: true,
-        lgaAssociations: { include: { lga: true } },
         availability: { select: { serviceType: true, isEnabled: true, startsAt: true, endsAt: true } },
         coverage: { where: { isEnabled: true }, select: { id: true, serviceType: true } },
         pricingRules: {
@@ -99,10 +97,10 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
     findVerifiedNigeriaAdministrativeBoundarySnapshot: () => loadOperationalNigeriaAdministrativeBoundarySnapshot(prismaClient),
     findById: (id) => prismaClient.serviceZone.findUnique({
       where: { id },
-      include: { state: { include: { country: true } }, lga: true, lgaAssociations: { include: { lga: true } }, availability: true },
+      include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true },
     }),
-    create: ({ lgaIds, ...data }) => prismaClient.serviceZone.create({ data: { ...data, ...(lgaIds ? { lgaAssociations: { create: lgaIds.map(lgaId => ({ lgaId, stateId: data.stateId })) } } : {}) }, include: { state: { include: { country: true } }, lga: true, lgaAssociations: { include: { lga: true } }, availability: true } }),
-    update: (id, { lgaIds, stateId, ...data }) => prismaClient.serviceZone.update({ where: { id }, data: { ...data, ...(lgaIds ? { lgaAssociations: { deleteMany: {}, create: lgaIds.map(lgaId => ({ lgaId, stateId })) } } : {}) }, include: { state: { include: { country: true } }, lga: true, lgaAssociations: { include: { lga: true } }, availability: true } }),
+    create: data => prismaClient.serviceZone.create({ data, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true } }),
+    update: (id, { stateId, ...data }) => prismaClient.serviceZone.update({ where: { id }, data, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true } }),
     upsertAvailability: (serviceZoneId, serviceType, data) =>
       prismaClient.serviceAvailability.upsert({
         where: { serviceZoneId_serviceType: { serviceZoneId, serviceType } },
