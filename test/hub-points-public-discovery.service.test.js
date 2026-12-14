@@ -242,3 +242,41 @@ test("address-specific hub discovery rejects a client zone filter that conflicts
     error => error.code === "SERVICE_ZONE_RESOLUTION_MISMATCH",
   );
 });
+
+test("LGA discovery resolves each hub's coordinates instead of reading LGA from the State service zone", async () => {
+  const makePoint = (id, latitude) => ({
+    id, name: id, address: "Lagos", latitude: String(latitude), longitude: "3.3",
+    openingHours: null, acceptedParcelTypes: [],
+    publicServices: [{ acceptsDropOff: true, supportsCollection: false, customerInstructions: null, publicNotice: null }],
+    serviceZone: {
+      id: "state-zone", code: "NG-LA", name: "Lagos",
+      lga: null,
+      state: { id: "state-1", code: "NG-LA", name: "Lagos", country: { code: "NG", name: "Nigeria" } },
+    },
+  });
+  const points = [makePoint("ikeja-hub", 6.6), makePoint("other-hub", 6.8)];
+  let queryArgs;
+  const service = createHubPointsService({
+    prismaClient: {
+      hubPoint: { findMany: async args => { queryArgs = args; return points; } },
+      lGA: { findMany: async () => [{ id: "lga-ikeja", name: "Ikeja" }] },
+    },
+    geographicIntelligence: {
+      resolveCoordinatesBatch: async ({ locations }) => ({
+        status: "RESOLVED",
+        points: Object.fromEntries(locations.map(location => [location.key, {
+          administrative: { lgaId: location.key === "hub_ikeja-hub" ? "lga-ikeja" : "lga-other" },
+        }])),
+      }),
+    },
+    clock: () => new Date("2026-11-17T12:00:00.000Z"),
+  });
+
+  const result = await service.listDiscoverable({
+    countryCode: "NG", stateCode: "NG-LA", lgaName: "Ikeja", limit: 20,
+  });
+
+  assert.equal(queryArgs.where.serviceZone.lga, undefined);
+  assert.deepEqual(result.data.map(item => item.id), ["ikeja-hub"]);
+  assert.equal(result.data[0].serviceZone.lga, "Ikeja");
+});
