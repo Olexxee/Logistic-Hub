@@ -1,16 +1,7 @@
 import { createServiceZonesAdminRepository } from "./service-zones.admin.repository.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
 import { validateServiceZoneBoundary } from "./geojson-boundary.js";
-import {
-  validateServiceZoneBoundary,
-  serviceZoneBoundariesOverlapValidated,
-  serviceZoneBoundaryContainsValidated,
-  serviceZoneBoundaryContainedByUnionValidated,
-} from "./geojson-boundary.js";
-import { prepareNigeriaAdministrativeBoundaries } from "./nigeria-administrative-coordinate-resolution.js";
-import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { isServiceAvailabilityEffective } from "./service-availability.js";
-import { isPermittedNestedServiceZoneOverlap } from "./service-zone-resolution.js";
 
 const SERVICE_TYPES = ["PARCEL_DELIVERY", "PASSENGER_RIDE", "HUB_POINT", "BUSINESS_LOGISTICS"];
 
@@ -271,14 +262,13 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async update(id, input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
-        normalizeCoverageScope(input, current);
         const updated = await r.update(id, {
           ...input, stateId: current.stateId, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null,
         });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_UPDATED",
           before: snapshot(current), after: snapshot(updated),
-          ...(boundaryReadiness ? { metadata: { boundaryChangeReadiness: boundaryReadiness } } : {}),
+
         });
         return updated;
       });
