@@ -33,6 +33,9 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
           id: true,
           code: true,
           name: true,
+          lgaId: true,
+          coverageScope: true,
+          lga: { select: { code: true, name: true } },
           state: { select: { id: true, code: true, name: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } }, country: { select: { code: true, name: true } } } },
           availability: {
             where: activeAvailability,
@@ -90,8 +93,9 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
           name: zone.name,
           country: zone.state.country,
           state: { code: zone.state.code, name: zone.state.name },
-          lga: null,
+          lga: zone.lga ?? null,
           lgas: zone.state.lgas,
+          legacyLgaScoped: Boolean(zone.lgaId || zone.coverageScope === "SELECTED_LGAS"),
           services: zone.availability
             .filter((item) =>
               (!filters.serviceType || item.serviceType === filters.serviceType) &&
