@@ -211,7 +211,7 @@ export function createNigeriaProvisionalOperationalScopeService({ prismaClient, 
           }),
           tx.administrativeBoundaryLgaMapping.findMany({
             where: { datasetId: dataset.id, featureId: { in: lgaFeatureIds } },
-            select: { id: true, featureId: true, stateId: true, lgaId: true, reviewStatus: true },
+            select: { id: true, featureId: true, stateId: true, lgaId: true, reviewStatus: true, mappingMethod: true },
           }),
         ]);
         const targetConflictByLgaId = new Map(targetConflicts.map(mapping => [mapping.lgaId, mapping]));
