@@ -1,6 +1,8 @@
 import { assessParcelBookingLocations } from "../parcels/parcel-booking-location-assessment.js";
 import { createParcelLocationAssessmentRepository } from "../parcels/parcel-location-assessment.repository.js";
 import { ConflictError } from "../../shared/http/app-error.js";
+import { createGeographicIntelligenceRepository } from "../geography/geographic-intelligence.repository.js";
+import { createGeographicIntelligenceService } from "../geography/geographic-intelligence.service.js";
 
 const activeParcelAvailability = (now) => ({
   serviceType: "PARCEL_DELIVERY",
@@ -24,7 +26,7 @@ function serializeOperationalHubPoint(point) {
       id: point.serviceZone.id,
       code: point.serviceZone.code,
       name: point.serviceZone.name,
-      lga: point.serviceZone.lga?.name ?? null,
+      lga: point._resolvedLgaName ?? point.serviceZone.lga?.name ?? null,
       state: {
         code: point.serviceZone.state.code,
         name: point.serviceZone.state.name,
@@ -47,6 +49,48 @@ function serializeDiscoverableHubPoint(point) {
   };
 }
 
+async function resolveHubLgaMetadata(points, { prismaClient, geographicIntelligence, strict = false } = {}) {
+  if (!points.length) return points;
+  if (!prismaClient.lGA?.findMany) {
+    if (strict) throw new ConflictError("LGA location filtering is unavailable for these hubs.", "HUB_LGA_RESOLUTION_UNAVAILABLE");
+    return points;
+  }
+  const locations = points.map(point => ({
+    key: `hub_${point.id}`,
+    coordinates: { latitude: Number(point.latitude), longitude: Number(point.longitude) },
+  }));
+  const batch = await geographicIntelligence.resolveCoordinatesBatch({
+    locations,
+    inputSource: "SAVED_ADDRESS",
+  });
+  if (batch.status !== "RESOLVED") {
+    if (strict) {
+      const failure = batch.failures?.[0] ?? batch;
+      throw new ConflictError(
+        "Hub coordinates could not be resolved to canonical State/LGA identities for this LGA search.",
+        failure.code ?? "HUB_LGA_RESOLUTION_UNAVAILABLE",
+      );
+    }
+    return points;
+  }
+  const lgaIds = [...new Set(points.map(point => batch.points[`hub_${point.id}`].administrative.lgaId))];
+  const lgas = await prismaClient.lGA.findMany({
+    where: { id: { in: lgaIds } },
+    select: { id: true, name: true },
+  });
+  const lgaById = new Map(lgas.map(lga => [lga.id, lga]));
+  return points.map(point => {
+    const lgaId = batch.points[`hub_${point.id}`].administrative.lgaId;
+    return { ...point, _resolvedLgaId: lgaId, _resolvedLgaName: lgaById.get(lgaId)?.name ?? null };
+  });
+}
+
+function pageFilteredPoints(points, query, serializer) {
+  const cursorIndex = query.cursor ? points.findIndex(point => point.id === query.cursor) : -1;
+  const remaining = query.cursor ? points.slice(cursorIndex + 1) : points;
+  return pageResult(remaining.slice(0, query.limit + 1), query.limit, serializer);
+}
+
 function pagination(query) {
   return {
     orderBy: [{ name: "asc" }, { id: "asc" }],
@@ -64,8 +108,11 @@ function pageResult(points, limit, serializer) {
   };
 }
 
-export function createHubPointsService({ prismaClient, clock = () => new Date() }) {
+export function createHubPointsService({ prismaClient, clock = () => new Date(), geographicIntelligence: suppliedGeographicIntelligence } = {}) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
+  const geographicIntelligence = suppliedGeographicIntelligence ?? createGeographicIntelligenceService({
+    repository: createGeographicIntelligenceRepository({ prismaClient }),
+  });
 
   return {
     // Existing operational directory contract. Do not require customer-facing opt-in here.
@@ -82,7 +129,6 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
           },
           availability: { some: activeParcelAvailability(now) },
           ...(query.serviceZoneId ? { id: query.serviceZoneId } : {}),
-          ...(query.lgaName ? { lga: { is: { name: { equals: query.lgaName, mode: "insensitive" } } } } : {}),
         },
         ...(query.q ? {
           OR: [
@@ -101,9 +147,18 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
             },
           },
         },
-        ...pagination(query),
+        ...(query.lgaName
+          ? { orderBy: [{ name: "asc" }, { id: "asc" }] }
+          : pagination(query)),
       });
-      return pageResult(points, query.limit, serializeOperationalHubPoint);
+      const enriched = await resolveHubLgaMetadata(points, {
+        prismaClient, geographicIntelligence, strict: Boolean(query.lgaName),
+      });
+      if (query.lgaName) {
+        const filtered = enriched.filter(point => point._resolvedLgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase());
+        return pageFilteredPoints(filtered, query, serializeOperationalHubPoint);
+      }
+      return pageResult(enriched, query.limit, serializeOperationalHubPoint);
     },
 
     // Customer-facing directory. Public eligibility is intentionally stricter.
@@ -156,7 +211,6 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
           },
           availability: { some: activeParcelAvailability(now) },
           ...(resolvedServiceZoneId ? { id: resolvedServiceZoneId } : {}),
-          ...(query.lgaName ? { lga: { is: { name: { equals: query.lgaName, mode: "insensitive" } } } } : {}),
         },
         AND: [
           { OR: [{ partnerId: null }, { partner: { is: { status: "ACTIVE", verificationStatus: "VERIFIED" } } }] },
@@ -182,9 +236,18 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
         const points = await prismaClient.hubPoint.findMany({
           where,
           include,
-          ...pagination(query),
+          ...(query.lgaName
+            ? { orderBy: [{ name: "asc" }, { id: "asc" }] }
+            : pagination(query)),
         });
-        return pageResult(points, query.limit, serializeDiscoverableHubPoint);
+        const enriched = await resolveHubLgaMetadata(points, {
+          prismaClient, geographicIntelligence, strict: Boolean(query.lgaName),
+        });
+        if (query.lgaName) {
+          const filtered = enriched.filter(point => point._resolvedLgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase());
+          return pageFilteredPoints(filtered, query, serializeDiscoverableHubPoint);
+        }
+        return pageResult(enriched, query.limit, serializeDiscoverableHubPoint);
       }
 
       // Nearby discovery uses PostgreSQL Haversine distance, filtering and ordering
@@ -215,7 +278,6 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
       ];
       if (query.stateCode) filters.push(Prisma.sql`st.code = ${query.stateCode}`);
       if (resolvedServiceZoneId) filters.push(Prisma.sql`sz.id = ${resolvedServiceZoneId}`);
-      if (query.lgaName) filters.push(Prisma.sql`LOWER(l.name) = LOWER(${query.lgaName})`);
       if (query.q) {
         const pattern = `%${query.q}%`;
         filters.push(Prisma.sql`(hp.name ILIKE ${pattern} OR hp.address ILIKE ${pattern})`);
@@ -292,7 +354,8 @@ export function createHubPointsService({ prismaClient, clock = () => new Date() 
         distanceMeters: Number(last.distanceMeters),
         id: last.id,
       })).toString("base64url") : null;
-      return { data, nextCursor };
+      const enriched = await resolveHubLgaMetadata(data, { prismaClient, geographicIntelligence, strict: false });
+      return { data: enriched.map(serializeDiscoverableHubPoint), nextCursor };
     },
   };
 }
