@@ -10,7 +10,7 @@ const readyHub = () => ({
   id: "hub-1", status: "PENDING", operatorVerificationStatus: "VERIFIED", operatorVerifiedAt: new Date(), operatorName: "Hub Operator", operatorPhone: "+2348000000000",
   openingHours, acceptedParcelTypes: ["DOCUMENTS", "SMALL_PARCEL"], capacityConfig: { maxParcels: 80 },
   latitude: 6.6, longitude: 3.35,
-  serviceZone: { isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] },
+  serviceZone: { id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] },
 });
 function prismaFor(hub) {
   return {
@@ -23,6 +23,9 @@ function prismaFor(hub) {
     }),
   };
 }
+
+const createService = (prismaClient, options = {}) =>
+  createHubPointsAdminService({ prismaClient, ...options });
 
 test("opening hours require all weekdays and valid, ordered time windows", () => {
   assert.equal(openingHoursAdminSchema.safeParse(openingHours).success, true);
@@ -37,7 +40,7 @@ test("capacity configuration requires a positive parcel limit", () => {
 test("hub activation is blocked until operational details are complete", async () => {
   const hub = readyHub();
   hub.operatorPhone = null;
-  const service = createHubPointsAdminService({ prismaClient: prismaFor(hub) });
+  const service = createService(prismaFor(hub));
   await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), { code: "HUB_OPERATIONAL_DETAILS_REQUIRED", statusCode: 409 });
 });
 
@@ -54,7 +57,7 @@ test("partner-owned hub activation is blocked while its partner is suspended or 
     },
     hubPointOperator: { count: async () => { managerLookupCalled = true; return 1; } },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), {
     code: "HUB_PARTNER_NOT_OPERATIONAL",
     statusCode: 409,
@@ -76,7 +79,7 @@ test("partner-owned hub activation is allowed when its partner is active and ver
     hubPointOperator: { count: async () => 1 },
     operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1" }; } },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   const result = await service.setStatus("hub-1", "ACTIVE", "admin-1");
   assert.equal(result.status, "ACTIVE");
   assert.equal(auditData.action, "HUB_STATUS_UPDATED");
@@ -91,7 +94,7 @@ test("hub activation writes its audit event in the same transaction", async () =
     hubPointOperator: { count: async () => 1 },
     operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1" }; } },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   const result = await service.setStatus("hub-1", "ACTIVE", "admin-1");
   assert.equal(result.status, "ACTIVE");
   assert.equal(auditData.actorUserId, "admin-1");
@@ -113,7 +116,7 @@ test("an active hub cannot lose verified operator status without first being sus
     },
     operationalAuditEvent: { create: async ({ data }) => ({ id: "audit-1", ...data }) },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   await assert.rejects(service.reviewOperator({
     id: "hub-1", verificationStatus: "REJECTED", notes: "Verification withdrawn", actorUserId: "admin-1",
   }), { code: "ACTIVE_HUB_OPERATOR_VERIFICATION_REQUIRED", statusCode: 409 });
@@ -137,7 +140,7 @@ test("a hub with an active delivery leg cannot be permanently closed", async () 
     operationalCase: { count: async () => 0 },
     operationalAuditEvent: { create: async ({ data }) => ({ id: "audit-1", ...data }) },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   await assert.rejects(service.setStatus("hub-1", "CLOSED", "admin-1"), {
     code: "HUB_HAS_OPEN_OPERATIONS", statusCode: 409,
   });
@@ -154,7 +157,7 @@ test("hub activation requires an active manager membership", async () => {
     hubPointOperator: { count: async () => 0 },
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), { code: "HUB_MANAGER_REQUIRED", statusCode: 409 });
   assert.equal(updated, false);
 });
@@ -191,7 +194,7 @@ test("an active hub cannot be moved backwards to PENDING", async () => {
   prismaClient.$transaction = async callback => callback({
     hubPoint: { findUnique: async () => hub, update: async ({ data }) => { updateCalled = true; return { ...hub, ...data }; } },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   await assert.rejects(service.setStatus("hub-1", "PENDING", "admin-1"), { code: "HUB_INVALID_STATUS_TRANSITION", statusCode: 409 });
   assert.equal(updateCalled, false);
 });
@@ -232,7 +235,7 @@ test("partner ownership can be set at hub creation but cannot be changed through
 
 
 test("admin-created hubs without a partner are explicitly platform-operated", async () => {
-  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
+  const zone = { id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let createdData;
   let auditData;
   const tx = {
@@ -246,7 +249,7 @@ test("admin-created hubs without a partner are explicitly platform-operated", as
     },
   };
   const prismaClient = { $transaction: async callback => callback(tx) };
-  const service = createHubPointsAdminService({ prismaClient, clock: () => new Date("2026-11-01T12:00:00.000Z") });
+  const service = createService(prismaClient, { clock: () => new Date("2026-11-01T12:00:00.000Z") });
   const result = await service.create({
     serviceZoneId: "zone-1", name: "Platform Ikeja Hub", reason: "Registering a new platform-operated hub",
     address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
@@ -261,7 +264,7 @@ test("admin-created hubs without a partner are explicitly platform-operated", as
 });
 
 test("admin-created partner hubs require an active, verified existing transport partner", async () => {
-  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
+  const zone = { id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let hubCreateCalled = false;
   const tx = {
     serviceZone: { findUnique: async () => zone },
@@ -270,7 +273,7 @@ test("admin-created partner hubs require an active, verified existing transport 
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   };
   const prismaClient = { $transaction: async callback => callback(tx) };
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   await assert.rejects(service.create({
     partnerId: "partner-1", serviceZoneId: "zone-1", name: "Partner Ikeja Hub", reason: "Registering a new partner-operated hub",
     address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
@@ -297,7 +300,7 @@ test("hub profile update stores the required reason in the same audit transactio
     hubPoint: { findUnique: async () => hub, update: async ({ data }) => { hubUpdateData = data; return { ...hub, ...data }; } },
     operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   await service.update("hub-1", { name: "Updated hub name", reason: "Correcting the registered hub name" }, "admin-1");
   assert.equal(hubUpdateData.reason, undefined);
   assert.equal(auditData.reason, "Correcting the registered hub name");
@@ -312,7 +315,7 @@ test("hub operator verification keeps the decision reason separate from optional
     hubPoint: { findUnique: async () => hub, update: async ({ data }) => ({ ...hub, ...data }) },
     operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   await service.reviewOperator({
     id: "hub-1", verificationStatus: "REJECTED", reason: "Submitted operator identity did not verify",
     notes: "The phone number did not match the submitted document.", actorUserId: "admin-1",
@@ -329,7 +332,7 @@ test("hub lifecycle transition writes its decision reason to the audit event", a
     hubPoint: { findUnique: async () => hub, update: async ({ data }) => ({ ...hub, ...data }) },
     operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   await service.setStatus("hub-1", "SUSPENDED", "admin-1", "Pausing this hub pending an operational review");
   assert.equal(auditData.reason, "Pausing this hub pending an operational review");
   assert.deepEqual(auditData.before, { status: "PENDING" });
@@ -341,7 +344,7 @@ test("hub registration requires a reason and audits it without persisting it on 
     serviceZoneId: "zone-1", name: "New Hub", address: "12 Allen Avenue, Ikeja",
     latitude: 6.6, longitude: 3.35,
   }).success, false);
-  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
+  const zone = { id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let createdData;
   let auditData;
   const tx = {
@@ -349,7 +352,7 @@ test("hub registration requires a reason and audits it without persisting it on 
     hubPoint: { create: async ({ data }) => { createdData = data; return { id: "hub-new", ...data }; } },
     operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-new", ...data }; } },
   };
-  const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
+  const service = createService({ $transaction: async callback => callback(tx) });
   await service.create({
     serviceZoneId: "zone-1", name: "New Hub", address: "12 Allen Avenue, Ikeja",
     latitude: 6.6, longitude: 3.35, reason: "Registering a new platform-operated hub",
@@ -371,7 +374,7 @@ test("public-service settings require and transactionally audit a reason", async
     hubPublicService: { upsert: async ({ create }) => { upsertData = create; return { ...create }; } },
     operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-1", ...data }; } },
   };
-  const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
+  const service = createService({ $transaction: async callback => callback(tx) });
   await service.updatePublicService("hub-1", {
     isDiscoverable: true, acceptsDropOff: true, supportsCollection: false,
     reason: "Enabling customer drop-off after hub readiness review",
@@ -382,41 +385,43 @@ test("public-service settings require and transactionally audit a reason", async
 });
 
 
-test("hub registration rejects coordinates outside the selected service-zone boundary", async () => {
-  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
+test("hub registration does not require a custom service-zone polygon", async () => {
+  const zone = { id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let createCalled = false;
   const tx = {
     serviceZone: { findUnique: async () => zone },
-    hubPoint: { create: async () => { createCalled = true; } },
+    hubPoint: { create: async ({ data }) => { createCalled = true; return { id: "hub-created", ...data }; } },
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   };
-  const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
-  await assert.rejects(service.create({
-    serviceZoneId: "zone-1", name: "Out of zone hub", address: "12 Allen Avenue, Ikeja",
-    latitude: 7.1, longitude: 3.35, reason: "Registering a new hub after location review",
-  }, "admin-1"), { code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409 });
-  assert.equal(createCalled, false);
+  const service = createService({ $transaction: async callback => callback(tx) });
+  const result = await service.create({
+    serviceZoneId: "zone-1", name: "Out of polygon hub", address: "12 Allen Avenue, Ikeja",
+    latitude: 6.8, longitude: 3.35, reason: "Registering a new hub after location review",
+  }, "admin-1");
+  assert.ok(result);
+  assert.equal(createCalled, true);
 });
 
-test("hub registration fails closed when the selected service zone has no valid boundary", async () => {
+test("hub registration accepts State-matched coordinates without a custom boundary", async () => {
   for (const boundaryGeoJson of [null, { type: "Polygon", coordinates: [] }]) {
     let createCalled = false;
     const tx = {
-      serviceZone: { findUnique: async () => ({ id: "zone-1", isActive: true, boundaryGeoJson, state: { isActive: true, country: { isActive: true } } }) },
-      hubPoint: { create: async () => { createCalled = true; } },
+      serviceZone: { findUnique: async () => ({ id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson, state: { isActive: true, country: { isActive: true } } }) },
+      hubPoint: { create: async ({ data }) => { createCalled = true; return { id: "hub-created", ...data }; } },
       operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
     };
-    const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
-    await assert.rejects(service.create({
+    const service = createService({ $transaction: async callback => callback(tx) });
+    const result = await service.create({
       serviceZoneId: "zone-1", name: "Unbounded hub", address: "12 Allen Avenue, Ikeja",
       latitude: 6.6, longitude: 3.35, reason: "Registering a hub in an approved area",
-    }, "admin-1"), { code: "HUB_SERVICE_ZONE_BOUNDARY_INVALID", statusCode: 409 });
-    assert.equal(createCalled, false);
+    }, "admin-1");
+    assert.ok(result);
+    assert.equal(createCalled, true);
   }
 });
 
 
-test("hub profile coordinate updates cannot move a hub outside its selected service-zone boundary", async () => {
+test("hub profile coordinate updates do not depend on custom service-zone polygons", async () => {
   const hub = readyHub();
   let updateCalled = false;
   const tx = {
@@ -426,19 +431,21 @@ test("hub profile coordinate updates cannot move a hub outside its selected serv
     },
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   };
-  const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
-  await assert.rejects(service.update("hub-1", {
+  const service = createService({ $transaction: async callback => callback(tx) });
+  const result = await service.update("hub-1", {
     latitude: 7.1,
     reason: "Correcting the registered hub coordinates after verification",
-  }, "admin-1"), { code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409 });
-  assert.equal(updateCalled, false);
+  }, "admin-1");
+  assert.ok(result);
+  assert.equal(updateCalled, true);
 });
 
-test("hub service-zone reassignment validates the existing coordinates against the target boundary", async () => {
+test("hub service-zone reassignment does not require custom boundary containment", async () => {
   const hub = readyHub();
   const targetZone = {
-    id: "zone-2", isActive: true,
-    boundaryGeoJson: { type: "Polygon", coordinates: [[[3.5, 6.5], [3.6, 6.5], [3.6, 6.7], [3.5, 6.7], [3.5, 6.5]]] },
+    id: "zone-2", stateId: "state-2", isActive: true,
+    boundaryGeoJson: null,
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
     state: { isActive: true, country: { isActive: true } },
   };
   let updateCalled = false;
@@ -450,26 +457,27 @@ test("hub service-zone reassignment validates the existing coordinates against t
     serviceZone: { findUnique: async () => targetZone },
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   };
-  const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
-  await assert.rejects(service.update("hub-1", {
+  const service = createService({ $transaction: async callback => callback(tx) });
+  const result = await service.update("hub-1", {
     serviceZoneId: "zone-2",
-    reason: "Moving this hub to its corrected service-zone assignment",
-  }, "admin-1"), { code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409 });
-  assert.equal(updateCalled, false);
+    reason: "Moving this hub to its corrected State-zone assignment",
+  }, "admin-1");
+  assert.ok(result);
+  assert.equal(updateCalled, true);
 });
 
 
 test("hub activation requires at least one configured operating time window", async () => {
   const hub = readyHub();
   hub.openingHours = Object.fromEntries(["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"].map(day => [day, []]));
-  const service = createHubPointsAdminService({ prismaClient: prismaFor(hub) });
+  const service = createService(prismaFor(hub));
   await assert.rejects(service.setStatus(
     "hub-1", "ACTIVE", "admin-1", "Attempting activation with no published operating hours",
   ), { code: "HUB_OPERATIONAL_DETAILS_REQUIRED", statusCode: 409 });
 });
 
 
-test("hub activation revalidates the hub coordinates against the current service-zone boundary", async () => {
+test("hub activation does not depend on a custom service-zone polygon", async () => {
   const hub = readyHub();
   hub.serviceZone.boundaryGeoJson = {
     type: "Polygon",
@@ -486,15 +494,14 @@ test("hub activation revalidates the hub coordinates against the current service
     hubPointOperator: { count: async () => 1 },
     operationalAuditEvent: { create: async () => { auditCalled = true; return { id: "audit-1" }; } },
   });
-  const service = createHubPointsAdminService({ prismaClient });
-  await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), {
-    code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409,
-  });
-  assert.equal(updateCalled, false);
-  assert.equal(auditCalled, false);
+  const service = createService(prismaClient);
+  const result = await service.setStatus("hub-1", "ACTIVE", "admin-1");
+  assert.equal(result.status, "ACTIVE");
+  assert.equal(updateCalled, true);
+  assert.equal(auditCalled, true);
 });
 
-test("hub activation rejects a missing or invalid current service-zone boundary", async () => {
+test("hub activation accepts State-matched coordinates without a custom boundary", async () => {
   const hub = readyHub();
   hub.serviceZone.boundaryGeoJson = null;
   let updateCalled = false;
@@ -505,10 +512,10 @@ test("hub activation rejects a missing or invalid current service-zone boundary"
       update: async ({ data }) => { updateCalled = true; return { ...hub, ...data }; },
     },
     hubPointOperator: { count: async () => 1 },
+    operationalAuditEvent: { create: async ({ data }) => ({ id: "audit-1", ...data }) },
   });
-  const service = createHubPointsAdminService({ prismaClient });
-  await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), {
-    code: "HUB_SERVICE_ZONE_BOUNDARY_INVALID", statusCode: 409,
-  });
-  assert.equal(updateCalled, false);
+  const service = createService(prismaClient);
+  const result = await service.setStatus("hub-1", "ACTIVE", "admin-1");
+  assert.equal(result.status, "ACTIVE");
+  assert.equal(updateCalled, true);
 });

@@ -1,52 +1,17 @@
 import { createServiceZonesAdminRepository } from "./service-zones.admin.repository.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
-import {
-  validateServiceZoneBoundary,
-  serviceZoneBoundariesOverlapValidated,
-  serviceZoneBoundaryContainsValidated,
-  serviceZoneBoundaryContainedByUnionValidated,
-} from "./geojson-boundary.js";
-import { prepareNigeriaAdministrativeBoundaries } from "./nigeria-administrative-coordinate-resolution.js";
-import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
 import { isServiceAvailabilityEffective } from "./service-availability.js";
-import { isPermittedNestedServiceZoneOverlap } from "./service-zone-resolution.js";
 
 const SERVICE_TYPES = ["PARCEL_DELIVERY", "PASSENGER_RIDE", "HUB_POINT", "BUSINESS_LOGISTICS"];
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, coverageScope: value.coverageScope ?? (value.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"), lgaIds: (value.lgaAssociations ?? []).map(item => item.lgaId).sort(), code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
-function normalizeCoverageScope(input, current = null) {
-  const changesScope = Object.hasOwn(input, "coverageScope") || Object.hasOwn(input, "lgaIds") || Object.hasOwn(input, "lgaId");
-  if (!changesScope && current) return { changesScope: false };
-  const lgaIds = Object.hasOwn(input, "lgaIds") ? [...new Set(input.lgaIds)] :
-    Object.hasOwn(input, "lgaId") ? (input.lgaId ? [input.lgaId] : []) :
-    input.coverageScope === "STATE_WIDE" ? [] :
-    (current?.lgaAssociations ?? []).map(item => item.lgaId);
-  const coverageScope = input.coverageScope ?? (changesScope
-    ? (lgaIds.length ? "SELECTED_LGAS" : "STATE_WIDE")
-    : current?.coverageScope ?? (current?.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"));
-  if (coverageScope === "SELECTED_LGAS" && !lgaIds.length) throw conflict("SERVICE_ZONE_LGA_ASSOCIATION_REQUIRED", "Select at least one LGA for a selected-LGA service zone.");
-  if (coverageScope === "STATE_WIDE" && lgaIds.length) throw conflict("STATE_WIDE_ZONE_CANNOT_SELECT_LGAS", "A State-wide service zone cannot also have selected LGA associations.");
-  return { changesScope: true, coverageScope, lgaIds, lgaId: lgaIds.length === 1 ? lgaIds[0] : null };
-}
-async function assertLgasBelongToState(tx, lgaIds, stateId) {
-  if (!lgaIds.length) return;
-  const rows = typeof tx.lGA.findMany === "function"
-    ? await tx.lGA.findMany({ where: { id: { in: lgaIds }, stateId }, select: { id: true, stateId: true } })
-    : await Promise.all(lgaIds.map(id => tx.lGA.findUnique({ where: { id } })));
-  if (rows.length !== lgaIds.length || rows.some(row => !row || row.stateId !== stateId)) {
-    throw conflict("LGA_STATE_MISMATCH", "Every selected LGA must belong to the service zone's parent State.");
-  }
-}
 async function serializableTransaction(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await prismaClient.$transaction(callback, {
         isolationLevel: "Serializable",
-        // Boundary validation and overlap checks can be materially slower against
-        // remote/pooler-backed PostgreSQL than ordinary metadata updates.
-        // Keep the transaction bounded, but do not let Prisma's 5s default expire
-        // a valid admin boundary save under normal network latency.
+        // Keep state-zone metadata and activation checks inside a bounded transaction.
         maxWait: 5_000,
         timeout: 15_000,
       });
@@ -94,158 +59,43 @@ function assessZoneCorridorPricing(zoneId, rates, availabilities, now) {
   };
 }
 
-async function loadCanonicalAdministrativeBoundaries(repository) {
-  const snapshot = await repository.findVerifiedNigeriaAdministrativeBoundarySnapshot();
-  if (!snapshot) return { status: "unavailable", reason: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED" };
-  return prepareNigeriaAdministrativeBoundaries({
-    ...snapshot,
-    expectedCanonicalSnapshotKey: `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`,
-  });
-}
-
-function canonicalAdministrativeContainment(zone, prepared) {
-  if (prepared?.status !== "ready") {
-    return { valid: false, status: "UNAVAILABLE", reason: prepared?.reason ?? "ADMIN_BOUNDARY_RESOLUTION_UNAVAILABLE" };
-  }
-  const zoneBoundary = validateServiceZoneBoundary(zone.boundaryGeoJson);
-  if (!zoneBoundary.valid) {
-    return { valid: false, status: "ZONE_BOUNDARY_INVALID", reason: "SERVICE_ZONE_BOUNDARY_INVALID" };
-  }
-  const selectedLgas = zone.coverageScope === "SELECTED_LGAS" ? (zone.lgaAssociations ?? []).map(item => item.lga ?? item) : [];
-  if (zone.coverageScope === "SELECTED_LGAS") {
-    if (selectedLgas.length === 0 && !zone.lgaId) {
-      return { valid: false, status: "MAPPING_MISMATCH", reason: "SERVICE_ZONE_LGA_ASSOCIATION_REQUIRED" };
-    }
-    const selectedLgaIds = [...new Set(selectedLgas.map(item => item.id ?? item.lgaId ?? item.lga?.id))].filter(Boolean);
-    const canonicalFeatures = selectedLgaIds.map(lgaId =>
-      prepared.lgas.find(item => item.lgaId === lgaId && item.stateId === zone.stateId));
-    if (canonicalFeatures.length !== selectedLgaIds.length || canonicalFeatures.some(item => !item)) {
-      return { valid: false, status: "MAPPING_MISMATCH", reason: "CANONICAL_LGA_MAPPING_MISMATCH", administrativeLevel: "LGA" };
-    }
-    const invalidFeature = canonicalFeatures.find(item => !validateServiceZoneBoundary(item.geometry).valid);
-    if (invalidFeature) {
-      return { valid: false, status: "CANONICAL_BOUNDARY_INVALID", reason: "CANONICAL_LGA_BOUNDARY_INVALID", administrativeLevel: "LGA" };
-    }
-    const contained = serviceZoneBoundaryContainedByUnionValidated(
-      canonicalFeatures.map(item => item.geometry),
-      zone.boundaryGeoJson,
-    );
-    return {
-      valid: contained,
-      status: contained ? "VALID" : "OUTSIDE_CANONICAL_LGA",
-      reason: contained ? null : "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL",
-      administrativeLevel: "LGA",
-      selectedLgaIds,
-      operationalMode: prepared.operationalMode ?? "VERIFIED",
-    };
-  }
-
-  const isLgaSpecific = Boolean(zone.lgaId);
-  const canonicalFeature = isLgaSpecific
-    ? prepared.lgas.find(item => item.lgaId === zone.lgaId && item.stateId === zone.stateId)
-    : prepared.states.find(item => item.stateId === zone.stateId);
-  const level = isLgaSpecific ? "LGA" : "STATE";
-  if (!canonicalFeature || canonicalFeature.stateId !== zone.stateId) {
-    return { valid: false, status: "MAPPING_MISMATCH", reason: `CANONICAL_${level}_MAPPING_MISMATCH` };
-  }
-  const canonicalBoundary = validateServiceZoneBoundary(canonicalFeature.geometry);
-  if (!canonicalBoundary.valid) {
-    return { valid: false, status: "CANONICAL_BOUNDARY_INVALID", reason: `CANONICAL_${level}_BOUNDARY_INVALID` };
-  }
-  const contained = serviceZoneBoundaryContainsValidated(canonicalFeature.geometry, zone.boundaryGeoJson);
-  return {
-    valid: contained,
-    status: contained ? "VALID" : `OUTSIDE_CANONICAL_${level}`,
-    reason: contained ? null : (isLgaSpecific
-      ? "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL"
-      : "SERVICE_ZONE_STATE_BOUNDARY_OUTSIDE_CANONICAL"),
-    administrativeLevel: level,
-    operationalMode: prepared.operationalMode ?? "VERIFIED",
-  };
-}
-
 async function assertServiceActivationReady({ repository, zone, serviceType, now, availabilityOverride }) {
-  const boundary = validateServiceZoneBoundary(zone.boundaryGeoJson);
-  if (!boundary.valid) {
-    throw conflict(zone.boundaryGeoJson == null ? "BOUNDARY_MISSING" : "BOUNDARY_INVALID",
-      zone.boundaryGeoJson == null ? "A valid service-zone boundary must be saved before activation." : "The service-zone boundary is invalid: " + boundary.issues.join(" "));
-  }
   const availability = availabilityOverride ?? zone.availability.find(item => item.serviceType === serviceType);
   if (!availabilityIsEffective(availability, now)) {
     throw conflict("SERVICE_AVAILABILITY_INACTIVE", "Enable " + serviceType + " with an effective availability window before activation.");
   }
-  // Parcel corridor tariffs are configured independently from geographic zone activation.
-  // Other service types retain their existing zone/global PricingRule prerequisite.
   const pricingRules = serviceType === "PARCEL_DELIVERY"
     ? []
     : await repository.findEffectivePricingRules({ serviceZoneId: zone.id, serviceType, now });
   if (serviceType !== "PARCEL_DELIVERY" && pricingRules.length === 0) {
-    throw conflict("PRICING_UNAVAILABLE", "No effective pricing is configured for " + serviceType + " in this service zone.");
+    throw conflict("PRICING_UNAVAILABLE", "No effective pricing is configured for " + serviceType + " in this State.");
   }
-  const activeZones = await repository.listActiveZonesForService({ excludeZoneId: zone.id, serviceType });
-  const canonicalBoundaries = serviceType === "PARCEL_DELIVERY"
-    ? await loadCanonicalAdministrativeBoundaries(repository)
-    : null;
-  if (serviceType === "PARCEL_DELIVERY") {
-    const canonical = canonicalAdministrativeContainment(zone, canonicalBoundaries);
-    if (!canonical.valid) {
-      throw conflict(canonical.reason, canonical.status === "UNAVAILABLE"
-        ? "A verified administrative dataset or an explicitly enabled provisional State scope is required before activating a parcel service zone."
-        : `The entire parcel service-zone boundary must lie inside its mapped canonical ${canonical.administrativeLevel ?? (zone.lgaId ? "LGA" : "State")} boundary.`);
+  const currentServiceAvailability = zone.availability.find(item => item.serviceType === serviceType);
+  const addingServiceToActiveZone = Boolean(zone.isActive && availabilityOverride?.isEnabled && !currentServiceAvailability?.isEnabled);
+  if (!zone.isActive || addingServiceToActiveZone) {
+    const stateZoneRecordCount = await repository.countZonesForState({ stateId: zone.stateId });
+    if (stateZoneRecordCount > 1) {
+      throw conflict("STATE_ZONE_CONSOLIDATION_REQUIRED",
+        "Multiple service-zone records exist for this State. Complete a read-only dependency audit and reconcile their existing references before activating this State or adding another service.");
     }
   }
-  const overlappingZones = activeZones.filter(candidate => {
-    if (!candidate.state?.isActive || !candidate.state?.country?.isActive) return false;
-    const candidateAvailability = candidate.availability[0];
-    if (!availabilityIsEffective(candidateAvailability, now) || !candidate.boundaryGeoJson) return false;
-    const candidateBoundary = validateServiceZoneBoundary(candidate.boundaryGeoJson);
-    return candidateBoundary.valid && serviceZoneBoundariesOverlapValidated(zone.boundaryGeoJson, candidate.boundaryGeoJson);
-  });
-  const overlappingZone = overlappingZones.find(candidate =>
-    !isPermittedNestedServiceZoneOverlap(zone, candidate, serviceType)
+  const activeZones = await repository.listActiveZonesForService({ excludeZoneId: zone.id });
+  const conflictingZone = activeZones.find(candidate =>
+    candidate.stateId === zone.stateId &&
+    candidate.state?.isActive && candidate.state?.country?.isActive
   );
-  if (overlappingZone) {
-    throw conflict("ACTIVE_ZONE_BOUNDARY_OVERLAP", "This boundary overlaps active service zone " + overlappingZone.code + " for " + serviceType + ". Resolve the overlap before activation.");
-  }
-  // Only permitted nested overlaps need legacy-zone canonical validation.
-  // Same-level/cross-State conflicts retain the established overlap error precedence.
-  if (serviceType === "PARCEL_DELIVERY") {
-    const invalidCanonicalZone = overlappingZones.find(candidate =>
-      isPermittedNestedServiceZoneOverlap(zone, candidate, serviceType) &&
-      !canonicalAdministrativeContainment(candidate, canonicalBoundaries).valid
-    );
-    if (invalidCanonicalZone) {
-      const code = invalidCanonicalZone.lgaId
-        ? "ACTIVE_ZONE_CANONICAL_LGA_INVALID"
-        : "ACTIVE_ZONE_CANONICAL_STATE_INVALID";
-      throw conflict(code,
-        "An overlapping active parcel zone is not contained by its verified canonical administrative boundary. Correct or deactivate " + invalidCanonicalZone.code + " before activation.");
-    }
+  if (conflictingZone) {
+    throw conflict("STATE_SERVICE_ZONE_ALREADY_ACTIVE",
+      "This State already has an active service zone (" + conflictingZone.code + "). Deactivate or reconcile that legacy zone before activating another.");
   }
   return {
     serviceType,
-    boundaryStatus: "VALID",
+    boundaryStatus: "NOT_REQUIRED",
     availabilityEffective: true,
     pricingConfigured: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.length > 0,
     pricingConfiguredAtZoneLevel: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.some(rule => rule.serviceZoneId === zone.id),
     corridorTariffRequiredForActivation: false,
     overlappingZoneIds: [],
-    ...(serviceType === "PARCEL_DELIVERY" ? {
-      canonicalGeographyMode: canonicalBoundaries.operationalMode ?? "VERIFIED",
-      ...(canonicalBoundaries.operationalMode === "PROVISIONAL_SCOPED" ? {
-        provisionalOperationalScope: canonicalBoundaries.provisionalScopes?.find(scope => scope.stateId === zone.stateId) ?? null,
-      } : {}),
-      ...(canonicalBoundaries.operationalMode === "REVIEWED_SCOPED" ? {
-        scopedOperationalGeography: canonicalBoundaries.operationalScopes?.find(scope => scope.stateId === zone.stateId) ?? null,
-      } : {}),
-      ...(zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? {
-        canonicalLgaContainment: "VALID",
-        canonicalLgaIds: zone.coverageScope === "SELECTED_LGAS"
-          ? (zone.lgaAssociations ?? []).map(item => item.lgaId ?? item.lga?.id ?? item.id).filter(Boolean).sort()
-          : [zone.lgaId],
-        overlapPolicy: "LGA_SPECIFIC_OVERRIDES_STATE_WIDE",
-      } : {}),
-    } : {}),
   };
 }
 
@@ -260,21 +110,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
       const now = clock();
       const zones = await read.listRoutePricingOptions({ serviceType });
       return zones.map(zone => {
-        const boundary = zone.boundaryGeoJson == null
-          ? { status: "MISSING", issues: ["A service-zone boundary has not been configured."] }
-          : (() => {
-              const result = validateServiceZoneBoundary(zone.boundaryGeoJson);
-              return { status: result.valid ? "VALID" : "INVALID", issues: result.issues };
-            })();
         const availability = zone.availability[0] ?? null;
         const availabilityEffective = availabilityIsEffective(availability, now);
         const geographyActive = Boolean(zone.state?.isActive && zone.state?.country?.isActive);
-        // This endpoint supplies draft tariff selectors, not activation/readiness
-        // authorization. Canonical containment is assessed by the readiness and
-        // activation paths, so listing draft options must not require a verified snapshot.
-        const canonicalContainment = serviceType === "PARCEL_DELIVERY"
-          ? { valid: null, status: "NOT_ASSESSED" }
-          : { valid: true, status: "NOT_APPLICABLE" };
         return {
           id: zone.id,
           code: zone.code,
@@ -282,23 +120,19 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           isActive: zone.isActive,
           state: { id: zone.state.id, code: zone.state.code, name: zone.state.name },
           geographyActive,
-          boundary,
-          canonicalAdministrativeContainment: canonicalContainment,
-          canonicalGeographyMode: canonicalContainment.operationalMode ?? null,
-          canonicalLgaContainment: zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
+          boundary: { status: "NOT_REQUIRED", issues: [] },
+          canonicalAdministrativeContainment: { valid: null, status: "NOT_REQUIRED" },
+          canonicalGeographyMode: "NOT_REQUIRED",
+          canonicalLgaContainment: { valid: null, status: "NOT_REQUIRED" },
           parcelAvailabilityEffective: availabilityEffective,
-          draftEligible: boundary.status === "VALID",
-          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && boundary.status === "VALID" && canonicalContainment.valid === true && availabilityEffective),
+          draftEligible: geographyActive,
+          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && availabilityEffective),
         };
       });
     },
     async listReadiness(serviceType = "PARCEL_DELIVERY") {
       const now = clock();
       const zones = await read.listReadiness({ serviceType, now });
-      const parcelActivationConfigured = zones.some(zone =>
-        (zone.availability ?? []).some(item => item.serviceType === "PARCEL_DELIVERY" && item.isEnabled)
-      );
-      const needsParcelAssessment = serviceType === "PARCEL_DELIVERY" || parcelActivationConfigured;
       const [globalPricingRules, parcelRouteRates, parcelRouteAvailability] = await Promise.all([
         read.listGlobalPricingRules({ serviceTypes: SERVICE_TYPES, now }),
         serviceType === "PARCEL_DELIVERY" && zones.length
@@ -308,16 +142,8 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           ? read.listParcelRouteAvailabilityForZones({ zoneIds: zones.map(zone => zone.id) })
           : Promise.resolve([]),
       ]);
-      const canonicalBoundaries = needsParcelAssessment && zones.length > 0
-        ? await loadCanonicalAdministrativeBoundaries(read)
-        : null;
       const assessed = zones.map(zone => {
-        let boundary;
-        if (zone.boundaryGeoJson == null) boundary = { status: "MISSING", issues: ["A service-zone boundary has not been configured."] };
-        else {
-          const result = validateServiceZoneBoundary(zone.boundaryGeoJson);
-          boundary = { status: result.valid ? "VALID" : "INVALID", issues: result.issues };
-        }
+        const boundary = { status: "NOT_REQUIRED", issues: [] };
         const availability = zone.availability.find(item => item.serviceType === serviceType) ?? null;
         const availabilityEffective = availabilityIsEffective(availability, now);
         const geographyActive = Boolean(zone.state?.isActive && zone.state?.country?.isActive);
@@ -331,28 +157,21 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const blockers = [];
         if (!zone.isActive) blockers.push("ZONE_INACTIVE");
         if (!geographyActive) blockers.push("GEOGRAPHY_INACTIVE");
-        if (boundary.status === "MISSING") blockers.push("BOUNDARY_MISSING");
-        if (boundary.status === "INVALID") blockers.push("BOUNDARY_INVALID");
-        const canonicalContainment = serviceType === "PARCEL_DELIVERY"
-          ? canonicalAdministrativeContainment(zone, canonicalBoundaries)
-          : { valid: true, status: "NOT_APPLICABLE" };
-        if (!canonicalContainment.valid) blockers.push(
-          canonicalContainment.status === "MULTI_LGA_BOOKING_RESOLUTION_PENDING" ? "MULTI_LGA_BOOKING_RESOLUTION_PENDING" :
-          canonicalContainment.status === "UNAVAILABLE"
-            ? (zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? "CANONICAL_LGA_BOUNDARY_UNAVAILABLE" : "CANONICAL_STATE_BOUNDARY_UNAVAILABLE")
-            : (zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH" : "SERVICE_ZONE_STATE_BOUNDARY_MISMATCH")
-        );
         if (!availabilityEffective) blockers.push("SERVICE_AVAILABILITY_INACTIVE");
         if (serviceType !== "PARCEL_DELIVERY" && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
+        const duplicateActiveStateService = zone.isActive && zones.some(other =>
+          other.id !== zone.id && other.stateId === zone.stateId && other.isActive
+        );
+        if (duplicateActiveStateService) blockers.push("STATE_SERVICE_ZONE_AMBIGUOUS");
         return {
           id: zone.id, code: zone.code, name: zone.name,
           state: { id: zone.state.id, code: zone.state.code, name: zone.state.name },
-          coverageScope: zone.coverageScope ?? (zone.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"),
-          lga: zone.lga ? { id: zone.lga.id, code: zone.lga.code, name: zone.lga.name } : null,
-          lgas: (zone.lgaAssociations ?? []).map(item => item.lga ?? item).filter(Boolean).map(lga => ({ id: lga.id ?? lga.lgaId, code: lga.code ?? null, name: lga.name ?? null })),
+          coverageScope: "STATE_WIDE",
+          lga: null,
+          lgas: zone.state.lgas ?? [],
           isActive: zone.isActive, geographyActive, boundary,
-          canonicalAdministrativeContainment: canonicalContainment,
-          canonicalLgaContainment: zone.coverageScope === "SELECTED_LGAS" || zone.lgaId ? canonicalContainment : { valid: true, status: "NOT_APPLICABLE" },
+          canonicalAdministrativeContainment: { valid: null, status: "NOT_REQUIRED" },
+          canonicalLgaContainment: { valid: null, status: "NOT_REQUIRED" },
           availability: availability ? { isEnabled: availability.isEnabled, startsAt: availability.startsAt, endsAt: availability.endsAt, effective: availabilityEffective } : null,
           pricingConfigured, enabledDriverCoverageCount,
           bookingReady: blockers.length === 0,
@@ -364,90 +183,16 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           blockers,
         };
       });
-      const overlapWarnings = [];
-      const activationConflictsByZoneId = new Map(assessed.map(zone => [zone.id, []]));
-      const eligibleForGeographicComparison = zone =>
-        zone.geographyActive &&
-        zone.boundary.status === "VALID" &&
-        zone.availability?.effective;
-
-      // Compare active zones with valid geography even when availability is currently
-      // ineffective. Only two currently serviceable zones block booking; otherwise
-      // the overlap is a warning so administrators can resolve it before re-enabling.
-      const hasValidGeography = zone =>
-        zone.geographyActive && zone.boundary.status === "VALID";
-      for (let i = 0; i < zones.length; i += 1) {
-        const first = zones[i];
-        if (!assessed[i].isActive || !hasValidGeography(assessed[i])) continue;
-        for (let j = i + 1; j < zones.length; j += 1) {
-          const second = zones[j];
-          if (!assessed[j].isActive || !hasValidGeography(assessed[j])) continue;
-          if (!serviceZoneBoundariesOverlapValidated(first.boundaryGeoJson, second.boundaryGeoJson)) continue;
-          if (isPermittedNestedServiceZoneOverlap(first, second, serviceType)) continue;
-          const affectsCurrentService = Boolean(
-            eligibleForGeographicComparison(assessed[i]) &&
-            eligibleForGeographicComparison(assessed[j])
-          );
-          overlapWarnings.push({
-            zoneIds: [first.id, second.id],
-            zones: [{ id: first.id, code: first.code, name: first.name }, { id: second.id, code: second.code, name: second.name }],
-            severity: affectsCurrentService ? "BLOCKING" : "WARNING",
-            affectsCurrentService,
-            code: "ACTIVE_ZONE_BOUNDARY_OVERLAP",
-            message: affectsCurrentService
-              ? "These active zones currently offer this service and their boundaries overlap or touch. Shared coordinates may be rejected as ambiguous."
-              : "These active zone boundaries overlap or touch, but at least one zone is not currently available for this service. Resolve the overlap before enabling the service.",
-          });
-        }
-      }
-
-      // An inactive candidate must be assessed against active zones before it is labelled ready.
-      // This mirrors assertServiceActivationReady(), which rejects the same conflict at mutation time.
-      for (let i = 0; i < zones.length; i += 1) {
-        const candidate = zones[i];
-        const candidateAssessment = assessed[i];
-        if (candidateAssessment.isActive || !eligibleForGeographicComparison(candidateAssessment)) continue;
-        for (let j = 0; j < zones.length; j += 1) {
-          if (i === j || !assessed[j].isActive || !eligibleForGeographicComparison(assessed[j])) continue;
-          const activeZone = zones[j];
-          if (!serviceZoneBoundariesOverlapValidated(candidate.boundaryGeoJson, activeZone.boundaryGeoJson)) continue;
-          if (isPermittedNestedServiceZoneOverlap(candidate, activeZone, serviceType)) continue;
-          activationConflictsByZoneId.get(candidate.id).push({
-            id: activeZone.id,
-            code: activeZone.code,
-            name: activeZone.name,
-          });
-        }
-        if (activationConflictsByZoneId.get(candidate.id).length > 0 &&
-            !candidateAssessment.blockers.includes("ACTIVE_ZONE_BOUNDARY_OVERLAP")) {
-          candidateAssessment.blockers.push("ACTIVE_ZONE_BOUNDARY_OVERLAP");
-        }
-      }
-
-      for (const warning of overlapWarnings) {
-        // Informational overlaps must not change readiness until both zones
-        // effectively offer this service.
-        if (warning.severity !== "BLOCKING") continue;
-        for (const zoneId of warning.zoneIds) {
-          const zone = assessed.find(item => item.id === zoneId);
-          if (zone && !zone.blockers.includes("ACTIVE_ZONE_BOUNDARY_OVERLAP")) {
-            zone.blockers.push("ACTIVE_ZONE_BOUNDARY_OVERLAP");
-            zone.bookingReady = false;
-          }
-        }
-      }
       const activationReadinessByZoneId = new Map();
-      for (let i = 0; i < zones.length; i += 1) {
-        const candidate = zones[i];
-        const assessment = assessed[i];
+      for (const candidate of zones) {
+        const assessment = assessed.find(item => item.id === candidate.id);
         const activationBlockers = [];
         const enabledServices = (candidate.availability ?? []).filter(item => item.isEnabled);
         if (!assessment.geographyActive) activationBlockers.push("GEOGRAPHY_INACTIVE");
-        if (assessment.boundary.status === "MISSING") activationBlockers.push("BOUNDARY_MISSING");
-        if (assessment.boundary.status === "INVALID") activationBlockers.push("BOUNDARY_INVALID");
+        const stateZoneRecordCount = zones.filter(item => item.stateId === candidate.stateId).length;
+        if (stateZoneRecordCount > 1) activationBlockers.push("STATE_ZONE_CONSOLIDATION_REQUIRED");
         if (enabledServices.length === 0) activationBlockers.push("SERVICE_AVAILABILITY_REQUIRED");
         const serviceChecks = [];
-
         for (const availability of enabledServices) {
           const serviceBlockers = [];
           const effective = availabilityIsEffective(availability, now);
@@ -457,92 +202,55 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
               globalPricingRules.some(rule => rule.serviceType === availability.serviceType);
             if (!hasEffectivePricing) serviceBlockers.push("PRICING_UNAVAILABLE");
           }
-          if (availability.serviceType === "PARCEL_DELIVERY") {
-            const canonical = canonicalAdministrativeContainment(candidate, canonicalBoundaries);
-            if (!canonical.valid) {
-              serviceBlockers.push(canonical.status === "MULTI_LGA_BOOKING_RESOLUTION_PENDING" ? "MULTI_LGA_BOOKING_RESOLUTION_PENDING" :
-                canonical.status === "UNAVAILABLE"
-                ? (candidate.coverageScope === "SELECTED_LGAS" || candidate.lgaId ? "CANONICAL_LGA_BOUNDARY_UNAVAILABLE" : "CANONICAL_STATE_BOUNDARY_UNAVAILABLE")
-                : (candidate.coverageScope === "SELECTED_LGAS" || candidate.lgaId ? "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH" : "SERVICE_ZONE_STATE_BOUNDARY_MISMATCH"));
-            }
-          }
-
-          if (effective && assessment.geographyActive && assessment.boundary.status === "VALID") {
-            for (let j = 0; j < zones.length; j += 1) {
-              if (i === j) continue;
-              const activeZone = zones[j];
-              if (!activeZone.isActive || !activeZone.state?.isActive || !activeZone.state?.country?.isActive) continue;
-              if (assessed[j].boundary.status !== "VALID") continue;
-              const activeAvailability = (activeZone.availability ?? []).find(item => item.serviceType === availability.serviceType);
-              if (!availabilityIsEffective(activeAvailability, now)) continue;
-              if (!serviceZoneBoundariesOverlapValidated(candidate.boundaryGeoJson, activeZone.boundaryGeoJson)) continue;
-              if (!isPermittedNestedServiceZoneOverlap(candidate, activeZone, availability.serviceType)) {
-                serviceBlockers.push("ACTIVE_ZONE_BOUNDARY_OVERLAP");
-                break;
-              }
-              if (availability.serviceType === "PARCEL_DELIVERY") {
-                const activeCanonical = canonicalAdministrativeContainment(activeZone, canonicalBoundaries);
-                if (!activeCanonical.valid) {
-                  serviceBlockers.push(activeZone.coverageScope === "SELECTED_LGAS" || activeZone.lgaId
-                    ? "ACTIVE_ZONE_CANONICAL_LGA_INVALID"
-                    : "ACTIVE_ZONE_CANONICAL_STATE_INVALID");
-                  break;
-                }
-              }
-            }
-          }
-          serviceChecks.push({
-            serviceType: availability.serviceType,
-            ready: serviceBlockers.length === 0,
-            blockers: serviceBlockers,
-          });
+          const duplicateActiveStateZone = zones.some(other =>
+            other.id !== candidate.id && other.stateId === candidate.stateId && other.isActive &&
+            other.state?.isActive && other.state?.country?.isActive
+          );
+          if (duplicateActiveStateZone) serviceBlockers.push("STATE_SERVICE_ZONE_ALREADY_ACTIVE");
+          serviceChecks.push({ serviceType: availability.serviceType, ready: serviceBlockers.length === 0, blockers: serviceBlockers });
           activationBlockers.push(...serviceBlockers);
         }
-
         const uniqueBlockers = [...new Set(activationBlockers)];
-        activationReadinessByZoneId.set(candidate.id, {
-          ready: uniqueBlockers.length === 0,
-          blockers: uniqueBlockers,
-          services: serviceChecks,
-        });
+        activationReadinessByZoneId.set(candidate.id, { ready: uniqueBlockers.length === 0, blockers: uniqueBlockers, services: serviceChecks });
       }
-
       for (const zone of assessed) {
-        zone.activationConflicts = activationConflictsByZoneId.get(zone.id);
+        zone.activationConflicts = [];
         zone.activationReadiness = activationReadinessByZoneId.get(zone.id);
         zone.zoneActivationReady = zone.activationReadiness.ready;
       }
       return {
         serviceType, assessedAt: now,
-        canonicalGeographyMode: canonicalBoundaries?.operationalMode ?? null,
+        canonicalGeographyMode: "NOT_REQUIRED",
         summary: {
           totalZones: assessed.length,
           bookingReadyZones: assessed.filter(zone => zone.bookingReady).length,
           blockedZones: assessed.filter(zone => !zone.bookingReady).length,
           zonesWithoutDispatchCoverage: assessed.filter(zone => zone.bookingReady && !zone.dispatchCoverageConfigured).length,
-          activeBoundaryOverlapCount: overlapWarnings.length,
+          activeBoundaryOverlapCount: 0,
           ...(serviceType === "PARCEL_DELIVERY" ? {
             totalConfiguredCorridors: new Set([...parcelRouteRates, ...parcelRouteAvailability].map(routePairKey)).size,
-            corridorsWithEffectiveAvailability: new Set(parcelRouteAvailability.filter(route => routeAvailabilityEffective(route, now)).map(routePairKey)).size,
+            corridorsWithEffectiveAvailability: new Set(parcelRouteAvailability.filter(rate => routeAvailabilityEffective(rate, now)).map(routePairKey)).size,
             corridorsWithEffectivePricing: new Set(parcelRouteRates.filter(rate => isRouteRateEffective(rate, now)).map(routePairKey)).size,
-            availableCorridorsWithoutEffectivePricing: [...new Set(parcelRouteAvailability.filter(route => routeAvailabilityEffective(route, now)).map(routePairKey))]
+            availableCorridorsWithoutEffectivePricing: [...new Set(parcelRouteAvailability.filter(rate => routeAvailabilityEffective(rate, now)).map(routePairKey))]
               .filter(key => !new Set(parcelRouteRates.filter(rate => isRouteRateEffective(rate, now)).map(routePairKey)).has(key)).length,
           } : {}),
         },
-        zones: assessed, overlapWarnings,
+        zones: assessed, overlapWarnings: [],
       };
     },
     async create(input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         if (input.isActive === true) {
-          throw conflict("SERVICE_ZONE_ACTIVATION_REQUIRED", "Create the service zone inactive, configure its boundary, availability and pricing, then activate it through the readiness-checked status action.");
+          throw conflict("SERVICE_ZONE_ACTIVATION_REQUIRED", "Create the State service zone inactive, configure its service availability and required pricing, then activate it through the readiness-checked status action.");
         }
         const state = await tx.state.findUnique({ where: { id: input.stateId }, include: { country: true } });
         if (!state) return null;
         if (!state.isActive || !state.country.isActive) throw conflict("GEOGRAPHY_INACTIVE", "A service zone can only be created under an active state and country.");
-        const scope = normalizeCoverageScope(input);
-        await assertLgasBelongToState(tx, scope.lgaIds, state.id);
-        const created = await r.create({ ...input, ...(scope.changesScope ? { coverageScope: scope.coverageScope, lgaId: scope.lgaId, lgaIds: scope.lgaIds } : {}), isActive: false });
+        const existingStateZone = await tx.serviceZone.findFirst({ where: { stateId: state.id }, select: { id: true, code: true } });
+        if (existingStateZone) throw conflict("STATE_SERVICE_ZONE_EXISTS", "This State already has a service-zone record. Edit or reconcile the existing record instead of creating another.");
+        const created = await r.create({
+          ...input, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null, isActive: false,
+        });
         await writeOperationalAuditEvent(tx, { actorUserId, entityType: "SERVICE_ZONE", entityId: created.id, action: "SERVICE_ZONE_CREATED", after: snapshot(created) });
         return created;
       });
@@ -550,29 +258,11 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async update(id, input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
-        const scope = normalizeCoverageScope(input, current);
-        if (scope.changesScope) {
-          const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
-          if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before changing the service zone's administrative LGA associations.");
-          if (current.isActive) throw conflict("SERVICE_ZONE_MUST_BE_INACTIVE_TO_CHANGE_LGA_SCOPE", "Deactivate the service zone before changing its administrative LGA associations.");
-          await assertLgasBelongToState(tx, scope.lgaIds, current.stateId);
-        }
-        let boundaryReadiness = null;
-        if (current.isActive && Object.hasOwn(input, "boundaryGeoJson")) {
-          const nextZone = { ...current, ...input };
-          const enabledServices = current.availability.filter(item => item.isEnabled);
-          for (const availability of enabledServices) {
-            boundaryReadiness ??= [];
-            boundaryReadiness.push(await assertServiceActivationReady({
-              repository: r, zone: nextZone, serviceType: availability.serviceType, now: clock(),
-            }));
-          }
-        }
-        const updated = await r.update(id, { ...input, ...(scope.changesScope ? { coverageScope: scope.coverageScope, lgaId: scope.lgaId, lgaIds: scope.lgaIds, stateId: current.stateId } : {}) });
+        const updated = await r.update(id, { ...input, stateId: current.stateId });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_UPDATED",
           before: snapshot(current), after: snapshot(updated),
-          ...(boundaryReadiness ? { metadata: { boundaryChangeReadiness: boundaryReadiness } } : {}),
+
         });
         return updated;
       });

@@ -77,3 +77,60 @@ export function isPermittedNestedServiceZoneOverlap(first, second, serviceType) 
   return Boolean(specific.boundaryGeoJson && statewide.boundaryGeoJson
     && serviceZoneBoundaryContainsValidated(statewide.boundaryGeoJson, specific.boundaryGeoJson));
 }
+
+/**
+ * State-only service-zone resolution. Administrative GPS resolution remains a
+ * separate concern; the resolved State selects the service zone while the LGA
+ * remains a regional location identity only.
+ */
+export function resolveServiceZoneForAdministrativeLocation(zones, administrativeLocation, coordinates = null) {
+  if (!administrativeLocation?.stateId) return { status: "not-found" };
+  const stateZones = zones.filter(zone =>
+    (zone.state?.id ?? zone.stateId) === administrativeLocation.stateId
+  );
+  if (stateZones.length === 0) return { status: "not-found" };
+  if (stateZones.length === 1) {
+    return { status: "resolved", zone: stateZones[0], resolution: "STATE_WIDE" };
+  }
+
+  // New records are State-wide. Prefer a single State-wide record when present.
+  // Until legacy LGA records are reconciled, retain their prior LGA-based lookup
+  // so existing bookings and quotes do not become unavailable during rollout.
+  const stateWideZones = stateZones.filter(zone =>
+    zone.coverageScope !== "SELECTED_LGAS" &&
+    !(zone.lga?.id ?? zone.lgaId) &&
+    (zone.lgaAssociations ?? []).length === 0
+  );
+  if (stateWideZones.length === 1) {
+    return { status: "resolved", zone: stateWideZones[0], resolution: "STATE_WIDE" };
+  }
+  if (stateWideZones.length > 1) {
+    // Transitional fallback for already-active legacy zones that split one State
+    // by custom polygons. New State-wide zones never depend on polygon geometry.
+    if (coordinates) {
+      const prepared = prepareServiceZoneBoundaries(stateWideZones);
+      if (prepared.status !== "ready") return prepared;
+      const legacyResolution = resolveServiceZoneForPoint(prepared, coordinates, administrativeLocation);
+      if (legacyResolution.status === "resolved") {
+        return { ...legacyResolution, resolution: "LEGACY_POLYGON_COMPATIBILITY" };
+      }
+      if (legacyResolution.status === "ambiguous") return legacyResolution;
+    }
+    return { status: "ambiguous", zoneIds: stateWideZones.map(zone => zone.id) };
+  }
+
+  const legacyLgaZones = stateZones.filter(zone => {
+    const selected = zone.coverageScope === "SELECTED_LGAS"
+      ? (zone.lgaAssociations ?? []).some(item =>
+          item.stateId === administrativeLocation.stateId && item.lgaId === administrativeLocation.lgaId)
+      : (zone.lga?.id ?? zone.lgaId) === administrativeLocation.lgaId;
+    return selected;
+  });
+  if (legacyLgaZones.length === 1) {
+    return { status: "resolved", zone: legacyLgaZones[0], resolution: "LEGACY_LGA_COMPATIBILITY" };
+  }
+  if (legacyLgaZones.length > 1) {
+    return { status: "ambiguous", zoneIds: legacyLgaZones.map(zone => zone.id) };
+  }
+  return { status: "not-found" };
+}

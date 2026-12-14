@@ -9,7 +9,7 @@ const polygon = (west, south, east, north) => ({
   coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
 });
 
-test("quote revalidation resolves canonical LGA before selecting selected-LGA and State-wide zones", async () => {
+test("quote revalidation retains canonical LGA identity but selects one State-wide service zone", async () => {
   const canonicalSnapshotKey = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
   const stateBoundary = polygon(3, 6, 4, 7);
   const lgaABoundary = polygon(3, 6, 3.5, 7);
@@ -70,25 +70,10 @@ test("quote revalidation resolves canonical LGA before selecting selected-LGA an
     serviceZone: {
       findMany: async () => {
         events.push("service-zones");
-        return [
-          {
-            id: "state-wide-zone",
-            coverageScope: "STATE_WIDE",
-            boundaryGeoJson: stateBoundary,
-            state: { id: "state-1" },
-            lga: null,
-            lgaAssociations: [],
-          },
-          {
-            id: "selected-lga-zone",
-            coverageScope: "SELECTED_LGAS",
-            boundaryGeoJson: lgaABoundary,
-            state: { id: "state-1" },
-            lga: null,
-            lgaAssociations: [{ stateId: "state-1", lgaId: "lga-a" }],
-          },
-        ];
-      },
+        return [{
+          id: "state-wide-zone",
+          state: { id: "state-1" },
+        }];      },
     },
   };
 
@@ -99,7 +84,7 @@ test("quote revalidation resolves canonical LGA before selecting selected-LGA an
   });
 
   assert.ok(events.indexOf("canonical-states") < events.indexOf("service-zones"));
-  assert.equal(result.pickupServiceZoneId, "selected-lga-zone");
+  assert.equal(result.pickupServiceZoneId, "state-wide-zone");
   assert.equal(result.destinationServiceZoneId, "state-wide-zone");
   assert.equal(result.administrativeLocationResolution.pickup.lgaId, "lga-a");
   assert.equal(result.administrativeLocationResolution.destination.lgaId, "lga-b");

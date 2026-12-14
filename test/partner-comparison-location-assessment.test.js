@@ -87,6 +87,6 @@ test("partner comparison fails closed when the resolved State conflicts with the
       ...data,
       now: new Date("2026-11-26T12:00:00.000Z"),
     }),
-    error => error.code === "SERVICE_ZONE_GEOGRAPHY_MISMATCH",
+    error => error.code === "SERVICE_ZONE_NOT_FOUND",
   );
 });

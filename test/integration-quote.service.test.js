@@ -533,20 +533,18 @@ test("parcel quote resolution rejects a service zone assigned to a different can
   const service = createIntegrationQuoteService({ prismaClient });
   await assert.rejects(
     service.createQuote({ client, idempotencyKey: "quote-canonical-state-mismatch", input: baseInput }),
-    error => error.code === "SERVICE_ZONE_GEOGRAPHY_MISMATCH",
+    error => error.code === "SERVICE_ZONE_NOT_SERVICEABLE",
   );
 });
 
-test("parcel quote resolution rejects an LGA-specific zone assigned to a different canonical LGA", async () => {
+test("a single active State zone covers every canonical LGA in that State", async () => {
   const { prismaClient } = mockPrisma({ pickupZoneLgaId: "lga_b" });
   const service = createIntegrationQuoteService({ prismaClient });
-  await assert.rejects(
-    service.createQuote({ client, idempotencyKey: "quote-canonical-lga-mismatch", input: baseInput }),
-    error => error.code === "SERVICE_ZONE_LGA_MISMATCH",
-  );
+  const result = await service.createQuote({ client, idempotencyKey: "quote-canonical-lga-mismatch", input: baseInput });
+  assert.equal(result.body.quoteSession.status, "QUOTED");
 });
 
-test("parcel quote resolution rejects an LGA service-zone polygon extending beyond its canonical LGA", async () => {
+test("parcel quote resolution no longer requires a custom LGA service-zone polygon", async () => {
   const polygon = (west, south, east, north) => ({
     type: "Polygon",
     coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
@@ -556,10 +554,8 @@ test("parcel quote resolution rejects an LGA service-zone polygon extending beyo
     pickupZoneBoundary: polygon(2.95, 5.95, 3.61, 7.05),
   });
   const service = createIntegrationQuoteService({ prismaClient });
-  await assert.rejects(
-    service.createQuote({ client, idempotencyKey: "quote-canonical-lga-boundary-mismatch", input: baseInput }),
-    error => error.code === "SERVICE_ZONE_LGA_BOUNDARY_MISMATCH",
-  );
+  const result = await service.createQuote({ client, idempotencyKey: "quote-canonical-lga-boundary-mismatch", input: baseInput });
+  assert.equal(result.body.quoteSession.status, "QUOTED");
 });
 
 test("parcel quote resolution fails closed when no verified GRID3 administrative dataset exists", async () => {
@@ -593,7 +589,7 @@ test("integration quote acceptance revalidates canonical State identity after qu
       client, quoteSessionId: quote.body.quoteSession.id, optionId: state.options[0].id,
       idempotencyKey: "quote-canonical-state-revalidation-accept",
     }),
-    error => error.code === "SERVICE_ZONE_GEOGRAPHY_MISMATCH",
+    error => error.code === "SERVICE_ZONE_NOT_SERVICEABLE",
   );
   assert.equal(state.sessions[0].status, "QUOTED");
 });
