@@ -27,7 +27,7 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
     listReadiness: ({ serviceType, now }) => prismaClient.serviceZone.findMany({
       orderBy: [{ state: { name: "asc" } }, { name: "asc" }],
       include: {
-        state: { include: { country: true } },
+        state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } },
         lga: true,
         lgaAssociations: { include: { lga: true } },
         availability: { select: { serviceType: true, isEnabled: true, startsAt: true, endsAt: true } },
