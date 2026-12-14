@@ -16,6 +16,7 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
           isActive: true,
           country: { isActive: true, code: filters.countryCode },
           ...(filters.stateCode ? { code: filters.stateCode } : {}),
+          ...(filters.lgaCode ? { lgas: { some: { code: filters.lgaCode } } } : {}),
         },
         availability: {
           some: {
@@ -23,7 +24,6 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
             ...(filters.serviceType ? { serviceType: filters.serviceType } : {}),
           },
         },
-        ...(filters.lgaCode ? { state: { lgas: { some: { code: filters.lgaCode } } } } : {}),
       };
 
       const zones = await prismaClient.serviceZone.findMany({
