@@ -83,7 +83,8 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
         isEnabled: true, startsAt: true, endsAt: true,
       },
     }),
-    listActiveZonesForService: ({ excludeZoneId, serviceType }) => prismaClient.serviceZone.findMany({
+    countZonesForState: ({ stateId }) => prismaClient.serviceZone.count({ where: { stateId } }),
+    listActiveZonesForService: ({ excludeZoneId }) => prismaClient.serviceZone.findMany({
       where: { id: { not: excludeZoneId }, isActive: true },
       include: {
         state: { include: { country: true } },
