@@ -246,7 +246,7 @@ function fixture() {
   };
 }
 
-test("parcel service-zone activation accepts a fully reviewed Osun operational scope and records its mode", async () => {
+test("parcel service-zone activation no longer depends on reviewed boundary operational scopes", async () => {
   const f = fixture();
   const result = await f.service.setActive("zone-osun", true, "admin-1");
 
@@ -254,9 +254,8 @@ test("parcel service-zone activation accepts a fully reviewed Osun operational s
   assert.equal(f.updated.isActive, true);
   assert.equal(f.auditEvents.length, 1);
   const readiness = f.auditEvents[0].metadata.activationReadiness[0];
-  assert.equal(readiness.canonicalGeographyMode, "REVIEWED_SCOPED");
-  assert.equal(readiness.scopedOperationalGeography.stateCode, "NG-OS");
-  assert.equal(readiness.scopedOperationalGeography.mappingMode, "REVIEWED");
-  assert.equal(readiness.canonicalLgaContainment, "VALID");
+  assert.equal(readiness.boundaryStatus, "NOT_REQUIRED");
+  assert.equal(readiness.canonicalGeographyMode, undefined);
+  assert.equal(readiness.canonicalLgaContainment, undefined);
   assert.equal(readiness.corridorTariffRequiredForActivation, false);
 });
