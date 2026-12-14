@@ -7562,7 +7562,7 @@ paths:
       tags: [Service zones]
       operationId: listAdminRoutePricingZoneOptions
       summary: List service zones eligible for direct-route tariff setup
-      description: Returns Nigeria service zones for admin route-pricing selectors. Parcel zones must be wholly contained by their mapped canonical State or LGA boundary. Valid inactive zones can be used for draft tariffs only; route availability requires active zones with effective parcel-delivery availability.
+      description: Returns State-level service zones for admin route-pricing selectors. Custom service-zone polygons and canonical boundary containment are not prerequisites. Valid inactive State zones can be used for draft tariffs only; route availability requires active zones with effective parcel-delivery availability.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -7615,7 +7615,7 @@ paths:
       tags: [Service zones]
       operationId: getServiceZoneReadinessAdmin
       summary: Audit service-zone readiness and active boundary overlaps
-      description: Reports service-specific booking blockers, canonical administrative containment, configured driver-coverage counts, and active zone boundary overlaps. It also reports activation readiness across every enabled service type on each zone; activation is blocked if any enabled service fails its geography, availability, pricing, or overlap checks. Driver dispatch coverage and parcel corridor tariffs remain separate from geographic zone activation. This assessment does not activate a zone.
+      description: Reports State-level service availability, pricing prerequisites, configured driver-coverage counts, and duplicate active State-zone conflicts. It also reports activation readiness across every enabled service type on each State zone. Custom polygons, LGA associations, canonical boundary containment, and polygon overlap are not activation requirements. Driver dispatch coverage and parcel corridor tariffs remain separate from State-zone activation. This assessment does not activate a zone.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -7675,7 +7675,7 @@ paths:
                               type: object
                               required: [status, issues]
                               properties:
-                                status: { type: string, enum: [MISSING, INVALID, VALID] }
+                                status: { type: string, enum: [NOT_REQUIRED, MISSING, INVALID, VALID] }
                                 issues: { type: array, items: { type: string } }
                             canonicalAdministrativeContainment: { type: object, additionalProperties: true }
                             canonicalLgaContainment: { type: object, additionalProperties: true }
@@ -7867,12 +7867,8 @@ paths:
               required: [stateId, code, name]
               properties:
                 stateId: { type: string, minLength: 1, maxLength: 128 }
-                lgaId: { type: [string, 'null'], maxLength: 128 }
-                coverageScope: { type: string, enum: [STATE_WIDE, SELECTED_LGAS] }
-                lgaIds: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 128 } }
                 code: { type: string, minLength: 2, maxLength: 40, pattern: '^[A-Z0-9_-]+$' }
                 name: { type: string, minLength: 2, maxLength: 120 }
-                boundaryGeoJson: { oneOf: [{ $ref: '#/components/schemas/GeoJSONPolygon' }, { $ref: '#/components/schemas/GeoJSONMultiPolygon' }, { type: 'null' }] }
       responses:
         '201':
           description: Service zone created.
@@ -7910,12 +7906,8 @@ paths:
               additionalProperties: false
               minProperties: 1
               properties:
-                lgaId: { type: [string, 'null'], maxLength: 128 }
-                coverageScope: { type: string, enum: [STATE_WIDE, SELECTED_LGAS] }
-                lgaIds: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 128 } }
                 code: { type: string, minLength: 2, maxLength: 40, pattern: '^[A-Z0-9_-]+$' }
                 name: { type: string, minLength: 2, maxLength: 120 }
-                boundaryGeoJson: { type: [object, 'null'], additionalProperties: true }
       responses:
         '200':
           description: Service zone updated.
@@ -7937,7 +7929,7 @@ paths:
       tags: [Service zones]
       operationId: setServiceZoneActive
       summary: Activate or deactivate a service zone
-      description: An authenticated ADMIN explicitly activates or deactivates the zone. Activation revalidates all enabled services, canonical parcel-zone containment, availability, pricing prerequisites and overlaps inside a Serializable transaction, then records the status change and readiness snapshot in the operational audit log. No second-person approval is required.
+      description: An authenticated ADMIN explicitly activates or deactivates the State zone. Activation revalidates all enabled services, State/country status, effective availability, non-parcel pricing prerequisites, and duplicate active State-zone conflicts inside a Serializable transaction, then records the status change and readiness snapshot in the operational audit log. No custom polygon or LGA mapping is required.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -11078,11 +11070,11 @@ components:
       properties:
         id: { type: string }
         stateId: { type: string }
-        lgaId: { type: [string, 'null'] }
-        coverageScope: { type: string, enum: [STATE_WIDE, SELECTED_LGAS] }
+        lgaId: { type: [string, 'null'], deprecated: true, description: "Legacy field; new service zones are State-wide." }
+        coverageScope: { type: string, enum: [STATE_WIDE], default: STATE_WIDE }
         code: { type: string }
         name: { type: string }
-        boundaryGeoJson: { type: [object, 'null'], additionalProperties: true }
+        boundaryGeoJson: { type: [object, 'null'], deprecated: true, description: "Legacy field; custom service-zone polygons are not used for serviceability.", additionalProperties: true }
         isActive: { type: boolean }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
