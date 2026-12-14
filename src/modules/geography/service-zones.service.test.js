@@ -42,15 +42,14 @@ function makeService({ zones = [zone()], pricingRules = [] } = {}) {
   return { service: createServiceZonesService({ prismaClient, clock: () => now }), calls };
 }
 
-test("public listing excludes active zones without a valid boundary", async () => {
+test("public listing includes State service zones without custom polygons", async () => {
   const { service } = makeService({
-    zones: [zone(), zone({ id: "missing", boundaryGeoJson: null })],
-    pricingRules: [{ serviceZoneId: "zone-1", serviceType: "PARCEL_DELIVERY" }],
+    zones: [zone({ boundaryGeoJson: null, lga: null, state: { id: "state-1", code: "NG-OS", name: "Osun", lgas: [{ id: "lga-1", code: "OS-01", name: "Ife South" }], country: { code: "NG", name: "Nigeria" } } })],
   });
-
   const result = await service.listActive({});
-
-  assert.deepEqual(result.map((item) => item.id), ["zone-1"]);
+  assert.deepEqual(result.map(item => item.id), ["zone-1"]);
+  assert.equal(result[0].lgas.length, 1);
+  assert.equal(result[0].legacyLgaScoped, false);
 });
 
 test("public parcel listing does not require legacy zone or global PricingRule records", async () => {
