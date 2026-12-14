@@ -1,10 +1,6 @@
 import { ConflictError, ValidationError } from "../../shared/http/app-error.js";
 import { resolveServiceZoneForAdministrativeLocation } from "../geography/service-zone-resolution.js";
 import {
-  serviceZoneBoundaryContainsValidated,
-  serviceZoneBoundaryContainedByUnionValidated,
-} from "../geography/geojson-boundary.js";
-import {
   prepareNigeriaAdministrativeBoundaries,
 } from "../geography/nigeria-administrative-coordinate-resolution.js";
 import { NIGERIA_GEOGRAPHY_SOURCE } from "../../../seed/nigeria-geography.js";
