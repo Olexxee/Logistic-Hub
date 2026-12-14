@@ -435,3 +435,12 @@ test("State-level resolver rejects duplicate service zones for one State", () =>
   assert.equal(result.status, "ambiguous");
   assert.deepEqual(result.zoneIds, ["legacy-ife", "legacy-osogbo"]);
 });
+
+test("one remaining legacy zone serves the entire State after activation", () => {
+  const result = resolveServiceZoneForAdministrativeLocation([
+    { id: "remaining-legacy-zone", state: { id: "state-osun" }, lgaId: "ife-central", coverageScope: "SELECTED_LGAS" },
+  ], { stateId: "state-osun", lgaId: "osogbo" });
+  assert.equal(result.status, "resolved");
+  assert.equal(result.zone.id, "remaining-legacy-zone");
+  assert.equal(result.resolution, "STATE_WIDE");
+});
