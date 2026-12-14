@@ -61,6 +61,7 @@ test("readiness blocks a duplicate active service zone for the same State", asyn
   const candidate = report.zones.find(item => item.id === "inactive-candidate");
   assert.equal(candidate.zoneActivationReady, false);
   assert.ok(candidate.activationReadiness.blockers.includes("STATE_SERVICE_ZONE_ALREADY_ACTIVE"));
+  assert.ok(candidate.activationReadiness.blockers.includes("STATE_ZONE_CONSOLIDATION_REQUIRED"));
 });
 
 test("readiness still requires effective service availability", async () => {
