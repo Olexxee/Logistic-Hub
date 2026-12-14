@@ -10,7 +10,7 @@ const readyHub = () => ({
   id: "hub-1", status: "PENDING", operatorVerificationStatus: "VERIFIED", operatorVerifiedAt: new Date(), operatorName: "Hub Operator", operatorPhone: "+2348000000000",
   openingHours, acceptedParcelTypes: ["DOCUMENTS", "SMALL_PARCEL"], capacityConfig: { maxParcels: 80 },
   latitude: 6.6, longitude: 3.35,
-  serviceZone: { isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] },
+  serviceZone: { id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] },
 });
 function prismaFor(hub) {
   return {
@@ -23,6 +23,17 @@ function prismaFor(hub) {
     }),
   };
 }
+
+const hubGeography = {
+  resolveCoordinatesBatch: async ({ locations }) => ({
+    status: "RESOLVED",
+    points: Object.fromEntries(locations.map(location => [location.key, {
+      administrative: { stateId: "state-1", lgaId: "lga-1" },
+    }])),
+  }),
+};
+const createService = (prismaClient, options = {}) =>
+  createHubPointsAdminService({ prismaClient, geographicIntelligence: hubGeography, ...options });
 
 test("opening hours require all weekdays and valid, ordered time windows", () => {
   assert.equal(openingHoursAdminSchema.safeParse(openingHours).success, true);
@@ -37,7 +48,7 @@ test("capacity configuration requires a positive parcel limit", () => {
 test("hub activation is blocked until operational details are complete", async () => {
   const hub = readyHub();
   hub.operatorPhone = null;
-  const service = createHubPointsAdminService({ prismaClient: prismaFor(hub) });
+  const service = createService(prismaFor(hub));
   await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), { code: "HUB_OPERATIONAL_DETAILS_REQUIRED", statusCode: 409 });
 });
 
@@ -54,7 +65,7 @@ test("partner-owned hub activation is blocked while its partner is suspended or 
     },
     hubPointOperator: { count: async () => { managerLookupCalled = true; return 1; } },
   });
-  const service = createHubPointsAdminService({ prismaClient });
+  const service = createService(prismaClient);
   await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), {
     code: "HUB_PARTNER_NOT_OPERATIONAL",
     statusCode: 409,
@@ -232,7 +243,7 @@ test("partner ownership can be set at hub creation but cannot be changed through
 
 
 test("admin-created hubs without a partner are explicitly platform-operated", async () => {
-  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
+  const zone = { id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let createdData;
   let auditData;
   const tx = {
@@ -246,7 +257,7 @@ test("admin-created hubs without a partner are explicitly platform-operated", as
     },
   };
   const prismaClient = { $transaction: async callback => callback(tx) };
-  const service = createHubPointsAdminService({ prismaClient, clock: () => new Date("2026-11-01T12:00:00.000Z") });
+  const service = createService(prismaClient, { clock: () => new Date("2026-11-01T12:00:00.000Z") });
   const result = await service.create({
     serviceZoneId: "zone-1", name: "Platform Ikeja Hub", reason: "Registering a new platform-operated hub",
     address: "12 Allen Avenue, Ikeja", latitude: 6.6, longitude: 3.35,
@@ -349,7 +360,7 @@ test("hub registration requires a reason and audits it without persisting it on 
     hubPoint: { create: async ({ data }) => { createdData = data; return { id: "hub-new", ...data }; } },
     operationalAuditEvent: { create: async ({ data }) => { auditData = data; return { id: "audit-new", ...data }; } },
   };
-  const service = createHubPointsAdminService({ prismaClient: { $transaction: async callback => callback(tx) } });
+  const service = createService({ $transaction: async callback => callback(tx) });
   await service.create({
     serviceZoneId: "zone-1", name: "New Hub", address: "12 Allen Avenue, Ikeja",
     latitude: 6.6, longitude: 3.35, reason: "Registering a new platform-operated hub",
