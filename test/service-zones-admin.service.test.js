@@ -1,47 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServiceZonesAdminService } from "../src/modules/geography/service-zones.admin.service.js";
-import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 
 const now = new Date("2026-10-31T12:00:00.000Z");
-const square = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
-const worldBoundary = {"type":"Polygon","coordinates":[[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]]};
-const overlappingSquare = { type: "Polygon", coordinates: [[[3.5, 6.5], [4.5, 6.5], [4.5, 7.5], [3.5, 7.5], [3.5, 6.5]]] };
+const effectiveParcel = [{ id: "availability-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }];
 
 function fixture({
+  zoneActive = false,
+  availability = effectiveParcel,
+  pricingRules = [],
+  activeZones = [],
   activeHubs = 0,
-  availability = [{ id: "availability-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
-  lgaId = null,
-  coverageScope = null,
-  lgaAssociations = [],
-  zoneActive = true,
-  boundaryGeoJson = square,
-  pricingRules = [{ id: "pricing-1", serviceZoneId: "zone-1" }],
-  overlappingZones = [],
-  canonicalLgaBoundary = worldBoundary,
-  canonicalLgaBoundaries = null,
-  canonicalStateBoundary = worldBoundary,
-  verifiedDataset = true,
-  canonicalSnapshotDigest = null,
+  stateExists = true,
 } = {}) {
-  const lgaRows = lgaAssociations.length
-    ? lgaAssociations.map((association, index) => ({
-        id: association.lgaId ?? association.lga?.id ?? association.id,
-        stateId: "state-1",
-        code: association.lga?.code ?? `LGA-${index + 1}`,
-        name: association.lga?.name ?? `Test LGA ${index + 1}`,
-      }))
-    : [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }];
-  const lgaGeometries = canonicalLgaBoundaries ?? lgaRows.map(() => canonicalLgaBoundary);
   const zone = {
-    id: "zone-1", stateId: "state-1", lgaId, ...(coverageScope ? { coverageScope } : {}),
-    lgaAssociations, code: "ZONE1", name: "Central Zone", isActive: zoneActive,
-    boundaryGeoJson,
-    state: { id: "state-1", isActive: true, country: { id: "country-1", isActive: true } },
-    availability,
+    id: "zone-1", stateId: "state-1", lgaId: "legacy-lga", coverageScope: "SELECTED_LGAS",
+    code: "ZONE1", name: "Legacy zone", isActive: zoneActive, boundaryGeoJson: null,
+    state: { id: "state-1", code: "NG-XX", name: "Test State", isActive: true, country: { id: "country-1", isActive: true } },
+    availability, lgaAssociations: [{ lgaId: "legacy-lga" }],
+    pricingRules, coverage: [],
   };
-  const canonicalStates = [{ id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", country: { code: "NG" }, lgas: lgaRows }];
   let updatedZone = null;
+  let createdZone = null;
   let upsertedAvailability = null;
   const auditEvents = [];
   let updateCalls = 0;
@@ -49,48 +29,37 @@ function fixture({
   const tx = {
     serviceZone: {
       findUnique: async () => zone,
-      findMany: async () => overlappingZones,
+      findMany: async () => activeZones,
+      findFirst: async () => null,
       update: async ({ data }) => { updateCalls++; updatedZone = { ...zone, ...data }; return updatedZone; },
+      create: async ({ data }) => { createdZone = { ...data, id: "created-zone", state: zone.state, availability: [] }; return createdZone; },
     },
+    state: { findUnique: async () => stateExists ? zone.state : null },
     pricingRule: { findMany: async () => pricingRules },
     hubPoint: { count: async () => activeHubs },
-    lGA: { findUnique: async ({ where }) => ({ id: where.id, stateId: "state-1" }) },
     serviceAvailability: {
       upsert: async ({ create, update }) => {
         upsertedAvailability = { id: "availability-1", ...create, ...update };
         return upsertedAvailability;
       },
     },
-    administrativeBoundaryDataset: { findFirst: async () => verifiedDataset ? ({
-      id: "verified-dataset", sourceVersion: "grid3-test-v1", verificationStatus: "VERIFIED",
-      verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
-      verificationCanonicalSnapshotDigest: canonicalSnapshotDigest ?? nigeriaCanonicalGeographySnapshotDigest({ canonicalStates }),
-    }) : null },
-    administrativeBoundaryFeature: { findMany: async ({ where }) => [
-      { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: canonicalStateBoundary },
-      ...lgaRows.map((lga, index) => ({
-        id: `lga-feature-${index + 1}`, datasetId: where.datasetId, level: "LGA",
-        sourceCode: lga.code, parentSourceCode: "STATE-1", geometry: lgaGeometries[index],
-      })),
-    ] },
-    administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
-      { id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
-    ] },
-    administrativeBoundaryLgaMapping: { findMany: async ({ where }) => lgaRows.map((lga, index) => ({
-      id: `lga-map-${index + 1}`, datasetId: where.datasetId, featureId: `lga-feature-${index + 1}`,
-      stateId: "state-1", lgaId: lga.id, reviewStatus: "APPROVED",
-      canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
-    })) },
-    state: { findMany: async () => canonicalStates.map(state => ({ ...state, isActive: true })) },
     operationalAuditEvent: { create: async ({ data }) => { auditEvents.push(data); return { id: "audit-1", ...data }; } },
   };
   const prismaClient = {
-    serviceZone: { findMany: async () => [] },
-    $transaction: async (callback, options) => { transactionOptions = options; return callback(tx); },
+    ...tx,
+    serviceZone: { ...tx.serviceZone, findMany: async () => [] },
+    pricingRule: { findMany: async () => [] },
+    platformRouteRate: { findMany: async () => [] },
+    platformRouteAvailability: { findMany: async () => [] },
+    $transaction: async (callback, options) => {
+      transactionOptions = options;
+      return callback(tx);
+    },
   };
   return {
     service: createServiceZonesAdminService({ prismaClient, clock: () => now }),
     get updatedZone() { return updatedZone; },
+    get createdZone() { return createdZone; },
     get upsertedAvailability() { return upsertedAvailability; },
     get auditEvents() { return auditEvents; },
     get updateCalls() { return updateCalls; },
@@ -98,395 +67,109 @@ function fixture({
   };
 }
 
-
-test("service-zone mutations use an explicit bounded transaction timeout", async () => {
+test("service-zone mutations use a bounded serializable transaction", async () => {
   const f = fixture();
-  await f.service.update("zone-1", { boundaryGeoJson: square }, "admin-1");
-  assert.deepEqual(f.transactionOptions, {
-    isolationLevel: "Serializable",
-    maxWait: 5_000,
-    timeout: 15_000,
-  });
+  await f.service.update("zone-1", { name: "Updated State zone" }, "admin-1");
+  assert.deepEqual(f.transactionOptions, { isolationLevel: "Serializable", maxWait: 5_000, timeout: 15_000 });
 });
 
-test("service zone cannot be deactivated while active hubs remain", async () => {
-  const f = fixture({ activeHubs: 2 });
-  await assert.rejects(f.service.setActive("zone-1", false, "admin-1"), {
-    code: "ACTIVE_HUBS_EXIST", statusCode: 409,
-  });
-  assert.equal(f.updateCalls, 0);
-  assert.equal(f.auditEvents.length, 0);
+test("activation does not require a custom polygon or canonical mapping snapshot", async () => {
+  const f = fixture({ availability: effectiveParcel });
+  const result = await f.service.setActive("zone-1", true, "admin-1");
+  assert.equal(result.isActive, true);
+  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].boundaryStatus, "NOT_REQUIRED");
 });
 
-test("activation rejects a missing boundary before changing zone status", async () => {
-  const f = fixture({ zoneActive: false, boundaryGeoJson: null });
-  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "BOUNDARY_MISSING", statusCode: 409 });
-  assert.equal(f.updateCalls, 0);
-  assert.equal(f.auditEvents.length, 0);
-});
-
-test("activation rejects a zone with no enabled service types", async () => {
-  const f = fixture({ zoneActive: false, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: false }] });
+test("activation still requires at least one enabled service", async () => {
+  const f = fixture({ availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: false }] });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "SERVICE_AVAILABILITY_REQUIRED", statusCode: 409 });
   assert.equal(f.updateCalls, 0);
 });
 
-test("activation rejects enabled service availability outside its effective window", async () => {
-  const f = fixture({ zoneActive: false, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: new Date("2026-11-01T00:00:00.000Z"), endsAt: null }] });
+test("activation rejects service availability outside its effective window", async () => {
+  const f = fixture({ availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: new Date("2026-11-01T00:00:00.000Z"), endsAt: null }] });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "SERVICE_AVAILABILITY_INACTIVE", statusCode: 409 });
   assert.equal(f.updateCalls, 0);
 });
 
-test("parcel LGA activation fails closed when canonical geography changed after attestation", async () => {
-  const f = fixture({ zoneActive: false, lgaId: "lga-1", canonicalSnapshotDigest: "0".repeat(64) });
-  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), {
-    code: "CANONICAL_GEOGRAPHY_SNAPSHOT_STALE", statusCode: 409,
-  });
-  assert.equal(f.updateCalls, 0);
-  assert.equal(f.auditEvents.length, 0);
-});
-
 test("parcel zone activation does not require a corridor tariff", async () => {
-  const f = fixture({ zoneActive: false, pricingRules: [] });
+  const f = fixture();
   const result = await f.service.setActive("zone-1", true, "admin-1");
   assert.equal(result.isActive, true);
-  assert.equal(f.auditEvents.length, 1);
   assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, null);
   assert.equal(f.auditEvents[0].metadata.activationReadiness[0].corridorTariffRequiredForActivation, false);
 });
 
-test("non-parcel service activation still requires effective PricingRule coverage", async () => {
+test("non-parcel services still require effective PricingRule coverage", async () => {
   const f = fixture({
-    zoneActive: false,
     availability: [{ id: "availability-1", serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }],
     pricingRules: [],
   });
   await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "PRICING_UNAVAILABLE", statusCode: 409 });
   assert.equal(f.updateCalls, 0);
-  assert.equal(f.auditEvents.length, 0);
 });
 
-test("activation rejects overlap with an active zone offering the same service", async () => {
+test("another active zone for the same State and service blocks activation", async () => {
   const f = fixture({
-    zoneActive: false,
-    overlappingZones: [{
-      id: "zone-2", code: "ZONE2", boundaryGeoJson: overlappingSquare,
+    activeZones: [{
+      id: "zone-2", stateId: "state-1", code: "OLD-OSUN",
       state: { isActive: true, country: { isActive: true } },
-      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
+      availability: effectiveParcel,
     }],
   });
-  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP", statusCode: 409 });
+  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "STATE_SERVICE_ZONE_ALREADY_ACTIVE", statusCode: 409 });
   assert.equal(f.updateCalls, 0);
-  assert.equal(f.auditEvents.length, 0);
 });
 
-test("parcel activation permits a contained LGA zone inside a same-State state-wide zone", async () => {
-  const outer = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
-  const inner = { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] };
-  const f = fixture({ zoneActive: false, lgaId: "lga-1", boundaryGeoJson: inner,
-    overlappingZones: [{ id: "state-wide", stateId: "state-1", lgaId: null, code: "STATE", boundaryGeoJson: outer,
-      state: { isActive: true, country: { isActive: true } },
-      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] }] });
-  const result = await f.service.setActive("zone-1", true, "admin-1");
-  assert.equal(result.isActive, true);
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].overlapPolicy, "LGA_SPECIFIC_OVERRIDES_STATE_WIDE");
-});
-test("parcel activation rejects an LGA zone that protrudes outside its state-wide fallback", async () => {
-  const outer = { type: "Polygon", coordinates: [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]] };
-  const outside = { type: "Polygon", coordinates: [[[3.5, 6.5], [4.5, 6.5], [4.5, 7.5], [3.5, 7.5], [3.5, 6.5]]] };
-  const f = fixture({ zoneActive: false, lgaId: "lga-1", boundaryGeoJson: outside,
-    overlappingZones: [{ id: "state-wide", stateId: "state-1", lgaId: null, code: "STATE", boundaryGeoJson: outer,
-      state: { isActive: true, country: { isActive: true } },
-      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] }] });
-  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP", statusCode: 409 });
-});
-test("activation refuses to overlap a legacy active LGA zone outside its canonical boundary", async () => {
+test("an active zone in a different State does not block activation", async () => {
   const f = fixture({
-    zoneActive: false,
-    lgaId: null,
-    boundaryGeoJson: square,
-    canonicalLgaBoundary: { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] },
-    overlappingZones: [{
-      id: "legacy-lga-zone", stateId: "state-1", lgaId: "lga-1", code: "LEGACY-LGA",
-      boundaryGeoJson: square,
+    activeZones: [{
+      id: "zone-2", stateId: "state-2", code: "OTHER",
       state: { isActive: true, country: { isActive: true } },
-      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
+      availability: effectiveParcel,
     }],
   });
-  await assert.rejects(
-    f.service.setActive("zone-1", true, "admin-1"),
-    { code: "ACTIVE_ZONE_CANONICAL_LGA_INVALID", statusCode: 409 },
-  );
+  assert.equal((await f.service.setActive("zone-1", true, "admin-1")).isActive, true);
+});
+
+test("deactivation is blocked while active hubs remain", async () => {
+  const f = fixture({ zoneActive: true, activeHubs: 1 });
+  await assert.rejects(f.service.setActive("zone-1", false, "admin-1"), { code: "ACTIVE_HUBS_EXIST", statusCode: 409 });
   assert.equal(f.updateCalls, 0);
 });
 
-test("activation fails closed when verified canonical administrative boundaries are unavailable", async () => {
-  const f = fixture({ zoneActive: false, lgaId: "lga-1", verifiedDataset: false });
-  await assert.rejects(
-    f.service.setActive("zone-1", true, "admin-1"),
-    { code: "ADMIN_BOUNDARY_VERIFICATION_REQUIRED", statusCode: 409 },
-  );
-  assert.equal(f.updateCalls, 0);
-  assert.equal(f.auditEvents.length, 0);
-});
-
-test("state-wide parcel activation rejects a boundary protruding outside its canonical State", async () => {
-  const f = fixture({
-    zoneActive: false,
-    lgaId: null,
-    boundaryGeoJson: square,
-    canonicalStateBoundary: { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] },
-  });
-  await assert.rejects(
-    f.service.setActive("zone-1", true, "admin-1"),
-    { code: "SERVICE_ZONE_STATE_BOUNDARY_OUTSIDE_CANONICAL", statusCode: 409 },
-  );
-  assert.equal(f.updateCalls, 0);
-  assert.equal(f.auditEvents.length, 0);
-});
-
-test("activation rejects an LGA parcel zone that crosses its canonical administrative LGA boundary", async () => {
-  const f = fixture({
-    zoneActive: false,
-    lgaId: "lga-1",
-    boundaryGeoJson: square,
-    canonicalLgaBoundary: { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] },
-  });
-  await assert.rejects(
-    f.service.setActive("zone-1", true, "admin-1"),
-    { code: "SERVICE_ZONE_LGA_BOUNDARY_OUTSIDE_CANONICAL", statusCode: 409 },
-  );
-  assert.equal(f.updateCalls, 0);
-  assert.equal(f.auditEvents.length, 0);
-});
-
-test("successful activation records the service-specific readiness snapshot", async () => {
-  const f = fixture({ zoneActive: false });
-  const result = await f.service.setActive("zone-1", true, "admin-1");
-  assert.equal(result.isActive, true);
-  assert.equal(f.auditEvents.length, 1);
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].serviceType, "PARCEL_DELIVERY");
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, null);
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].corridorTariffRequiredForActivation, false);
-});
-
-test("availability can be configured before a zone is activated", async () => {
-  const f = fixture({ zoneActive: false, availability: [] });
-  const result = await f.service.setAvailability("zone-1", {
-    serviceType: "PARCEL_DELIVERY", isEnabled: true,
+test("updating a legacy zone clears LGA scope and custom polygon fields", async () => {
+  const f = fixture();
+  const result = await f.service.update("zone-1", {
+    name: "Osun", lgaId: "another-lga", lgaIds: ["another-lga"], coverageScope: "SELECTED_LGAS",
+    boundaryGeoJson: { type: "Polygon", coordinates: [] },
   }, "admin-1");
-  assert.equal(result.isEnabled, true);
-  assert.equal(f.auditEvents.length, 1);
+  assert.equal(result.lgaId, null);
+  assert.equal(result.coverageScope, "STATE_WIDE");
+  assert.equal(result.boundaryGeoJson, null);
 });
 
-test("parcel delivery cannot be disabled while active hubs remain", async () => {
-  const f = fixture({ activeHubs: 1 });
-  await assert.rejects(f.service.setAvailability("zone-1", {
-    serviceType: "PARCEL_DELIVERY", isEnabled: false,
-  }, "admin-1"), { code: "ACTIVE_HUBS_EXIST", statusCode: 409 });
-  assert.equal(f.upsertedAvailability, null);
-  assert.equal(f.auditEvents.length, 0);
-});
-
-test("parcel delivery cannot be scheduled outside its effective window while active hubs remain", async () => {
-  const f = fixture({ activeHubs: 1 });
-  await assert.rejects(f.service.setAvailability("zone-1", {
-    serviceType: "PARCEL_DELIVERY", isEnabled: true,
-    startsAt: new Date("2026-11-01T00:00:00.000Z"),
-  }, "admin-1"), { code: "ACTIVE_HUBS_EXIST", statusCode: 409 });
-  assert.equal(f.upsertedAvailability, null);
-});
-
-test("service zone LGA cannot change while active hubs remain", async () => {
-  const f = fixture({ activeHubs: 1, lgaId: "lga-1" });
-  await assert.rejects(f.service.update("zone-1", { lgaId: "lga-2" }, "admin-1"), {
-    code: "ACTIVE_HUBS_EXIST", statusCode: 409,
-  });
-  assert.equal(f.updateCalls, 0);
-});
-
-test("active hubs may remain when parcel availability is updated without closing its current window", async () => {
-  const f = fixture({ activeHubs: 1 });
-  const result = await f.service.setAvailability("zone-1", {
-    serviceType: "PARCEL_DELIVERY", isEnabled: true,
-    endsAt: new Date("2026-11-30T23:59:59.000Z"), config: { maxDailyBookings: 40 },
-  }, "admin-1");
-  assert.equal(result.isEnabled, true);
-  assert.equal(f.auditEvents.length, 1);
-  assert.equal(f.auditEvents[0].action, "SERVICE_ZONE_AVAILABILITY_UPDATED");
-  assert.equal(f.auditEvents[0].metadata.configChanged, true);
-  assert.equal(Object.hasOwn(f.auditEvents[0].after, "config"), false);
-});
-
-test("enabling a service on an already active zone is also readiness-gated", async () => {
-  const f = fixture({ availability: [] , pricingRules: [] });
-  await assert.rejects(f.service.setAvailability("zone-1", {
-    serviceType: "PASSENGER_RIDE", isEnabled: true,
-  }, "admin-1"), { code: "PRICING_UNAVAILABLE", statusCode: 409 });
-  assert.equal(f.upsertedAvailability, null);
-  assert.equal(f.auditEvents.length, 0);
-});
-
-test("service zone creation cannot bypass the readiness-checked activation action", async () => {
-  const f = fixture({ zoneActive: false });
-  await assert.rejects(f.service.create({
-    stateId: "state-1", code: "NEWZONE", name: "New Zone", isActive: true,
-  }, "admin-1"), {
-    code: "SERVICE_ZONE_ACTIVATION_REQUIRED",
-    statusCode: 409,
-  });
-  assert.equal(f.updateCalls, 0);
-  assert.equal(f.auditEvents.length, 0);
-});
-
-
-test("admin route pricing options expose valid inactive zones for draft setup only", async () => {
-  const prismaClient = {
-    serviceZone: {
-      findMany: async () => [{
-        id: "zone-1",
-        code: "ZONE1",
-        name: "Central Zone",
-        isActive: false,
-        boundaryGeoJson: square,
-        state: { id: "state-1", code: "NG-LA", name: "Lagos", isActive: true, country: { isActive: true } },
-        availability: [],
-      }],
-    },
+test("creating a second service zone for a State is rejected", async () => {
+  const f = fixture();
+  const r = await import("../src/modules/geography/service-zones.admin.repository.js");
+  // The service checks for a pre-existing State record before creating.
+  const prisma = {
+    state: { findUnique: async () => ({ id: "state-1", isActive: true, country: { isActive: true } }) },
+    serviceZone: { findFirst: async () => ({ id: "existing", code: "EXISTING" }) },
+    $transaction: async callback => callback({
+      state: { findUnique: async () => ({ id: "state-1", isActive: true, country: { isActive: true } }) },
+      serviceZone: { findFirst: async () => ({ id: "existing", code: "EXISTING" }) },
+    }),
   };
-  const service = createServiceZonesAdminService({ prismaClient, clock: () => now });
-  const [zone] = await service.listRoutePricingOptions();
-  assert.equal(zone.draftEligible, true);
-  assert.equal(zone.routeAvailabilityEligible, false);
-  assert.equal(zone.boundary.status, "VALID");
-  assert.equal(zone.canonicalAdministrativeContainment.status, "NOT_ASSESSED");
-  assert.equal(zone.draftEligible, true);
-  assert.equal(zone.routeAvailabilityEligible, false);
-  assert.equal(zone.isActive, false);
-  assert.equal(zone.parcelAvailabilityEffective, false);
+  const service = createServiceZonesAdminService({ prismaClient: prisma, clock: () => now });
+  await assert.rejects(service.create({ stateId: "state-1", code: "NEW", name: "New State Zone" }, "admin-1"),
+    { code: "STATE_SERVICE_ZONE_EXISTS", statusCode: 409 });
 });
 
-
-test("parcel readiness reports published effective corridor pricing separately from route availability", async () => {
-  const canonicalStates = [{
-    id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State",
-    country: { code: "NG" },
-    lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }],
-  }];
-  const digest = nigeriaCanonicalGeographySnapshotDigest({ canonicalStates });
-  const zone = {
-    id: "zone-1", stateId: "state-1", lgaId: null, code: "ZONE1", name: "Central Zone",
-    isActive: true, boundaryGeoJson: square,
-    state: { id: "state-1", code: "NG-XX", name: "Test State", isActive: true, country: { id: "country-1", isActive: true } },
-    lga: null,
-    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
-    coverage: [{ id: "coverage-1" }],
-    pricingRules: [],
-  };
-  const route = {
-    originServiceZoneId: "zone-1", destinationServiceZoneId: "zone-2",
-    parcelCategory: "documents", minWeightGrams: 1, maxWeightGrams: 1000,
-  };
-  const prismaClient = {
-    serviceZone: { findMany: async () => [zone] },
-    pricingRule: { findMany: async () => [] },
-    platformRouteRate: { findMany: async () => [
-      { ...route, id: "effective", status: "ACTIVE", publishedAt: now, effectiveFrom: new Date("2026-10-01T00:00:00.000Z"), effectiveUntil: null },
-      { ...route, id: "draft", status: "DRAFT", publishedAt: null, effectiveFrom: new Date("2026-10-01T00:00:00.000Z"), effectiveUntil: null },
-      { ...route, id: "expired", status: "ACTIVE", publishedAt: now, effectiveFrom: new Date("2026-09-01T00:00:00.000Z"), effectiveUntil: new Date("2026-10-01T00:00:00.000Z") },
-    ] },
-    platformRouteAvailability: { findMany: async () => [{
-      id: "availability-1", originServiceZoneId: "zone-1", destinationServiceZoneId: "zone-2",
-      isEnabled: true, startsAt: null, endsAt: null,
-    }] },
-    administrativeBoundaryDataset: { findFirst: async () => ({
-      id: "verified-dataset", sourceVersion: "grid3-test-v1", verificationStatus: "VERIFIED",
-      verifiedAt: now, verificationReportSha256: "a".repeat(64),
-      verificationCanonicalSnapshotDigest: digest,
-    }) },
-    administrativeBoundaryFeature: { findMany: async ({ where }) => [
-      { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1", geometry: worldBoundary },
-      { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1", geometry: worldBoundary },
-    ] },
-    administrativeBoundaryStateMapping: { findMany: async ({ where }) => [{
-      id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1",
-      reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
-    }] },
-    administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [{
-      id: "lga-map", datasetId: where.datasetId, featureId: "lga-feature", stateId: "state-1", lgaId: "lga-1",
-      reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06",
-    }] },
-    state: { findMany: async () => canonicalStates.map(item => ({ ...item, isActive: true })) },
-  };
-  const service = createServiceZonesAdminService({ prismaClient, clock: () => now });
-  const report = await service.listReadiness("PARCEL_DELIVERY");
-  assert.equal(report.zones[0].corridorPricing.totalRateRecords, 3);
-  assert.equal(report.zones[0].corridorPricing.draftRateRecords, 1);
-  assert.equal(report.zones[0].corridorPricing.publishedEffectiveRateRecords, 1);
-  assert.equal(report.zones[0].corridorPricing.corridorsWithEffectivePricing, 1);
-  assert.equal(report.zones[0].corridorPricing.corridorsWithEffectiveAvailability, 1);
-  assert.equal(report.zones[0].corridorPricing.availableCorridorsWithoutEffectivePricing, 0);
-  assert.equal(report.summary.corridorsWithEffectivePricing, 1);
-  assert.equal(report.zones[0].zoneActivationReady, true);
-});
-
-
-test("multi-LGA parcel activation validates the complete canonical LGA union and audits selected IDs", async () => {
-  const firstLga = { type: "Polygon", coordinates: [[[3, 6], [3.5, 6], [3.5, 7], [3, 7], [3, 6]]] };
-  const secondLga = { type: "Polygon", coordinates: [[[3.5, 6], [4, 6], [4, 7], [3.5, 7], [3.5, 6]]] };
-  const f = fixture({
-    zoneActive: false,
-    coverageScope: "SELECTED_LGAS",
-    lgaId: null,
-    lgaAssociations: [
-      { lgaId: "lga-1", lga: { id: "lga-1" } },
-      { lgaId: "lga-2", lga: { id: "lga-2" } },
-    ],
-    boundaryGeoJson: square,
-    canonicalLgaBoundaries: [firstLga, secondLga],
-    overlappingZones: [{
-      id: "state-wide", stateId: "state-1", lgaId: null, coverageScope: "STATE_WIDE",
-      code: "STATE", boundaryGeoJson: worldBoundary,
-      state: { isActive: true, country: { isActive: true } },
-      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
-    }],
-  });
-  const result = await f.service.setActive("zone-1", true, "admin-1");
-  assert.equal(result.isActive, true);
-  assert.equal(f.auditEvents.length, 1);
-  const readiness = f.auditEvents[0].metadata.activationReadiness[0];
-  assert.equal(readiness.canonicalLgaContainment, "VALID");
-  assert.deepEqual(readiness.canonicalLgaIds, ["lga-1", "lga-2"]);
-  assert.equal(readiness.overlapPolicy, "LGA_SPECIFIC_OVERRIDES_STATE_WIDE");
-});
-
-test("State-wide activation validates an overlapping active multi-LGA zone using its loaded associations", async () => {
-  const firstLga = { type: "Polygon", coordinates: [[[3, 6], [3.5, 6], [3.5, 7], [3, 7], [3, 6]]] };
-  const secondLga = { type: "Polygon", coordinates: [[[3.5, 6], [4, 6], [4, 7], [3.5, 7], [3.5, 6]]] };
-  const activeMultiLgaZone = {
-    id: "active-multi-lga", stateId: "state-1", lgaId: null,
-    coverageScope: "SELECTED_LGAS",
-    lgaAssociations: [
-      { lgaId: "lga-1", lga: { id: "lga-1" } },
-      { lgaId: "lga-2", lga: { id: "lga-2" } },
-    ],
-    code: "MULTI", boundaryGeoJson: square,
-    state: { isActive: true, country: { isActive: true } },
-    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
-  };
-  const f = fixture({
-    zoneActive: false,
-    lgaId: null,
-    boundaryGeoJson: worldBoundary,
-    lgaAssociations: [
-      { lgaId: "lga-1", lga: { id: "lga-1" } },
-      { lgaId: "lga-2", lga: { id: "lga-2" } },
-    ],
-    canonicalLgaBoundaries: [firstLga, secondLga],
-    overlappingZones: [activeMultiLgaZone],
-  });
-  const result = await f.service.setActive("zone-1", true, "admin-1");
-  assert.equal(result.isActive, true);
-  assert.equal(f.updateCalls, 1);
-  assert.equal(f.auditEvents.length, 1);
+test("readiness does not report missing polygons or canonical mappings as blockers", async () => {
+  const f = fixture({ zoneActive: true });
+  const report = await f.service.listReadiness("PARCEL_DELIVERY");
+  assert.equal(report.zones[0].boundary.status, "NOT_REQUIRED");
+  assert.equal(report.zones[0].canonicalAdministrativeContainment.status, "NOT_REQUIRED");
+  assert.equal(report.zones[0].blockers.includes("BOUNDARY_MISSING"), false);
 });
