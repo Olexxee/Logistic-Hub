@@ -87,7 +87,7 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
       where: { id: { not: excludeZoneId }, isActive: true },
       include: {
         state: { include: { country: true } },
-        availability: { where: { serviceType } },
+        availability: true,
       },
     }),
     findById: (id) => prismaClient.serviceZone.findUnique({
