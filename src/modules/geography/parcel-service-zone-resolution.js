@@ -79,7 +79,7 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
 
   const resolve = (location, label) => {
     const result = resolveServiceZoneForAdministrativeLocation(zones, location);
-    if (result.status === "ambiguous") {
+    if (result.status === "invalid-boundary") {\n      throw new ConflictError("A legacy service-zone boundary is invalid and must be reconciled before quote resolution.", "SERVICE_ZONE_BOUNDARY_INVALID");\n    }\n    if (result.status === "ambiguous") {
       throw new ConflictError(`More than one active service zone is configured for the ${label} State. Reconcile duplicate State zones before quoting.`, "STATE_SERVICE_ZONE_AMBIGUOUS");
     }
     if (result.status !== "resolved") {
