@@ -70,6 +70,13 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
   if (serviceType !== "PARCEL_DELIVERY" && pricingRules.length === 0) {
     throw conflict("PRICING_UNAVAILABLE", "No effective pricing is configured for " + serviceType + " in this State.");
   }
+  if (!zone.isActive) {
+    const stateZoneRecordCount = await repository.countZonesForState({ stateId: zone.stateId });
+    if (stateZoneRecordCount > 1) {
+      throw conflict("STATE_ZONE_CONSOLIDATION_REQUIRED",
+        "Multiple service-zone records exist for this State. Complete a read-only dependency audit and reconcile their existing references before activating one.");
+    }
+  }
   const activeZones = await repository.listActiveZonesForService({ excludeZoneId: zone.id });
   const conflictingZone = activeZones.find(candidate =>
     candidate.stateId === zone.stateId &&
@@ -180,6 +187,8 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const activationBlockers = [];
         const enabledServices = (candidate.availability ?? []).filter(item => item.isEnabled);
         if (!assessment.geographyActive) activationBlockers.push("GEOGRAPHY_INACTIVE");
+        const stateZoneRecordCount = zones.filter(item => item.stateId === candidate.stateId).length;
+        if (!candidate.isActive && stateZoneRecordCount > 1) activationBlockers.push("STATE_ZONE_CONSOLIDATION_REQUIRED");
         if (enabledServices.length === 0) activationBlockers.push("SERVICE_AVAILABILITY_REQUIRED");
         const serviceChecks = [];
         for (const availability of enabledServices) {
