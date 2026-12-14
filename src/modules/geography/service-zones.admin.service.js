@@ -1,13 +1,11 @@
 import { createServiceZonesAdminRepository } from "./service-zones.admin.repository.js";
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
-import { validateServiceZoneBoundary } from "./geojson-boundary.js";
 import { isServiceAvailabilityEffective } from "./service-availability.js";
 
 const SERVICE_TYPES = ["PARCEL_DELIVERY", "PASSENGER_RIDE", "HUB_POINT", "BUSINESS_LOGISTICS"];
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, coverageScope: value.coverageScope ?? (value.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"), lgaIds: (value.lgaAssociations ?? []).map(item => item.lgaId).sort(), code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
-function normalizeCoverageScope() { return { changesScope: false }; }
 async function serializableTransaction(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -233,7 +231,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async create(input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         if (input.isActive === true) {
-          throw conflict("SERVICE_ZONE_ACTIVATION_REQUIRED", "Create the service zone inactive, configure its boundary, availability and pricing, then activate it through the readiness-checked status action.");
+          throw conflict("SERVICE_ZONE_ACTIVATION_REQUIRED", "Create the State service zone inactive, configure its service availability and required pricing, then activate it through the readiness-checked status action.");
         }
         const state = await tx.state.findUnique({ where: { id: input.stateId }, include: { country: true } });
         if (!state) return null;
@@ -250,8 +248,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async update(id, input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
+        const { lgaId, lgaIds, coverageScope, boundaryGeoJson, ...stateZoneInput } = input;
         const updated = await r.update(id, {
-          ...input, stateId: current.stateId, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null,
+          ...stateZoneInput, stateId: current.stateId, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null,
         });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_UPDATED",
