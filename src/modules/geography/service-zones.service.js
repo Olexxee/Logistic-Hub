@@ -44,10 +44,20 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
 
       if (zones.length === 0) return [];
 
-      const zoneCountByState = new Map();
-      for (const zone of zones) zoneCountByState.set(zone.state.id, (zoneCountByState.get(zone.state.id) ?? 0) + 1);
-      // Fail closed for legacy duplicate active zones instead of exposing two service areas for one State.
-      const eligibleZones = zones.filter(zone => zoneCountByState.get(zone.state.id) === 1);
+      const zonesByState = new Map();
+      for (const zone of zones) {
+        const group = zonesByState.get(zone.state.id) ?? [];
+        group.push(zone);
+        zonesByState.set(zone.state.id, group);
+      }
+      const eligibleZones = [...zonesByState.values()].flatMap(group => {
+        const stateWide = group.filter(zone => !zone.lga?.id && !zone.lgaId && zone.coverageScope !== "SELECTED_LGAS");
+        if (stateWide.length === 1) return stateWide;
+        if (stateWide.length > 1) return [];
+        // Transitional compatibility: retain existing LGA-specific zones until
+        // their IDs and dependent records have been reconciled into a State zone.
+        return group;
+      });
 
       const serviceTypes = [...new Set(
         eligibleZones.flatMap((zone) => zone.availability.map((item) => item.serviceType))
