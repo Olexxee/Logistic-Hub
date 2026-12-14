@@ -83,7 +83,7 @@ export function isPermittedNestedServiceZoneOverlap(first, second, serviceType) 
  * separate concern; the resolved State selects the service zone while the LGA
  * remains a regional location identity only.
  */
-export function resolveServiceZoneForAdministrativeLocation(zones, administrativeLocation) {
+export function resolveServiceZoneForAdministrativeLocation(zones, administrativeLocation, coordinates = null) {
   if (!administrativeLocation?.stateId) return { status: "not-found" };
   const stateZones = zones.filter(zone =>
     (zone.state?.id ?? zone.stateId) === administrativeLocation.stateId
@@ -102,6 +102,17 @@ export function resolveServiceZoneForAdministrativeLocation(zones, administrativ
     return { status: "resolved", zone: stateWideZones[0], resolution: "STATE_WIDE" };
   }
   if (stateWideZones.length > 1) {
+    // Transitional fallback for already-active legacy zones that split one State
+    // by custom polygons. New State-wide zones never depend on polygon geometry.
+    if (coordinates) {
+      const prepared = prepareServiceZoneBoundaries(stateWideZones);
+      if (prepared.status !== "ready") return prepared;
+      const legacyResolution = resolveServiceZoneForPoint(prepared, coordinates, administrativeLocation);
+      if (legacyResolution.status === "resolved") {
+        return { ...legacyResolution, resolution: "LEGACY_POLYGON_COMPATIBILITY" };
+      }
+      if (legacyResolution.status === "ambiguous") return legacyResolution;
+    }
     return { status: "ambiguous", zoneIds: stateWideZones.map(zone => zone.id) };
   }
 
