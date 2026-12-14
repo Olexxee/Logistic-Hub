@@ -327,27 +327,30 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
         JOIN hub_public_services ps ON ps."hubPointId" = hp.id
         WHERE ${Prisma.join(filters, " AND ")}
         ORDER BY "distanceMeters" ASC, hp.id ASC
-        LIMIT ${query.limit + 1}
+        LIMIT ${query.lgaName ? 10000 : query.limit + 1}
       `);
 
-      const hasMore = ranked.length > query.limit;
-      const pageRanks = hasMore ? ranked.slice(0, query.limit) : ranked;
-      if (!pageRanks.length) return { data: [], nextCursor: null };
-
-      const points = await prismaClient.hubPoint.findMany({
-        where: { ...where, id: { in: pageRanks.map(item => item.id) } },
+      const allPoints = await prismaClient.hubPoint.findMany({
+        where: { ...where, id: { in: ranked.map(item => item.id) } },
         include,
       });
-      const byId = new Map(points.map(point => [point.id, point]));
-      const rankedPoints = pageRanks.flatMap(item => {
-        const point = byId.get(item.id);
-        return point ? [{ ...point, distanceMeters: Math.round(Number(item.distanceMeters)) }] : [];
+      const enrichedAllPoints = await resolveHubLgaMetadata(allPoints, {
+        prismaClient, geographicIntelligence, strict: Boolean(query.lgaName),
       });
-      const enriched = await resolveHubLgaMetadata(rankedPoints, { prismaClient, geographicIntelligence, strict: false });
-      const data = enriched.map(point => ({
-        ...serializeDiscoverableHubPoint(point),
-        distanceMeters: point.distanceMeters,
-      }));
+      const byId = new Map(enrichedAllPoints.map(point => [point.id, point]));
+      const eligibleRanks = query.lgaName
+        ? ranked.filter(item => byId.get(item.id)?._resolvedLgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase())
+        : ranked;
+      const hasMore = eligibleRanks.length > query.limit;
+      const pageRanks = hasMore ? eligibleRanks.slice(0, query.limit) : eligibleRanks;
+      if (!pageRanks.length) return { data: [], nextCursor: null };
+      const data = pageRanks.flatMap(item => {
+        const point = byId.get(item.id);
+        return point ? [{
+          ...serializeDiscoverableHubPoint(point),
+          distanceMeters: Math.round(Number(item.distanceMeters)),
+        }] : [];
+      });
       const last = pageRanks[pageRanks.length - 1];
       const nextCursor = hasMore ? Buffer.from(JSON.stringify({
         v: 1,
