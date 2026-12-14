@@ -250,10 +250,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async update(id, input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
-        const { lgaId, lgaIds, coverageScope, boundaryGeoJson, ...stateZoneInput } = input;
-        const updated = await r.update(id, {
-          ...stateZoneInput, stateId: current.stateId, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null,
-        });
+        const updated = await r.update(id, { ...input, stateId: current.stateId });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_UPDATED",
           before: snapshot(current), after: snapshot(updated),
