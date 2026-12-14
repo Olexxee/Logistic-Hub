@@ -16,29 +16,7 @@ const SERVICE_TYPES = ["PARCEL_DELIVERY", "PASSENGER_RIDE", "HUB_POINT", "BUSINE
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, coverageScope: value.coverageScope ?? (value.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"), lgaIds: (value.lgaAssociations ?? []).map(item => item.lgaId).sort(), code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
-function normalizeCoverageScope(input, current = null) {
-  const changesScope = Object.hasOwn(input, "coverageScope") || Object.hasOwn(input, "lgaIds") || Object.hasOwn(input, "lgaId");
-  if (!changesScope && current) return { changesScope: false };
-  const lgaIds = Object.hasOwn(input, "lgaIds") ? [...new Set(input.lgaIds)] :
-    Object.hasOwn(input, "lgaId") ? (input.lgaId ? [input.lgaId] : []) :
-    input.coverageScope === "STATE_WIDE" ? [] :
-    (current?.lgaAssociations ?? []).map(item => item.lgaId);
-  const coverageScope = input.coverageScope ?? (changesScope
-    ? (lgaIds.length ? "SELECTED_LGAS" : "STATE_WIDE")
-    : current?.coverageScope ?? (current?.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"));
-  if (coverageScope === "SELECTED_LGAS" && !lgaIds.length) throw conflict("SERVICE_ZONE_LGA_ASSOCIATION_REQUIRED", "Select at least one LGA for a selected-LGA service zone.");
-  if (coverageScope === "STATE_WIDE" && lgaIds.length) throw conflict("STATE_WIDE_ZONE_CANNOT_SELECT_LGAS", "A State-wide service zone cannot also have selected LGA associations.");
-  return { changesScope: true, coverageScope, lgaIds, lgaId: lgaIds.length === 1 ? lgaIds[0] : null };
-}
-async function assertLgasBelongToState(tx, lgaIds, stateId) {
-  if (!lgaIds.length) return;
-  const rows = typeof tx.lGA.findMany === "function"
-    ? await tx.lGA.findMany({ where: { id: { in: lgaIds }, stateId }, select: { id: true, stateId: true } })
-    : await Promise.all(lgaIds.map(id => tx.lGA.findUnique({ where: { id } })));
-  if (rows.length !== lgaIds.length || rows.some(row => !row || row.stateId !== stateId)) {
-    throw conflict("LGA_STATE_MISMATCH", "Every selected LGA must belong to the service zone's parent State.");
-  }
-}
+function normalizeCoverageScope() { return { changesScope: false }; }
 async function serializableTransaction(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -281,9 +259,11 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const state = await tx.state.findUnique({ where: { id: input.stateId }, include: { country: true } });
         if (!state) return null;
         if (!state.isActive || !state.country.isActive) throw conflict("GEOGRAPHY_INACTIVE", "A service zone can only be created under an active state and country.");
-        const scope = normalizeCoverageScope(input);
-        await assertLgasBelongToState(tx, scope.lgaIds, state.id);
-        const created = await r.create({ ...input, ...(scope.changesScope ? { coverageScope: scope.coverageScope, lgaId: scope.lgaId, lgaIds: scope.lgaIds } : {}), isActive: false });
+        const existingStateZone = await tx.serviceZone.findFirst({ where: { stateId: state.id }, select: { id: true, code: true } });
+        if (existingStateZone) throw conflict("STATE_SERVICE_ZONE_EXISTS", "This State already has a service-zone record. Edit or reconcile the existing record instead of creating another.");
+        const created = await r.create({
+          ...input, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null, isActive: false,
+        });
         await writeOperationalAuditEvent(tx, { actorUserId, entityType: "SERVICE_ZONE", entityId: created.id, action: "SERVICE_ZONE_CREATED", after: snapshot(created) });
         return created;
       });
@@ -291,25 +271,10 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async update(id, input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
-        const scope = normalizeCoverageScope(input, current);
-        if (scope.changesScope) {
-          const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
-          if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before changing the service zone's administrative LGA associations.");
-          if (current.isActive) throw conflict("SERVICE_ZONE_MUST_BE_INACTIVE_TO_CHANGE_LGA_SCOPE", "Deactivate the service zone before changing its administrative LGA associations.");
-          await assertLgasBelongToState(tx, scope.lgaIds, current.stateId);
-        }
-        let boundaryReadiness = null;
-        if (current.isActive && Object.hasOwn(input, "boundaryGeoJson")) {
-          const nextZone = { ...current, ...input };
-          const enabledServices = current.availability.filter(item => item.isEnabled);
-          for (const availability of enabledServices) {
-            boundaryReadiness ??= [];
-            boundaryReadiness.push(await assertServiceActivationReady({
-              repository: r, zone: nextZone, serviceType: availability.serviceType, now: clock(),
-            }));
-          }
-        }
-        const updated = await r.update(id, { ...input, ...(scope.changesScope ? { coverageScope: scope.coverageScope, lgaId: scope.lgaId, lgaIds: scope.lgaIds, stateId: current.stateId } : {}) });
+        normalizeCoverageScope(input, current);
+        const updated = await r.update(id, {
+          ...input, stateId: current.stateId, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null,
+        });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_UPDATED",
           before: snapshot(current), after: snapshot(updated),
