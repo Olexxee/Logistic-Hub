@@ -398,7 +398,7 @@ test("hub registration does not require a custom service-zone polygon", async ()
   let createCalled = false;
   const tx = {
     serviceZone: { findUnique: async () => zone },
-    hubPoint: { create: async () => { createCalled = true; } },
+    hubPoint: { create: async ({ data }) => { createCalled = true; return { id: "hub-created", ...data }; } },
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   };
   const service = createService({ $transaction: async callback => callback(tx) });
@@ -415,7 +415,7 @@ test("hub registration accepts State-matched coordinates without a custom bounda
     let createCalled = false;
     const tx = {
       serviceZone: { findUnique: async () => ({ id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson, state: { isActive: true, country: { isActive: true } } }) },
-      hubPoint: { create: async () => { createCalled = true; } },
+      hubPoint: { create: async ({ data }) => { createCalled = true; return { id: "hub-created", ...data }; } },
       operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
     };
     const service = createService({ $transaction: async callback => callback(tx) });
@@ -517,6 +517,7 @@ test("hub activation accepts State-matched coordinates without a custom boundary
       update: async ({ data }) => { updateCalled = true; return { ...hub, ...data }; },
     },
     hubPointOperator: { count: async () => 1 },
+    operationalAuditEvent: { create: async ({ data }) => ({ id: "audit-1", ...data }) },
   });
   const service = createService(prismaClient);
   const result = await service.setStatus("hub-1", "ACTIVE", "admin-1");
