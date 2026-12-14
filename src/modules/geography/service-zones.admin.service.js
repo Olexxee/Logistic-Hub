@@ -70,15 +70,14 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
   if (serviceType !== "PARCEL_DELIVERY" && pricingRules.length === 0) {
     throw conflict("PRICING_UNAVAILABLE", "No effective pricing is configured for " + serviceType + " in this State.");
   }
-  const activeZones = await repository.listActiveZonesForService({ excludeZoneId: zone.id, serviceType });
+  const activeZones = await repository.listActiveZonesForService({ excludeZoneId: zone.id });
   const conflictingZone = activeZones.find(candidate =>
     candidate.stateId === zone.stateId &&
-    candidate.state?.isActive && candidate.state?.country?.isActive &&
-    availabilityIsEffective(candidate.availability?.[0], now)
+    candidate.state?.isActive && candidate.state?.country?.isActive
   );
   if (conflictingZone) {
     throw conflict("STATE_SERVICE_ZONE_ALREADY_ACTIVE",
-      serviceType + " is already active in this State through service zone " + conflictingZone.code + ". Deactivate or reconcile that legacy zone before activating another.");
+      "This State already has an active service zone (" + conflictingZone.code + "). Deactivate or reconcile that legacy zone before activating another.");
   }
   return {
     serviceType,
@@ -152,8 +151,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         if (!availabilityEffective) blockers.push("SERVICE_AVAILABILITY_INACTIVE");
         if (serviceType !== "PARCEL_DELIVERY" && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
         const duplicateActiveStateService = zone.isActive && zones.some(other =>
-          other.id !== zone.id && other.stateId === zone.stateId && other.isActive &&
-          availabilityIsEffective((other.availability ?? []).find(item => item.serviceType === serviceType), now)
+          other.id !== zone.id && other.stateId === zone.stateId && other.isActive
         );
         if (duplicateActiveStateService) blockers.push("STATE_SERVICE_ZONE_AMBIGUOUS");
         return {
@@ -195,8 +193,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           }
           const duplicateActiveStateZone = zones.some(other =>
             other.id !== candidate.id && other.stateId === candidate.stateId && other.isActive &&
-            other.state?.isActive && other.state?.country?.isActive &&
-            availabilityIsEffective((other.availability ?? []).find(item => item.serviceType === availability.serviceType), now)
+            other.state?.isActive && other.state?.country?.isActive
           );
           if (duplicateActiveStateZone) serviceBlockers.push("STATE_SERVICE_ZONE_ALREADY_ACTIVE");
           serviceChecks.push({ serviceType: availability.serviceType, ready: serviceBlockers.length === 0, blockers: serviceBlockers });
