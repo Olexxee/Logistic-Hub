@@ -28,7 +28,7 @@ const hubGeography = {
   resolveCoordinatesBatch: async ({ locations }) => ({
     status: "RESOLVED",
     points: Object.fromEntries(locations.map(location => [location.key, {
-      administrative: { stateId: "state-1", lgaId: "lga-1" },
+      administrative: { stateId: Number(location.coordinates.latitude) > 7 ? "state-2" : "state-1", lgaId: "lga-1" },
     }])),
   }),
 };
@@ -272,7 +272,7 @@ test("admin-created hubs without a partner are explicitly platform-operated", as
 });
 
 test("admin-created partner hubs require an active, verified existing transport partner", async () => {
-  const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
+  const zone = { id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let hubCreateCalled = false;
   const tx = {
     serviceZone: { findUnique: async () => zone },
@@ -393,7 +393,7 @@ test("public-service settings require and transactionally audit a reason", async
 });
 
 
-test("hub registration rejects coordinates outside the selected service-zone boundary", async () => {
+test("hub registration does not require a custom service-zone polygon", async () => {
   const zone = { id: "zone-1", isActive: true, boundaryGeoJson: hubZoneBoundary, state: { isActive: true, country: { isActive: true } } };
   let createCalled = false;
   const tx = {
@@ -402,32 +402,34 @@ test("hub registration rejects coordinates outside the selected service-zone bou
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   };
   const service = createService({ $transaction: async callback => callback(tx) });
-  await assert.rejects(service.create({
-    serviceZoneId: "zone-1", name: "Out of zone hub", address: "12 Allen Avenue, Ikeja",
-    latitude: 7.1, longitude: 3.35, reason: "Registering a new hub after location review",
-  }, "admin-1"), { code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409 });
-  assert.equal(createCalled, false);
+  const result = await service.create({
+    serviceZoneId: "zone-1", name: "Out of polygon hub", address: "12 Allen Avenue, Ikeja",
+    latitude: 6.8, longitude: 3.35, reason: "Registering a new hub after location review",
+  }, "admin-1");
+  assert.ok(result);
+  assert.equal(createCalled, true);
 });
 
-test("hub registration fails closed when the selected service zone has no valid boundary", async () => {
+test("hub registration accepts State-matched coordinates without a custom boundary", async () => {
   for (const boundaryGeoJson of [null, { type: "Polygon", coordinates: [] }]) {
     let createCalled = false;
     const tx = {
-      serviceZone: { findUnique: async () => ({ id: "zone-1", isActive: true, boundaryGeoJson, state: { isActive: true, country: { isActive: true } } }) },
+      serviceZone: { findUnique: async () => ({ id: "zone-1", stateId: "state-1", isActive: true, boundaryGeoJson, state: { isActive: true, country: { isActive: true } } }) },
       hubPoint: { create: async () => { createCalled = true; } },
       operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
     };
     const service = createService({ $transaction: async callback => callback(tx) });
-    await assert.rejects(service.create({
+    const result = await service.create({
       serviceZoneId: "zone-1", name: "Unbounded hub", address: "12 Allen Avenue, Ikeja",
       latitude: 6.6, longitude: 3.35, reason: "Registering a hub in an approved area",
-    }, "admin-1"), { code: "HUB_SERVICE_ZONE_BOUNDARY_INVALID", statusCode: 409 });
-    assert.equal(createCalled, false);
+    }, "admin-1");
+    assert.ok(result);
+    assert.equal(createCalled, true);
   }
 });
 
 
-test("hub profile coordinate updates cannot move a hub outside its selected service-zone boundary", async () => {
+test("hub profile coordinate updates cannot move a hub into a different State", async () => {
   const hub = readyHub();
   let updateCalled = false;
   const tx = {
@@ -441,14 +443,14 @@ test("hub profile coordinate updates cannot move a hub outside its selected serv
   await assert.rejects(service.update("hub-1", {
     latitude: 7.1,
     reason: "Correcting the registered hub coordinates after verification",
-  }, "admin-1"), { code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409 });
+  }, "admin-1"), { code: "HUB_STATE_MISMATCH", statusCode: 409 });
   assert.equal(updateCalled, false);
 });
 
-test("hub service-zone reassignment validates the existing coordinates against the target boundary", async () => {
+test("hub service-zone reassignment requires the target State to match hub coordinates", async () => {
   const hub = readyHub();
   const targetZone = {
-    id: "zone-2", isActive: true,
+    id: "zone-2", stateId: "state-2", isActive: true,
     boundaryGeoJson: { type: "Polygon", coordinates: [[[3.5, 6.5], [3.6, 6.5], [3.6, 6.7], [3.5, 6.7], [3.5, 6.5]]] },
     state: { isActive: true, country: { isActive: true } },
   };
@@ -480,7 +482,7 @@ test("hub activation requires at least one configured operating time window", as
 });
 
 
-test("hub activation revalidates the hub coordinates against the current service-zone boundary", async () => {
+test("hub activation does not depend on a custom service-zone polygon", async () => {
   const hub = readyHub();
   hub.serviceZone.boundaryGeoJson = {
     type: "Polygon",
@@ -498,14 +500,13 @@ test("hub activation revalidates the hub coordinates against the current service
     operationalAuditEvent: { create: async () => { auditCalled = true; return { id: "audit-1" }; } },
   });
   const service = createService(prismaClient);
-  await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), {
-    code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409,
-  });
-  assert.equal(updateCalled, false);
-  assert.equal(auditCalled, false);
+  const result = await service.setStatus("hub-1", "ACTIVE", "admin-1");
+  assert.equal(result.status, "ACTIVE");
+  assert.equal(updateCalled, true);
+  assert.equal(auditCalled, true);
 });
 
-test("hub activation rejects a missing or invalid current service-zone boundary", async () => {
+test("hub activation accepts State-matched coordinates without a custom boundary", async () => {
   const hub = readyHub();
   hub.serviceZone.boundaryGeoJson = null;
   let updateCalled = false;
@@ -518,8 +519,7 @@ test("hub activation rejects a missing or invalid current service-zone boundary"
     hubPointOperator: { count: async () => 1 },
   });
   const service = createService(prismaClient);
-  await assert.rejects(service.setStatus("hub-1", "ACTIVE", "admin-1"), {
-    code: "HUB_SERVICE_ZONE_BOUNDARY_INVALID", statusCode: 409,
-  });
-  assert.equal(updateCalled, false);
+  const result = await service.setStatus("hub-1", "ACTIVE", "admin-1");
+  assert.equal(result.status, "ACTIVE");
+  assert.equal(updateCalled, true);
 });
