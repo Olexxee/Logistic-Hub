@@ -24,16 +24,8 @@ function prismaFor(hub) {
   };
 }
 
-const hubGeography = {
-  resolveCoordinatesBatch: async ({ locations }) => ({
-    status: "RESOLVED",
-    points: Object.fromEntries(locations.map(location => [location.key, {
-      administrative: { stateId: Number(location.coordinates.latitude) > 7 ? "state-2" : "state-1", lgaId: "lga-1" },
-    }])),
-  }),
-};
 const createService = (prismaClient, options = {}) =>
-  createHubPointsAdminService({ prismaClient, geographicIntelligence: hubGeography, ...options });
+  createHubPointsAdminService({ prismaClient, ...options });
 
 test("opening hours require all weekdays and valid, ordered time windows", () => {
   assert.equal(openingHoursAdminSchema.safeParse(openingHours).success, true);
@@ -429,7 +421,7 @@ test("hub registration accepts State-matched coordinates without a custom bounda
 });
 
 
-test("hub profile coordinate updates cannot move a hub into a different State", async () => {
+test("hub profile coordinate updates do not depend on custom service-zone polygons", async () => {
   const hub = readyHub();
   let updateCalled = false;
   const tx = {
@@ -447,7 +439,7 @@ test("hub profile coordinate updates cannot move a hub into a different State", 
   assert.equal(updateCalled, false);
 });
 
-test("hub service-zone reassignment requires the target State to match hub coordinates", async () => {
+test("hub service-zone reassignment does not require custom boundary containment", async () => {
   const hub = readyHub();
   const targetZone = {
     id: "zone-2", stateId: "state-2", isActive: true,
