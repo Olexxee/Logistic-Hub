@@ -25,11 +25,7 @@ export function createParcelLocationAssessmentRepository({ tx }) {
           id: true,
           code: true,
           name: true,
-          boundaryGeoJson: true,
           state: { select: { id: true, code: true, name: true, country: { select: { code: true } } } },
-          lga: { select: { id: true, code: true, name: true } },
-          coverageScope: true,
-          lgaAssociations: { select: { lgaId: true, stateId: true } },
         },
       });
     },
