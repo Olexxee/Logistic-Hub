@@ -33,9 +33,7 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
           id: true,
           code: true,
           name: true,
-          boundaryGeoJson: true,
-          state: { select: { code: true, name: true, country: { select: { code: true, name: true } } } },
-          lga: { select: { code: true, name: true } },
+          state: { select: { code: true, name: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } }, country: { select: { code: true, name: true } } } },
           availability: {
             where: activeAvailability,
             orderBy: { serviceType: "asc" },
