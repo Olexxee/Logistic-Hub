@@ -69,9 +69,12 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
   // Resolve the State-level service zone after canonical GPS State/LGA resolution.
   // LGA remains a location identity; it no longer gates service-zone coverage.
   const serviceableZones = await db.findServiceableParcelZones(now);
-  function requireResolvedZone(location, label) {
-    const result = resolveServiceZoneForAdministrativeLocation(serviceableZones, location);
-    if (result.status === "invalid-boundary") {\n      throw new ConflictError("A legacy service-zone boundary is invalid and must be reconciled by an administrator.", "SERVICE_ZONE_BOUNDARY_INVALID");\n    }\n    if (result.status === "ambiguous") {
+  function requireResolvedZone(location, coordinates, label) {
+    const result = resolveServiceZoneForAdministrativeLocation(serviceableZones, location, coordinates);
+    if (result.status === "invalid-boundary") {
+      throw new ConflictError("A legacy service-zone boundary is invalid and must be reconciled by an administrator.", "SERVICE_ZONE_BOUNDARY_INVALID");
+    }
+    if (result.status === "ambiguous") {
       throw new ConflictError(`More than one active parcel service zone is configured for the ${label} State.`, "STATE_SERVICE_ZONE_AMBIGUOUS");
     }
     if (result.status !== "resolved") {
@@ -80,8 +83,8 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
     return result.zone;
   }
 
-  const pickupZone = requireResolvedZone(pickupAdministrativeLocation, "Pickup");
-  const destinationZone = requireResolvedZone(destinationAdministrativeLocation, "Destination");
+  const pickupZone = requireResolvedZone(pickupAdministrativeLocation, input.pickup, "Pickup");
+  const destinationZone = requireResolvedZone(destinationAdministrativeLocation, input.destination, "Destination");
   if (input.pickupServiceZoneId && input.pickupServiceZoneId !== pickupZone.id) {
     throw new ConflictError("The supplied pickup zone no longer matches the State resolved from the coordinate.", "SERVICE_ZONE_RESOLUTION_MISMATCH");
   }
