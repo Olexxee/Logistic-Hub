@@ -121,6 +121,18 @@ test("another active zone for the same State and service blocks activation", asy
   assert.equal(f.updateCalls, 0);
 });
 
+test("an active zone for another service still blocks a second zone in the same State", async () => {
+  const f = fixture({
+    activeZones: [{
+      id: "zone-2", stateId: "state-1", code: "OTHER-SERVICE",
+      state: { isActive: true, country: { isActive: true } },
+      availability: [{ serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }],
+    }],
+  });
+  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "STATE_SERVICE_ZONE_ALREADY_ACTIVE", statusCode: 409 });
+  assert.equal(f.updateCalls, 0);
+});
+
 test("an active zone in a different State does not block activation", async () => {
   const f = fixture({
     activeZones: [{
