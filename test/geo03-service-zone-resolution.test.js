@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prepareServiceZoneBoundaries, resolveServiceZoneForPoint } from "../src/modules/geography/service-zone-resolution.js";
+import { prepareServiceZoneBoundaries, resolveServiceZoneForPoint, resolveServiceZoneForAdministrativeLocation } from "../src/modules/geography/service-zone-resolution.js";
 import { createParcelBookingsService } from "../src/modules/parcels/parcel-bookings.service.js";
 
 const exterior = [[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]];
@@ -453,4 +453,23 @@ test("same-level selected-LGA overlaps remain ambiguous after canonical eligibil
     stateId: "state-a", lgaId: "lga-a",
   });
   assert.equal(result.status, "ambiguous");
+});
+
+test("State-level resolver selects the same zone for every LGA in the State", () => {
+  const zones = [{ id: "osun-zone", stateId: "state-osun", state: { id: "state-osun" } }];
+  const ife = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" });
+  const osogbo = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "osogbo" });
+  assert.equal(ife.status, "resolved");
+  assert.equal(osogbo.status, "resolved");
+  assert.equal(ife.zone.id, osogbo.zone.id);
+  assert.equal(ife.resolution, "STATE_WIDE");
+});
+
+test("State-level resolver rejects duplicate service zones for one State", () => {
+  const result = resolveServiceZoneForAdministrativeLocation([
+    { id: "legacy-ife", state: { id: "state-osun" } },
+    { id: "legacy-osogbo", state: { id: "state-osun" } },
+  ], { stateId: "state-osun", lgaId: "ife-central" });
+  assert.equal(result.status, "ambiguous");
+  assert.deepEqual(result.zoneIds, ["legacy-ife", "legacy-osogbo"]);
 });
