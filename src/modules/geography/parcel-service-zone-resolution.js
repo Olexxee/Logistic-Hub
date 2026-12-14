@@ -77,9 +77,12 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
     },
   });
 
-  const resolve = (location, label) => {
-    const result = resolveServiceZoneForAdministrativeLocation(zones, location);
-    if (result.status === "invalid-boundary") {\n      throw new ConflictError("A legacy service-zone boundary is invalid and must be reconciled before quote resolution.", "SERVICE_ZONE_BOUNDARY_INVALID");\n    }\n    if (result.status === "ambiguous") {
+  const resolve = (location, coordinates, label) => {
+    const result = resolveServiceZoneForAdministrativeLocation(zones, location, coordinates);
+    if (result.status === "invalid-boundary") {
+      throw new ConflictError("A legacy service-zone boundary is invalid and must be reconciled before quote resolution.", "SERVICE_ZONE_BOUNDARY_INVALID");
+    }
+    if (result.status === "ambiguous") {
       throw new ConflictError(`More than one active service zone is configured for the ${label} State. Reconcile duplicate State zones before quoting.`, "STATE_SERVICE_ZONE_AMBIGUOUS");
     }
     if (result.status !== "resolved") {
@@ -88,8 +91,8 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
     return result.zone;
   };
 
-  const pickupZone = resolve(pickupAdministrative, "pickup");
-  const destinationZone = resolve(destinationAdministrative, "destination");
+  const pickupZone = resolve(pickupAdministrative, pickup, "pickup");
+  const destinationZone = resolve(destinationAdministrative, destination, "destination");
   if ((pickupZoneHint && pickupZoneHint !== pickupZone.id)
     || (destinationZoneHint && destinationZoneHint !== destinationZone.id)) {
     throw new ConflictError("The supplied service-zone hints do not match the zones resolved from the coordinates.", "SERVICE_ZONE_RESOLUTION_MISMATCH");
