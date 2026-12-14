@@ -467,7 +467,7 @@ test("hub service-zone reassignment requires the target State to match hub coord
   await assert.rejects(service.update("hub-1", {
     serviceZoneId: "zone-2",
     reason: "Moving this hub to its corrected service-zone assignment",
-  }, "admin-1"), { code: "HUB_OUTSIDE_SERVICE_ZONE_BOUNDARY", statusCode: 409 });
+  }, "admin-1"), { code: "HUB_STATE_MISMATCH", statusCode: 409 });
   assert.equal(updateCalled, false);
 });
 
