@@ -54,9 +54,12 @@ export async function assessRideBookingLocations({ db, input, now, geographicInt
   const destinationAdministrativeLocation = administrativeLocation(batch.points.destination);
 
   const zones = await db.findServiceableRideZones(now);
-  const resolveZone = (location, label) => {
-    const result = resolveServiceZoneForAdministrativeLocation(zones, location);
-    if (result.status === "invalid-boundary") {\n      throw new ConflictError("A legacy passenger-ride zone boundary is invalid and must be reconciled.", "SERVICE_ZONE_BOUNDARY_INVALID");\n    }\n    if (result.status === "ambiguous") {
+  const resolveZone = (location, coordinates, label) => {
+    const result = resolveServiceZoneForAdministrativeLocation(zones, location, coordinates);
+    if (result.status === "invalid-boundary") {
+      throw new ConflictError("A legacy passenger-ride zone boundary is invalid and must be reconciled.", "SERVICE_ZONE_BOUNDARY_INVALID");
+    }
+    if (result.status === "ambiguous") {
       throw new ConflictError(`More than one active passenger-ride service zone is configured for the ${label} State.`, "STATE_SERVICE_ZONE_AMBIGUOUS");
     }
     if (result.status !== "resolved") {
@@ -64,8 +67,8 @@ export async function assessRideBookingLocations({ db, input, now, geographicInt
     }
     return result.zone;
   };
-  const pickupZone = resolveZone(pickupAdministrativeLocation, "Pickup");
-  const destinationZone = resolveZone(destinationAdministrativeLocation, "Destination");
+  const pickupZone = resolveZone(pickupAdministrativeLocation, input.pickup, "Pickup");
+  const destinationZone = resolveZone(destinationAdministrativeLocation, input.destination, "Destination");
   if (input.pickupServiceZoneId && input.pickupServiceZoneId !== pickupZone.id) {
     throw new ConflictError("The supplied pickup zone does not match the State resolved from the ride coordinate.", "SERVICE_ZONE_RESOLUTION_MISMATCH");
   }
