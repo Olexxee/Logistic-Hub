@@ -203,6 +203,7 @@ function fixture() {
     serviceZone: {
       findUnique: async () => zone,
       findMany: async () => [],
+      count: async () => 1,
       update: async ({ data }) => {
         updated = { ...zone, ...data };
         return updated;
