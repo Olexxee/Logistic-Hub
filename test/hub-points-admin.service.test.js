@@ -432,18 +432,20 @@ test("hub profile coordinate updates do not depend on custom service-zone polygo
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   };
   const service = createService({ $transaction: async callback => callback(tx) });
-  await assert.rejects(service.update("hub-1", {
+  const result = await service.update("hub-1", {
     latitude: 7.1,
     reason: "Correcting the registered hub coordinates after verification",
-  }, "admin-1"), { code: "HUB_STATE_MISMATCH", statusCode: 409 });
-  assert.equal(updateCalled, false);
+  }, "admin-1");
+  assert.ok(result);
+  assert.equal(updateCalled, true);
 });
 
 test("hub service-zone reassignment does not require custom boundary containment", async () => {
   const hub = readyHub();
   const targetZone = {
     id: "zone-2", stateId: "state-2", isActive: true,
-    boundaryGeoJson: { type: "Polygon", coordinates: [[[3.5, 6.5], [3.6, 6.5], [3.6, 6.7], [3.5, 6.7], [3.5, 6.5]]] },
+    boundaryGeoJson: null,
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
     state: { isActive: true, country: { isActive: true } },
   };
   let updateCalled = false;
@@ -456,11 +458,12 @@ test("hub service-zone reassignment does not require custom boundary containment
     operationalAuditEvent: { create: async () => ({ id: "audit-1" }) },
   };
   const service = createService({ $transaction: async callback => callback(tx) });
-  await assert.rejects(service.update("hub-1", {
+  const result = await service.update("hub-1", {
     serviceZoneId: "zone-2",
-    reason: "Moving this hub to its corrected service-zone assignment",
-  }, "admin-1"), { code: "HUB_STATE_MISMATCH", statusCode: 409 });
-  assert.equal(updateCalled, false);
+    reason: "Moving this hub to its corrected State-zone assignment",
+  }, "admin-1");
+  assert.ok(result);
+  assert.equal(updateCalled, true);
 });
 
 
