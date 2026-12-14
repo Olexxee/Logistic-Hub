@@ -56,7 +56,7 @@ export async function assessRideBookingLocations({ db, input, now, geographicInt
   const zones = await db.findServiceableRideZones(now);
   const resolveZone = (location, label) => {
     const result = resolveServiceZoneForAdministrativeLocation(zones, location);
-    if (result.status === "ambiguous") {
+    if (result.status === "invalid-boundary") {\n      throw new ConflictError("A legacy passenger-ride zone boundary is invalid and must be reconciled.", "SERVICE_ZONE_BOUNDARY_INVALID");\n    }\n    if (result.status === "ambiguous") {
       throw new ConflictError(`More than one active passenger-ride service zone is configured for the ${label} State.`, "STATE_SERVICE_ZONE_AMBIGUOUS");
     }
     if (result.status !== "resolved") {
