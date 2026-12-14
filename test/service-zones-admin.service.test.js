@@ -47,7 +47,7 @@ function fixture({
   };
   const prismaClient = {
     ...tx,
-    serviceZone: { ...tx.serviceZone, findMany: async () => [] },
+    serviceZone: { ...tx.serviceZone, findMany: async () => [zone] },
     pricingRule: { findMany: async () => [] },
     platformRouteRate: { findMany: async () => [] },
     platformRouteAvailability: { findMany: async () => [] },
@@ -151,7 +151,6 @@ test("updating a legacy zone clears LGA scope and custom polygon fields", async 
 
 test("creating a second service zone for a State is rejected", async () => {
   const f = fixture();
-  const r = await import("../src/modules/geography/service-zones.admin.repository.js");
   // The service checks for a pre-existing State record before creating.
   const prisma = {
     state: { findUnique: async () => ({ id: "state-1", isActive: true, country: { isActive: true } }) },
