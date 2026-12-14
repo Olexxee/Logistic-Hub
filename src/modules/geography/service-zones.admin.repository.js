@@ -95,7 +95,7 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
       include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true },
     }),
     create: data => prismaClient.serviceZone.create({ data, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true } }),
-    update: (id, { stateId, ...data }) => prismaClient.serviceZone.update({ where: { id }, data: { ...data, lgaAssociations: { deleteMany: {} } }, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true } }),
+    update: (id, { stateId, ...data }) => prismaClient.serviceZone.update({ where: { id }, data, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true } }),
     upsertAvailability: (serviceZoneId, serviceType, data) =>
       prismaClient.serviceAvailability.upsert({
         where: { serviceZoneId_serviceType: { serviceZoneId, serviceType } },
