@@ -138,14 +138,12 @@ test("deactivation is blocked while active hubs remain", async () => {
   assert.equal(f.updateCalls, 0);
 });
 
-test("updating a legacy zone clears LGA scope and custom polygon fields", async () => {
+test("ordinary edits preserve legacy LGA metadata until dependency-audited consolidation", async () => {
   const f = fixture();
-  const result = await f.service.update("zone-1", {
-    name: "Osun", lgaId: "another-lga", lgaIds: ["another-lga"], coverageScope: "SELECTED_LGAS",
-    boundaryGeoJson: { type: "Polygon", coordinates: [] },
-  }, "admin-1");
-  assert.equal(result.lgaId, null);
-  assert.equal(result.coverageScope, "STATE_WIDE");
+  const result = await f.service.update("zone-1", { name: "Osun State Zone" }, "admin-1");
+  assert.equal(result.name, "Osun State Zone");
+  assert.equal(result.lgaId, "legacy-lga");
+  assert.equal(result.coverageScope, "SELECTED_LGAS");
   assert.equal(result.boundaryGeoJson, null);
 });
 
