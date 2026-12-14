@@ -537,13 +537,11 @@ test("parcel quote resolution rejects a service zone assigned to a different can
   );
 });
 
-test("parcel quote resolution rejects an LGA-specific zone assigned to a different canonical LGA", async () => {
+test("a single active State zone covers every canonical LGA in that State", async () => {
   const { prismaClient } = mockPrisma({ pickupZoneLgaId: "lga_b" });
   const service = createIntegrationQuoteService({ prismaClient });
-  await assert.rejects(
-    service.createQuote({ client, idempotencyKey: "quote-canonical-lga-mismatch", input: baseInput }),
-    error => error.code === "SERVICE_ZONE_NOT_SERVICEABLE",
-  );
+  const result = await service.createQuote({ client, idempotencyKey: "quote-canonical-lga-mismatch", input: baseInput });
+  assert.equal(result.body.quoteSession.status, "QUOTED");
 });
 
 test("parcel quote resolution no longer requires a custom LGA service-zone polygon", async () => {
