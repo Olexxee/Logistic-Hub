@@ -11159,6 +11159,20 @@ components:
             availability:
               type: array
               items: { $ref: '#/components/schemas/ServiceAvailabilityResource' }
+            pricingRules:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  serviceType: { type: string, const: PASSENGER_RIDE }
+                  currency: { type: string }
+                  fixedConnectionFeeMinor: { type: string }
+                  minimumDriverFareMinor: { type: string }
+                  version: { type: integer }
+                  isActive: { type: boolean }
+                  effectiveFrom: { type: string, format: date-time }
+                  effectiveUntil: { type: [string, 'null'], format: date-time }
     ReadinessErrorResponse:
       type: object
       required: [success, data, error]
