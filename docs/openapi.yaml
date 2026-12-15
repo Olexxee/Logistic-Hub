@@ -8030,18 +8030,37 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [serviceType, isEnabled]
-              properties:
-                serviceType: { type: string, enum: [PARCEL_DELIVERY, PASSENGER_RIDE, HUB_POINT, BUSINESS_LOGISTICS] }
-                isEnabled: { type: boolean }
-                startsAt: { type: [string, 'null'], format: date-time }
-                endsAt: { type: [string, 'null'], format: date-time }
-                config: { type: [object, 'null'], additionalProperties: true }
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [serviceType, isEnabled]
+                  properties:
+                    serviceType: { type: string, enum: [PARCEL_DELIVERY, PASSENGER_RIDE, HUB_POINT, BUSINESS_LOGISTICS] }
+                    isEnabled: { type: boolean }
+                    startsAt: { type: [string, 'null'], format: date-time }
+                    endsAt: { type: [string, 'null'], format: date-time }
+                    config: { type: [object, 'null'], additionalProperties: true }
+                - type: object
+                  additionalProperties: false
+                  required: [services]
+                  properties:
+                    services:
+                      type: array
+                      minItems: 1
+                      maxItems: 4
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required: [serviceType, isEnabled]
+                        properties:
+                          serviceType: { type: string, enum: [PARCEL_DELIVERY, PASSENGER_RIDE, HUB_POINT, BUSINESS_LOGISTICS] }
+                          isEnabled: { type: boolean }
+                          startsAt: { type: [string, 'null'], format: date-time }
+                          endsAt: { type: [string, 'null'], format: date-time }
+                          config: { type: [object, 'null'], additionalProperties: true }
       responses:
         '200':
-          description: Service availability updated.
+          description: Service availability updated individually or as one atomic multi-service update.
           content:
             application/json:
               schema:
