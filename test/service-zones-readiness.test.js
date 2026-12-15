@@ -27,17 +27,26 @@ function serviceFor(zones, globalPricingRules = []) {
   return createServiceZonesAdminService({ prismaClient, clock: () => now });
 }
 
-test("service-zone resolution selects the State zone regardless of LGA", () => {
-  const zones = [zone("osun-zone")];
-  const result = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-1", lgaId: "any-lga" });
-  assert.equal(result.status, "resolved");
-  assert.equal(result.zone.id, "osun-zone");
-  assert.equal(result.resolution, "STATE_WIDE");
+test("service-zone resolution requires explicit LGA membership", () => {
+  const zones = [{
+    ...zone("osun-zone"),
+    lgaAssociations: [{ stateId: "state-1", lgaId: "lga-1" }],
+  }];
+  const selected = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-1", lgaId: "lga-1" });
+  const unselected = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-1", lgaId: "lga-2" });
+  assert.equal(selected.status, "resolved");
+  assert.equal(selected.zone.id, "osun-zone");
+  assert.equal(selected.resolution, "LGA_SERVICE");
+  assert.equal(unselected.status, "not-found");
 });
 
-test("service-zone resolution fails closed when duplicate zones exist for one State", () => {
+test("service-zone resolution fails closed when duplicate selected-LGA memberships exist", () => {
+  const membership = { stateId: "state-1", lgaId: "lga-1" };
   const result = resolveServiceZoneForAdministrativeLocation(
-    [zone("osun-a"), zone("osun-b")],
+    [
+      { ...zone("osun-a"), lgaAssociations: [membership] },
+      { ...zone("osun-b"), lgaAssociations: [membership] },
+    ],
     { stateId: "state-1", lgaId: "lga-1" },
   );
   assert.equal(result.status, "ambiguous");
