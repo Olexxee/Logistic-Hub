@@ -81,8 +81,10 @@ function makeHarness({ missingScope = null } = {}) {
     serviceZone: {
       findMany: async () => [
         { id: "zone-a", code: "A", name: "Zone A", stateId: "state-a", state: { id: "state-a" }, lga: null,
+          lgaAssociations: [{ stateId: "state-a", lgaId: "lga-a", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
           boundaryGeoJson: { type: "Polygon", coordinates: [[[4.0, 7.3], [4.25, 7.3], [4.25, 7.45], [4.0, 7.45], [4.0, 7.3]]] } },
         { id: "zone-b", code: "B", name: "Zone B", stateId: "state-b", state: { id: "state-b" }, lga: null,
+          lgaAssociations: [{ stateId: "state-b", lgaId: "lga-b", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
           boundaryGeoJson: { type: "Polygon", coordinates: [[[4.26, 7.46], [4.5, 7.46], [4.5, 7.7], [4.26, 7.7], [4.26, 7.46]]] } },
       ],
     },
