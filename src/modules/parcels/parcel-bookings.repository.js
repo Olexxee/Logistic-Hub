@@ -27,14 +27,22 @@ export function createParcelBookingsRepository({ prismaClient }) {
         where: {
           isActive: true,
           state: { isActive: true, country: { isActive: true, code: "NG" } },
-          availability: { some: activeParcelAvailability(now) },
         },
         select: {
           id: true, code: true, name: true, boundaryGeoJson: true,
           state: { select: { id: true, code: true, name: true, country: { select: { code: true } } } },
           lga: { select: { id: true, code: true, name: true } },
           coverageScope: true,
-          lgaAssociations: { select: { lgaId: true, stateId: true } },
+          availability: { where: activeParcelAvailability(now), select: { serviceType: true, isEnabled: true } },
+          lgaAssociations: {
+            select: {
+              lgaId: true, stateId: true,
+              serviceAvailabilities: {
+                where: activeParcelAvailability(now),
+                select: { serviceType: true, isEnabled: true },
+              },
+            },
+          },
         },
       });
     },
