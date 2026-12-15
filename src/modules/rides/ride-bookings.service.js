@@ -40,7 +40,7 @@ function serializeRide(ride) {
   };
 }
 
-export function createRideBookingsService({ prismaClient, repository, clock = () => new Date() }) {
+export function createRideBookingsService({ prismaClient, repository, clock = () => new Date(), geographicIntelligence }) {
   const db = repository ?? createRideBookingsRepository({ prismaClient });
 
   async function existingByKey(key, hash, passengerId) {
@@ -68,7 +68,7 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
             const transactionDb = createRideBookingsRepository({ prismaClient: tx });
             const transactionNow = clock();
             const assessment = await assessRideBookingLocations({
-              db: transactionDb, input, now: transactionNow,
+              db: transactionDb, input, now: transactionNow, geographicIntelligence,
             });
             const endpointIdentity = createBookingEndpointIdentity({
               pickup: assessment.pickupAdministrativeLocation,
