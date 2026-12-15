@@ -1084,6 +1084,7 @@ model ServiceZoneLga {
   lgaId         String
   stateId       String
   createdAt     DateTime @default(now())
+  serviceAvailabilities LgaServiceAvailability[]
 
   serviceZone ServiceZone @relation(fields: [serviceZoneId, stateId], references: [id, stateId], onDelete: Cascade, map: "service_zone_lgas_zone_state_fkey")
   lga         LGA         @relation(fields: [lgaId, stateId], references: [id, stateId], onDelete: Restrict, map: "service_zone_lgas_lga_state_fkey")
@@ -1091,6 +1092,25 @@ model ServiceZoneLga {
   @@id([serviceZoneId, lgaId])
   @@index([stateId, lgaId])
   @@map("service_zone_lgas")
+}
+
+model LgaServiceAvailability {
+  serviceZoneId String
+  lgaId         String
+  stateId       String
+  serviceType   ServiceType
+  isEnabled     Boolean   @default(false)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  config        Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  serviceZoneLga ServiceZoneLga @relation(fields: [serviceZoneId, lgaId], references: [serviceZoneId, lgaId], onDelete: Cascade, map: "lga_service_availability_membership_fkey")
+
+  @@id([serviceZoneId, lgaId, serviceType])
+  @@index([stateId, lgaId, serviceType, isEnabled], map: "lga_service_availability_lookup_idx")
+  @@map("lga_service_availability")
 }
 
 model PlatformRouteAvailability {
