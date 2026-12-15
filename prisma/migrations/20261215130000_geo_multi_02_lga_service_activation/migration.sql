@@ -1,7 +1,6 @@
 CREATE TABLE "lga_service_availability" (
   "serviceZoneId" TEXT NOT NULL,
   "lgaId" TEXT NOT NULL,
-  "stateId" TEXT NOT NULL,
   "serviceType" "ServiceType" NOT NULL,
   "isEnabled" BOOLEAN NOT NULL DEFAULT false,
   "startsAt" TIMESTAMP(3),
@@ -18,4 +17,4 @@ CREATE TABLE "lga_service_availability" (
 );
 
 CREATE INDEX "lga_service_availability_lookup_idx"
-  ON "lga_service_availability" ("stateId", "lgaId", "serviceType", "isEnabled");
+  ON "lga_service_availability" ("serviceZoneId", "lgaId", "serviceType", "isEnabled");
