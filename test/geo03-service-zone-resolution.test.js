@@ -333,8 +333,8 @@ test("address assessment rejects State/LGA assertions that disagree with verifie
   const service = createParcelBookingsService({
     repository: {
       findServiceableParcelZones: async () => [
-        { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" } },
-        { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: null },
+        { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
+        { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: { id: "lga-b" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
       ],
       findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
       findActiveLgaInState: async ({ stateId, lgaId }) => ({ id: lgaId, stateId }),
