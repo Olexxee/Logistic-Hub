@@ -256,7 +256,7 @@ test("legacy LGA-specific zone fields do not constrain State-level service-zone 
 test("sender LGA must be an active Nigerian LGA belonging to the submitted State", async () => {
   const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
-    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: null }],
+    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findActiveLgaInState: async () => null,
     findApplicablePricingRules: async () => [],
