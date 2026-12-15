@@ -92,6 +92,7 @@ function baseRepository(snapshot) {
       // administrative identity resolved independently from the coordinates.
       state: { id: "canonical-state" },
       lga: { id: "canonical-lga" },
+      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
     }],
     findActiveLgaInState: async () => ({ id: "canonical-lga", stateId: "canonical-state" }),
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => snapshot,
