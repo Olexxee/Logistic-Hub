@@ -61,7 +61,7 @@ test("public parcel listing does not require legacy zone or global PricingRule r
   assert.equal(calls.pricingQuery, null);
 });
 
-test("public listing still requires legacy pricing for non-parcel services", async () => {
+test("public listing requires PricingRule only for passenger rides", async () => {
   const { service } = makeService({
     zones: [zone({ availability: [{ serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }] })],
     pricingRules: [],
@@ -103,5 +103,18 @@ test("public listing returns early without querying pricing when no active zones
   const { service, calls } = makeService({ zones: [] });
 
   assert.deepEqual(await service.listActive({}), []);
+  assert.equal(calls.pricingQuery, null);
+});
+
+test("public listing exposes enabled hub and business services without legacy ride PricingRule records", async () => {
+  const { service, calls } = makeService({
+    zones: [zone({ availability: [
+      { serviceType: "HUB_POINT", isEnabled: true, startsAt: null, endsAt: null },
+      { serviceType: "BUSINESS_LOGISTICS", isEnabled: true, startsAt: null, endsAt: null },
+    ] })],
+    pricingRules: [],
+  });
+  const result = await service.listActive({});
+  assert.deepEqual(result[0].services.map(item => item.serviceType), ["BUSINESS_LOGISTICS", "HUB_POINT"]);
   assert.equal(calls.pricingQuery, null);
 });
