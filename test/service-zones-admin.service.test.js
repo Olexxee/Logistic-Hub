@@ -79,7 +79,7 @@ test("activation does not require a custom polygon or canonical mapping snapshot
   const f = fixture({ availability: effectiveParcel });
   const result = await f.service.setActive("zone-1", true, "admin-1");
   assert.equal(result.isActive, true);
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].boundaryStatus, "NOT_REQUIRED");
+  assert.deepEqual(f.auditEvents[0].metadata.regionActivation, { geographyActive: true, serviceReadinessDeferred: true });
 });
 
 test("region activation succeeds without any service availability configured", async () => {
@@ -101,8 +101,7 @@ test("parcel zone activation does not require a corridor tariff", async () => {
   const f = fixture();
   const result = await f.service.setActive("zone-1", true, "admin-1");
   assert.equal(result.isActive, true);
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, null);
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].corridorTariffRequiredForActivation, false);
+  assert.deepEqual(f.auditEvents[0].metadata.regionActivation, { geographyActive: true, serviceReadinessDeferred: true });
 });
 
 test("region activation does not require service pricing", async () => {
