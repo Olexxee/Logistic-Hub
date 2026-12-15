@@ -7950,12 +7950,89 @@ paths:
                     properties:
                       serviceZone: { $ref: '#/components/schemas/ServiceZoneResource' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /service-zones/admin/{serviceZoneId}/lgas:
+    put:
+      tags: [Service zones]
+      operationId: addSelectedServiceZoneLgas
+      summary: Add selected LGAs to an active State service region
+      description: Adds explicit LGA membership to an active State-level service region. Every LGA must belong to the region's State. The operation is additive and idempotent; existing selections are retained. Selecting an LGA does not activate any service.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: serviceZoneId, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lgaIds]
+              properties:
+                lgaIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Selected LGA membership inventory and existing per-LGA service configuration.
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /service-zones/admin/{serviceZoneId}/lgas/{lgaId}/services:
+    put:
+      tags: [Service zones]
+      operationId: setSelectedLgaServices
+      summary: Configure multiple services for one selected LGA
+      description: Enables or disables service types independently for one LGA that is already selected in an active State service region. Every submitted service is saved atomically. Passenger Ride requires effective State-level pricing; driver coverage, hubs and corridor tariffs remain separate operational configuration.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: serviceZoneId, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+        - { in: path, name: lgaId, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [services]
+              properties:
+                services:
+                  type: array
+                  minItems: 1
+                  maxItems: 4
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [serviceType, isEnabled]
+                    properties:
+                      serviceType: { $ref: '#/components/schemas/ServiceType' }
+                      isEnabled: { type: boolean }
+                      startsAt: { type: [string, 'null'], format: date-time }
+                      endsAt: { type: [string, 'null'], format: date-time }
+                      config: { type: [object, 'null'], additionalProperties: true }
+      responses:
+        '200':
+          description: Updated service configuration for the selected LGA.
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /service-zones/admin/{serviceZoneId}/status:
     patch:
       tags: [Service zones]
       operationId: setServiceZoneActive
       summary: Activate or deactivate a service zone
-      description: An authenticated ADMIN explicitly activates or deactivates the State zone. Activation revalidates all enabled services, State/country status, effective availability, Passenger Ride PricingRule coverage, and duplicate active State-zone conflicts inside a Serializable transaction, then records the status change and readiness snapshot in the operational audit log. No custom polygon or LGA mapping is required.
+      description: An authenticated ADMIN explicitly activates or deactivates the State-level service region. Activation requires active State/country geography and an unambiguous State-zone record, but does not require service availability, pricing, driver coverage, routes, hubs, selected LGAs, or boundary polygons. Services are configured separately for selected LGAs after region activation.
       x-implementation-status: implemented
       security:
         - bearerAuth: []

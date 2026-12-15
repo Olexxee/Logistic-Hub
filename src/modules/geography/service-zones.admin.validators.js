@@ -44,3 +44,20 @@ export const serviceAvailabilityBatchAdminSchema = z.object({
     code: "custom", path: ["services"], message: "Each service type can only be updated once per request.",
   });
 });
+
+export const serviceZoneLgaSelectionAdminSchema = z.object({
+  lgaIds: z.array(z.string().trim().min(1).max(128)).min(1).max(100),
+}).strict().superRefine((value, context) => {
+  if (new Set(value.lgaIds).size !== value.lgaIds.length) context.addIssue({
+    code: "custom", path: ["lgaIds"], message: "An LGA can only be selected once.",
+  });
+});
+
+export const lgaServiceAvailabilityBatchAdminSchema = z.object({
+  services: z.array(serviceAvailabilityAdminSchema).min(1).max(4),
+}).strict().superRefine((value, context) => {
+  const types = value.services.map(item => item.serviceType);
+  if (new Set(types).size !== types.length) context.addIssue({
+    code: "custom", path: ["services"], message: "Each service type can only be configured once per LGA.",
+  });
+});

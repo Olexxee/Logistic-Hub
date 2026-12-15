@@ -21,6 +21,8 @@ export function createServiceZonesRouter({ prismaClient = prisma, authMiddleware
   router.post("/admin", authMiddleware, requireAdmin, admin.create);
   router.patch("/admin/:serviceZoneId", authMiddleware, requireAdmin, admin.update);
   router.patch("/admin/:serviceZoneId/status", authMiddleware, requireAdmin, admin.setActive);
+  router.put("/admin/:serviceZoneId/lgas", authMiddleware, requireAdmin, admin.selectLgas);
+  router.put("/admin/:serviceZoneId/lgas/:lgaId/services", authMiddleware, requireAdmin, admin.setLgaServices);
   router.put("/admin/:serviceZoneId/availability", authMiddleware, requireAdmin, admin.setAvailability);
   router.put("/admin/:serviceZoneId/pricing", authMiddleware, requireAdmin, admin.setRidePricing);
 
