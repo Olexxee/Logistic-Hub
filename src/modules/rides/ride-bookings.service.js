@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createRideBookingsRepository } from "./ride-bookings.repository.js";
 import { assessRideBookingLocations } from "./ride-booking-location-assessment.js";
 import { ConflictError, ForbiddenError } from "../../shared/http/app-error.js";
+import { createBookingEndpointIdentity } from "../geography/booking-endpoint-identity.js";
 
 function requestHash(input) {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
@@ -18,6 +19,10 @@ function serializeRide(ride) {
     currency: ride.currency,
     pickupServiceZoneId: ride.pickupServiceZoneId,
     destinationServiceZoneId: ride.destinationServiceZoneId,
+    pickupStateId: ride.pickupStateId ?? null,
+    pickupLgaId: ride.pickupLgaId ?? null,
+    destinationStateId: ride.destinationStateId ?? null,
+    destinationLgaId: ride.destinationLgaId ?? null,
     pickupAddress: ride.pickupAddress,
     pickupLatitude: String(ride.pickupLatitude),
     pickupLongitude: String(ride.pickupLongitude),
@@ -65,6 +70,10 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
             const assessment = await assessRideBookingLocations({
               db: transactionDb, input, now: transactionNow,
             });
+            const endpointIdentity = createBookingEndpointIdentity({
+              pickup: assessment.pickupAdministrativeLocation,
+              destination: assessment.destinationAdministrativeLocation,
+            });
             const pickupServiceZoneId = assessment.pickupZone.id;
             const destinationServiceZoneId = assessment.destinationZone.id;
             const rules = await transactionDb.findApplicablePricingRules(pickupServiceZoneId, transactionNow);
@@ -81,6 +90,7 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
               passengerId,
               pickupServiceZoneId,
               destinationServiceZoneId,
+              ...endpointIdentity,
               status: "DRAFT",
               paymentStatus: "INITIALIZED",
               currency: rule.currency,
