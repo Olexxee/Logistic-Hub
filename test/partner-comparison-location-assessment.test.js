@@ -25,6 +25,7 @@ function fixture({ zoneStateId = "state-1" } = {}) {
     boundaryGeoJson: polygon(3.6, 4.6, 4.4, 5.4),
     state: { id: zoneStateId, code: "NG-XX", name: "Test State", country: { code: "NG" } },
     lga: { id: "lga-1", code: "LGA-1", name: "Test LGA" },
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
   };
   const calls = {};
   const tx = {
