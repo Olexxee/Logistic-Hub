@@ -83,3 +83,14 @@ test("effective global pricing remains a valid fallback for non-parcel services"
   ], [{ id: "global-pricing", serviceType: "PASSENGER_RIDE" }]).listReadiness("PASSENGER_RIDE");
   assert.equal(report.zones[0].zoneActivationReady, true);
 });
+
+test("hub and business service availability is not incorrectly gated by legacy ride PricingRule", async () => {
+  for (const serviceType of ["HUB_POINT", "BUSINESS_LOGISTICS"]) {
+    const report = await serviceFor([
+      zone("state-zone", { serviceType, pricingRules: [] }),
+    ]).listReadiness(serviceType);
+    assert.equal(report.zones[0].zoneActivationReady, true, serviceType);
+    assert.equal(report.zones[0].activationReadiness.services[0].pricingRequired, false);
+    assert.equal(report.zones[0].activationReadiness.services[0].pricingConfigured, null);
+  }
+});
