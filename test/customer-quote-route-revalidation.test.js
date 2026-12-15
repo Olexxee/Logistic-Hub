@@ -50,12 +50,13 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredS
   };
   const zones = [
     {
-      id: "zone-a", code: "A", name: "Zone A", stateId: "state-a",
+      id: "zone-a", code: "A", name: "Zone A", stateId: "state-a", lgaAssociations: [{ stateId: "state-a", lgaId: "lga-a", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
       boundaryGeoJson: { type: "Polygon", coordinates: [[[4.1, 7.3], [4.25, 7.3], [4.25, 7.45], [4.1, 7.45], [4.1, 7.3]]] },
     },
     {
       id: "zone-b", code: "B", name: "Zone B",
       stateId: currentRouteMode === "LOCAL_DIRECT" ? "state-a" : "state-b",
+      lgaAssociations: [{ stateId: currentRouteMode === "LOCAL_DIRECT" ? "state-a" : "state-b", lgaId: currentRouteMode === "LOCAL_DIRECT" ? "lga-a" : "lga-b", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
       boundaryGeoJson: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.4, 7.45], [4.4, 7.6], [4.25, 7.6], [4.25, 7.45]]] },
     },
   ];
