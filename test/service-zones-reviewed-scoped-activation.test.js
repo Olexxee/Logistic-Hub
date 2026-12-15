@@ -254,9 +254,8 @@ test("parcel service-zone activation no longer depends on reviewed boundary oper
   assert.equal(result.isActive, true);
   assert.equal(f.updated.isActive, true);
   assert.equal(f.auditEvents.length, 1);
-  const readiness = f.auditEvents[0].metadata.activationReadiness[0];
-  assert.equal(readiness.boundaryStatus, "NOT_REQUIRED");
-  assert.equal(readiness.canonicalGeographyMode, undefined);
-  assert.equal(readiness.canonicalLgaContainment, undefined);
-  assert.equal(readiness.corridorTariffRequiredForActivation, false);
+  assert.deepEqual(f.auditEvents[0].metadata.regionActivation, {
+    geographyActive: true,
+    serviceReadinessDeferred: true,
+  });
 });

@@ -79,36 +79,37 @@ test("activation does not require a custom polygon or canonical mapping snapshot
   const f = fixture({ availability: effectiveParcel });
   const result = await f.service.setActive("zone-1", true, "admin-1");
   assert.equal(result.isActive, true);
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].boundaryStatus, "NOT_REQUIRED");
+  assert.deepEqual(f.auditEvents[0].metadata.regionActivation, { geographyActive: true, serviceReadinessDeferred: true });
 });
 
-test("activation still requires at least one enabled service", async () => {
-  const f = fixture({ availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: false }] });
-  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "SERVICE_AVAILABILITY_REQUIRED", statusCode: 409 });
-  assert.equal(f.updateCalls, 0);
+test("region activation succeeds without any service availability configured", async () => {
+  const f = fixture({ availability: [] });
+  const result = await f.service.setActive("zone-1", true, "admin-1");
+  assert.equal(result.isActive, true);
+  assert.deepEqual(f.auditEvents[0].metadata, {
+    regionActivation: { geographyActive: true, serviceReadinessDeferred: true },
+  });
 });
 
-test("activation rejects service availability outside its effective window", async () => {
+test("region activation does not evaluate service availability windows", async () => {
   const f = fixture({ availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: new Date("2026-11-01T00:00:00.000Z"), endsAt: null }] });
-  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "SERVICE_AVAILABILITY_INACTIVE", statusCode: 409 });
-  assert.equal(f.updateCalls, 0);
+  const result = await f.service.setActive("zone-1", true, "admin-1");
+  assert.equal(result.isActive, true);
 });
 
 test("parcel zone activation does not require a corridor tariff", async () => {
   const f = fixture();
   const result = await f.service.setActive("zone-1", true, "admin-1");
   assert.equal(result.isActive, true);
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].pricingConfigured, null);
-  assert.equal(f.auditEvents[0].metadata.activationReadiness[0].corridorTariffRequiredForActivation, false);
+  assert.deepEqual(f.auditEvents[0].metadata.regionActivation, { geographyActive: true, serviceReadinessDeferred: true });
 });
 
-test("non-parcel services still require effective PricingRule coverage", async () => {
+test("region activation does not require service pricing", async () => {
   const f = fixture({
     availability: [{ id: "availability-1", serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null }],
     pricingRules: [],
   });
-  await assert.rejects(f.service.setActive("zone-1", true, "admin-1"), { code: "PRICING_UNAVAILABLE", statusCode: 409 });
-  assert.equal(f.updateCalls, 0);
+  assert.equal((await f.service.setActive("zone-1", true, "admin-1")).isActive, true);
 });
 
 test("activation is blocked when legacy duplicate State-zone records require a dependency audit", async () => {
