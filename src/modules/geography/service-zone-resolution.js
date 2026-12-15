@@ -79,11 +79,6 @@ export function isPermittedNestedServiceZoneOverlap(first, second, serviceType) 
 }
 
 /**
- * State-only service-zone resolution. Administrative GPS resolution remains a
- * separate concern; the resolved State selects the service zone while the LGA
- * remains a regional location identity only.
- */
-/**
  * Resolves serviceability by the exact administrative LGA and service type.
  * A State-level region is only a container; it does not imply that every LGA
  * or every service is enabled. Legacy LGA-specific zones remain compatible,
