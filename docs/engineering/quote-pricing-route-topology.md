@@ -242,3 +242,20 @@ The integration route is different: it requires external payment attestation bef
 - In either case, test the complete customer path from quote acceptance through payment, partner assignment, custody completion, PartnerPayable creation and settlement.
 
 This is a high-priority commercial execution blocker for the customer-owned end-to-end partner route.
+
+---
+
+## 10. 15 December 2026 topology update — pricing is downstream of region activation
+
+Pricing remains split across legacy `PricingRule`, `PlatformRouteRate`, `PlatformOperationalTariff`, partner rate cards and driver payout rules. Their current geographic keys are largely `ServiceZone` or directed pairs of `ServiceZone` IDs.
+
+The target administrative order separates these concerns:
+- State region activation must not require a service or a price.
+- LGA service activation establishes the service endpoint; it does not publish a route or tariff.
+- Route availability is a directed operational decision.
+- A quote/booking must still validate the applicable price for its selected route mode.
+- Driver payout and partner cost remain distinct from customer charges.
+
+Current code still has a service activation pricing gate for service types selected by `serviceRequiresZonePricing`. That gate is a known mismatch with the target and must be removed from region/service activation only after equivalent quote-time validation is confirmed for every affected service.
+
+The target endpoint key is an LGA-service activation (or equivalent stable service endpoint), while accepted quotes and bookings retain immutable commercial snapshots. See [the LGA service capability topology audit](service-region-lga-service-capability-topology-audit.md).
