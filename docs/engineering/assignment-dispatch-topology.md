@@ -247,3 +247,31 @@ Next implementation sequence:
 5. Then consolidate assignment transition ownership and map partner execution/custody recovery as adjacent executor workflows.
 
 No application code or database data was changed for this document.
+
+---
+
+## 12. 15 December 2026 topology update — LGA service coverage
+
+The current dispatch topology still uses `ServiceZone` as the service-coverage endpoint:
+- `DriverCoverage` is unique on driver + `serviceZoneId` + `serviceType`.
+- `driver-dispatch-eligibility.js` requires coverage rows whose related service zone is active and has effective availability.
+- Legacy parcel matching checks driver coverage for both booking endpoint zone IDs.
+- Route-aware delivery-leg dispatch checks active endpoint zones and route availability, then evaluates driver/vehicle capabilities and other eligibility predicates.
+
+Driver verification, KYC, vehicle capability, driver capability, fresh location, pickup radius, online/available state and active-assignment constraints are separate from region activation and should remain independently owned.
+
+Target change: coverage should reference an explicit LGA-service activation, not merely a State region/service pair. Dispatch must resolve each endpoint to the selected LGA and requested service activation before considering driver coverage. Do not remove the runtime eligibility predicates above.
+
+This is not implemented yet. See [the LGA service capability topology audit](service-region-lga-service-capability-topology-audit.md).
+
+---
+
+## 13. Ride dispatch and frontend coverage are still State-zone keyed
+
+The ride dispatch source requires driver coverage for both pickup and destination `ServiceZone` IDs with service type `PASSENGER_RIDE`. The parcel dispatch and delivery-leg paths use the same region-level coverage model.
+
+The frontend Dispatch Coverage page selects a driver + State service zone + service type. Driver Operations displays coverage against a zone. Neither workspace can assign or inspect coverage for an individual selected LGA.
+
+Target: preserve independent driver verification, vehicle capability and online/availability lifecycle. Change the coverage target to an exact active LGA-service activation, and require both ride endpoints to resolve to active Passenger Ride assignments before driver selection. Region activation and LGA service activation must not require any driver assignment.
+
+See [the service-region/LGA capability audit](service-region-lga-service-capability-topology-audit.md).

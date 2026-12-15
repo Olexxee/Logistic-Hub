@@ -193,3 +193,19 @@ Keep the existing geography endpoint conceptually separate. The first release ca
 - Backend changes must be merged and deployed before the Explore frontend is released.
 - Vercel preview is not a merge gate when it fails solely because of the known build-rate-limit restriction.
 - Do not claim staging or visual acceptance until those checks have actually been performed.
+
+---
+
+## 9. Service-region dependency boundary — 15 December 2026
+
+Current hub application, registration and discovery are State-zone anchored:
+- applications and admin registration require an active `ServiceZone`;
+- hub discovery requires active region-level Parcel Delivery availability;
+- the hub's LGA is resolved from coordinates for some discovery filters, not stored as the authoritative operational endpoint;
+- hub-assisted route planning selects hubs by State zone and stores State-zone IDs in route legs.
+
+The target is to retain the hub's independent application, verification, operator membership, capacity, public service and custody lifecycles while assigning each hub an explicit canonical LGA. Hub discovery and route planning should require an eligible LGA-service activation for the relevant operation. Hub readiness must not block region activation or service activation.
+
+Custody and additional hub operations remain runtime requirements: active hub, correct delivery-leg association, active operator membership and confirmed intake must continue to gate operational actions.
+
+See [the service-region/LGA capability topology audit](engineering/service-region-lga-service-capability-topology-audit.md).

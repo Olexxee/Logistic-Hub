@@ -36,3 +36,13 @@ This migration intentionally does not make the application multi-LGA capable. Ex
 ## Explicitly out of scope
 
 No geometry clipping or replacement; no Delyx/Emerson LGA association assignment; no GRID3 mapping approval; no activation; no route-pricing or booking mutation; no Neon-to-Prisma-Postgres migration.
+
+---
+
+## 9. 15 December 2026 implementation status correction
+
+The schema foundation described above is present, but the later State-only implementation does not expose selected-LGA membership in the current admin create/update API. The current admin create path explicitly creates a State-wide zone; the frontend states that every LGA is included automatically. The existence of `service_zone_lgas` must not be interpreted as proof that selected-LGA activation is operationally supported end to end.
+
+The target has changed: a State region is activated independently, then administrators explicitly select LGAs and attach services per LGA. This requires a per-LGA service activation model; the current zone-level `ServiceAvailability` key cannot represent different service sets across LGAs.
+
+Before selected-LGA rollout, fix the booking resolver's single-zone shortcut so that a `SELECTED_LGAS` region cannot resolve coordinates from an unselected LGA. Also update dispatch coverage and route/hub endpoint resolution. See [the topology audit](engineering/service-region-lga-service-capability-topology-audit.md).

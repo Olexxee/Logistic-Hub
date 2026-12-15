@@ -35,3 +35,15 @@ The analyzer reads the Zod environment schema and JavaScript source under `src/`
 ## Required follow-up
 
 The next topology layer is the runtime event graph: identify the transaction that creates each event, its outbox/delivery record, worker startup, consumer, retry policy, dead-letter path and idempotency boundary. The current external-integration inventory identifies provider boundaries but does not infer that event graph.
+
+---
+
+## 3. Service-region and LGA endpoint dependency update — 15 December 2026
+
+The current integration quote path resolves coordinates to State-level `ServiceZone` IDs, validates Parcel Delivery availability at those zones, calls the shared route planner, then evaluates platform route tariffs, operational tariffs or partner rates based on the selected route mode. Quote snapshots and route legs retain those zone IDs. Integration shipment creation revalidates the accepted quote option, route availability, active zones/service availability and immutable commercial snapshots.
+
+This is appropriate at quote and commitment time, but the geographic endpoint granularity is too coarse for explicit selected-LGA service coverage. The target is to add canonical State/LGA identity and the exact LGA-service activation reference to new quote and route snapshots while retaining legacy service-zone IDs and commercial snapshots for history and compatibility.
+
+Do not move quote pricing, partner agreement checks, route availability or hub readiness into region activation. A quote must still fail closed when its selected route mode lacks the applicable effective price, operational tariff or partner rate. An accepted quote must preserve its commercial snapshot if region membership or service activation later changes.
+
+See [the service-region/LGA capability topology audit](service-region-lga-service-capability-topology-audit.md).
