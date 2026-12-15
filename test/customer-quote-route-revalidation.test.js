@@ -39,7 +39,7 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredS
     id: "booking-1", senderId: "sender-1", status: "DRAFT",
     currency: "NGN", publicReference: "LH-QUOTE-1",
     paymentStatus: "PENDING",
-    pickupServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+    pickupServiceZoneId: "zone-a", destinationServiceZoneId: currentRouteMode === "LOCAL_DIRECT" ? "zone-a" : "zone-b",
     pickupLatitude: 7.4, pickupLongitude: 4.2,
     destinationLatitude: 7.5, destinationLongitude: 4.3,
     parcelPackages: [{
@@ -56,7 +56,7 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredS
     {
       id: "zone-b", code: "B", name: "Zone B",
       stateId: currentRouteMode === "LOCAL_DIRECT" ? "state-a" : "state-b",
-      lgaAssociations: [{ stateId: currentRouteMode === "LOCAL_DIRECT" ? "state-a" : "state-b", lgaId: currentRouteMode === "LOCAL_DIRECT" ? "lga-a" : "lga-b", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
+      lgaAssociations: currentRouteMode === "LOCAL_DIRECT" ? [] : [{ stateId: "state-b", lgaId: "lga-b", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
       boundaryGeoJson: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.4, 7.45], [4.4, 7.6], [4.25, 7.6], [4.25, 7.45]]] },
     },
   ];
