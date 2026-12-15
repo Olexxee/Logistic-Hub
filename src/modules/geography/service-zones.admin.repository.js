@@ -97,6 +97,33 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
     }),
     create: data => prismaClient.serviceZone.create({ data, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true, pricingRules: { where: { serviceType: "PASSENGER_RIDE" }, orderBy: { version: "desc" } } } }),
     update: (id, { stateId, ...data }) => prismaClient.serviceZone.update({ where: { id }, data, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true, pricingRules: { where: { serviceType: "PASSENGER_RIDE" }, orderBy: { version: "desc" } } } }),
+    listLgaMemberships: serviceZoneId => prismaClient.serviceZoneLga.findMany({
+      where: { serviceZoneId },
+      orderBy: { lga: { name: "asc" } },
+      include: {
+        lga: { select: { id: true, code: true, name: true } },
+        serviceAvailabilities: true,
+      },
+    }),
+    findLgaMembership: (serviceZoneId, lgaId) => prismaClient.serviceZoneLga.findUnique({
+      where: { serviceZoneId_lgaId: { serviceZoneId, lgaId } },
+      include: {
+        lga: { select: { id: true, code: true, name: true } },
+        serviceAvailabilities: true,
+      },
+    }),
+    upsertLgaMembership: (serviceZoneId, lgaId, stateId) =>
+      prismaClient.serviceZoneLga.upsert({
+        where: { serviceZoneId_lgaId: { serviceZoneId, lgaId } },
+        create: { serviceZoneId, lgaId, stateId },
+        update: {},
+      }),
+    upsertLgaServiceAvailability: (serviceZoneId, lgaId, serviceType, data) =>
+      prismaClient.lgaServiceAvailability.upsert({
+        where: { serviceZoneId_lgaId_serviceType: { serviceZoneId, lgaId, serviceType } },
+        create: { serviceZoneId, lgaId, serviceType, ...data },
+        update: data,
+      }),
     upsertAvailability: (serviceZoneId, serviceType, data) =>
       prismaClient.serviceAvailability.upsert({
         where: { serviceZoneId_serviceType: { serviceZoneId, serviceType } },
