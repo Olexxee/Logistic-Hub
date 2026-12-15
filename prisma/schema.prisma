@@ -1097,7 +1097,6 @@ model ServiceZoneLga {
 model LgaServiceAvailability {
   serviceZoneId String
   lgaId         String
-  stateId       String
   serviceType   ServiceType
   isEnabled     Boolean   @default(false)
   startsAt      DateTime?
@@ -1109,7 +1108,7 @@ model LgaServiceAvailability {
   serviceZoneLga ServiceZoneLga @relation(fields: [serviceZoneId, lgaId], references: [serviceZoneId, lgaId], onDelete: Cascade, map: "lga_service_availability_membership_fkey")
 
   @@id([serviceZoneId, lgaId, serviceType])
-  @@index([stateId, lgaId, serviceType, isEnabled], map: "lga_service_availability_lookup_idx")
+  @@index([serviceZoneId, lgaId, serviceType, isEnabled], map: "lga_service_availability_lookup_idx")
   @@map("lga_service_availability")
 }
 
