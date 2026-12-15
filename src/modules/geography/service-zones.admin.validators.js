@@ -29,3 +29,9 @@ export const updateServiceZoneAdminSchema = z.object({
 }).strict().refine(value => Object.keys(value).length > 0, "At least one field must be supplied");
 
 export const serviceZoneStatusAdminSchema = z.object({ isActive: z.boolean() }).strict();
+
+export const serviceZoneRidePricingAdminSchema = z.object({
+  currency: z.string().trim().regex(/^[A-Z]{3}$/),
+  fixedConnectionFeeMinor: z.string().regex(/^\d{1,15}$/),
+  minimumDriverFareMinor: z.string().regex(/^\d{1,15}$/),
+}).strict();
