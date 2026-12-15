@@ -7,6 +7,20 @@ const SERVICE_TYPES_REQUIRING_ZONE_PRICING = new Set(["PASSENGER_RIDE"]);
 function serviceRequiresZonePricing(serviceType) { return SERVICE_TYPES_REQUIRING_ZONE_PRICING.has(serviceType); }
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
+function serializeZone(value) {
+  if (!value) return value;
+  return {
+    ...value,
+    pricingRules: (value.pricingRules ?? []).map(rule => ({
+      ...rule,
+      fixedConnectionFeeMinor: rule.fixedConnectionFeeMinor?.toString() ?? null,
+      minimumDriverFareMinor: rule.minimumDriverFareMinor?.toString() ?? null,
+      baseFareMinor: rule.baseFareMinor?.toString() ?? null,
+      perKmMinor: rule.perKmMinor?.toString() ?? null,
+      perMinuteMinor: rule.perMinuteMinor?.toString() ?? null,
+    })),
+  };
+}
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, coverageScope: value.coverageScope ?? (value.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"), lgaIds: (value.lgaAssociations ?? []).map(item => item.lgaId).sort(), code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
 async function serializableTransaction(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
@@ -108,7 +122,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     return serializableTransaction(prismaClient, async tx => callback(tx, createServiceZonesAdminRepository({ prismaClient: tx })));
   }
   return {
-    list: () => read.list(),
+    list: async () => (await read.list()).map(serializeZone),
     async listRoutePricingOptions(serviceType = "PARCEL_DELIVERY") {
       const now = clock();
       const zones = await read.listRoutePricingOptions({ serviceType });
@@ -266,7 +280,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           after: snapshot(result),
           metadata: { configuredServices: initialAvailability.map(item => ({ serviceType: item.serviceType, isEnabled: item.isEnabled })) },
         });
-        return result;
+        return serializeZone(result);
       });
     },
     async update(id, input, actorUserId) {
@@ -278,7 +292,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           before: snapshot(current), after: snapshot(updated),
 
         });
-        return updated;
+        return serializeZone(updated);
       });
     },
     async setRidePricing(id, input, actorUserId) {
@@ -357,7 +371,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           before: snapshot(current), after: snapshot(updated),
           metadata: isActive ? { activationReadiness: readinessSnapshot } : { deactivated: true },
         });
-        return updated;
+        return serializeZone(updated);
       });
     },
     async setAvailability(id, input, actorUserId) {
