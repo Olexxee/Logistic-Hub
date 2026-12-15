@@ -263,3 +263,15 @@ Driver verification, KYC, vehicle capability, driver capability, fresh location,
 Target change: coverage should reference an explicit LGA-service activation, not merely a State region/service pair. Dispatch must resolve each endpoint to the selected LGA and requested service activation before considering driver coverage. Do not remove the runtime eligibility predicates above.
 
 This is not implemented yet. See [the LGA service capability topology audit](service-region-lga-service-capability-topology-audit.md).
+
+---
+
+## 13. Ride dispatch and frontend coverage are still State-zone keyed
+
+The ride dispatch source requires driver coverage for both pickup and destination `ServiceZone` IDs with service type `PASSENGER_RIDE`. The parcel dispatch and delivery-leg paths use the same region-level coverage model.
+
+The frontend Dispatch Coverage page selects a driver + State service zone + service type. Driver Operations displays coverage against a zone. Neither workspace can assign or inspect coverage for an individual selected LGA.
+
+Target: preserve independent driver verification, vehicle capability and online/availability lifecycle. Change the coverage target to an exact active LGA-service activation, and require both ride endpoints to resolve to active Passenger Ride assignments before driver selection. Region activation and LGA service activation must not require any driver assignment.
+
+See [the service-region/LGA capability audit](service-region-lga-service-capability-topology-audit.md).
