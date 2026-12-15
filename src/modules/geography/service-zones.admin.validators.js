@@ -5,7 +5,11 @@ export const createServiceZoneAdminSchema = z.object({
   stateId: z.string().trim().min(1).max(128),
   code: z.string().trim().min(2).max(40).regex(/^[A-Z0-9_-]+$/),
   name: z.string().trim().min(2).max(120),
-}).strict();
+  availability: z.array(serviceAvailabilityAdminSchema).max(4).optional(),
+}).strict().superRefine((value, context) => {
+  const types = value.availability?.map(item => item.serviceType) ?? [];
+  if (new Set(types).size !== types.length) context.addIssue({ code: "custom", path: ["availability"], message: "Each service type can only be configured once." });
+});
 
 export const updateServiceZoneAdminSchema = z.object({
   code: z.string().trim().min(2).max(40).regex(/^[A-Z0-9_-]+$/).optional(),
