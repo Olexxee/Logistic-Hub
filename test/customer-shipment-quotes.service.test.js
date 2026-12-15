@@ -37,11 +37,13 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
     },
     serviceZone: {
       findMany: async ({ where } = {}) => {
-        if (where?.availability && !parcelServiceability) return [];
+        if (!parcelServiceability) return [];
         return [
           { id: "zone-a", code: "A", name: "Zone A", stateId: "state-1", state: { id: "state-1" }, lga: null,
+            lgaAssociations: [{ stateId: "state-1", lgaId: "lga-1", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
             boundaryGeoJson: { type: "Polygon", coordinates: [[[4.1, 7.3], [4.25, 7.3], [4.25, 7.45], [4.1, 7.45], [4.1, 7.3]]] } },
           { id: "zone-b", code: "B", name: "Zone B", stateId: "state-1", state: { id: "state-1" }, lga: null,
+            lgaAssociations: [{ stateId: "state-1", lgaId: "lga-2", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
             boundaryGeoJson: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.4, 7.45], [4.4, 7.6], [4.25, 7.6], [4.25, 7.45]]] } },
         ].filter(zone => !where?.id?.in || where.id.in.includes(zone.id));
       },
@@ -49,7 +51,10 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
     state: { findMany: async () => [{
       id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", isActive: true,
       country: { code: "NG" },
-      lgas: [{ id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA" }],
+      lgas: [
+        { id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA 1" },
+        { id: "lga-2", stateId: "state-1", code: "LGA-2", name: "Test LGA 2" },
+      ],
     }] },
     administrativeBoundaryDataset: { findFirst: async () => ({
       id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
@@ -61,7 +66,9 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
       { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1",
         geometry: { type: "Polygon", coordinates: [[[4, 7], [5, 7], [5, 8], [4, 8], [4, 7]]] } },
       { id: "lga-feature", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-1", parentSourceCode: "STATE-1",
-        geometry: { type: "Polygon", coordinates: [[[4, 7], [5, 7], [5, 8], [4, 8], [4, 7]]] } },
+        geometry: { type: "Polygon", coordinates: [[[4, 7], [4.25, 7], [4.25, 8], [4, 8], [4, 7]]] } },
+      { id: "lga-feature-2", datasetId: where.datasetId, level: "LGA", sourceCode: "LGA-2", parentSourceCode: "STATE-1",
+        geometry: { type: "Polygon", coordinates: [[[4.25, 7], [5, 7], [5, 8], [4.25, 8], [4.25, 7]]] } },
     ] },
     administrativeBoundaryStateMapping: { findMany: async ({ where }) => [
       { id: "state-map", datasetId: where.datasetId, featureId: "state-feature", stateId: "state-1",
@@ -69,6 +76,8 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
     ] },
     administrativeBoundaryLgaMapping: { findMany: async ({ where }) => [
       { id: "lga-map", datasetId: where.datasetId, featureId: "lga-feature", stateId: "state-1", lgaId: "lga-1",
+        reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
+      { id: "lga-map-2", datasetId: where.datasetId, featureId: "lga-feature-2", stateId: "state-1", lgaId: "lga-2",
         reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
     ] },
     platformRouteAvailability: {
