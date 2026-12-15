@@ -227,3 +227,37 @@ test("State zone creation atomically configures multiple selected services", asy
   assert.equal(audits.length, 1);
   assert.equal(audits[0].metadata.configuredServices.length, 3);
 });
+
+test("passenger ride pricing creates an audited immutable versioned zone rule", async () => {
+  const previous = {
+    id: "ride-pricing-v1", serviceZoneId: "zone-1", serviceType: "PASSENGER_RIDE",
+    currency: "NGN", fixedConnectionFeeMinor: 15000n, minimumDriverFareMinor: 30000n,
+    baseFareMinor: 0n, perKmMinor: 0n, perMinuteMinor: 0n, version: 1, isActive: true,
+  };
+  let createdInput = null;
+  let deactivated = false;
+  const audits = [];
+  const tx = {
+    serviceZone: { findUnique: async () => ({ id: "zone-1", state: { isActive: true, country: { isActive: true } }, availability: [] }) },
+    pricingRule: {
+      findMany: async () => [previous],
+      updateMany: async () => { deactivated = true; return { count: 1 }; },
+      create: async ({ data }) => { createdInput = data; return { id: "ride-pricing-v2", ...data }; },
+    },
+    operationalAuditEvent: { create: async ({ data }) => { audits.push(data); return data; } },
+  };
+  const prisma = { $transaction: async callback => callback(tx) };
+  const service = createServiceZonesAdminService({ prismaClient: prisma, clock: () => now });
+  const result = await service.setRidePricing("zone-1", {
+    currency: "NGN", fixedConnectionFeeMinor: "25000", minimumDriverFareMinor: "50000",
+  }, "admin-1");
+  assert.equal(deactivated, true);
+  assert.equal(createdInput.version, 2);
+  assert.equal(createdInput.fixedConnectionFeeMinor, 25000n);
+  assert.equal(createdInput.minimumDriverFareMinor, 50000n);
+  assert.equal(createdInput.isActive, true);
+  assert.equal(result.fixedConnectionFeeMinor, "25000");
+  assert.equal(audits[0].action, "SERVICE_ZONE_RIDE_PRICING_UPDATED");
+  assert.equal(audits[0].before.version, 1);
+  assert.equal(audits[0].after.version, 2);
+});
