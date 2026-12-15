@@ -115,6 +115,6 @@ test("public listing exposes enabled hub and business services without legacy ri
     pricingRules: [],
   });
   const result = await service.listActive({});
-  assert.deepEqual(result[0].services.map(item => item.serviceType), ["BUSINESS_LOGISTICS", "HUB_POINT"]);
+  assert.deepEqual(result[0].services.map(item => item.serviceType), ["HUB_POINT", "BUSINESS_LOGISTICS"]);
   assert.equal(calls.pricingQuery, null);
 });
