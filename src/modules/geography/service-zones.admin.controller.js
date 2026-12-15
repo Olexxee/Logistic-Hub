@@ -2,6 +2,7 @@ import { createServiceZonesAdminService } from "./service-zones.admin.service.js
 import {
   createServiceZoneAdminSchema,
   serviceAvailabilityAdminSchema,
+  serviceAvailabilityBatchAdminSchema,
   serviceZoneRidePricingAdminSchema,
   serviceZoneStatusAdminSchema,
   updateServiceZoneAdminSchema,
@@ -74,6 +75,14 @@ export function createServiceZonesAdminController({ prismaClient }) {
       } catch (error) { return next(error); }
     },
     setAvailability: async (req, res, next) => {
+      const batch = serviceAvailabilityBatchAdminSchema.safeParse(req.body);
+      if (batch.success) {
+        try {
+          const serviceZone = await service.setAvailabilities(req.params.serviceZoneId, batch.data.services, req.user.id);
+          if (!serviceZone) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Service zone not found." } });
+          return res.status(200).json({ success: true, data: { serviceZone } });
+        } catch (error) { return next(error); }
+      }
       const parsed = serviceAvailabilityAdminSchema.safeParse(req.body);
       if (!parsed.success) return invalid(res, parsed.error.issues);
       try {
