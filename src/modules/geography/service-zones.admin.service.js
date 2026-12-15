@@ -374,6 +374,50 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         return serializeZone(updated);
       });
     },
+    async setAvailabilities(id, inputs, actorUserId) {
+      return mutate(actorUserId, async (tx, r) => {
+        const current = await r.findById(id);
+        if (!current) return null;
+        const now = clock();
+        for (const input of inputs) {
+          const { serviceType, ...data } = input;
+          if (input.isEnabled && (!current.state.isActive || !current.state.country.isActive)) {
+            throw conflict("GEOGRAPHY_INACTIVE", "Availability can only be enabled under an active state and country.");
+          }
+          if (!input.isEnabled && serviceType === "PARCEL_DELIVERY" && current.isActive) {
+            const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
+            if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before disabling or scheduling parcel-delivery availability outside its active window.");
+          }
+          const previous = current.availability.find(item => item.serviceType === serviceType) ?? null;
+          const nextAvailability = {
+            ...(previous ?? {}), serviceZoneId: id, serviceType,
+            isEnabled: input.isEnabled,
+            startsAt: input.startsAt ?? null,
+            endsAt: input.endsAt ?? null,
+          };
+          if (current.isActive && input.isEnabled) {
+            await assertServiceActivationReady({
+              repository: r, zone: current, serviceType, now, availabilityOverride: nextAvailability,
+            });
+          }
+          const updated = await r.upsertAvailability(id, serviceType, {
+            isEnabled: data.isEnabled,
+            startsAt: data.startsAt ?? null,
+            endsAt: data.endsAt ?? null,
+            config: data.config ?? null,
+          });
+          await writeOperationalAuditEvent(tx, {
+            actorUserId, entityType: "SERVICE_AVAILABILITY", entityId: updated.id,
+            action: "SERVICE_ZONE_AVAILABILITY_UPDATED",
+            before: previous ? { serviceZoneId: id, serviceType, isEnabled: previous.isEnabled, startsAt: previous.startsAt, endsAt: previous.endsAt } : null,
+            after: { serviceZoneId: id, serviceType, isEnabled: updated.isEnabled, startsAt: updated.startsAt, endsAt: updated.endsAt },
+            metadata: { configChanged: JSON.stringify(previous?.config ?? null) !== JSON.stringify(updated.config ?? null), batchUpdated: true },
+          });
+          current.availability = [...current.availability.filter(item => item.serviceType !== serviceType), updated];
+        }
+        return serializeZone(await r.findById(id));
+      });
+    },
     async setAvailability(id, input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
