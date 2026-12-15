@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createIntegrationQuoteService } from "../src/modules/integrations/integration-quote.service.js";
 
-function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState = false, platformAvailability = null, platformRates = [], operationalAvailability = false, operationalTariffs = [], parcelServiceabilityEnabled = true, administrativeDatasetAvailable = true, administrativeVerificationStatus = "VERIFIED", pickupZoneStateId = "state_a", pickupZoneLgaId = null, pickupZoneBoundary = null } = {}) {
+function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState = false, platformAvailability = null, platformRates = [], operationalAvailability = false, operationalTariffs = [], parcelServiceabilityEnabled = true, administrativeDatasetAvailable = true, administrativeVerificationStatus = "VERIFIED", pickupZoneStateId = "state_a", pickupZoneLgaId = null, pickupZoneBoundary = null, selectedLgaIds = ["lga_a", "lga_b"] } = {}) {
   const state = { idempotency: [], sessions: [], packages: [], options: [], externalRefs: [] };
   const agreement = {
     id: "billing_1", reference: "marketplace-default", version: 1, status: "ACTIVE",
@@ -68,10 +68,12 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
   );
   const serviceZones = [
     { id: "zone_a", code: "A", name: "Zone A", stateId: pickupZoneStateId, state: { id: pickupZoneStateId, code: "NG-A", name: "State A" },
-      lga: pickupZoneLgaId ? { id: pickupZoneLgaId, code: pickupZoneLgaId.toUpperCase(), name: pickupZoneLgaId } : null, isActive: true,
+      lga: null, isActive: true,
+      lgaAssociations: selectedLgaIds.includes(pickupZoneLgaId ?? "lga_a") ? [{ stateId: pickupZoneStateId, lgaId: pickupZoneLgaId ?? "lga_a", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }] : [],
       boundaryGeoJson: pickupZoneBoundary ?? polygon(3.0, 6.0, 3.6, 7.0) },
     { id: "zone_b", code: "B", name: "Zone B", stateId: sameState ? "state_a" : "state_b",
       state: { id: sameState ? "state_a" : "state_b", code: sameState ? "NG-A" : "NG-B", name: sameState ? "State A" : "State B" }, lga: null, isActive: true,
+      lgaAssociations: selectedLgaIds.includes("lga_b") ? [{ stateId: sameState ? "state_a" : "state_b", lgaId: "lga_b", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }] : [],
       boundaryGeoJson: polygon(3.7, 7.0, 4.2, 8.0) },
   ];
   const tx = {
@@ -93,8 +95,8 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     administrativeBoundaryStateMapping: { findMany: async () => administrativeStateMappings },
     administrativeBoundaryLgaMapping: { findMany: async () => administrativeLgaMappings },
     serviceZone: { findMany: async ({ where }) => {
-      if (where.availability && !parcelServiceability.enabled) return [];
-      return serviceZones.filter(z => !where.id?.in || where.id.in.includes(z.id));
+      const rows = parcelServiceability.enabled ? serviceZones : serviceZones.map(zone => ({ ...zone, lgaAssociations: [] }));
+      return rows.filter(z => !where.id?.in || where.id.in.includes(z.id));
     } },
     hubPoint: { findMany: async () => hubs },
     platformRouteAvailability: { findFirst: async () => platformAvailability },
@@ -537,11 +539,13 @@ test("parcel quote resolution rejects a service zone assigned to a different can
   );
 });
 
-test("a single active State zone covers every canonical LGA in that State", async () => {
-  const { prismaClient } = mockPrisma({ pickupZoneLgaId: "lga_b" });
+test("a State region does not cover a canonical LGA that has not been selected", async () => {
+  const { prismaClient } = mockPrisma({ selectedLgaIds: ["lga_b"] });
   const service = createIntegrationQuoteService({ prismaClient });
-  const result = await service.createQuote({ client, idempotencyKey: "quote-canonical-lga-mismatch", input: baseInput });
-  assert.equal(result.body.quoteSession.status, "QUOTED");
+  await assert.rejects(
+    service.createQuote({ client, idempotencyKey: "quote-unselected-lga", input: baseInput }),
+    error => error.code === "SERVICE_ZONE_NOT_SERVICEABLE",
+  );
 });
 
 test("parcel quote resolution no longer requires a custom LGA service-zone polygon", async () => {

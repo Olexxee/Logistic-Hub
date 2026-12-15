@@ -19,12 +19,11 @@ export async function assertParcelServiceableZoneIds(tx, zoneIds, now = new Date
     where: {
       id: { in: requiredIds }, isActive: true,
       state: { isActive: true, country: { isActive: true } },
-      availability: { some: activeParcelAvailability(now) },
     },
     select: { id: true },
   });
   if (zones.length !== requiredIds.length) {
-    throw new ConflictError("Pickup and destination zones must both retain active parcel-delivery availability.", "PARCEL_SERVICE_UNAVAILABLE");
+    throw new ConflictError("Pickup and destination State service regions must both remain active.", "PARCEL_SERVICE_ZONE_INACTIVE");
   }
   return requiredIds;
 }
@@ -67,18 +66,26 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
     where: {
       isActive: true,
       state: { isActive: true, country: { isActive: true, code: "NG" } },
-      availability: { some: activeParcelAvailability(now) },
     },
     select: {
       id: true, code: true, name: true, stateId: true, lgaId: true, coverageScope: true, boundaryGeoJson: true,
+      availability: { where: activeParcelAvailability(now), select: { serviceType: true, isEnabled: true } },
       state: { select: { id: true, code: true, name: true } },
       lga: { select: { id: true } },
-      lgaAssociations: { select: { stateId: true, lgaId: true } },
+      lgaAssociations: {
+        select: {
+          stateId: true, lgaId: true,
+          serviceAvailabilities: {
+            where: activeParcelAvailability(now),
+            select: { serviceType: true, isEnabled: true },
+          },
+        },
+      },
     },
   });
 
   const resolve = (location, coordinates, label) => {
-    const result = resolveServiceZoneForAdministrativeLocation(zones, location, coordinates);
+    const result = resolveServiceZoneForAdministrativeLocation(zones, location, coordinates, "PARCEL_DELIVERY");
     if (result.status === "invalid-boundary") {
       throw new ConflictError("A legacy service-zone boundary is invalid and must be reconciled before quote resolution.", "SERVICE_ZONE_BOUNDARY_INVALID");
     }

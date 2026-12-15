@@ -133,6 +133,7 @@ test("address-specific hub discovery resolves the parcel zone before ranking eli
     boundaryGeoJson: polygon(3.6, 4.6, 4.4, 5.4),
     state: { id: "state-1", code: "NG-XX", name: "Test State", country: { code: "NG" } },
     lga: { id: "lga-1", code: "LGA-1", name: "Test LGA" },
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
   };
   let transactionOptions;
   let zoneQuery;
@@ -207,6 +208,7 @@ test("address-specific hub discovery rejects a client zone filter that conflicts
       id: "resolved-zone", code: "ZONE", name: "Zone",
       boundaryGeoJson: polygon(3.6, 4.6, 4.4, 5.4),
       state: { id: "state-1" }, lga: { id: "lga-1" },
+      availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
     }] },
     administrativeBoundaryDataset: { findFirst: async () => dataset },
     administrativeBoundaryFeature: {

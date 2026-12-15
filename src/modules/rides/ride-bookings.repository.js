@@ -21,7 +21,6 @@ export function createRideBookingsRepository({ prismaClient }) {
         where: {
           isActive: true,
           state: { isActive: true, country: { isActive: true, code: "NG" } },
-          availability: { some: activeRideAvailability(now) },
         },
         select: {
           id: true,
@@ -30,7 +29,16 @@ export function createRideBookingsRepository({ prismaClient }) {
           lgaId: true,
           coverageScope: true,
           lga: { select: { id: true } },
-          lgaAssociations: { select: { stateId: true, lgaId: true } },
+          availability: { where: activeRideAvailability(now), select: { serviceType: true, isEnabled: true } },
+          lgaAssociations: {
+            select: {
+              stateId: true, lgaId: true,
+              serviceAvailabilities: {
+                where: activeRideAvailability(now),
+                select: { serviceType: true, isEnabled: true },
+              },
+            },
+          },
         },
       });
     },

@@ -138,8 +138,8 @@ test("fails closed when an active service zone has an invalid stored boundary", 
 
 test("parcel booking persists server-resolved zone IDs and uses the resolved pickup zone for pricing", async () => {
   const zones = [
-    { ...zone("pickup-zone"), state: { id: "state-a", code: "NG-LA", name: "Lagos" }, lga: { id: "lga-a", code: "IKEJA", name: "Ikeja" } },
-    { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b", code: "NG-OG", name: "Ogun" }, lga: null },
+    { ...zone("pickup-zone"), state: { id: "state-a", code: "NG-LA", name: "Lagos" }, lga: { id: "lga-a", code: "IKEJA", name: "Ikeja" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
+    { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b", code: "NG-OG", name: "Ogun" }, lga: { id: "lga-b" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
   ];
   let saved;
   let pricedZone;
@@ -179,7 +179,7 @@ test("parcel booking rejects a client zone hint that conflicts with coordinate r
   const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{
-      ...zone("authoritative-zone"), state: { id: "state-a" }, lga: { id: "lga-a" },
+      ...zone("authoritative-zone"), state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
     }],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findApplicablePricingRules: async () => [],
@@ -199,8 +199,8 @@ test("parcel booking rejects a client zone hint that conflicts with coordinate r
 
 test("sender State and LGA assertions must match coordinate-resolved geography", async () => {
   const zones = [
-    { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" } },
-    { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: null },
+    { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
+    { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: { id: "lga-b" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
   ];
   const lookups = [];
   const repository = repositoryWithTransaction({
@@ -229,7 +229,7 @@ test("sender State and LGA assertions must match coordinate-resolved geography",
 test("sender State/LGA assertions are still checked against canonical coordinate identity", async () => {
   const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
-    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: { id: "lga-a" } }],
+    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findActiveLgaInState: async assertion => ({ id: assertion.lgaId, stateId: assertion.stateId }),
     findApplicablePricingRules: async () => [],
@@ -256,7 +256,7 @@ test("legacy LGA-specific zone fields do not constrain State-level service-zone 
 test("sender LGA must be an active Nigerian LGA belonging to the submitted State", async () => {
   const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
-    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: null }],
+    findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     findActiveLgaInState: async () => null,
     findApplicablePricingRules: async () => [],
@@ -275,8 +275,8 @@ test("sender LGA must be an active Nigerian LGA belonging to the submitted State
 
 test("address assessment reuses verified administrative and active service-zone resolution without creating a booking", async () => {
   const zones = [
-    { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" } },
-    { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: null },
+    { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
+    { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: { id: "lga-b" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
   ];
   const service = createParcelBookingsService({
     clock: () => new Date("2026-11-24T12:00:00.000Z"),
@@ -311,12 +311,12 @@ test("address assessment reuses verified administrative and active service-zone 
   });
 });
 
-test("address assessment uses State coverage regardless of custom polygon extent", async () => {
+test("address assessment uses explicit LGA service membership regardless of custom polygon extent", async () => {
   const service = createParcelBookingsService({
     repository: {
       findServiceableParcelZones: async () => [{
         ...zone("pickup-zone", { type: "Polygon", coordinates: [[[3.2, 6.2], [3.8, 6.2], [3.8, 6.8], [3.2, 6.8], [3.2, 6.2]]] }),
-        state: { id: "state-a" }, lga: { id: "lga-a" },
+        state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
       }],
       findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
     },
@@ -333,8 +333,8 @@ test("address assessment rejects State/LGA assertions that disagree with verifie
   const service = createParcelBookingsService({
     repository: {
       findServiceableParcelZones: async () => [
-        { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" } },
-        { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: null },
+        { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
+        { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: { id: "lga-b" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
       ],
       findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
       findActiveLgaInState: async ({ stateId, lgaId }) => ({ id: lgaId, stateId }),
@@ -417,30 +417,50 @@ test("same-level selected-LGA overlaps remain ambiguous after canonical eligibil
   assert.equal(result.status, "ambiguous");
 });
 
-test("State-level resolver selects the same zone for every LGA in the State", () => {
-  const zones = [{ id: "osun-zone", stateId: "state-osun", state: { id: "state-osun" } }];
-  const ife = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" });
-  const osogbo = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "osogbo" });
-  assert.equal(ife.status, "resolved");
-  assert.equal(osogbo.status, "resolved");
-  assert.equal(ife.zone.id, osogbo.zone.id);
-  assert.equal(ife.resolution, "STATE_WIDE");
+test("State-region activation alone does not make any LGA serviceable", () => {
+  const zones = [{ id: "osun-zone", stateId: "state-osun", state: { id: "state-osun" }, isActive: true }];
+  const ife = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" }, null, "PARCEL_DELIVERY");
+  const osogbo = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "osogbo" }, null, "PARCEL_DELIVERY");
+  assert.equal(ife.status, "not-found");
+  assert.equal(osogbo.status, "not-found");
 });
 
-test("State-level resolver rejects duplicate service zones for one State", () => {
+test("a selected LGA only receives the exact service activated for that LGA", () => {
+  const zones = [{
+    id: "osun-zone", stateId: "state-osun", state: { id: "state-osun" }, isActive: true,
+    lgaAssociations: [{
+      stateId: "state-osun", lgaId: "ife-central",
+      serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
+    }],
+  }];
+  const ifeParcel = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" }, null, "PARCEL_DELIVERY");
+  const ifeRide = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" }, null, "PASSENGER_RIDE");
+  const osogboParcel = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "osogbo" }, null, "PARCEL_DELIVERY");
+  assert.equal(ifeParcel.status, "resolved");
+  assert.equal(ifeParcel.resolution, "LGA_SERVICE");
+  assert.equal(ifeRide.status, "not-found");
+  assert.equal(osogboParcel.status, "not-found");
+});
+
+test("duplicate selected-LGA service configurations are ambiguous", () => {
+  const membership = { stateId: "state-osun", lgaId: "ife-central", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] };
   const result = resolveServiceZoneForAdministrativeLocation([
-    { id: "legacy-ife", state: { id: "state-osun" } },
-    { id: "legacy-osogbo", state: { id: "state-osun" } },
-  ], { stateId: "state-osun", lgaId: "ife-central" });
+    { id: "zone-a", state: { id: "state-osun" }, lgaAssociations: [membership] },
+    { id: "zone-b", state: { id: "state-osun" }, lgaAssociations: [membership] },
+  ], { stateId: "state-osun", lgaId: "ife-central" }, null, "PARCEL_DELIVERY");
   assert.equal(result.status, "ambiguous");
-  assert.deepEqual(result.zoneIds, ["legacy-ife", "legacy-osogbo"]);
+  assert.deepEqual(result.zoneIds, ["zone-a", "zone-b"]);
 });
 
-test("one remaining legacy zone serves the entire State after activation", () => {
-  const result = resolveServiceZoneForAdministrativeLocation([
-    { id: "remaining-legacy-zone", state: { id: "state-osun" }, lgaId: "ife-central", coverageScope: "SELECTED_LGAS" },
-  ], { stateId: "state-osun", lgaId: "osogbo" });
-  assert.equal(result.status, "resolved");
-  assert.equal(result.zone.id, "remaining-legacy-zone");
-  assert.equal(result.resolution, "STATE_WIDE");
+test("legacy LGA-specific zone remains limited to its own LGA", () => {
+  const zones = [{
+    id: "legacy-ife", state: { id: "state-osun" }, lgaId: "ife-central",
+    coverageScope: "SELECTED_LGAS",
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
+  }];
+  const ife = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" }, null, "PARCEL_DELIVERY");
+  const osogbo = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "osogbo" }, null, "PARCEL_DELIVERY");
+  assert.equal(ife.status, "resolved");
+  assert.equal(ife.resolution, "LEGACY_LGA_COMPATIBILITY");
+  assert.equal(osogbo.status, "not-found");
 });

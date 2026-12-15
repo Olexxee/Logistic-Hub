@@ -42,6 +42,7 @@ function fixture({ pickupHint, destinationHint } = {}) {
     boundaryGeoJson: boundary,
     state: { id: "state-1" },
     lga: { id: "lga-1" },
+    availability: [{ serviceType: "PASSENGER_RIDE", isEnabled: true }],
   });
   const administrativeSnapshot = snapshot();
   const db = {

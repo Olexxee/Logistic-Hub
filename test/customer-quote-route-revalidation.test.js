@@ -50,12 +50,13 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredS
   };
   const zones = [
     {
-      id: "zone-a", code: "A", name: "Zone A", stateId: "state-a",
+      id: "zone-a", code: "A", name: "Zone A", stateId: "state-a", lgaAssociations: [{ stateId: "state-a", lgaId: "lga-a", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
       boundaryGeoJson: { type: "Polygon", coordinates: [[[4.1, 7.3], [4.25, 7.3], [4.25, 7.45], [4.1, 7.45], [4.1, 7.3]]] },
     },
     {
       id: "zone-b", code: "B", name: "Zone B",
       stateId: currentRouteMode === "LOCAL_DIRECT" ? "state-a" : "state-b",
+      lgaAssociations: [{ stateId: currentRouteMode === "LOCAL_DIRECT" ? "state-a" : "state-b", lgaId: "lga-b", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
       boundaryGeoJson: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.4, 7.45], [4.4, 7.6], [4.25, 7.6], [4.25, 7.45]]] },
     },
   ];
@@ -91,14 +92,18 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredS
     { id: "lga-b-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-B", parentSourceCode: "STATE-B", geometry: stateB },
   ] : [
     { id: "state-a-feature", datasetId: "verified-dataset", level: "STATE", sourceCode: "STATE-A", geometry: localState },
-    { id: "lga-a-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-A", parentSourceCode: "STATE-A", geometry: localState },
+    { id: "lga-a-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-A", parentSourceCode: "STATE-A", geometry: { type: "Polygon", coordinates: [[[4.0, 7.2], [4.25, 7.2], [4.25, 7.45], [4.0, 7.45], [4.0, 7.2]]] } },
+    { id: "lga-b-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-B", parentSourceCode: "STATE-A", geometry: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.5, 7.45], [4.5, 7.7], [4.25, 7.7], [4.25, 7.45]]] } },
   ];
   const administrativeMappings = split ? {
     states: [{ featureId: "state-a-feature", stateId: "state-a" }, { featureId: "state-b-feature", stateId: "state-b" }],
     lgas: [{ featureId: "lga-a-feature", stateId: "state-a", lgaId: "lga-a" }, { featureId: "lga-b-feature", stateId: "state-b", lgaId: "lga-b" }],
   } : {
     states: [{ featureId: "state-a-feature", stateId: "state-a" }],
-    lgas: [{ featureId: "lga-a-feature", stateId: "state-a", lgaId: "lga-a" }],
+    lgas: [
+      { featureId: "lga-a-feature", stateId: "state-a", lgaId: "lga-a" },
+      { featureId: "lga-b-feature", stateId: "state-a", lgaId: "lga-b" },
+    ],
   };
   const calls = { quoteUpdates: [], bookingUpdates: [], legCreates: [] };
   const tx = {

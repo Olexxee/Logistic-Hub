@@ -9,10 +9,12 @@ const client = { id: "client-1", code: "market_iq", scopes: ["quotes:write", "qu
 const zones = [
   {
     id: "zone-a", code: "A", name: "Zone A", stateId: "state-a", state: { id: "state-a" }, lga: null, isActive: true,
+    lgaAssociations: [{ stateId: "state-a", lgaId: "lga-a", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
     boundaryGeoJson: { type: "Polygon", coordinates: [[[4.1, 7.3], [4.25, 7.3], [4.25, 7.45], [4.1, 7.45], [4.1, 7.3]]] },
   },
   {
     id: "zone-b", code: "B", name: "Zone B", stateId: "state-b", state: { id: "state-b" }, lga: null, isActive: true,
+    lgaAssociations: [{ stateId: "state-b", lgaId: "lga-b", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
     boundaryGeoJson: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.4, 7.45], [4.4, 7.6], [4.25, 7.6], [4.25, 7.45]]] },
   },
 ];

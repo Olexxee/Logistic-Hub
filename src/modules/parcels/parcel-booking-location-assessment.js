@@ -66,11 +66,11 @@ export async function assessParcelBookingLocations({ db, input, now, geographicI
   const pickupAdministrativeLocation = administrativeLocation(administrativeBatch.points.pickup);
   const destinationAdministrativeLocation = administrativeLocation(administrativeBatch.points.destination);
 
-  // Resolve the State-level service zone after canonical GPS State/LGA resolution.
-  // LGA remains a location identity; it no longer gates service-zone coverage.
+  // Resolve exact LGA membership and Parcel Delivery activation after canonical
+  // GPS State/LGA resolution. State-region activation alone grants no coverage.
   const serviceableZones = await db.findServiceableParcelZones(now);
   function requireResolvedZone(location, coordinates, label) {
-    const result = resolveServiceZoneForAdministrativeLocation(serviceableZones, location, coordinates);
+    const result = resolveServiceZoneForAdministrativeLocation(serviceableZones, location, coordinates, "PARCEL_DELIVERY");
     if (result.status === "invalid-boundary") {
       throw new ConflictError("A legacy service-zone boundary is invalid and must be reconciled by an administrator.", "SERVICE_ZONE_BOUNDARY_INVALID");
     }
