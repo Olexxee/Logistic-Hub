@@ -35,3 +35,12 @@ export const serviceZoneRidePricingAdminSchema = z.object({
   fixedConnectionFeeMinor: z.string().regex(/^\d{1,15}$/),
   minimumDriverFareMinor: z.string().regex(/^\d{1,15}$/),
 }).strict();
+
+export const serviceAvailabilityBatchAdminSchema = z.object({
+  services: z.array(serviceAvailabilityAdminSchema).min(1).max(4),
+}).strict().superRefine((value, context) => {
+  const types = value.services.map(item => item.serviceType);
+  if (new Set(types).size !== types.length) context.addIssue({
+    code: "custom", path: ["services"], message: "Each service type can only be updated once per request.",
+  });
+});
