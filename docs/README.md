@@ -81,6 +81,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 ### Drivers, dispatch, custody and hub operations
 
 - [Driver and vehicle operations](driver-vehicle-operations-readme.md)
+- [Driver operations and LGA coverage separation](engineering/driver-operations-lga-coverage-separation-plan.md) — source-backed boundary, booking-geography prerequisite, staged migration plan and dispatch acceptance criteria.
 - [Driver assignment lifecycle](driver-assignment-lifecycle-policy.md)
 - [Assignment and dispatch topology](engineering/assignment-dispatch-topology.md) — three driver-matching lanes, offer/assignment transitions, executor selection, expiry and route-aware cancellation risks.
 - [Driver dispatch](driver-dispatch-drv-05a.md)
