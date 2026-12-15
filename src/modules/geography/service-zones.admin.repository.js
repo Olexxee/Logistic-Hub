@@ -3,7 +3,12 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
   return {
     list: () => prismaClient.serviceZone.findMany({
       orderBy: [{ state: { name: "asc" } }, { name: "asc" }],
-      include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true, pricingRules: { where: { serviceType: "PASSENGER_RIDE" }, orderBy: { version: "desc" } } },
+      include: {
+        state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } },
+        availability: true,
+        lgaAssociations: { orderBy: { lga: { name: "asc" } }, include: { lga: { select: { id: true, code: true, name: true } }, serviceAvailabilities: true } },
+        pricingRules: { where: { serviceType: "PASSENGER_RIDE" }, orderBy: { version: "desc" } },
+      },
     }),
     listRoutePricingOptions: ({ serviceType }) => prismaClient.serviceZone.findMany({
       where: { state: { country: { code: "NG" } } },
