@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCustomerShipmentQuotesService } from "../src/modules/parcels/customer-shipment-quotes.service.js";
+import { nigeriaCanonicalGeographySnapshotDigest } from "../src/modules/geography/nigeria-boundary-attestation.js";
 
 const now = new Date("2026-11-10T12:00:00.000Z");
 const booking = overrides => ({
@@ -28,6 +29,14 @@ const booking = overrides => ({
 });
 
 function createHarness({ bookingRecord = booking(), availability = true, parcelServiceability = true, rates = [], initialQuote = null, serviceOptions = {} } = {}) {
+  const canonicalState = {
+    id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", isActive: true,
+    country: { code: "NG" },
+    lgas: [
+      { id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA 1" },
+      { id: "lga-2", stateId: "state-1", code: "LGA-2", name: "Test LGA 2" },
+    ],
+  };
   const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [], legCreate: [], bookingEvents: [] };
   let storedQuote = initialQuote;
   const tx = {
@@ -48,19 +57,12 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
         ].filter(zone => !where?.id?.in || where.id.in.includes(zone.id));
       },
     },
-    state: { findMany: async () => [{
-      id: "state-1", countryId: "country-1", code: "NG-XX", name: "Test State", isActive: true,
-      country: { code: "NG" },
-      lgas: [
-        { id: "lga-1", stateId: "state-1", code: "LGA-1", name: "Test LGA 1" },
-        { id: "lga-2", stateId: "state-1", code: "LGA-2", name: "Test LGA 2" },
-      ],
-    }] },
+    state: { findMany: async () => [canonicalState] },
     administrativeBoundaryDataset: { findFirst: async () => ({
       id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
       sourceVersion: "2026.06", verificationStatus: "VERIFIED",
       verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
-      verificationCanonicalSnapshotDigest: "6ce8617835b725c7bca8284738858adb1895576c7aee5b32f4c02bda49687051",
+      verificationCanonicalSnapshotDigest: nigeriaCanonicalGeographySnapshotDigest({ canonicalStates: [canonicalState] }),
     }) },
     administrativeBoundaryFeature: { findMany: async ({ where }) => [
       { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1",
