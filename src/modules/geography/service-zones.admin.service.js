@@ -350,16 +350,24 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async setActive(id, isActive, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
-        let readinessSnapshot = null;
         if (isActive) {
+          // Region activation is a geography lifecycle operation. Service readiness,
+          // pricing, driver coverage, routes and hubs are configured independently
+          // after the State region is active.
           if (!current.state.isActive || !current.state.country.isActive) throw conflict("GEOGRAPHY_INACTIVE", "A service zone cannot be activated while its state or country is inactive.");
-          const enabledServices = current.availability.filter(item => item.isEnabled);
-          if (enabledServices.length === 0) throw conflict("SERVICE_AVAILABILITY_REQUIRED", "Enable at least one service type and configure its effective availability before activating this zone.");
-          readinessSnapshot = [];
-          for (const availability of enabledServices) {
-            readinessSnapshot.push(await assertServiceActivationReady({
-              repository: r, zone: current, serviceType: availability.serviceType, now: clock(),
-            }));
+          const stateZoneRecordCount = await r.countZonesForState({ stateId: current.stateId });
+          if (stateZoneRecordCount > 1) {
+            throw conflict("STATE_ZONE_CONSOLIDATION_REQUIRED",
+              "Multiple service-zone records exist for this State. Complete a read-only dependency audit and reconcile their existing references before activating this State.");
+          }
+          const activeZones = await r.listActiveZonesForService({ excludeZoneId: id });
+          const conflictingZone = activeZones.find(candidate =>
+            candidate.stateId === current.stateId &&
+            candidate.state?.isActive && candidate.state?.country?.isActive
+          );
+          if (conflictingZone) {
+            throw conflict("STATE_SERVICE_ZONE_ALREADY_ACTIVE",
+              "This State already has an active service zone (" + conflictingZone.code + "). Deactivate or reconcile that legacy zone before activating this region.");
           }
         } else {
           const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
@@ -369,7 +377,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "SERVICE_ZONE", entityId: id, action: "SERVICE_ZONE_STATUS_UPDATED",
           before: snapshot(current), after: snapshot(updated),
-          metadata: isActive ? { activationReadiness: readinessSnapshot } : { deactivated: true },
+          metadata: isActive ? { regionActivation: { geographyActive: true, serviceReadinessDeferred: true } } : { deactivated: true },
         });
         return serializeZone(updated);
       });
