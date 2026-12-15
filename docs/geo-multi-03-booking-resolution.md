@@ -35,3 +35,13 @@
 - Booking assessment and quote revalidation both use the same resolver contract.
 - Backend regression, API/OpenAPI validation, Prisma/schema constraints, application topology, and Nigeria boundary hierarchy workflows pass on the final PR head.
 - No production migration or operational-data write is performed as part of this phase.
+
+---
+
+## 6. 15 December 2026 source correction — LGA-first resolution is not yet complete
+
+The earlier implementation status and resolution contract above must be read with this source-level limitation. In the current `service-zone-resolution.js#resolveServiceZoneForAdministrativeLocation`, the `stateZones.length === 1` branch returns the only region without checking `coverageScope`, `lgaAssociations` or the resolved `lgaId`. Parcel and ride booking assessment call this function.
+
+Therefore, the presence of selected-LGA membership data and LGA-aware logic in `resolveServiceZoneForPoint` does not establish that the current booking path enforces selected-LGA membership. A single selected-LGA region could be returned for a different LGA in the same State. This must be fixed and regression-tested before per-LGA service activation is enabled.
+
+The target also adds a second resolution step: after canonical State/LGA resolution and region-membership validation, require an active service assignment for that exact LGA and requested service. See [the topology audit](engineering/service-region-lga-service-capability-topology-audit.md).
