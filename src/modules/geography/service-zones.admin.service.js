@@ -3,6 +3,8 @@ import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit
 import { isServiceAvailabilityEffective } from "./service-availability.js";
 
 const SERVICE_TYPES = ["PARCEL_DELIVERY", "PASSENGER_RIDE", "HUB_POINT", "BUSINESS_LOGISTICS"];
+const SERVICE_TYPES_REQUIRING_ZONE_PRICING = new Set(["PASSENGER_RIDE"]);
+function serviceRequiresZonePricing(serviceType) { return SERVICE_TYPES_REQUIRING_ZONE_PRICING.has(serviceType); }
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, coverageScope: value.coverageScope ?? (value.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"), lgaIds: (value.lgaAssociations ?? []).map(item => item.lgaId).sort(), code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
@@ -64,10 +66,11 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
   if (!availabilityIsEffective(availability, now)) {
     throw conflict("SERVICE_AVAILABILITY_INACTIVE", "Enable " + serviceType + " with an effective availability window before activation.");
   }
-  const pricingRules = serviceType === "PARCEL_DELIVERY"
-    ? []
-    : await repository.findEffectivePricingRules({ serviceZoneId: zone.id, serviceType, now });
-  if (serviceType !== "PARCEL_DELIVERY" && pricingRules.length === 0) {
+  const pricingRequired = serviceRequiresZonePricing(serviceType);
+  const pricingRules = pricingRequired
+    ? await repository.findEffectivePricingRules({ serviceZoneId: zone.id, serviceType, now })
+    : [];
+  if (pricingRequired && pricingRules.length === 0) {
     throw conflict("PRICING_UNAVAILABLE", "No effective pricing is configured for " + serviceType + " in this State.");
   }
   const currentServiceAvailability = zone.availability.find(item => item.serviceType === serviceType);
@@ -92,8 +95,8 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     serviceType,
     boundaryStatus: "NOT_REQUIRED",
     availabilityEffective: true,
-    pricingConfigured: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.length > 0,
-    pricingConfiguredAtZoneLevel: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.some(rule => rule.serviceZoneId === zone.id),
+    pricingConfigured: pricingRequired ? pricingRules.length > 0 : null,
+    pricingConfiguredAtZoneLevel: pricingRequired ? pricingRules.some(rule => rule.serviceZoneId === zone.id) : null,
     corridorTariffRequiredForActivation: false,
     overlappingZoneIds: [],
   };
@@ -149,6 +152,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const geographyActive = Boolean(zone.state?.isActive && zone.state?.country?.isActive);
         const servicePricingRules = zone.pricingRules.filter(rule => rule.serviceType === serviceType);
         const serviceGlobalPricingRules = globalPricingRules.filter(rule => rule.serviceType === serviceType);
+        const pricingRequired = serviceRequiresZonePricing(serviceType);
         const pricingConfigured = servicePricingRules.length > 0 || serviceGlobalPricingRules.length > 0;
         const enabledDriverCoverageCount = zone.coverage.filter(item => item.serviceType === serviceType).length;
         const corridorPricing = serviceType === "PARCEL_DELIVERY"
@@ -158,7 +162,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         if (!zone.isActive) blockers.push("ZONE_INACTIVE");
         if (!geographyActive) blockers.push("GEOGRAPHY_INACTIVE");
         if (!availabilityEffective) blockers.push("SERVICE_AVAILABILITY_INACTIVE");
-        if (serviceType !== "PARCEL_DELIVERY" && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
+        if (pricingRequired && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
         const duplicateActiveStateService = zone.isActive && zones.some(other =>
           other.id !== zone.id && other.stateId === zone.stateId && other.isActive
         );
@@ -173,7 +177,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           canonicalAdministrativeContainment: { valid: null, status: "NOT_REQUIRED" },
           canonicalLgaContainment: { valid: null, status: "NOT_REQUIRED" },
           availability: availability ? { isEnabled: availability.isEnabled, startsAt: availability.startsAt, endsAt: availability.endsAt, effective: availabilityEffective } : null,
-          pricingConfigured, enabledDriverCoverageCount,
+          pricingConfigured: pricingRequired ? pricingConfigured : null, enabledDriverCoverageCount,
           bookingReady: blockers.length === 0,
           zoneActivationReady: false,
           corridorPricingRequired: serviceType === "PARCEL_DELIVERY",
@@ -197,17 +201,16 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           const serviceBlockers = [];
           const effective = availabilityIsEffective(availability, now);
           if (!effective) serviceBlockers.push("SERVICE_AVAILABILITY_INACTIVE");
-          if (availability.serviceType !== "PARCEL_DELIVERY") {
-            const hasEffectivePricing = candidate.pricingRules.some(rule => rule.serviceType === availability.serviceType) ||
-              globalPricingRules.some(rule => rule.serviceType === availability.serviceType);
-            if (!hasEffectivePricing) serviceBlockers.push("PRICING_UNAVAILABLE");
-          }
+          const pricingRequired = serviceRequiresZonePricing(availability.serviceType);
+          const hasEffectivePricing = candidate.pricingRules.some(rule => rule.serviceType === availability.serviceType) ||
+            globalPricingRules.some(rule => rule.serviceType === availability.serviceType);
+          if (pricingRequired && !hasEffectivePricing) serviceBlockers.push("PRICING_UNAVAILABLE");
           const duplicateActiveStateZone = zones.some(other =>
             other.id !== candidate.id && other.stateId === candidate.stateId && other.isActive &&
             other.state?.isActive && other.state?.country?.isActive
           );
           if (duplicateActiveStateZone) serviceBlockers.push("STATE_SERVICE_ZONE_ALREADY_ACTIVE");
-          serviceChecks.push({ serviceType: availability.serviceType, ready: serviceBlockers.length === 0, blockers: serviceBlockers });
+          serviceChecks.push({ serviceType: availability.serviceType, ready: serviceBlockers.length === 0, pricingRequired, pricingConfigured: pricingRequired ? hasEffectivePricing : null, blockers: serviceBlockers });
           activationBlockers.push(...serviceBlockers);
         }
         const uniqueBlockers = [...new Set(activationBlockers)];
@@ -240,19 +243,30 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     },
     async create(input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
-        if (input.isActive === true) {
-          throw conflict("SERVICE_ZONE_ACTIVATION_REQUIRED", "Create the State service zone inactive, configure its service availability and required pricing, then activate it through the readiness-checked status action.");
-        }
-        const state = await tx.state.findUnique({ where: { id: input.stateId }, include: { country: true } });
+        const { availability: initialAvailability = [], ...zoneInput } = input;
+        const state = await tx.state.findUnique({ where: { id: zoneInput.stateId }, include: { country: true } });
         if (!state) return null;
         if (!state.isActive || !state.country.isActive) throw conflict("GEOGRAPHY_INACTIVE", "A service zone can only be created under an active state and country.");
         const existingStateZone = await tx.serviceZone.findFirst({ where: { stateId: state.id }, select: { id: true, code: true } });
         if (existingStateZone) throw conflict("STATE_SERVICE_ZONE_EXISTS", "This State already has a service-zone record. Edit or reconcile the existing record instead of creating another.");
         const created = await r.create({
-          ...input, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null, isActive: false,
+          ...zoneInput, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null, isActive: false,
         });
-        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "SERVICE_ZONE", entityId: created.id, action: "SERVICE_ZONE_CREATED", after: snapshot(created) });
-        return created;
+        for (const availability of initialAvailability) {
+          await r.upsertAvailability(created.id, availability.serviceType, {
+            isEnabled: availability.isEnabled,
+            startsAt: availability.startsAt ?? null,
+            endsAt: availability.endsAt ?? null,
+            config: availability.config ?? null,
+          });
+        }
+        const result = initialAvailability.length ? await r.findById(created.id) : created;
+        await writeOperationalAuditEvent(tx, {
+          actorUserId, entityType: "SERVICE_ZONE", entityId: created.id, action: "SERVICE_ZONE_CREATED",
+          after: snapshot(result),
+          metadata: { configuredServices: initialAvailability.map(item => ({ serviceType: item.serviceType, isEnabled: item.isEnabled })) },
+        });
+        return result;
       });
     },
     async update(id, input, actorUserId) {
