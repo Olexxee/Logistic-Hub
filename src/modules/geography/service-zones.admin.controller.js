@@ -5,6 +5,8 @@ import {
   serviceAvailabilityBatchAdminSchema,
   serviceZoneRidePricingAdminSchema,
   serviceZoneStatusAdminSchema,
+  serviceZoneLgaSelectionAdminSchema,
+  lgaServiceAvailabilityBatchAdminSchema,
   updateServiceZoneAdminSchema,
 } from "./service-zones.admin.validators.js";
 import { serviceZoneReadinessQuerySchema } from "./service-zones.schemas.js";
@@ -63,6 +65,24 @@ export function createServiceZonesAdminController({ prismaClient }) {
         const zone = await service.setActive(req.params.serviceZoneId, parsed.data.isActive, req.user.id);
         if (!zone) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Service zone not found." } });
         return res.status(200).json({ success: true, data: { serviceZone: zone } });
+      } catch (error) { return next(error); }
+    },
+    selectLgas: async (req, res, next) => {
+      const parsed = serviceZoneLgaSelectionAdminSchema.safeParse(req.body);
+      if (!parsed.success) return invalid(res, parsed.error.issues);
+      try {
+        const result = await service.addSelectedLgas(req.params.serviceZoneId, parsed.data.lgaIds, req.user.id);
+        if (!result) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Service zone not found." } });
+        return res.status(200).json({ success: true, data: result });
+      } catch (error) { return next(error); }
+    },
+    setLgaServices: async (req, res, next) => {
+      const parsed = lgaServiceAvailabilityBatchAdminSchema.safeParse(req.body);
+      if (!parsed.success) return invalid(res, parsed.error.issues);
+      try {
+        const result = await service.setLgaServiceAvailabilities(req.params.serviceZoneId, req.params.lgaId, parsed.data.services, req.user.id);
+        if (!result) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Service zone not found." } });
+        return res.status(200).json({ success: true, data: result });
       } catch (error) { return next(error); }
     },
     setRidePricing: async (req, res, next) => {
