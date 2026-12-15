@@ -281,6 +281,58 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         return updated;
       });
     },
+    async setRidePricing(id, input, actorUserId) {
+      return mutate(actorUserId, async (tx, r) => {
+        const current = await r.findById(id);
+        if (!current) return null;
+        const previousRules = await r.listRidePricingRules(id);
+        const now = clock();
+        const nextVersion = Math.max(0, ...previousRules.map(rule => rule.version ?? 0)) + 1;
+        await r.deactivateRidePricingRules(id);
+        const created = await r.createRidePricingRule({
+          serviceZoneId: id,
+          serviceType: "PASSENGER_RIDE",
+          currency: input.currency.toUpperCase(),
+          fixedConnectionFeeMinor: BigInt(input.fixedConnectionFeeMinor),
+          minimumDriverFareMinor: BigInt(input.minimumDriverFareMinor),
+          baseFareMinor: 0n,
+          perKmMinor: 0n,
+          perMinuteMinor: 0n,
+          config: null,
+          version: nextVersion,
+          isActive: true,
+          effectiveFrom: now,
+          effectiveUntil: null,
+        });
+        const previous = previousRules.find(rule => rule.isActive) ?? null;
+        await writeOperationalAuditEvent(tx, {
+          actorUserId,
+          entityType: "SERVICE_ZONE_PRICING",
+          entityId: created.id,
+          action: "SERVICE_ZONE_RIDE_PRICING_UPDATED",
+          before: previous ? {
+            serviceZoneId: id, serviceType: "PASSENGER_RIDE", currency: previous.currency,
+            fixedConnectionFeeMinor: previous.fixedConnectionFeeMinor.toString(),
+            minimumDriverFareMinor: previous.minimumDriverFareMinor.toString(),
+            version: previous.version, isActive: previous.isActive,
+          } : null,
+          after: {
+            serviceZoneId: id, serviceType: "PASSENGER_RIDE", currency: created.currency,
+            fixedConnectionFeeMinor: created.fixedConnectionFeeMinor.toString(),
+            minimumDriverFareMinor: created.minimumDriverFareMinor.toString(),
+            version: created.version, isActive: created.isActive,
+          },
+        });
+        return {
+          ...created,
+          fixedConnectionFeeMinor: created.fixedConnectionFeeMinor.toString(),
+          minimumDriverFareMinor: created.minimumDriverFareMinor.toString(),
+          baseFareMinor: created.baseFareMinor.toString(),
+          perKmMinor: created.perKmMinor.toString(),
+          perMinuteMinor: created.perMinuteMinor.toString(),
+        };
+      });
+    },
     async setActive(id, isActive, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
