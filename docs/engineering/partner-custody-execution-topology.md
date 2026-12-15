@@ -222,3 +222,15 @@ Next sequence:
 5. Preserve separate recovery aggregates and add end-to-end tests for source assignment, hub intake, disposition, continuation leg and exact executor handover.
 
 No application code or database data was changed for this document.
+
+---
+
+## 11. Service-region endpoint granularity — 15 December 2026
+
+The current delivery route planner and delivery-leg dispatch still use `ServiceZone` IDs as origin/destination endpoints. Hub-assisted planning selects hubs by `serviceZoneId`, validates Parcel Delivery availability through the hub's region and stores region IDs in each leg. Partner quote assessment similarly resolves a route and persists region-level route and rate-card snapshots; partner execution validates the pinned agreement/rate-card/version and package-rate facts before execution.
+
+These checks are valid execution and commercial controls. They should not block region activation or LGA service activation. The target route and partner-rate endpoint must identify the selected LGA-service combination, while delivery-leg snapshots preserve historical ServiceZone IDs, hub IDs, exact partner/rate-card versions and operational handovers.
+
+Hub custody remains a distinct state machine: active hub membership, correct leg association, confirmed intake, authorized operation and handover/receipt are required where applicable. Geographic refactoring must not weaken those controls or conflate hub custody with service-region availability.
+
+See [the service-region/LGA capability topology audit](service-region-lga-service-capability-topology-audit.md).
