@@ -229,3 +229,20 @@ Current source facts:
 The target architecture is now: activate the State region first; explicitly select LGAs; activate services independently per selected LGA; then configure driver coverage; configure routes and pricing separately. Region activation must not require service, driver, hub, route or pricing configuration.
 
 See [Service region, LGA service capability and operations topology audit](service-region-lga-service-capability-topology-audit.md) for the current dependency matrix, source evidence, proposed ownership boundaries and migration sequence.
+
+---
+
+## 9. Hub and route consumers — 15 December 2026 audit
+
+The current hub lifecycle is anchored to State-level `ServiceZone`:
+- Hub applications require an active service zone and approval creates a pending HubPoint with that same zone ID.
+- Admin registration requires an active State zone; source comments state that GPS-to-State/LGA resolution is deferred to booking/discovery.
+- Hub discovery checks active zone and effective Parcel Delivery availability. LGA-name filtering is derived by resolving hub coordinates, but the hub record itself is not explicitly assigned to that LGA.
+- Hub-assisted route planning selects and validates hubs by State zone ID and pins zone/hub IDs into route snapshots.
+- Hub intake, additional operations and custody correctly depend on active hub membership, delivery-leg association and confirmed intake; these are execution controls, not region activation prerequisites.
+
+Target: preserve hub verification, operator, capacity, public-service and custody lifecycles independently. Add explicit canonical LGA identity and make hub eligibility depend on the exact LGA-service assignment at discovery/route execution. Do not require hub readiness to activate a State region or enable a service in an LGA.
+
+The current frontend Hub Lifecycle page also filters registration zones to active, boundary-valid, Parcel-enabled zones. That requirement belongs to hub registration eligibility, not region activation; its exact policy should be reassessed when hubs become LGA-aware.
+
+See [the service-region/LGA capability audit](service-region-lga-service-capability-topology-audit.md).
