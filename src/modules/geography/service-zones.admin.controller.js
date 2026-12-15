@@ -2,6 +2,7 @@ import { createServiceZonesAdminService } from "./service-zones.admin.service.js
 import {
   createServiceZoneAdminSchema,
   serviceAvailabilityAdminSchema,
+  serviceZoneRidePricingAdminSchema,
   serviceZoneStatusAdminSchema,
   updateServiceZoneAdminSchema,
 } from "./service-zones.admin.validators.js";
@@ -61,6 +62,15 @@ export function createServiceZonesAdminController({ prismaClient }) {
         const zone = await service.setActive(req.params.serviceZoneId, parsed.data.isActive, req.user.id);
         if (!zone) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Service zone not found." } });
         return res.status(200).json({ success: true, data: { serviceZone: zone } });
+      } catch (error) { return next(error); }
+    },
+    setRidePricing: async (req, res, next) => {
+      const parsed = serviceZoneRidePricingAdminSchema.safeParse(req.body);
+      if (!parsed.success) return invalid(res, parsed.error.issues);
+      try {
+        const pricingRule = await service.setRidePricing(req.params.serviceZoneId, parsed.data, req.user.id);
+        if (!pricingRule) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Service zone not found." } });
+        return res.status(200).json({ success: true, data: { pricingRule } });
       } catch (error) { return next(error); }
     },
     setAvailability: async (req, res, next) => {
