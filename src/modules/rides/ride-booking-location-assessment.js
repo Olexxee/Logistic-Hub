@@ -6,8 +6,8 @@ import { createGeographicIntelligenceService } from "../geography/geographic-int
 
 /**
  * Resolves GPS coordinates to canonical State/LGA identities, then applies
- * passenger-ride availability at State service-zone level. LGA is retained
- * as a location identity and does not narrow service-zone coverage.
+ * passenger-ride availability for the exact selected LGA. A State region
+ * does not grant coverage to unselected LGAs.
  */
 export async function assessRideBookingLocations({ db, input, now, geographicIntelligence } = {}) {
   const snapshot = await db.findVerifiedNigeriaAdministrativeBoundarySnapshot();
@@ -55,7 +55,7 @@ export async function assessRideBookingLocations({ db, input, now, geographicInt
 
   const zones = await db.findServiceableRideZones(now);
   const resolveZone = (location, coordinates, label) => {
-    const result = resolveServiceZoneForAdministrativeLocation(zones, location, coordinates);
+    const result = resolveServiceZoneForAdministrativeLocation(zones, location, coordinates, "PASSENGER_RIDE");
     if (result.status === "invalid-boundary") {
       throw new ConflictError("A legacy passenger-ride zone boundary is invalid and must be reconciled.", "SERVICE_ZONE_BOUNDARY_INVALID");
     }
