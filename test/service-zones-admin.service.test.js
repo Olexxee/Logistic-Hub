@@ -190,3 +190,40 @@ test("readiness does not report missing polygons or canonical mappings as blocke
   assert.equal(report.zones[0].canonicalAdministrativeContainment.status, "NOT_REQUIRED");
   assert.equal(report.zones[0].blockers.includes("BOUNDARY_MISSING"), false);
 });
+
+test("State zone creation atomically configures multiple selected services", async () => {
+  const state = { id: "state-1", code: "NG-XX", name: "Test State", isActive: true, country: { id: "country-1", isActive: true } };
+  const created = { id: "zone-new", stateId: state.id, code: "NG-XX", name: "Test State", isActive: false, state, availability: [] };
+  const configured = [];
+  const audits = [];
+  const tx = {
+    state: { findUnique: async () => state },
+    serviceZone: {
+      findFirst: async () => null,
+      create: async () => created,
+      findUnique: async () => ({ ...created, availability: configured }),
+    },
+    serviceAvailability: {
+      upsert: async ({ create }) => {
+        const row = { id: "availability-" + create.serviceType, ...create };
+        configured.push(row);
+        return row;
+      },
+    },
+    operationalAuditEvent: { create: async ({ data }) => { audits.push(data); return data; } },
+  };
+  const prisma = { $transaction: async callback => callback(tx) };
+  const service = createServiceZonesAdminService({ prismaClient: prisma, clock: () => now });
+  const result = await service.create({
+    stateId: state.id, code: "NG-XX", name: "Test State",
+    availability: [
+      { serviceType: "PARCEL_DELIVERY", isEnabled: true },
+      { serviceType: "HUB_POINT", isEnabled: true },
+      { serviceType: "BUSINESS_LOGISTICS", isEnabled: true },
+    ],
+  }, "admin-1");
+  assert.deepEqual(result.availability.map(item => item.serviceType), ["PARCEL_DELIVERY", "HUB_POINT", "BUSINESS_LOGISTICS"]);
+  assert.equal(configured.length, 3);
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].metadata.configuredServices.length, 3);
+});
