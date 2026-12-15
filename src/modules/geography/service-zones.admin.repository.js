@@ -93,10 +93,10 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
     }),
     findById: (id) => prismaClient.serviceZone.findUnique({
       where: { id },
-      include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true },
+      include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true, pricingRules: { where: { serviceType: "PASSENGER_RIDE" }, orderBy: { version: "desc" } } },
     }),
-    create: data => prismaClient.serviceZone.create({ data, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true } }),
-    update: (id, { stateId, ...data }) => prismaClient.serviceZone.update({ where: { id }, data, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true } }),
+    create: data => prismaClient.serviceZone.create({ data, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true, pricingRules: { where: { serviceType: "PASSENGER_RIDE" }, orderBy: { version: "desc" } } } }),
+    update: (id, { stateId, ...data }) => prismaClient.serviceZone.update({ where: { id }, data, include: { state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } }, availability: true, pricingRules: { where: { serviceType: "PASSENGER_RIDE" }, orderBy: { version: "desc" } } } }),
     upsertAvailability: (serviceZoneId, serviceType, data) =>
       prismaClient.serviceAvailability.upsert({
         where: { serviceZoneId_serviceType: { serviceZoneId, serviceType } },
