@@ -22,6 +22,7 @@ export function createServiceZonesRouter({ prismaClient = prisma, authMiddleware
   router.patch("/admin/:serviceZoneId", authMiddleware, requireAdmin, admin.update);
   router.patch("/admin/:serviceZoneId/status", authMiddleware, requireAdmin, admin.setActive);
   router.put("/admin/:serviceZoneId/availability", authMiddleware, requireAdmin, admin.setAvailability);
+  router.put("/admin/:serviceZoneId/pricing", authMiddleware, requireAdmin, admin.setRidePricing);
 
   router.get("/", async (req, res, next) => {
     const parsed = listServiceZonesQuerySchema.safeParse(req.query);

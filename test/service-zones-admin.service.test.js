@@ -190,3 +190,107 @@ test("readiness does not report missing polygons or canonical mappings as blocke
   assert.equal(report.zones[0].canonicalAdministrativeContainment.status, "NOT_REQUIRED");
   assert.equal(report.zones[0].blockers.includes("BOUNDARY_MISSING"), false);
 });
+
+test("State zone creation atomically configures multiple selected services", async () => {
+  const state = { id: "state-1", code: "NG-XX", name: "Test State", isActive: true, country: { id: "country-1", isActive: true } };
+  const created = { id: "zone-new", stateId: state.id, code: "NG-XX", name: "Test State", isActive: false, state, availability: [] };
+  const configured = [];
+  const audits = [];
+  const tx = {
+    state: { findUnique: async () => state },
+    serviceZone: {
+      findFirst: async () => null,
+      create: async () => created,
+      findUnique: async () => ({ ...created, availability: configured }),
+    },
+    serviceAvailability: {
+      upsert: async ({ create }) => {
+        const row = { id: "availability-" + create.serviceType, ...create };
+        configured.push(row);
+        return row;
+      },
+    },
+    operationalAuditEvent: { create: async ({ data }) => { audits.push(data); return data; } },
+  };
+  const prisma = { $transaction: async callback => callback(tx) };
+  const service = createServiceZonesAdminService({ prismaClient: prisma, clock: () => now });
+  const result = await service.create({
+    stateId: state.id, code: "NG-XX", name: "Test State",
+    availability: [
+      { serviceType: "PARCEL_DELIVERY", isEnabled: true },
+      { serviceType: "HUB_POINT", isEnabled: true },
+      { serviceType: "BUSINESS_LOGISTICS", isEnabled: true },
+    ],
+  }, "admin-1");
+  assert.deepEqual(result.availability.map(item => item.serviceType), ["PARCEL_DELIVERY", "HUB_POINT", "BUSINESS_LOGISTICS"]);
+  assert.equal(configured.length, 3);
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].metadata.configuredServices.length, 3);
+});
+
+test("passenger ride pricing creates an audited immutable versioned zone rule", async () => {
+  const previous = {
+    id: "ride-pricing-v1", serviceZoneId: "zone-1", serviceType: "PASSENGER_RIDE",
+    currency: "NGN", fixedConnectionFeeMinor: 15000n, minimumDriverFareMinor: 30000n,
+    baseFareMinor: 0n, perKmMinor: 0n, perMinuteMinor: 0n, version: 1, isActive: true,
+  };
+  let createdInput = null;
+  let deactivated = false;
+  const audits = [];
+  const tx = {
+    serviceZone: { findUnique: async () => ({ id: "zone-1", state: { isActive: true, country: { isActive: true } }, availability: [] }) },
+    pricingRule: {
+      findMany: async () => [previous],
+      updateMany: async () => { deactivated = true; return { count: 1 }; },
+      create: async ({ data }) => { createdInput = data; return { id: "ride-pricing-v2", ...data }; },
+    },
+    operationalAuditEvent: { create: async ({ data }) => { audits.push(data); return data; } },
+  };
+  const prisma = { $transaction: async callback => callback(tx) };
+  const service = createServiceZonesAdminService({ prismaClient: prisma, clock: () => now });
+  const result = await service.setRidePricing("zone-1", {
+    currency: "NGN", fixedConnectionFeeMinor: "25000", minimumDriverFareMinor: "50000",
+  }, "admin-1");
+  assert.equal(deactivated, true);
+  assert.equal(createdInput.version, 2);
+  assert.equal(createdInput.fixedConnectionFeeMinor, 25000n);
+  assert.equal(createdInput.minimumDriverFareMinor, 50000n);
+  assert.equal(createdInput.isActive, true);
+  assert.equal(result.fixedConnectionFeeMinor, "25000");
+  assert.equal(audits[0].action, "SERVICE_ZONE_RIDE_PRICING_UPDATED");
+  assert.equal(audits[0].before.version, 1);
+  assert.equal(audits[0].after.version, 2);
+});
+
+test("multiple service availability changes are saved and audited in one transaction", async () => {
+  const rows = [];
+  const audits = [];
+  const zone = {
+    id: "zone-1", stateId: "state-1", isActive: false,
+    state: { isActive: true, country: { isActive: true } },
+    availability: [],
+  };
+  const tx = {
+    serviceZone: { findUnique: async () => ({ ...zone, availability: [...rows] }) },
+    serviceAvailability: {
+      upsert: async ({ create, update }) => {
+        const existing = rows.find(item => item.serviceType === create.serviceType);
+        if (existing) Object.assign(existing, update);
+        else rows.push({ id: "availability-" + create.serviceType, ...create });
+        return rows.find(item => item.serviceType === create.serviceType);
+      },
+    },
+    operationalAuditEvent: { create: async ({ data }) => { audits.push(data); return data; } },
+  };
+  const prisma = { $transaction: async callback => callback(tx) };
+  const service = createServiceZonesAdminService({ prismaClient: prisma, clock: () => now });
+  const result = await service.setAvailabilities("zone-1", [
+    { serviceType: "PARCEL_DELIVERY", isEnabled: true },
+    { serviceType: "HUB_POINT", isEnabled: true },
+    { serviceType: "BUSINESS_LOGISTICS", isEnabled: true },
+  ], "admin-1");
+  assert.deepEqual(result.availability.map(item => item.serviceType), ["PARCEL_DELIVERY", "HUB_POINT", "BUSINESS_LOGISTICS"]);
+  assert.equal(result.availability.every(item => item.isEnabled), true);
+  assert.equal(audits.length, 3);
+  assert.equal(audits.every(item => item.metadata.batchUpdated === true), true);
+});

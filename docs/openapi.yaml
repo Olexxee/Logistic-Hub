@@ -7167,6 +7167,19 @@ paths:
               properties:
                 code: { type: string, minLength: 2, maxLength: 12, pattern: '^[A-Z0-9_-]+$' }
                 name: { type: string, minLength: 2, maxLength: 120 }
+                availability:
+                  type: array
+                  maxItems: 4
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [serviceType, isEnabled]
+                    properties:
+                      serviceType: { type: string, enum: [PARCEL_DELIVERY, PASSENGER_RIDE, HUB_POINT, BUSINESS_LOGISTICS] }
+                      isEnabled: { type: boolean }
+                      startsAt: { type: [string, 'null'], format: date-time }
+                      endsAt: { type: [string, 'null'], format: date-time }
+                      config: { type: [object, 'null'], additionalProperties: true }
       responses:
         '201':
           description: Country created.
@@ -7307,6 +7320,19 @@ paths:
                 countryId: { type: string, minLength: 1, maxLength: 128 }
                 code: { type: string, minLength: 2, maxLength: 12, pattern: '^[A-Z0-9_-]+$' }
                 name: { type: string, minLength: 2, maxLength: 120 }
+                availability:
+                  type: array
+                  maxItems: 4
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [serviceType, isEnabled]
+                    properties:
+                      serviceType: { type: string, enum: [PARCEL_DELIVERY, PASSENGER_RIDE, HUB_POINT, BUSINESS_LOGISTICS] }
+                      isEnabled: { type: boolean }
+                      startsAt: { type: [string, 'null'], format: date-time }
+                      endsAt: { type: [string, 'null'], format: date-time }
+                      config: { type: [object, 'null'], additionalProperties: true }
       responses:
         '201':
           description: State created.
@@ -7929,7 +7955,7 @@ paths:
       tags: [Service zones]
       operationId: setServiceZoneActive
       summary: Activate or deactivate a service zone
-      description: An authenticated ADMIN explicitly activates or deactivates the State zone. Activation revalidates all enabled services, State/country status, effective availability, non-parcel pricing prerequisites, and duplicate active State-zone conflicts inside a Serializable transaction, then records the status change and readiness snapshot in the operational audit log. No custom polygon or LGA mapping is required.
+      description: An authenticated ADMIN explicitly activates or deactivates the State zone. Activation revalidates all enabled services, State/country status, effective availability, Passenger Ride PricingRule coverage, and duplicate active State-zone conflicts inside a Serializable transaction, then records the status change and readiness snapshot in the operational audit log. No custom polygon or LGA mapping is required.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -7961,6 +7987,34 @@ paths:
                       serviceZone: { $ref: '#/components/schemas/ServiceZoneResource' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /service-zones/admin/{serviceZoneId}/pricing:
+    put:
+      tags: [Service zones]
+      operationId: setServiceZonePassengerRidePricing
+      summary: Configure Passenger Ride pricing for a State zone
+      description: Creates a new effective, versioned Passenger Ride PricingRule for this State zone and deactivates the previous zone-specific rule. Amounts are supplied as integer minor-unit strings. The change is recorded in the operational audit log.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: serviceZoneId, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currency, fixedConnectionFeeMinor, minimumDriverFareMinor]
+              properties:
+                currency: { type: string, minLength: 3, maxLength: 3 }
+                fixedConnectionFeeMinor: { type: string, pattern: '^[0-9]{1,15}$' }
+                minimumDriverFareMinor: { type: string, pattern: '^[0-9]{1,15}$' }
+      responses:
+        '200': { description: Versioned Passenger Ride pricing rule saved. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /service-zones/admin/{serviceZoneId}/availability:
     put:
       tags: [Service zones]
@@ -7976,18 +8030,37 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [serviceType, isEnabled]
-              properties:
-                serviceType: { type: string, enum: [PARCEL_DELIVERY, PASSENGER_RIDE, HUB_POINT, BUSINESS_LOGISTICS] }
-                isEnabled: { type: boolean }
-                startsAt: { type: [string, 'null'], format: date-time }
-                endsAt: { type: [string, 'null'], format: date-time }
-                config: { type: [object, 'null'], additionalProperties: true }
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [serviceType, isEnabled]
+                  properties:
+                    serviceType: { type: string, enum: [PARCEL_DELIVERY, PASSENGER_RIDE, HUB_POINT, BUSINESS_LOGISTICS] }
+                    isEnabled: { type: boolean }
+                    startsAt: { type: [string, 'null'], format: date-time }
+                    endsAt: { type: [string, 'null'], format: date-time }
+                    config: { type: [object, 'null'], additionalProperties: true }
+                - type: object
+                  additionalProperties: false
+                  required: [services]
+                  properties:
+                    services:
+                      type: array
+                      minItems: 1
+                      maxItems: 4
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required: [serviceType, isEnabled]
+                        properties:
+                          serviceType: { type: string, enum: [PARCEL_DELIVERY, PASSENGER_RIDE, HUB_POINT, BUSINESS_LOGISTICS] }
+                          isEnabled: { type: boolean }
+                          startsAt: { type: [string, 'null'], format: date-time }
+                          endsAt: { type: [string, 'null'], format: date-time }
+                          config: { type: [object, 'null'], additionalProperties: true }
       responses:
         '200':
-          description: Service availability updated.
+          description: Service availability updated individually or as one atomic multi-service update.
           content:
             application/json:
               schema:
@@ -7996,10 +8069,15 @@ paths:
                 properties:
                   success: { const: true }
                   data:
-                    type: object
-                    required: [availability]
-                    properties:
-                      availability: { $ref: '#/components/schemas/ServiceAvailabilityResource' }
+                    oneOf:
+                      - type: object
+                        required: [availability]
+                        properties:
+                          availability: { $ref: '#/components/schemas/ServiceAvailabilityResource' }
+                      - type: object
+                        required: [serviceZone]
+                        properties:
+                          serviceZone: { $ref: '#/components/schemas/ServiceZoneAdminResource' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -11105,6 +11183,20 @@ components:
             availability:
               type: array
               items: { $ref: '#/components/schemas/ServiceAvailabilityResource' }
+            pricingRules:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  serviceType: { type: string, const: PASSENGER_RIDE }
+                  currency: { type: string }
+                  fixedConnectionFeeMinor: { type: string }
+                  minimumDriverFareMinor: { type: string }
+                  version: { type: integer }
+                  isActive: { type: boolean }
+                  effectiveFrom: { type: string, format: date-time }
+                  effectiveUntil: { type: [string, 'null'], format: date-time }
     ReadinessErrorResponse:
       type: object
       required: [success, data, error]

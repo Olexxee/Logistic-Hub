@@ -3,8 +3,24 @@ import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit
 import { isServiceAvailabilityEffective } from "./service-availability.js";
 
 const SERVICE_TYPES = ["PARCEL_DELIVERY", "PASSENGER_RIDE", "HUB_POINT", "BUSINESS_LOGISTICS"];
+const SERVICE_TYPES_REQUIRING_ZONE_PRICING = new Set(["PASSENGER_RIDE"]);
+function serviceRequiresZonePricing(serviceType) { return SERVICE_TYPES_REQUIRING_ZONE_PRICING.has(serviceType); }
 
 function conflict(code, message) { const error = new Error(message); error.statusCode = 409; error.code = code; return error; }
+function serializeZone(value) {
+  if (!value) return value;
+  return {
+    ...value,
+    pricingRules: (value.pricingRules ?? []).map(rule => ({
+      ...rule,
+      fixedConnectionFeeMinor: rule.fixedConnectionFeeMinor?.toString() ?? null,
+      minimumDriverFareMinor: rule.minimumDriverFareMinor?.toString() ?? null,
+      baseFareMinor: rule.baseFareMinor?.toString() ?? null,
+      perKmMinor: rule.perKmMinor?.toString() ?? null,
+      perMinuteMinor: rule.perMinuteMinor?.toString() ?? null,
+    })),
+  };
+}
 function snapshot(value) { return value ? { id: value.id, stateId: value.stateId, lgaId: value.lgaId, coverageScope: value.coverageScope ?? (value.lgaId ? "SELECTED_LGAS" : "STATE_WIDE"), lgaIds: (value.lgaAssociations ?? []).map(item => item.lgaId).sort(), code: value.code, name: value.name, isActive: value.isActive, boundaryGeoJson: value.boundaryGeoJson ?? null } : null; }
 async function serializableTransaction(prismaClient, callback) {
   for (let attempt = 0; ; attempt += 1) {
@@ -64,10 +80,11 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
   if (!availabilityIsEffective(availability, now)) {
     throw conflict("SERVICE_AVAILABILITY_INACTIVE", "Enable " + serviceType + " with an effective availability window before activation.");
   }
-  const pricingRules = serviceType === "PARCEL_DELIVERY"
-    ? []
-    : await repository.findEffectivePricingRules({ serviceZoneId: zone.id, serviceType, now });
-  if (serviceType !== "PARCEL_DELIVERY" && pricingRules.length === 0) {
+  const pricingRequired = serviceRequiresZonePricing(serviceType);
+  const pricingRules = pricingRequired
+    ? await repository.findEffectivePricingRules({ serviceZoneId: zone.id, serviceType, now })
+    : [];
+  if (pricingRequired && pricingRules.length === 0) {
     throw conflict("PRICING_UNAVAILABLE", "No effective pricing is configured for " + serviceType + " in this State.");
   }
   const currentServiceAvailability = zone.availability.find(item => item.serviceType === serviceType);
@@ -92,8 +109,8 @@ async function assertServiceActivationReady({ repository, zone, serviceType, now
     serviceType,
     boundaryStatus: "NOT_REQUIRED",
     availabilityEffective: true,
-    pricingConfigured: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.length > 0,
-    pricingConfiguredAtZoneLevel: serviceType === "PARCEL_DELIVERY" ? null : pricingRules.some(rule => rule.serviceZoneId === zone.id),
+    pricingConfigured: pricingRequired ? pricingRules.length > 0 : null,
+    pricingConfiguredAtZoneLevel: pricingRequired ? pricingRules.some(rule => rule.serviceZoneId === zone.id) : null,
     corridorTariffRequiredForActivation: false,
     overlappingZoneIds: [],
   };
@@ -105,7 +122,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     return serializableTransaction(prismaClient, async tx => callback(tx, createServiceZonesAdminRepository({ prismaClient: tx })));
   }
   return {
-    list: () => read.list(),
+    list: async () => (await read.list()).map(serializeZone),
     async listRoutePricingOptions(serviceType = "PARCEL_DELIVERY") {
       const now = clock();
       const zones = await read.listRoutePricingOptions({ serviceType });
@@ -149,6 +166,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         const geographyActive = Boolean(zone.state?.isActive && zone.state?.country?.isActive);
         const servicePricingRules = zone.pricingRules.filter(rule => rule.serviceType === serviceType);
         const serviceGlobalPricingRules = globalPricingRules.filter(rule => rule.serviceType === serviceType);
+        const pricingRequired = serviceRequiresZonePricing(serviceType);
         const pricingConfigured = servicePricingRules.length > 0 || serviceGlobalPricingRules.length > 0;
         const enabledDriverCoverageCount = zone.coverage.filter(item => item.serviceType === serviceType).length;
         const corridorPricing = serviceType === "PARCEL_DELIVERY"
@@ -158,7 +176,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         if (!zone.isActive) blockers.push("ZONE_INACTIVE");
         if (!geographyActive) blockers.push("GEOGRAPHY_INACTIVE");
         if (!availabilityEffective) blockers.push("SERVICE_AVAILABILITY_INACTIVE");
-        if (serviceType !== "PARCEL_DELIVERY" && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
+        if (pricingRequired && !pricingConfigured) blockers.push("PRICING_UNAVAILABLE");
         const duplicateActiveStateService = zone.isActive && zones.some(other =>
           other.id !== zone.id && other.stateId === zone.stateId && other.isActive
         );
@@ -173,7 +191,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           canonicalAdministrativeContainment: { valid: null, status: "NOT_REQUIRED" },
           canonicalLgaContainment: { valid: null, status: "NOT_REQUIRED" },
           availability: availability ? { isEnabled: availability.isEnabled, startsAt: availability.startsAt, endsAt: availability.endsAt, effective: availabilityEffective } : null,
-          pricingConfigured, enabledDriverCoverageCount,
+          pricingConfigured: pricingRequired ? pricingConfigured : null, enabledDriverCoverageCount,
           bookingReady: blockers.length === 0,
           zoneActivationReady: false,
           corridorPricingRequired: serviceType === "PARCEL_DELIVERY",
@@ -197,17 +215,16 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           const serviceBlockers = [];
           const effective = availabilityIsEffective(availability, now);
           if (!effective) serviceBlockers.push("SERVICE_AVAILABILITY_INACTIVE");
-          if (availability.serviceType !== "PARCEL_DELIVERY") {
-            const hasEffectivePricing = candidate.pricingRules.some(rule => rule.serviceType === availability.serviceType) ||
-              globalPricingRules.some(rule => rule.serviceType === availability.serviceType);
-            if (!hasEffectivePricing) serviceBlockers.push("PRICING_UNAVAILABLE");
-          }
+          const pricingRequired = serviceRequiresZonePricing(availability.serviceType);
+          const hasEffectivePricing = candidate.pricingRules.some(rule => rule.serviceType === availability.serviceType) ||
+            globalPricingRules.some(rule => rule.serviceType === availability.serviceType);
+          if (pricingRequired && !hasEffectivePricing) serviceBlockers.push("PRICING_UNAVAILABLE");
           const duplicateActiveStateZone = zones.some(other =>
             other.id !== candidate.id && other.stateId === candidate.stateId && other.isActive &&
             other.state?.isActive && other.state?.country?.isActive
           );
           if (duplicateActiveStateZone) serviceBlockers.push("STATE_SERVICE_ZONE_ALREADY_ACTIVE");
-          serviceChecks.push({ serviceType: availability.serviceType, ready: serviceBlockers.length === 0, blockers: serviceBlockers });
+          serviceChecks.push({ serviceType: availability.serviceType, ready: serviceBlockers.length === 0, pricingRequired, pricingConfigured: pricingRequired ? hasEffectivePricing : null, blockers: serviceBlockers });
           activationBlockers.push(...serviceBlockers);
         }
         const uniqueBlockers = [...new Set(activationBlockers)];
@@ -240,19 +257,30 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     },
     async create(input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
-        if (input.isActive === true) {
-          throw conflict("SERVICE_ZONE_ACTIVATION_REQUIRED", "Create the State service zone inactive, configure its service availability and required pricing, then activate it through the readiness-checked status action.");
-        }
-        const state = await tx.state.findUnique({ where: { id: input.stateId }, include: { country: true } });
+        const { availability: initialAvailability = [], ...zoneInput } = input;
+        const state = await tx.state.findUnique({ where: { id: zoneInput.stateId }, include: { country: true } });
         if (!state) return null;
         if (!state.isActive || !state.country.isActive) throw conflict("GEOGRAPHY_INACTIVE", "A service zone can only be created under an active state and country.");
         const existingStateZone = await tx.serviceZone.findFirst({ where: { stateId: state.id }, select: { id: true, code: true } });
         if (existingStateZone) throw conflict("STATE_SERVICE_ZONE_EXISTS", "This State already has a service-zone record. Edit or reconcile the existing record instead of creating another.");
         const created = await r.create({
-          ...input, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null, isActive: false,
+          ...zoneInput, lgaId: null, coverageScope: "STATE_WIDE", boundaryGeoJson: null, isActive: false,
         });
-        await writeOperationalAuditEvent(tx, { actorUserId, entityType: "SERVICE_ZONE", entityId: created.id, action: "SERVICE_ZONE_CREATED", after: snapshot(created) });
-        return created;
+        for (const availability of initialAvailability) {
+          await r.upsertAvailability(created.id, availability.serviceType, {
+            isEnabled: availability.isEnabled,
+            startsAt: availability.startsAt ?? null,
+            endsAt: availability.endsAt ?? null,
+            config: availability.config ?? null,
+          });
+        }
+        const result = initialAvailability.length ? await r.findById(created.id) : created;
+        await writeOperationalAuditEvent(tx, {
+          actorUserId, entityType: "SERVICE_ZONE", entityId: created.id, action: "SERVICE_ZONE_CREATED",
+          after: snapshot(result),
+          metadata: { configuredServices: initialAvailability.map(item => ({ serviceType: item.serviceType, isEnabled: item.isEnabled })) },
+        });
+        return serializeZone(result);
       });
     },
     async update(id, input, actorUserId) {
@@ -264,7 +292,59 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           before: snapshot(current), after: snapshot(updated),
 
         });
-        return updated;
+        return serializeZone(updated);
+      });
+    },
+    async setRidePricing(id, input, actorUserId) {
+      return mutate(actorUserId, async (tx, r) => {
+        const current = await r.findById(id);
+        if (!current) return null;
+        const previousRules = await r.listRidePricingRules(id);
+        const now = clock();
+        const nextVersion = Math.max(0, ...previousRules.map(rule => rule.version ?? 0)) + 1;
+        await r.deactivateRidePricingRules(id);
+        const created = await r.createRidePricingRule({
+          serviceZoneId: id,
+          serviceType: "PASSENGER_RIDE",
+          currency: input.currency.toUpperCase(),
+          fixedConnectionFeeMinor: BigInt(input.fixedConnectionFeeMinor),
+          minimumDriverFareMinor: BigInt(input.minimumDriverFareMinor),
+          baseFareMinor: 0n,
+          perKmMinor: 0n,
+          perMinuteMinor: 0n,
+          config: null,
+          version: nextVersion,
+          isActive: true,
+          effectiveFrom: now,
+          effectiveUntil: null,
+        });
+        const previous = previousRules.find(rule => rule.isActive) ?? null;
+        await writeOperationalAuditEvent(tx, {
+          actorUserId,
+          entityType: "SERVICE_ZONE_PRICING",
+          entityId: created.id,
+          action: "SERVICE_ZONE_RIDE_PRICING_UPDATED",
+          before: previous ? {
+            serviceZoneId: id, serviceType: "PASSENGER_RIDE", currency: previous.currency,
+            fixedConnectionFeeMinor: previous.fixedConnectionFeeMinor.toString(),
+            minimumDriverFareMinor: previous.minimumDriverFareMinor.toString(),
+            version: previous.version, isActive: previous.isActive,
+          } : null,
+          after: {
+            serviceZoneId: id, serviceType: "PASSENGER_RIDE", currency: created.currency,
+            fixedConnectionFeeMinor: created.fixedConnectionFeeMinor.toString(),
+            minimumDriverFareMinor: created.minimumDriverFareMinor.toString(),
+            version: created.version, isActive: created.isActive,
+          },
+        });
+        return {
+          ...created,
+          fixedConnectionFeeMinor: created.fixedConnectionFeeMinor.toString(),
+          minimumDriverFareMinor: created.minimumDriverFareMinor.toString(),
+          baseFareMinor: created.baseFareMinor.toString(),
+          perKmMinor: created.perKmMinor.toString(),
+          perMinuteMinor: created.perMinuteMinor.toString(),
+        };
       });
     },
     async setActive(id, isActive, actorUserId) {
@@ -291,7 +371,51 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           before: snapshot(current), after: snapshot(updated),
           metadata: isActive ? { activationReadiness: readinessSnapshot } : { deactivated: true },
         });
-        return updated;
+        return serializeZone(updated);
+      });
+    },
+    async setAvailabilities(id, inputs, actorUserId) {
+      return mutate(actorUserId, async (tx, r) => {
+        const current = await r.findById(id);
+        if (!current) return null;
+        const now = clock();
+        for (const input of inputs) {
+          const { serviceType, ...data } = input;
+          if (input.isEnabled && (!current.state.isActive || !current.state.country.isActive)) {
+            throw conflict("GEOGRAPHY_INACTIVE", "Availability can only be enabled under an active state and country.");
+          }
+          if (!input.isEnabled && serviceType === "PARCEL_DELIVERY" && current.isActive) {
+            const activeHubs = await tx.hubPoint.count({ where: { serviceZoneId: id, status: "ACTIVE" } });
+            if (activeHubs) throw conflict("ACTIVE_HUBS_EXIST", "Suspend all active hubs before disabling or scheduling parcel-delivery availability outside its active window.");
+          }
+          const previous = current.availability.find(item => item.serviceType === serviceType) ?? null;
+          const nextAvailability = {
+            ...(previous ?? {}), serviceZoneId: id, serviceType,
+            isEnabled: input.isEnabled,
+            startsAt: input.startsAt ?? null,
+            endsAt: input.endsAt ?? null,
+          };
+          if (current.isActive && input.isEnabled) {
+            await assertServiceActivationReady({
+              repository: r, zone: current, serviceType, now, availabilityOverride: nextAvailability,
+            });
+          }
+          const updated = await r.upsertAvailability(id, serviceType, {
+            isEnabled: data.isEnabled,
+            startsAt: data.startsAt ?? null,
+            endsAt: data.endsAt ?? null,
+            config: data.config ?? null,
+          });
+          await writeOperationalAuditEvent(tx, {
+            actorUserId, entityType: "SERVICE_AVAILABILITY", entityId: updated.id,
+            action: "SERVICE_ZONE_AVAILABILITY_UPDATED",
+            before: previous ? { serviceZoneId: id, serviceType, isEnabled: previous.isEnabled, startsAt: previous.startsAt, endsAt: previous.endsAt } : null,
+            after: { serviceZoneId: id, serviceType, isEnabled: updated.isEnabled, startsAt: updated.startsAt, endsAt: updated.endsAt },
+            metadata: { configChanged: JSON.stringify(previous?.config ?? null) !== JSON.stringify(updated.config ?? null), batchUpdated: true },
+          });
+          current.availability = [...current.availability.filter(item => item.serviceType !== serviceType), updated];
+        }
+        return serializeZone(await r.findById(id));
       });
     },
     async setAvailability(id, input, actorUserId) {

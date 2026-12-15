@@ -68,7 +68,7 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
       )];
       // Parcel delivery is priced per directed service-zone corridor through
       // PlatformRouteAvailability + PlatformRouteRate, not legacy PricingRule.
-      const legacyPricedServiceTypes = serviceTypes.filter((serviceType) => serviceType !== "PARCEL_DELIVERY");
+      const legacyPricedServiceTypes = serviceTypes.filter((serviceType) => serviceType === "PASSENGER_RIDE");
       const zoneIds = eligibleZones.map((zone) => zone.id);
       const pricingRules = legacyPricedServiceTypes.length === 0
         ? []
@@ -102,7 +102,7 @@ export function createServiceZonesService({ prismaClient, clock = () => new Date
           services: zone.availability
             .filter((item) =>
               (!filters.serviceType || item.serviceType === filters.serviceType) &&
-              (item.serviceType === "PARCEL_DELIVERY" ||
+              (item.serviceType !== "PASSENGER_RIDE" ||
                 pricedServices.has(`${zone.id}:${item.serviceType}`) ||
                 pricedServices.has(`*:${item.serviceType}`))
             )
