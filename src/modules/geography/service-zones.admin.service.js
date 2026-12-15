@@ -426,6 +426,80 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         return serializeZone(await r.findById(id));
       });
     },
+    async addSelectedLgas(id, lgaIds, actorUserId) {
+      return mutate(actorUserId, async (tx, r) => {
+        const zone = await r.findById(id);
+        if (!zone) return null;
+        if (!zone.isActive) throw conflict("SERVICE_ZONE_INACTIVE", "Activate the State service region before selecting LGAs.");
+        if (!zone.state.isActive || !zone.state.country.isActive) {
+          throw conflict("GEOGRAPHY_INACTIVE", "LGAs can only be selected under an active State and country.");
+        }
+        const uniqueIds = [...new Set(lgaIds)];
+        const lgas = await tx.lGA.findMany({
+          where: { id: { in: uniqueIds }, stateId: zone.stateId },
+          select: { id: true },
+        });
+        if (lgas.length !== uniqueIds.length) {
+          throw conflict("LGA_STATE_MISMATCH", "Every selected LGA must belong to the State of this service region.");
+        }
+        for (const lgaId of uniqueIds) {
+          const previous = await r.findLgaMembership(id, lgaId);
+          const membership = await r.upsertLgaMembership(id, lgaId, zone.stateId);
+          if (!previous) {
+            await writeOperationalAuditEvent(tx, {
+              actorUserId, entityType: "SERVICE_ZONE_LGA", entityId: id + ":" + lgaId,
+              action: "SERVICE_ZONE_LGA_SELECTED",
+              after: { serviceZoneId: id, stateId: zone.stateId, lgaId },
+            });
+          }
+        }
+        return { serviceZoneId: id, stateId: zone.stateId, items: await r.listLgaMemberships(id) };
+      });
+    },
+    async setLgaServiceAvailabilities(id, lgaId, inputs, actorUserId) {
+      return mutate(actorUserId, async (tx, r) => {
+        const zone = await r.findById(id);
+        if (!zone) return null;
+        if (!zone.isActive) throw conflict("SERVICE_ZONE_INACTIVE", "Activate the State service region before activating services in an LGA.");
+        if (!zone.state.isActive || !zone.state.country.isActive) {
+          throw conflict("GEOGRAPHY_INACTIVE", "Services can only be activated under an active State and country.");
+        }
+        const membership = await r.findLgaMembership(id, lgaId);
+        if (!membership) throw conflict("LGA_NOT_SELECTED", "Select this LGA in the State service region before configuring its services.");
+        const now = clock();
+        for (const input of inputs) {
+          const previous = membership.serviceAvailabilities.find(item => item.serviceType === input.serviceType) ?? null;
+          const next = {
+            isEnabled: input.isEnabled,
+            startsAt: input.startsAt ?? null,
+            endsAt: input.endsAt ?? null,
+            config: input.config ?? null,
+          };
+          if (next.isEnabled && !availabilityIsEffective(next, now)) {
+            throw conflict("SERVICE_AVAILABILITY_INACTIVE", "The effective availability window for " + input.serviceType + " is not active.");
+          }
+          if (next.isEnabled && serviceRequiresZonePricing(input.serviceType)) {
+            const pricing = await r.findEffectivePricingRules({ serviceZoneId: id, serviceType: input.serviceType, now });
+            if (pricing.length === 0) {
+              throw conflict("PRICING_UNAVAILABLE", "Configure effective State-level pricing for " + input.serviceType + " before activating it in this LGA.");
+            }
+          }
+          const updated = await r.upsertLgaServiceAvailability(id, lgaId, input.serviceType, next);
+          await writeOperationalAuditEvent(tx, {
+            actorUserId, entityType: "LGA_SERVICE_AVAILABILITY", entityId: id + ":" + lgaId + ":" + input.serviceType,
+            action: "LGA_SERVICE_AVAILABILITY_UPDATED",
+            before: previous ? { ...previous } : null,
+            after: { serviceZoneId: id, lgaId, ...updated },
+            metadata: { serviceType: input.serviceType },
+          });
+          membership.serviceAvailabilities = [
+            ...membership.serviceAvailabilities.filter(item => item.serviceType !== input.serviceType),
+            updated,
+          ];
+        }
+        return { serviceZoneId: id, stateId: zone.stateId, lgaId, lga: membership.lga, services: membership.serviceAvailabilities };
+      });
+    },
     async setAvailability(id, input, actorUserId) {
       return mutate(actorUserId, async (tx, r) => {
         const current = await r.findById(id); if (!current) return null;
