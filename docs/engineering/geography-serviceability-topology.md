@@ -212,3 +212,20 @@ Canonical boundary verification is not itself an operational service-zone activa
 5. **Preserve directed route semantics.** A zone being active does not imply the reverse corridor is available or priced.
 
 The audit inspected current resolver, service-zone admin, hub activation, route pricing and schema source. It did not query production active zones, polygons, availability windows, hubs or tariffs and did not run tests.
+
+---
+
+## 8. 15 December 2026 topology correction — State region vs LGA service capability
+
+The earlier sections describe the geography/activation contract as audited on 1 December 2026. The current implementation at `9004cdd66c41c9949a060756cceab8760895ba2b` has since moved to a State-level-only administration flow. Do not use the earlier §5 activation description as a statement of current behaviour without checking the current source.
+
+Current source facts:
+- Admin creation is State-only and writes `STATE_WIDE`, `lgaId: null`, `boundaryGeoJson: null`, and `isActive: false`.
+- The admin readiness response hardcodes `coverageScope: STATE_WIDE` and lists all State LGAs as included.
+- Region activation still requires at least one enabled service. Applicable service types also require effective `PricingRule` configuration.
+- The current activation helper returns `boundaryStatus: NOT_REQUIRED`; it does not perform the canonical polygon-containment checks described in the earlier section.
+- Parcel and ride booking assessment resolves canonical State/LGA identity but currently calls a State-level service-zone resolver. Its single-zone shortcut does not enforce selected-LGA membership.
+
+The target architecture is now: activate the State region first; explicitly select LGAs; activate services independently per selected LGA; then configure driver coverage; configure routes and pricing separately. Region activation must not require service, driver, hub, route or pricing configuration.
+
+See [Service region, LGA service capability and operations topology audit](service-region-lga-service-capability-topology-audit.md) for the current dependency matrix, source evidence, proposed ownership boundaries and migration sequence.
