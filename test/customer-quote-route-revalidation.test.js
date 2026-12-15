@@ -39,7 +39,7 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredS
     id: "booking-1", senderId: "sender-1", status: "DRAFT",
     currency: "NGN", publicReference: "LH-QUOTE-1",
     paymentStatus: "PENDING",
-    pickupServiceZoneId: "zone-a", destinationServiceZoneId: currentRouteMode === "LOCAL_DIRECT" ? "zone-a" : "zone-b",
+    pickupServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
     pickupLatitude: 7.4, pickupLongitude: 4.2,
     destinationLatitude: 7.5, destinationLongitude: 4.3,
     parcelPackages: [{
@@ -56,7 +56,7 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredS
     {
       id: "zone-b", code: "B", name: "Zone B",
       stateId: currentRouteMode === "LOCAL_DIRECT" ? "state-a" : "state-b",
-      lgaAssociations: currentRouteMode === "LOCAL_DIRECT" ? [] : [{ stateId: "state-b", lgaId: "lga-b", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
+      lgaAssociations: [{ stateId: currentRouteMode === "LOCAL_DIRECT" ? "state-a" : "state-b", lgaId: "lga-b", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
       boundaryGeoJson: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.4, 7.45], [4.4, 7.6], [4.25, 7.6], [4.25, 7.45]]] },
     },
   ];
@@ -92,14 +92,18 @@ function makeHarness({ currentRouteMode, quotedRouteMode, source, reverseStoredS
     { id: "lga-b-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-B", parentSourceCode: "STATE-B", geometry: stateB },
   ] : [
     { id: "state-a-feature", datasetId: "verified-dataset", level: "STATE", sourceCode: "STATE-A", geometry: localState },
-    { id: "lga-a-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-A", parentSourceCode: "STATE-A", geometry: localState },
+    { id: "lga-a-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-A", parentSourceCode: "STATE-A", geometry: { type: "Polygon", coordinates: [[[4.0, 7.2], [4.25, 7.2], [4.25, 7.45], [4.0, 7.45], [4.0, 7.2]]] } },
+    { id: "lga-b-feature", datasetId: "verified-dataset", level: "LGA", sourceCode: "LGA-B", parentSourceCode: "STATE-A", geometry: { type: "Polygon", coordinates: [[[4.25, 7.45], [4.5, 7.45], [4.5, 7.7], [4.25, 7.7], [4.25, 7.45]]] } },
   ];
   const administrativeMappings = split ? {
     states: [{ featureId: "state-a-feature", stateId: "state-a" }, { featureId: "state-b-feature", stateId: "state-b" }],
     lgas: [{ featureId: "lga-a-feature", stateId: "state-a", lgaId: "lga-a" }, { featureId: "lga-b-feature", stateId: "state-b", lgaId: "lga-b" }],
   } : {
     states: [{ featureId: "state-a-feature", stateId: "state-a" }],
-    lgas: [{ featureId: "lga-a-feature", stateId: "state-a", lgaId: "lga-a" }],
+    lgas: [
+      { featureId: "lga-a-feature", stateId: "state-a", lgaId: "lga-a" },
+      { featureId: "lga-b-feature", stateId: "state-a", lgaId: "lga-b" },
+    ],
   };
   const calls = { quoteUpdates: [], bookingUpdates: [], legCreates: [] };
   const tx = {
