@@ -417,30 +417,50 @@ test("same-level selected-LGA overlaps remain ambiguous after canonical eligibil
   assert.equal(result.status, "ambiguous");
 });
 
-test("State-level resolver selects the same zone for every LGA in the State", () => {
-  const zones = [{ id: "osun-zone", stateId: "state-osun", state: { id: "state-osun" } }];
-  const ife = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" });
-  const osogbo = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "osogbo" });
-  assert.equal(ife.status, "resolved");
-  assert.equal(osogbo.status, "resolved");
-  assert.equal(ife.zone.id, osogbo.zone.id);
-  assert.equal(ife.resolution, "STATE_WIDE");
+test("State-region activation alone does not make any LGA serviceable", () => {
+  const zones = [{ id: "osun-zone", stateId: "state-osun", state: { id: "state-osun" }, isActive: true }];
+  const ife = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" }, null, "PARCEL_DELIVERY");
+  const osogbo = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "osogbo" }, null, "PARCEL_DELIVERY");
+  assert.equal(ife.status, "not-found");
+  assert.equal(osogbo.status, "not-found");
 });
 
-test("State-level resolver rejects duplicate service zones for one State", () => {
+test("a selected LGA only receives the exact service activated for that LGA", () => {
+  const zones = [{
+    id: "osun-zone", stateId: "state-osun", state: { id: "state-osun" }, isActive: true,
+    lgaAssociations: [{
+      stateId: "state-osun", lgaId: "ife-central",
+      serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
+    }],
+  }];
+  const ifeParcel = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" }, null, "PARCEL_DELIVERY");
+  const ifeRide = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" }, null, "PASSENGER_RIDE");
+  const osogboParcel = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "osogbo" }, null, "PARCEL_DELIVERY");
+  assert.equal(ifeParcel.status, "resolved");
+  assert.equal(ifeParcel.resolution, "LGA_SERVICE");
+  assert.equal(ifeRide.status, "not-found");
+  assert.equal(osogboParcel.status, "not-found");
+});
+
+test("duplicate selected-LGA service configurations are ambiguous", () => {
+  const membership = { stateId: "state-osun", lgaId: "ife-central", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] };
   const result = resolveServiceZoneForAdministrativeLocation([
-    { id: "legacy-ife", state: { id: "state-osun" } },
-    { id: "legacy-osogbo", state: { id: "state-osun" } },
-  ], { stateId: "state-osun", lgaId: "ife-central" });
+    { id: "zone-a", state: { id: "state-osun" }, lgaAssociations: [membership] },
+    { id: "zone-b", state: { id: "state-osun" }, lgaAssociations: [membership] },
+  ], { stateId: "state-osun", lgaId: "ife-central" }, null, "PARCEL_DELIVERY");
   assert.equal(result.status, "ambiguous");
-  assert.deepEqual(result.zoneIds, ["legacy-ife", "legacy-osogbo"]);
+  assert.deepEqual(result.zoneIds, ["zone-a", "zone-b"]);
 });
 
-test("one remaining legacy zone serves the entire State after activation", () => {
-  const result = resolveServiceZoneForAdministrativeLocation([
-    { id: "remaining-legacy-zone", state: { id: "state-osun" }, lgaId: "ife-central", coverageScope: "SELECTED_LGAS" },
-  ], { stateId: "state-osun", lgaId: "osogbo" });
-  assert.equal(result.status, "resolved");
-  assert.equal(result.zone.id, "remaining-legacy-zone");
-  assert.equal(result.resolution, "STATE_WIDE");
+test("legacy LGA-specific zone remains limited to its own LGA", () => {
+  const zones = [{
+    id: "legacy-ife", state: { id: "state-osun" }, lgaId: "ife-central",
+    coverageScope: "SELECTED_LGAS",
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
+  }];
+  const ife = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "ife-central" }, null, "PARCEL_DELIVERY");
+  const osogbo = resolveServiceZoneForAdministrativeLocation(zones, { stateId: "state-osun", lgaId: "osogbo" }, null, "PARCEL_DELIVERY");
+  assert.equal(ife.status, "resolved");
+  assert.equal(ife.resolution, "LEGACY_LGA_COMPATIBILITY");
+  assert.equal(osogbo.status, "not-found");
 });
