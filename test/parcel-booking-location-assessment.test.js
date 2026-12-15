@@ -45,6 +45,10 @@ test("booking location assessment uses the canonical snapshot key used by identi
     id: "zone-1",
     state: { id: "state-1" },
     boundaryGeoJson: polygon(3, 4, 5, 6),
+    lgaAssociations: [{
+      stateId: "state-1", lgaId: "lga-1",
+      serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
+    }],
   };
   const db = {
     findServiceableParcelZones: async () => [zone],
@@ -85,7 +89,10 @@ test("booking location assessment resolves canonical geography before loading se
         state: { id: "state-1" },
         coverageScope: "SELECTED_LGAS",
         lga: null,
-        lgaAssociations: [{ stateId: "state-1", lgaId: "lga-1" }],
+        lgaAssociations: [{
+          stateId: "state-1", lgaId: "lga-1",
+          serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
+        }],
         boundaryGeoJson: polygon(3.5, 4.5, 4.5, 5.5),
       }];
     },
