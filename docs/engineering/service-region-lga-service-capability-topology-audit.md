@@ -189,8 +189,112 @@ Do not implement this as one large rename or destructive migration.
 
 Every database change requires a separate migration plan, disposable PostgreSQL rehearsal, production read-only inventory, backup/rollback strategy and explicit approval. This audit does not authorize any migration or production mutation.
 
-## 8. Audit status and deferred issue
 
-The source inspection covers the core geography, schema, parcel/ride location assessment, legacy parcel dispatch, driver eligibility, route pricing and delivery route-planning paths. Partner execution, all hub intake/custody paths, all ride dispatch branches, all integration quote consumers and every frontend consumer still require a deeper call-site/write-path pass before implementation. This document is a scoped topology audit, not a claim that every repository dependency has been exhaustively enumerated.
+## 9. Remaining consumer audit — hubs, partner execution, rides and integrations
 
-The reported Prisma `P2024` pool timeout and `P2028` transaction-lifecycle error are explicitly deferred. They are not addressed by this topology/documentation change and must be audited as a separate reliability workstream.
+### 9.1 Hub application and lifecycle
+
+Source paths inspected:
+- `src/modules/hub-applications/hub-applications.service.js`
+- `src/modules/hub-points/hub-points.admin.service.js`
+- `src/modules/hub-points/hub-points.service.js`
+- `src/modules/hub-additional-operations/hub-additional-operations.service.js`
+- `src/modules/delivery-legs/delivery-route-planner.js`
+
+Findings:
+- Hub application submission loads the supplied `serviceZoneId` and rejects when the zone or parent geography is inactive.
+- Approval creates a hub point using the application's `serviceZoneId`; approval creates a pending hub, not an active operational hub.
+- Admin hub registration also requires an active State zone. The code comment explicitly says hubs are assigned to State zones and GPS-to-State/LGA resolution is handled later in booking/discovery.
+- Public hub service configuration is separately stored per hub and service type. Hub activation has its own operator verification, opening-hours, accepted-parcel-type and capacity requirements.
+- Hub discovery checks active hub status, active region and effective Parcel Delivery availability. For LGA-filtered discovery it resolves coordinates to canonical LGA and filters by the resolved LGA name; the hub itself remains attached to a State zone.
+- Hub-assisted route planning selects hubs by `serviceZoneId`, checks their region's Parcel Delivery availability, and pins hub IDs and zone IDs into route snapshots.
+- Additional hub operations are correctly gated by active hub membership, leg association and confirmed custody intake. These are execution/custody requirements, not region activation prerequisites.
+
+Target:
+- Keep hub application, verification, operator membership, physical readiness, public discoverability and custody as independent hub lifecycles.
+- Add canonical State/LGA identity to each hub; do not infer the hub's operational LGA solely from a mutable GPS lookup on every read.
+- A hub can be registered in an active geographic region without activating a service region-wide. It becomes eligible for a Parcel Delivery workflow only when its LGA has the required active service assignment and its own hub/public-service readiness is satisfied.
+- Route planning should select hubs compatible with the exact LGA-service endpoints and route mode. Preserve hub IDs and historical route snapshots on existing legs.
+
+### 9.2 Ride dispatch
+
+Source path: `src/modules/rides/ride-dispatch.service.js`.
+
+Ride dispatch selects drivers with approved/active vehicle type and `DriverCoverage` for Passenger Ride at both pickup and destination `ServiceZone` IDs. This mirrors parcel dispatch's zone-level coverage model. The service's separate driver status, availability, no-active-assignment and vehicle checks remain valid runtime eligibility rules.
+
+Target: resolve ride pickup/destination to canonical LGAs and active Passenger Ride LGA-service activations, then require driver coverage for both endpoint activations. Do not make driver coverage a prerequisite for region activation or for enabling Passenger Ride in an LGA.
+
+### 9.3 Partner execution and partner pricing
+
+Source paths:
+- `src/modules/partner-execution/partner-execution.service.js`
+- `src/modules/partner-pricing/partner-pricing.quote.service.js`
+- `src/modules/partner-pricing/end-to-end-partner-rate-assessment.service.js`
+- `src/modules/partner-settlement/partner-settlement.service.js`
+
+Partner execution validates the immutable execution/rate snapshot and partner assignment readiness; it does not own geographic region activation. Partner quotes resolve a route, persist the route snapshot and keep partner rate-card/agreement/version and package-rate snapshots with the quote. The geographic endpoints embedded in these snapshots are still service-zone IDs.
+
+Target: retain partner membership, agreement, verification, rate-card lifecycle, assignment, custody and settlement as separate domains. Change route eligibility and partner-rate matching to use directed LGA-service endpoints. Do not let partner rate-card publication block region or LGA service activation; a partner-priced quote must still fail closed if no effective matching agreement/rate exists.
+
+### 9.4 Integration quote and shipment
+
+Source paths:
+- `src/modules/integrations/integration-quote.service.js`
+- `src/modules/integrations/integration-shipment.service.js`
+- `src/modules/parcels/customer-shipment-quotes.service.js`
+
+Integration quote resolution obtains pickup/destination service-zone IDs from coordinates, validates serviceable zone IDs, calls the shared delivery route planner, then assesses platform route tariffs, platform operational tariffs or end-to-end partner rates depending on route mode. The route snapshot stores region IDs for origin, destination and each leg.
+Accepted integration shipment creation revalidates the selected quote option, immutable rate snapshots, route availability and active zone/service availability before creating the shipment. This is correct transactional quote/commitment behaviour, but it is still region/service scoped rather than LGA-service scoped.
+
+Target: add canonical State/LGA and LGA-service activation references to quote assessment and immutable route snapshots. At shipment creation, revalidate the exact endpoint activations and route mode while retaining the historical service-zone IDs and commercial snapshots. Never recalculate an accepted historical quote against a different LGA/service assignment and silently rewrite its economics.
+
+### 9.5 Frontend admin/API contract
+
+Frontend paths inspected in `Olexxee/logistic-frontend`:
+- `src/features/service-areas/pages/ServiceAreasPage.tsx`
+- `src/features/service-areas/api/service-areas.api.ts`
+- `src/features/admin/pages/AdminDispatchCoveragePage.tsx`
+- `src/features/admin/pages/AdminDriverOperationsPage.tsx`
+- `src/features/admin/pages/AdminHubApplicationsPage.tsx`
+- `src/features/admin/pages/AdminHubLifecyclePage.tsx`
+- `src/features/admin/pages/AdminPlatformRoutePricingPage.tsx`
+
+Findings:
+- Service Areas explicitly says one zone represents the entire State and every LGA is included automatically. Region creation requires at least one service.
+- Its API types expose `coverageScope: STATE_WIDE` and region-level `ServiceAvailability`; no LGA membership or LGA-service mutation API is exposed.
+- Dispatch Coverage selects a driver, State service zone and service type. It cannot target a selected LGA.
+- Driver Operations displays coverage as region + service.
+- Hub Lifecycle registration selects active, boundary-valid, Parcel-enabled State zones. This embeds region-wide Parcel readiness into hub registration.
+- Route Pricing selects origin and destination zones and requires route-eligible zone boundary and Parcel availability. This is route/pricing readiness, not region activation.
+
+Target: update admin workflows as separate workspaces with shared read models but independent mutations: region lifecycle; LGA membership; LGA-service activation; driver coverage; hub lifecycle; route availability; pricing. UI must show precise LGA/service status rather than imply all LGAs inherit every State service.
+
+## 10. Revised dependency classification
+
+| Relationship | Classification | Required design |
+|---|---|---|
+| Region → LGA membership | Direct ownership | Explicit selected-LGA join |
+| LGA membership → LGA service activation | Direct ownership | Separate activation record per service |
+| LGA service activation → driver coverage | Runtime eligibility relationship | Coverage FK to exact LGA-service activation |
+| LGA service activation → route endpoint | Runtime route prerequisite | Directed endpoint pair; route availability separate |
+| LGA service activation → hub discovery | Runtime hub eligibility | Hub LGA + public service + active LGA service |
+| LGA service activation → quote | Runtime serviceability prerequisite | Validate at quote and commitment |
+| Route → route tariff / partner rate | Commercial dependency | Keep rates and route publication separate |
+| Hub custody → delivery leg | Operational dependency | Preserve intake/handover/custody controls |
+| Region activation → service/driver/hub/route/price | Misplaced current prerequisite | Remove from region lifecycle |
+| Historical booking/leg → ServiceZone FK | Compatibility/history | Preserve; add LGA/service snapshots |
+
+## 11. Audit completion boundary
+
+The remaining focused source pass now covers hub applications and lifecycle, public hub discovery, hub additional operations, hub-assisted route planning, parcel and ride dispatch coverage, partner quote/execution snapshot handling, integration quote/shipment commitment, and the key admin frontend pages/API contracts.
+
+This is a **source-level topology audit**, not a production data audit. It does not establish actual production row counts, orphan references, active hubs, driver coverage distribution, route/rate inventory or quote-history completeness. Those require a separate read-only production inventory before any migration design is approved.
+
+Known high-risk implementation gaps before selected-LGA rollout:
+1. Booking location resolver single-zone fast path bypasses selected-LGA membership.
+2. Region activation still requires enabled services and some pricing.
+3. ServiceAvailability and DriverCoverage are region/service keyed.
+4. Dispatch, hubs, routes, partner rates and integrations still consume region-level endpoints.
+5. Admin UI/API exposes no selected-LGA membership or LGA-service activation flow.
+
+The Prisma `P2024` and `P2028` issue remains deferred and outside this audit.
