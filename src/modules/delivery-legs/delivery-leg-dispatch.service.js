@@ -4,7 +4,7 @@ import { env } from "../../config/env.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/http/app-error.js";
 import { createDeliveryLegDispatchRepository } from "./delivery-leg-dispatch.repository.js";
 import { createExecutionReadinessService } from "../execution-readiness/execution-readiness.service.js";
-import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, eligibleVehicleWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
+import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, driverServiceEligibilityWhere, eligibleVehicleWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
   "AWAITING_PAYMENT", "ACCEPTED", "ARRIVED_AT_PICKUP", "PICKUP_CONFIRMED",
@@ -576,7 +576,14 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
 
           const driver = await tx.driverProfile.findFirst({
             where: {
-              id: profile.id, verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null,
+              id: profile.id,
+              ...driverServiceEligibilityWhere({
+                serviceType: "PARCEL_DELIVERY",
+                requiredLgaIds: leg.type === "LOCAL_PICKUP"
+                  ? [leg.parcelBooking?.pickupLgaId]
+                  : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [],
+              }),
+              verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null,
               isOnline: true, isAvailable: true,
               lastLocationAt: { gte: new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000), lte: now },
             },
