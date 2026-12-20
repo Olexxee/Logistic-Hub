@@ -5,6 +5,7 @@ import { emailService } from "../../shared/email/email.service.js";
 import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import {
   driverAvailabilitySchema,
+  driverServiceAvailabilitySchema,
   driverCoverageSchema,
   driverLgaCoverageSchema,
   driverLocationSchema,
@@ -75,6 +76,18 @@ export function createDriversRouter({ prismaClient = prisma, email = emailServic
     if (!result) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Driver profile not found." } });
     return res.status(200).json({ success: true, data: result });
   }));
+
+  router.put("/availability/services", authMiddleware, requireDriver, async (req, res, next) => {
+    const parsed = driverServiceAvailabilitySchema.safeParse(req.body);
+    if (!parsed.success) return validationError(res, parsed.error.issues);
+    try {
+      const result = await service.setServiceAvailability({ userId: req.user.id, ...parsed.data });
+      if (!result) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Driver profile not found." } });
+      return res.status(200).json({ success: true, data: result });
+    } catch (error) {
+      return next(error);
+    }
+  });
 
   router.patch("/availability", authMiddleware, requireDriver, async (req, res, next) => {
     const parsed = driverAvailabilitySchema.safeParse(req.body);
