@@ -42,7 +42,6 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
       if (!requiredLgaIds.length || requiredLgaIds.some((id) => !id)) return Promise.resolve([]);
       return tx.driverProfile.findMany({
         where: {
-          ...driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
           ...eligibleParcelDriverWhere({
             capability,
             now,
@@ -51,6 +50,7 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
           }),
           lastLocationAt: { gte: new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000), lte: now },
           AND: [
+            driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
             { coverage: { some: { serviceZoneId: leg.originServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
             { coverage: { some: { serviceZoneId: leg.destinationServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
           ],
