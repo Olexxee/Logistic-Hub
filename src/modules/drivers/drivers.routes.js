@@ -6,6 +6,7 @@ import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import {
   driverAvailabilitySchema,
   driverCoverageSchema,
+  driverLgaCoverageSchema,
   driverLocationSchema,
   driverOnboardingSchema,
   driverVerificationSchema,
@@ -145,6 +146,18 @@ export function createDriversRouter({ prismaClient = prisma, email = emailServic
     try {
       const result = await service.reviewVehicle({ vehicleId: parsedId.data, verificationStatus: parsed.data.verificationStatus, reason: parsed.data.reason, actorUserId: req.user.id });
       if (!result) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Vehicle not found." } });
+      return res.status(200).json({ success: true, data: result });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.put("/admin/lga-coverage", authMiddleware, requireAdmin, async (req, res, next) => {
+    const parsed = driverLgaCoverageSchema.safeParse(req.body);
+    if (!parsed.success) return validationError(res, parsed.error.issues);
+    try {
+      const result = await service.setLgaCoverage({ input: parsed.data, actorUserId: req.user.id });
+      if (!result) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Driver profile or LGA not found." } });
       return res.status(200).json({ success: true, data: result });
     } catch (error) {
       return next(error);
