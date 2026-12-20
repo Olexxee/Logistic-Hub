@@ -230,9 +230,9 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
     async listDriverOffers({ userId }) {
       const profile = await prismaClient.driverProfile.findUnique({
         where: { userId },
-        select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true },
+        select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true,  },
       });
-      if (!profile || profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || !(profile.kycTier === "FULL" || (env.DRIVER_KYC_MODE === "TEST" && profile.kycTier === "TEST_LIMITED")) || !profile.isOnline || !profile.isAvailable) {
+      if (!profile || profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || !(profile.kycTier === "FULL" || (env.DRIVER_KYC_MODE === "TEST" && profile.kycTier === "TEST_LIMITED")) || !profile.isOnline) {
         throw forbidden("A verified, online and available driver profile is required.");
       }
 
@@ -276,9 +276,9 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
         return await prismaClient.$transaction(async (tx) => {
         const profile = await tx.driverProfile.findUnique({
           where: { userId },
-          select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true },
+          select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true,  },
         });
-        if (!profile || profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || !(profile.kycTier === "FULL" || (env.DRIVER_KYC_MODE === "TEST" && profile.kycTier === "TEST_LIMITED")) || !profile.isOnline || !profile.isAvailable) {
+        if (!profile || profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || !(profile.kycTier === "FULL" || (env.DRIVER_KYC_MODE === "TEST" && profile.kycTier === "TEST_LIMITED")) || !profile.isOnline) {
           throw forbidden("A verified, online and available driver profile is required.");
         }
 
@@ -484,7 +484,7 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
             kycTier: { in: env.DRIVER_KYC_MODE === "TEST" ? ["FULL", "TEST_LIMITED"] : ["FULL"] },
             suspendedAt: null,
             isOnline: true,
-            isAvailable: true,
+            
             lastLocationAt: { gte: new Date(now.getTime() - MAX_DRIVER_LOCATION_AGE_MS), lte: now },
             user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
             ...activeDriverCapabilityWhere("LOCAL_DISPATCH"),
@@ -500,7 +500,7 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
             ],
             assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
           },
-          data: { isAvailable: false },
+          data: {},
         });
         if (driverReserved.count !== 1) {
           throw conflict("DRIVER_NO_LONGER_AVAILABLE", "The driver is no longer available. Select another fare proposal.");
