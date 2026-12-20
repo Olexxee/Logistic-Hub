@@ -577,12 +577,6 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           const driver = await tx.driverProfile.findFirst({
             where: {
               id: profile.id,
-              ...driverServiceEligibilityWhere({
-                serviceType: "PARCEL_DELIVERY",
-                requiredLgaIds: leg.type === "LOCAL_PICKUP"
-                  ? [leg.parcelBooking?.pickupLgaId]
-                  : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [],
-              }),
               verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null,
               isOnline: true, isAvailable: true,
               lastLocationAt: { gte: new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000), lte: now },
@@ -608,6 +602,12 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
               ...activeDriverDocumentWhere(now, env.DRIVER_KYC_MODE === "STRICT"),
               vehicles: { some: { id: vehicle.id, ...eligibleVehicleWhere({ capability, now, strictMode: env.DRIVER_KYC_MODE === "STRICT" }) } },
               AND: [
+                driverServiceEligibilityWhere({
+                  serviceType: "PARCEL_DELIVERY",
+                  requiredLgaIds: leg.type === "LOCAL_PICKUP"
+                    ? [leg.parcelBooking?.pickupLgaId]
+                    : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [],
+                }),
                 { coverage: { some: { serviceZoneId: leg.originServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
                 { coverage: { some: { serviceZoneId: leg.destinationServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
               ],
