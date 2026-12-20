@@ -159,7 +159,7 @@ export function createDriversService({ prismaClient, clock = () => new Date(), k
       return serializableTransaction(prismaClient, async (tx) => {
         const profile = await tx.driverProfile.findUnique({
           where: { userId },
-          select: { id: true, verificationStatus: true, suspendedAt: true, kycTier: true },
+          select: { id: true },
         });
         if (!profile) return null;
         const previous = await tx.driverServiceAvailability.findUnique({
