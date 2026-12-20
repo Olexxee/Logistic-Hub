@@ -1322,6 +1322,34 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /drivers/admin/lga-coverage:
+    put:
+      tags: [Admin]
+      operationId: setDriverLgaCoverage
+      summary: Enable or disable a driver's coverage in one LGA for one service
+      description: Driver coverage is independent of State region activation and LGA service capability activation. This endpoint only configures driver-side operating coverage.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [driverProfileId, lgaId, serviceType, isEnabled, reason]
+              properties:
+                driverProfileId: { type: string }
+                lgaId: { type: string }
+                serviceType: { $ref: '#/components/schemas/ServiceType' }
+                isEnabled: { type: boolean }
+                reason: { type: string, minLength: 10, maxLength: 500 }
+      responses:
+        '200': { description: Driver LGA coverage upserted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /drivers/admin/coverage:
     put:
       tags: [Admin]

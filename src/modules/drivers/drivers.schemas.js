@@ -41,3 +41,11 @@ export const driverCoverageSchema = z.object({
   isEnabled: z.boolean(),
   reason: z.string().trim().min(10).max(500),
 }).strict();
+
+export const driverLgaCoverageSchema = z.object({
+  driverProfileId: z.string().trim().min(1).max(128),
+  lgaId: z.string().trim().min(1).max(128),
+  serviceType: z.enum(["PARCEL_DELIVERY", "PASSENGER_RIDE", "HUB_POINT", "BUSINESS_LOGISTICS"]),
+  isEnabled: z.boolean(),
+  reason: z.string().trim().min(10).max(500),
+}).strict();

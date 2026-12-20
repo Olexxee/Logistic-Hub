@@ -37,6 +37,9 @@ export function createDriversService({ prismaClient, clock = () => new Date(), k
           coverage: {
             include: { serviceZone: { select: { id: true, code: true, name: true, isActive: true } } },
           },
+          lgaCoverage: {
+            include: { lga: { select: { id: true, name: true, stateId: true, state: { select: { id: true, name: true } } } } },
+          },
         },
       });
       if (!profile) return null;
@@ -69,6 +72,13 @@ export function createDriversService({ prismaClient, clock = () => new Date(), k
           serviceType: item.serviceType,
           isEnabled: item.isEnabled,
           serviceZone: item.serviceZone,
+        })),
+        lgaCoverage: (profile.lgaCoverage ?? []).map((item) => ({
+          id: item.id,
+          lgaId: item.lgaId,
+          serviceType: item.serviceType,
+          isEnabled: item.isEnabled,
+          lga: item.lga,
         })),
       };
     },
@@ -442,6 +452,62 @@ export function createDriversService({ prismaClient, clock = () => new Date(), k
           metadata: { driverProfileId: vehicle.driverProfileId },
         });
         return { id: updated.id, verificationStatus: updated.verificationStatus, isActive: updated.isActive };
+      });
+    },
+
+    async setLgaCoverage({ input, actorUserId }) {
+      return serializableTransaction(prismaClient, async (tx) => {
+        const lga = await tx.lGA.findUnique({
+          where: { id: input.lgaId },
+          select: { id: true, stateId: true, name: true },
+        });
+        if (!lga) return null;
+        const profile = await tx.driverProfile.findUnique({
+          where: { id: input.driverProfileId },
+          select: { id: true },
+        });
+        if (!profile) return null;
+
+        const unique = {
+          driverProfileId_lgaId_serviceType: {
+            driverProfileId: input.driverProfileId,
+            lgaId: input.lgaId,
+            serviceType: input.serviceType,
+          },
+        };
+        const previous = await tx.driverLgaCoverage.findUnique({ where: unique });
+        const updated = await tx.driverLgaCoverage.upsert({
+          where: unique,
+          create: {
+            driverProfileId: input.driverProfileId,
+            lgaId: input.lgaId,
+            serviceType: input.serviceType,
+            isEnabled: input.isEnabled,
+          },
+          update: { isEnabled: input.isEnabled },
+          select: { id: true, driverProfileId: true, lgaId: true, serviceType: true, isEnabled: true },
+        });
+        await writeOperationalAuditEvent(tx, {
+          actorUserId,
+          entityType: "DRIVER_LGA_COVERAGE",
+          entityId: updated.id,
+          action: input.isEnabled ? "DRIVER_LGA_COVERAGE_ENABLED" : "DRIVER_LGA_COVERAGE_DISABLED",
+          reason: input.reason,
+          before: previous ? {
+            driverProfileId: previous.driverProfileId,
+            lgaId: previous.lgaId,
+            serviceType: previous.serviceType,
+            isEnabled: previous.isEnabled,
+          } : null,
+          after: {
+            driverProfileId: updated.driverProfileId,
+            lgaId: updated.lgaId,
+            serviceType: updated.serviceType,
+            isEnabled: updated.isEnabled,
+          },
+          metadata: { lgaStateId: lga.stateId, lgaName: lga.name },
+        });
+        return updated;
       });
     },
 
