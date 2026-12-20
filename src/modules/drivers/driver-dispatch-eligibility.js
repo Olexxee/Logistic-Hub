@@ -11,7 +11,7 @@ export function parcelCapabilityForLegType(legType) {
 
 export function driverServiceEligibilityWhere({ serviceType, requiredLgaIds = [] }) {
   const lgaIds = [...new Set(requiredLgaIds.filter(Boolean))];
-  if (!serviceType || lgaIds.length === 0 || lgaIds.length !== requiredLgaIds.filter(Boolean).length) {
+  if (!serviceType || lgaIds.length === 0 || requiredLgaIds.some((id) => !id)) {
     return { id: { in: [] } };
   }
   return {
