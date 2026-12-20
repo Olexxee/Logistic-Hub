@@ -894,6 +894,10 @@ model LGA {
   state State         @relation(fields: [stateId], references: [id], onDelete: Restrict)
   zones ServiceZone[]
   serviceZoneAssociations ServiceZoneLga[]
+  parcelPickupBookings ParcelBooking[] @relation("ParcelPickupLga")
+  parcelDestinationBookings ParcelBooking[] @relation("ParcelDestinationLga")
+  ridePickupBookings RideBooking[] @relation("RidePickupLga")
+  rideDestinationBookings RideBooking[] @relation("RideDestinationLga")
   administrativeBoundaryMappings AdministrativeBoundaryLgaMapping[] @relation("AdministrativeBoundaryLgaMappingLga")
 
   @@unique([id, stateId])
@@ -1318,6 +1322,10 @@ model ParcelBooking {
   integrationEventSequence      Int           @default(0)
   pickupServiceZoneId           String
   destinationServiceZoneId      String
+  pickupStateId                 String?
+  pickupLgaId                   String?
+  destinationStateId            String?
+  destinationLgaId              String?
   status                        BookingStatus @default(DRAFT)
   paymentStatus                 PaymentStatus @default(INITIALIZED)
   currency                      String        @default("NGN")
@@ -1356,6 +1364,8 @@ model ParcelBooking {
   integrationClient      IntegrationClient? @relation(fields: [integrationClientId], references: [id], onDelete: Restrict)
   pickupServiceZone      ServiceZone       @relation("ParcelPickupZone", fields: [pickupServiceZoneId], references: [id], onDelete: Restrict)
   destinationServiceZone ServiceZone       @relation("ParcelDestinationZone", fields: [destinationServiceZoneId], references: [id], onDelete: Restrict)
+  pickupLga              LGA?              @relation("ParcelPickupLga", fields: [pickupLgaId, pickupStateId], references: [id, stateId], onDelete: Restrict, map: "parcel_bookings_pickup_lga_state_fkey")
+  destinationLga         LGA?              @relation("ParcelDestinationLga", fields: [destinationLgaId, destinationStateId], references: [id, stateId], onDelete: Restrict, map: "parcel_bookings_destination_lga_state_fkey")
   offers                 DriverOffer[]
   assignments            DriverAssignment[]
   assignmentRecoveries    DriverAssignmentRecovery[]
@@ -1385,6 +1395,8 @@ model ParcelBooking {
   @@index([integrationClientId, createdAt])
   @@index([pickupServiceZoneId, status, createdAt])
   @@index([destinationServiceZoneId, status, createdAt])
+  @@index([pickupStateId, pickupLgaId], map: "parcel_bookings_pickup_state_lga_idx")
+  @@index([destinationStateId, destinationLgaId], map: "parcel_bookings_destination_state_lga_idx")
   @@index([status, paymentStatus, createdAt])
   @@map("parcel_bookings")
 }
@@ -1430,6 +1442,10 @@ model RideBooking {
   passengerId                   String
   pickupServiceZoneId           String
   destinationServiceZoneId      String
+  pickupStateId                 String?
+  pickupLgaId                   String?
+  destinationStateId            String?
+  destinationLgaId              String?
   status                        RideStatus    @default(DRAFT)
   paymentStatus                 PaymentStatus @default(INITIALIZED)
   currency                      String        @default("NGN")
@@ -1455,6 +1471,8 @@ model RideBooking {
   passenger              User              @relation("RidePassenger", fields: [passengerId], references: [id], onDelete: Restrict)
   pickupServiceZone      ServiceZone       @relation("RidePickupZone", fields: [pickupServiceZoneId], references: [id], onDelete: Restrict)
   destinationServiceZone ServiceZone       @relation("RideDestinationZone", fields: [destinationServiceZoneId], references: [id], onDelete: Restrict)
+  pickupLga              LGA?              @relation("RidePickupLga", fields: [pickupLgaId, pickupStateId], references: [id, stateId], onDelete: Restrict, map: "ride_bookings_pickup_lga_state_fkey")
+  destinationLga         LGA?              @relation("RideDestinationLga", fields: [destinationLgaId, destinationStateId], references: [id, stateId], onDelete: Restrict, map: "ride_bookings_destination_lga_state_fkey")
   offers                 DriverOffer[]
   assignments            DriverAssignment[]
   paymentAttempts        PaymentAttempt[]
@@ -1468,6 +1486,8 @@ model RideBooking {
   @@index([passengerId, createdAt])
   @@index([pickupServiceZoneId, status, createdAt])
   @@index([destinationServiceZoneId, status, createdAt])
+  @@index([pickupStateId, pickupLgaId], map: "ride_bookings_pickup_state_lga_idx")
+  @@index([destinationStateId, destinationLgaId], map: "ride_bookings_destination_state_lga_idx")
   @@map("ride_bookings")
 }
 

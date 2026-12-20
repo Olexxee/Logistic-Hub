@@ -163,3 +163,27 @@ test("booking cannot bypass administrative boundary verification by omitting Sta
     error => error.code === "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
   );
 });
+
+
+test("new parcel booking persists canonical pickup and destination State/LGA identities", async () => {
+  const repository = baseRepository(verifiedSnapshot());
+  repository.createWithEvent = async (_data, options) => {
+    const prepared = await options.prepare(repository);
+    return {
+      ...prepared.data,
+      id: "parcel-booking",
+      parcelPackages: prepared.packages,
+    };
+  };
+  const service = createParcelBookingsService({ repository });
+  const result = await service.createDraft({
+    senderId: "customer",
+    idempotencyKey: "admin-boundary-persist-1",
+    input: bookingInput(),
+  });
+
+  assert.equal(result.booking.pickupStateId, "canonical-state");
+  assert.equal(result.booking.pickupLgaId, "canonical-lga");
+  assert.equal(result.booking.destinationStateId, "canonical-state");
+  assert.equal(result.booking.destinationLgaId, "canonical-lga");
+});

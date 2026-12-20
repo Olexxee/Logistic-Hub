@@ -11583,7 +11583,7 @@ components:
           type: string
     ParcelBookingCreated:
       type: object
-      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, createdAt]
+      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, pickupStateId, pickupLgaId, destinationStateId, destinationLgaId, createdAt]
       properties:
         id:
           type: string
@@ -11601,6 +11601,14 @@ components:
         pickupServiceZoneId:
           type: string
         destinationServiceZoneId:
+          type: string
+        pickupStateId:
+          type: string
+        pickupLgaId:
+          type: string
+        destinationStateId:
+          type: string
+        destinationLgaId:
           type: string
         createdAt:
           type: string
@@ -11626,6 +11634,14 @@ components:
           type: string
         destinationServiceZoneId:
           type: string
+        pickupStateId:
+          type: [string, "null"]
+        pickupLgaId:
+          type: [string, "null"]
+        destinationStateId:
+          type: [string, "null"]
+        destinationLgaId:
+          type: [string, "null"]
         pickupAddress:
           type: string
         pickupInstructions:

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createParcelBookingsRepository } from "./parcel-bookings.repository.js";
 import { ConflictError, ForbiddenError } from "../../shared/http/app-error.js";
 import { assessParcelBookingLocations } from "./parcel-booking-location-assessment.js";
+import { createBookingEndpointIdentity } from "../geography/booking-endpoint-identity.js";
 
 function requestHash(input) { return createHash("sha256").update(JSON.stringify(input)).digest("hex"); }
 function publicReference() { return `LH-PCL-${randomBytes(6).toString("hex").toUpperCase()}`; }
@@ -44,6 +45,10 @@ function serializeBooking(booking) {
     currency: booking.currency,
     pickupServiceZoneId: booking.pickupServiceZoneId,
     destinationServiceZoneId: booking.destinationServiceZoneId,
+    pickupStateId: booking.pickupStateId ?? null,
+    pickupLgaId: booking.pickupLgaId ?? null,
+    destinationStateId: booking.destinationStateId ?? null,
+    destinationLgaId: booking.destinationLgaId ?? null,
     pickupAddress: booking.pickupAddress,
     pickupLatitude: String(booking.pickupLatitude),
     pickupLongitude: String(booking.pickupLongitude),
@@ -304,6 +309,10 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
             } = await assessParcelBookingLocations({
               db: transactionDb, input, now: transactionNow,
             });
+            const endpointIdentity = createBookingEndpointIdentity({
+              pickup: pickupAdministrativeLocation,
+              destination: destinationAdministrativeLocation,
+            });
             const pickupServiceZoneId = pickupZone.id;
             const destinationServiceZoneId = destinationZone.id;
             const pricingRules = await transactionDb.findApplicablePricingRules(pickupServiceZoneId, transactionNow);
@@ -319,6 +328,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               senderId,
               pickupServiceZoneId,
               destinationServiceZoneId,
+              ...endpointIdentity,
               status: "DRAFT",
               paymentStatus: "INITIALIZED",
               currency: pricingRule?.currency ?? "NGN",
