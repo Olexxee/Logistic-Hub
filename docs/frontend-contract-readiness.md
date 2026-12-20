@@ -20,7 +20,7 @@
 | Customer/admin parcel bookings | `GET/POST /parcel-bookings`, `GET /parcel-bookings/:bookingId`, `GET /parcel-bookings/:bookingId/delivery-legs` | Customers are owner-scoped. ADMIN/SUPPORT can list all bookings. Admin filters include status, payment status, reference, pickup/destination service zone and creation date range. Advanced filters are forbidden to customers. |
 | Local driver dispatch | `/parcel-bookings/:bookingId/request-matching`, `/parcel-bookings/:bookingId/offers`, `/driver/offers`, `/driver/offers/:offerId/propose-fare`, `/parcel-bookings/:bookingId/accept-fare` | Fare proposals and customer acceptance are implemented. Fare acceptance does not mean payment has been collected. |
 | Delivery-leg dispatch | `/delivery-legs/:legId/request-matching`, `/driver/delivery-leg-offers`, `/driver/delivery-leg-offers/:offerId/propose-fare`, `/parcel-bookings/:bookingId/delivery-legs/:legId/offers`, `/parcel-bookings/:bookingId/delivery-legs/:legId/accept-fare` | Separate from local booking-level driver dispatch. |
-| Driver profile and execution | `/drivers/me`, `/drivers/onboarding`, `/drivers/availability`, `/drivers/location`, `GET /driver/assignments/mine`, `/assignments/:assignmentId/*` | Driver assignment discovery returns the authenticated driver's active assignments, booking summary, delivery-leg context and page-based pagination. |
+| Driver profile and execution | `/drivers/me`, `/drivers/onboarding`, `/drivers/availability`, `PUT /drivers/availability/services`, `/drivers/location`, `GET /driver/assignments/mine`, `/assignments/:assignmentId/*` | Driver assignment discovery returns the authenticated driver's active assignments, booking summary, delivery-leg context and page-based pagination. |
 | Partner pricing and execution | `/admin/transport-partners/*`, `/admin/partner-agreements/*`, `/admin/partner-rate-cards/*`, `/admin/parcel-bookings/:bookingId/quotes`, `/admin/quotes`, `/parcel-bookings/:bookingId/quotes*`, `/partner/assignments*`, `/partner/memberships/mine` | Admin quote queue supports status, partner, booking and pagination filters. Partner membership read includes active and inactive memberships. |
 | Hub custody | `/custody/handovers*`, `/admin/hub-points/:hubPointId/operators*`, `/admin/users/:userId/phone-verification`, `/hub-operator/memberships/mine` | Hub membership discovery works even when the operator has no custody handovers. Recipient confirmation uses an active account with a verified matching phone; there is no SMS OTP flow. |
 | Admin user directory | `GET /admin/users` | ADMIN-only, paginated search with role/status filters. Returns safe identity and verification fields only. |
@@ -56,3 +56,11 @@
 - Deployment-specific `CORS_ORIGINS`, Google Maps credentials and email-provider configuration still require environment-level verification before end-to-end staging sign-off.
 - Unit tests cover discovery read models, repository scoping/privacy and admin booking filters.
 - CI must pass before this contract is considered ready for staging/release integration.
+
+## Driver service availability (Phase C)
+
+- `GET /drivers/me` returns `serviceAvailability` entries keyed by service type.
+- `PUT /drivers/availability/services` lets an authenticated DRIVER set one service preference independently.
+- `PATCH /drivers/availability` remains the profile-wide online/offline compatibility endpoint; clients must not use its legacy `isAvailable` flag as the per-service preference.
+- Service preference is not dispatch eligibility. Dispatch must independently enforce active service capability, exact LGA coverage, verification, vehicle capability, location freshness and assignment constraints.
+- Frontend controls depend on backend PR #448 and must not be released before that endpoint is deployed.
