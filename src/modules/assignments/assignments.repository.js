@@ -105,15 +105,18 @@ export async function findParcelExecutionEligibility(tx, assignment, now, { requ
   ? ["FULL", "TEST_LIMITED"]
   : ["FULL"];
  const driver = await tx.driverProfile.findFirst({
-  where: {
-   ...(requireCurrentDriverIntent ? driverServiceEligibilityWhere({
-    serviceType: "PARCEL_DELIVERY",
-    requiredLgaIds,
-   }) : {}),
-   ...eligibleParcelAssignmentDriverWhere({
+  where: requireCurrentDriverIntent
+   ? {
+    AND: [
+     driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
+     eligibleParcelAssignmentDriverWhere({
+      driverProfileId: assignment.driverProfileId, capability, now, strictMode, kycTiers, requiredServiceZoneIds,
+     }),
+    ],
+   }
+   : eligibleParcelAssignmentDriverWhere({
     driverProfileId: assignment.driverProfileId, capability, now, strictMode, kycTiers, requiredServiceZoneIds,
    }),
-  },
   select: { id: true },
  });
  if (!driver) return {
