@@ -480,6 +480,10 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
         const driverReserved = await tx.driverProfile.updateMany({
           where: {
             id: offer.driverProfileId,
+            ...driverServiceEligibilityWhere({
+              serviceType: "PARCEL_DELIVERY",
+              requiredLgaIds: [booking.pickupLgaId, booking.destinationLgaId],
+            }),
             verificationStatus: "VERIFIED",
             kycTier: { in: env.DRIVER_KYC_MODE === "TEST" ? ["FULL", "TEST_LIMITED"] : ["FULL"] },
             suspendedAt: null,
