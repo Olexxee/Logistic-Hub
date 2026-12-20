@@ -711,6 +711,7 @@ model DriverProfile {
   locations          DriverLocation[]
   coverage           DriverCoverage[]
   lgaCoverage        DriverLgaCoverage[]
+  serviceAvailability DriverServiceAvailability[]
   offers             DriverOffer[]
   deliveryLegOffers  DeliveryLegOffer[]
   hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
@@ -721,6 +722,21 @@ model DriverProfile {
 
   @@index([verificationStatus, isOnline, isAvailable])
   @@map("driver_profiles")
+}
+
+model DriverServiceAvailability {
+  id              String      @id @default(cuid())
+  driverProfileId String
+  serviceType     ServiceType
+  isAvailable     Boolean     @default(false)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  driverProfile DriverProfile @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([driverProfileId, serviceType])
+  @@index([serviceType, isAvailable])
+  @@map("driver_service_availability")
 }
 
 model DriverSettlementAccount {
