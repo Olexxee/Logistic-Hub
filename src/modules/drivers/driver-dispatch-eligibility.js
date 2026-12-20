@@ -9,6 +9,21 @@ export function parcelCapabilityForLegType(legType) {
   return null;
 }
 
+export function driverServiceEligibilityWhere({ serviceType, requiredLgaIds = [] }) {
+  const lgaIds = [...new Set(requiredLgaIds.filter(Boolean))];
+  if (!serviceType || lgaIds.length === 0 || lgaIds.length !== requiredLgaIds.filter(Boolean).length) {
+    return { id: { in: [] } };
+  }
+  return {
+    AND: [
+      { serviceAvailability: { some: { serviceType, isAvailable: true } } },
+      ...lgaIds.map((lgaId) => ({
+        lgaCoverage: { some: { serviceType, lgaId, isEnabled: true } },
+      })),
+    ],
+  };
+}
+
 export function activeDriverCapabilityWhere(capability) {
   return {
     capabilities: { some: { capability, status: "APPROVED" } },
