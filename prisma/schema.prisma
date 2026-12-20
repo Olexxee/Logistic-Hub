@@ -900,7 +900,7 @@ model LGA {
   ridePickupBookings RideBooking[] @relation("RidePickupLga")
   rideDestinationBookings RideBooking[] @relation("RideDestinationLga")
   administrativeBoundaryMappings AdministrativeBoundaryLgaMapping[] @relation("AdministrativeBoundaryLgaMappingLga")
-  driverCoverage DriverLgaCoverage[]
+  driverLgaCoverage DriverLgaCoverage[]
 
   @@unique([id, stateId])
   @@unique([stateId, name])
