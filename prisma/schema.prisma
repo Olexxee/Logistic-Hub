@@ -710,6 +710,7 @@ model DriverProfile {
   verificationDocuments DriverVerificationDocument[]
   locations          DriverLocation[]
   coverage           DriverCoverage[]
+  lgaCoverage        DriverLgaCoverage[]
   offers             DriverOffer[]
   deliveryLegOffers  DeliveryLegOffer[]
   hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
@@ -899,6 +900,7 @@ model LGA {
   ridePickupBookings RideBooking[] @relation("RidePickupLga")
   rideDestinationBookings RideBooking[] @relation("RideDestinationLga")
   administrativeBoundaryMappings AdministrativeBoundaryLgaMapping[] @relation("AdministrativeBoundaryLgaMappingLga")
+  driverCoverage DriverLgaCoverage[]
 
   @@unique([id, stateId])
   @@unique([stateId, name])
@@ -1166,6 +1168,24 @@ model DriverCoverage {
   @@unique([driverProfileId, serviceZoneId, serviceType])
   @@index([serviceZoneId, serviceType, isEnabled])
   @@map("driver_coverage")
+}
+
+model DriverLgaCoverage {
+  id              String      @id @default(cuid())
+  driverProfileId String
+  lgaId           String
+  serviceType     ServiceType
+  isEnabled       Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  driverProfile DriverProfile @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+  lga           LGA           @relation(fields: [lgaId], references: [id], onDelete: Restrict)
+
+  @@unique([driverProfileId, lgaId, serviceType])
+  @@index([lgaId, serviceType, isEnabled])
+  @@index([driverProfileId, serviceType, isEnabled])
+  @@map("driver_lga_coverage")
 }
 
 model HubPoint {
