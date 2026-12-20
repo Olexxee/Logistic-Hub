@@ -73,7 +73,7 @@ export function createDriversService({ prismaClient, clock = () => new Date(), k
           isEnabled: item.isEnabled,
           serviceZone: item.serviceZone,
         })),
-        lgaCoverage: profile.lgaCoverage.map((item) => ({
+        lgaCoverage: (profile.lgaCoverage ?? []).map((item) => ({
           id: item.id,
           lgaId: item.lgaId,
           serviceType: item.serviceType,
