@@ -111,8 +111,9 @@ export async function findParcelExecutionEligibility(tx, assignment, now, { requ
     requiredLgaIds,
    }) : {}),
    ...eligibleParcelAssignmentDriverWhere({
-   driverProfileId: assignment.driverProfileId, capability, now, strictMode, kycTiers, requiredServiceZoneIds,
-  }),
+    driverProfileId: assignment.driverProfileId, capability, now, strictMode, kycTiers, requiredServiceZoneIds,
+   }),
+  },
   select: { id: true },
  });
  if (!driver) return {
