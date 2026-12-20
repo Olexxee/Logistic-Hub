@@ -37,6 +37,7 @@ export function createDriversService({ prismaClient, clock = () => new Date(), k
           coverage: {
             include: { serviceZone: { select: { id: true, code: true, name: true, isActive: true } } },
           },
+          serviceAvailability: { orderBy: { serviceType: "asc" } },
           lgaCoverage: {
             include: { lga: { select: { id: true, name: true, stateId: true, state: { select: { id: true, name: true } } } } },
           },
@@ -73,6 +74,7 @@ export function createDriversService({ prismaClient, clock = () => new Date(), k
           isEnabled: item.isEnabled,
           serviceZone: item.serviceZone,
         })),
+        serviceAvailability: (profile.serviceAvailability ?? []).map((item) => ({ serviceType: item.serviceType, isAvailable: item.isAvailable, updatedAt: item.updatedAt })),
         lgaCoverage: (profile.lgaCoverage ?? []).map((item) => ({
           id: item.id,
           lgaId: item.lgaId,
@@ -151,6 +153,36 @@ export function createDriversService({ prismaClient, clock = () => new Date(), k
         if (error.code === "P2002") throw conflict("DRIVER_PROFILE_EXISTS", "The driver profile or vehicle registration already exists.");
         throw error;
       }
+    },
+
+    async setServiceAvailability({ userId, serviceType, isAvailable }) {
+      return serializableTransaction(prismaClient, async (tx) => {
+        const profile = await tx.driverProfile.findUnique({
+          where: { userId },
+          select: { id: true, verificationStatus: true, suspendedAt: true, kycTier: true },
+        });
+        if (!profile) return null;
+        const previous = await tx.driverServiceAvailability.findUnique({
+          where: { driverProfileId_serviceType: { driverProfileId: profile.id, serviceType } },
+        });
+        const updated = await tx.driverServiceAvailability.upsert({
+          where: { driverProfileId_serviceType: { driverProfileId: profile.id, serviceType } },
+          create: { driverProfileId: profile.id, serviceType, isAvailable },
+          update: { isAvailable },
+          select: { id: true, serviceType: true, isAvailable: true, updatedAt: true },
+        });
+        await writeOperationalAuditEvent(tx, {
+          actorUserId: userId,
+          entityType: "DRIVER_PROFILE",
+          entityId: profile.id,
+          action: "DRIVER_SERVICE_AVAILABILITY_CHANGED",
+          reason: "Driver updated service-specific availability.",
+          before: { serviceType, isAvailable: previous?.isAvailable ?? false },
+          after: { serviceType, isAvailable: updated.isAvailable },
+          metadata: { availabilityId: updated.id },
+        });
+        return updated;
+      });
     },
 
     async setAvailability({ userId, input }) {
