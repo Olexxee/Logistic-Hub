@@ -116,3 +116,51 @@ test("retries transient serializable transaction conflicts", async () => {
   assert.equal(calls.upsert, 1);
   assert.equal(calls.audit.length, 1);
 });
+
+
+test("LGA coverage can be configured without an active service zone or LGA service activation", async () => {
+  const calls = { upsert: 0, audit: [] };
+  const tx = {
+    lGA: { findUnique: async () => ({ id: "lga-1", stateId: "state-1", name: "Ife Central" }) },
+    driverProfile: { findUnique: async () => ({ id: "driver-1" }) },
+    driverLgaCoverage: {
+      findUnique: async () => null,
+      upsert: async ({ create }) => { calls.upsert += 1; return { id: "lga-coverage-1", ...create }; },
+    },
+    operationalAuditEvent: { create: async ({ data }) => { calls.audit.push(data); return data; } },
+  };
+  const service = createDriversService({ prismaClient: { $transaction: async callback => callback(tx) }, clock: () => now });
+  const result = await service.setLgaCoverage({
+    input: { driverProfileId: "driver-1", lgaId: "lga-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, reason: "Driver selected this LGA as an operating area." },
+    actorUserId: "admin-1",
+  });
+  assert.equal(result.lgaId, "lga-1");
+  assert.equal(result.isEnabled, true);
+  assert.equal(calls.upsert, 1);
+  assert.equal(calls.audit[0].action, "DRIVER_LGA_COVERAGE_ENABLED");
+  assert.deepEqual(calls.audit[0].metadata, { lgaStateId: "state-1", lgaName: "Ife Central" });
+});
+
+test("LGA coverage can be disabled independently for one service", async () => {
+  const calls = { unique: null, audit: [] };
+  const previous = { id: "lga-coverage-1", driverProfileId: "driver-1", lgaId: "lga-1", serviceType: "PASSENGER_RIDE", isEnabled: true };
+  const tx = {
+    lGA: { findUnique: async () => ({ id: "lga-1", stateId: "state-1", name: "Ife Central" }) },
+    driverProfile: { findUnique: async () => ({ id: "driver-1" }) },
+    driverLgaCoverage: {
+      findUnique: async ({ where }) => { calls.unique = where; return previous; },
+      upsert: async ({ update }) => ({ ...previous, ...update }),
+    },
+    operationalAuditEvent: { create: async ({ data }) => { calls.audit.push(data); return data; } },
+  };
+  const service = createDriversService({ prismaClient: { $transaction: async callback => callback(tx) }, clock: () => now });
+  const result = await service.setLgaCoverage({
+    input: { driverProfileId: "driver-1", lgaId: "lga-1", serviceType: "PASSENGER_RIDE", isEnabled: false, reason: "Temporarily remove this service from the driver's coverage." },
+    actorUserId: "admin-1",
+  });
+  assert.equal(calls.unique.driverProfileId_lgaId_serviceType.lgaId, "lga-1");
+  assert.equal(result.isEnabled, false);
+  assert.equal(calls.audit[0].action, "DRIVER_LGA_COVERAGE_DISABLED");
+  assert.equal(calls.audit[0].before.isEnabled, true);
+  assert.equal(calls.audit[0].after.isEnabled, false);
+});
