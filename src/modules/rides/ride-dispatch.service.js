@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { driverServiceEligibilityWhere } from "../drivers/driver-dispatch-eligibility.js";
 
 const ACTIVE_ASSIGNMENTS = ["AWAITING_PAYMENT", "ACCEPTED", "ARRIVED_AT_PICKUP", "PICKUP_CONFIRMED", "IN_PROGRESS", "ARRIVED_AT_DESTINATION"];
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -33,8 +34,15 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
         if (!ride) return null;
         if (ride.passengerId !== user.id) throw forbidden();
         if (ride.status !== "DRAFT") throw failure(409, "RIDE_STATE_CONFLICT", "Only a draft ride can request driver offers.");
+        if (!ride.pickupLgaId || !ride.destinationLgaId) {
+          throw failure(409, "BOOKING_ENDPOINT_LGA_REQUIRED", "Canonical pickup and destination LGAs are required before direct ride matching.");
+        }
         const drivers = await tx.driverProfile.findMany({
           where: {
+            ...driverServiceEligibilityWhere({
+              serviceType: "PASSENGER_RIDE",
+              requiredLgaIds: [ride.pickupLgaId, ride.destinationLgaId],
+            }),
             verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null, isOnline: true,
             user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
             vehicles: { some: { type: ride.vehicleType, isActive: true, verificationStatus: "VERIFIED" } },
