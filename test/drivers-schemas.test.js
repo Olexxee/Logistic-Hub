@@ -5,6 +5,7 @@ import {
   driverLocationSchema,
   driverOnboardingSchema,
   driverVerificationSchema,
+  driverLgaCoverageSchema,
 } from "../src/modules/drivers/drivers.schemas.js";
 
 test("driver onboarding validates vehicle type and bounded service radius", () => {
@@ -32,4 +33,17 @@ test("only explicit verification decisions are accepted", () => {
   assert.equal(driverVerificationSchema.safeParse({ verificationStatus: "VERIFIED", reason: "Identity documents reviewed" }).success, true);
   assert.equal(driverVerificationSchema.safeParse({ verificationStatus: "PENDING", reason: "Identity documents reviewed" }).success, false);
   assert.equal(driverVerificationSchema.safeParse({ verificationStatus: "REJECTED", reason: "No" }).success, false);
+});
+
+test("driver LGA coverage requires exact driver, LGA, service and audit reason fields", () => {
+  const valid = {
+    driverProfileId: "driver-1",
+    lgaId: "lga-1",
+    serviceType: "PARCEL_DELIVERY",
+    isEnabled: true,
+    reason: "Driver selected this LGA as an operating area.",
+  };
+  assert.equal(driverLgaCoverageSchema.safeParse(valid).success, true);
+  assert.equal(driverLgaCoverageSchema.safeParse({ ...valid, lgaId: "" }).success, false);
+  assert.equal(driverLgaCoverageSchema.safeParse({ ...valid, reason: "No" }).success, false);
 });
