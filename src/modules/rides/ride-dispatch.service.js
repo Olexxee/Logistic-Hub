@@ -39,10 +39,6 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
         }
         const drivers = await tx.driverProfile.findMany({
           where: {
-            ...driverServiceEligibilityWhere({
-              serviceType: "PASSENGER_RIDE",
-              requiredLgaIds: [ride.pickupLgaId, ride.destinationLgaId],
-            }),
             verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null, isOnline: true,
             user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
             vehicles: { some: { type: ride.vehicleType, isActive: true, verificationStatus: "VERIFIED" } },
@@ -174,10 +170,6 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
         const reserved = await tx.driverProfile.updateMany({
           where: {
             id: offer.driverProfileId,
-            ...driverServiceEligibilityWhere({
-              serviceType: "PASSENGER_RIDE",
-              requiredLgaIds: [ride.pickupLgaId, ride.destinationLgaId],
-            }),
             verificationStatus: "VERIFIED", isOnline: true, isAvailable: true,
             user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
             vehicles: { some: { type: ride.vehicleType, isActive: true, verificationStatus: "VERIFIED" } },
