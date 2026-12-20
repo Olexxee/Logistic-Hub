@@ -109,10 +109,6 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
 
         const drivers = await tx.driverProfile.findMany({
           where: {
-            ...driverServiceEligibilityWhere({
-              serviceType: "PARCEL_DELIVERY",
-              requiredLgaIds: [booking.pickupLgaId, booking.destinationLgaId],
-            }),
             ...eligibleParcelDriverWhere({
               capability: "LOCAL_DISPATCH",
               now,
@@ -124,6 +120,10 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
               lte: now,
             },
             AND: [
+              driverServiceEligibilityWhere({
+                serviceType: "PARCEL_DELIVERY",
+                requiredLgaIds: [booking.pickupLgaId, booking.destinationLgaId],
+              }),
               {
                 coverage: {
                   some: {
@@ -480,10 +480,6 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
         const driverReserved = await tx.driverProfile.updateMany({
           where: {
             id: offer.driverProfileId,
-            ...driverServiceEligibilityWhere({
-              serviceType: "PARCEL_DELIVERY",
-              requiredLgaIds: [booking.pickupLgaId, booking.destinationLgaId],
-            }),
             verificationStatus: "VERIFIED",
             kycTier: { in: env.DRIVER_KYC_MODE === "TEST" ? ["FULL", "TEST_LIMITED"] : ["FULL"] },
             suspendedAt: null,
@@ -495,6 +491,10 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
             ...activeDriverDocumentWhere(now, env.DRIVER_KYC_MODE === "STRICT"),
             vehicles: { some: { id: offer.vehicleId, ...eligibleVehicleWhere({ capability: "LOCAL_DISPATCH", now, strictMode: env.DRIVER_KYC_MODE === "STRICT" }) } },
             AND: [
+              driverServiceEligibilityWhere({
+                serviceType: "PARCEL_DELIVERY",
+                requiredLgaIds: [booking.pickupLgaId, booking.destinationLgaId],
+              }),
               { coverage: { some: { serviceZoneId: booking.pickupServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
               { coverage: { some: { serviceZoneId: booking.destinationServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
             ],
