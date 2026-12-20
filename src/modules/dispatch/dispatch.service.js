@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { env } from "../../config/env.js";
-import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, eligibleParcelDriverWhere, eligibleVehicleWhere, isDriverWithinPickupRadius } from "../drivers/driver-dispatch-eligibility.js";
+import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, driverServiceEligibilityWhere, eligibleParcelDriverWhere, eligibleVehicleWhere, isDriverWithinPickupRadius } from "../drivers/driver-dispatch-eligibility.js";
 export { distanceBetweenCoordinatesMeters, isDriverWithinPickupRadius } from "../drivers/driver-dispatch-eligibility.js";
 
 function payloadHash(value) {
@@ -73,6 +73,10 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
           throw conflict("BOOKING_STATE_CONFLICT", "Only a draft booking can request driver offers.");
         }
 
+        if (!booking.pickupLgaId || !booking.destinationLgaId) {
+          throw conflict("BOOKING_ENDPOINT_LGA_REQUIRED", "Canonical pickup and destination LGAs are required before direct driver matching.");
+        }
+
         if (booking.pricingSnapshot?.status === "AWAITING_ROUTE_QUOTE") {
           throw conflict("ROUTE_QUOTE_REQUIRED", "This booking must receive and accept a route-aware customer quote before legacy driver matching can begin.");
         }
@@ -105,6 +109,10 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
 
         const drivers = await tx.driverProfile.findMany({
           where: {
+            ...driverServiceEligibilityWhere({
+              serviceType: "PARCEL_DELIVERY",
+              requiredLgaIds: [booking.pickupLgaId, booking.destinationLgaId],
+            }),
             ...eligibleParcelDriverWhere({
               capability: "LOCAL_DISPATCH",
               now,
