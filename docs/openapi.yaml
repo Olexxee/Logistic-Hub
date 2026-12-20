@@ -1181,6 +1181,34 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /drivers/availability/services:
+    put:
+      tags: [Drivers]
+      operationId: setDriverServiceAvailability
+      summary: Set a driver's availability preference for one service
+      description: Records driver intent only. Dispatch eligibility independently checks service activation, LGA coverage, verification, vehicle capability, location freshness and assignment constraints.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [serviceType, isAvailable]
+              properties:
+                serviceType:
+                  type: string
+                  enum: [PARCEL_DELIVERY, PASSENGER_RIDE, HUB_POINT, BUSINESS_LOGISTICS]
+                isAvailable: { type: boolean }
+      responses:
+        '200': { description: Updated service-specific availability preference. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /drivers/availability:
     patch:
       tags: [Drivers]
