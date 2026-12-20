@@ -88,9 +88,9 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
 
     async listDriverOffers({ userId }) {
       const profile = await prismaClient.driverProfile.findUnique({
-        where: { userId }, select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true },
+        where: { userId }, select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true,  },
       });
-      if (!profile || profile.verificationStatus !== "VERIFIED" || profile.kycTier !== "FULL" || profile.suspendedAt || !profile.isOnline || !profile.isAvailable) {
+      if (!profile || profile.verificationStatus !== "VERIFIED" || profile.kycTier !== "FULL" || profile.suspendedAt || !profile.isOnline) {
         throw forbidden();
       }
       const offers = await prismaClient.driverOffer.findMany({
@@ -121,8 +121,8 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
           }
           return { offerId: existing.id, status: existing.status, proposedFareMinor: existing.proposedFareMinor?.toString(), expiresAt: existing.expiresAt, replay: true };
         }
-        const profile = await tx.driverProfile.findUnique({ where: { userId }, select: { id: true, verificationStatus: true, isOnline: true, isAvailable: true } });
-        if (!profile || profile.verificationStatus !== "VERIFIED" || profile.kycTier !== "FULL" || profile.suspendedAt || !profile.isOnline || !profile.isAvailable) throw forbidden();
+        const profile = await tx.driverProfile.findUnique({ where: { userId }, select: { id: true, verificationStatus: true, isOnline: true,  } });
+        if (!profile || profile.verificationStatus !== "VERIFIED" || profile.kycTier !== "FULL" || profile.suspendedAt || !profile.isOnline) throw forbidden();
         const offer = await tx.driverOffer.findUnique({ where: { id: offerId }, include: { rideBooking: true } });
         if (!offer || offer.driverProfileId !== profile.id || !offer.rideBookingId || offer.status !== "OFFERED" ||
             offer.proposedFareMinor != null || offer.expiresAt <= now || offer.rideBooking?.status !== "MATCHING") {
@@ -170,7 +170,7 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
         const reserved = await tx.driverProfile.updateMany({
           where: {
             id: offer.driverProfileId,
-            verificationStatus: "VERIFIED", isOnline: true, isAvailable: true,
+            verificationStatus: "VERIFIED", isOnline: true, 
             user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
             vehicles: { some: { type: ride.vehicleType, isActive: true, verificationStatus: "VERIFIED" } },
             AND: [
@@ -179,7 +179,7 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
             ],
             assignments: { none: { status: { in: ACTIVE_ASSIGNMENTS } } },
           },
-          data: { isAvailable: false },
+          data: {},
         });
         if (reserved.count !== 1) throw failure(409, "DRIVER_NO_LONGER_AVAILABLE", "The driver is no longer available. Select another fare.");
         const changedRide = await tx.rideBooking.updateMany({
