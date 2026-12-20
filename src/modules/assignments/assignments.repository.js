@@ -1,6 +1,6 @@
 import { prisma } from "../../db/prisma.js";
 import { env } from "../../config/env.js";
-import { activeServiceZoneWhere, eligibleParcelAssignmentDriverWhere, eligibleVehicleWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
+import { activeServiceZoneWhere, driverServiceEligibilityWhere, eligibleParcelAssignmentDriverWhere, eligibleVehicleWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
 
 const ASSIGNMENT_TRANSITIONS = Object.freeze({
  ACCEPTED: ["ARRIVED_AT_PICKUP"],
@@ -50,7 +50,7 @@ export function isRecipientDeliveryAttemptEligible(assignment) {
 
 export const MAX_VERIFICATION_CODE_ATTEMPTS = 5;
 
-export async function findParcelExecutionEligibility(tx, assignment, now) {
+export async function findParcelExecutionEligibility(tx, assignment, now, { requireCurrentDriverIntent = false } = {}) {
  if (!assignment.parcelBookingId) return null;
  const capability = parcelCapabilityForLegType(assignment.deliveryLeg?.type ?? "DIRECT");
  if (!capability) return {
@@ -69,6 +69,14 @@ export async function findParcelExecutionEligibility(tx, assignment, now) {
  if (!originServiceZoneId || !destinationServiceZoneId) return {
   code: "SERVICE_ZONE_UNAVAILABLE",
   message: "The assignment does not have a complete origin and destination service-zone route.",
+ };
+ const requiredLgaIds = leg?.type === "LOCAL_PICKUP"
+  ? [booking?.pickupLgaId]
+  : leg?.type === "FINAL_MILE" ? [booking?.destinationLgaId]
+    : [booking?.pickupLgaId, booking?.destinationLgaId];
+ if (requireCurrentDriverIntent && requiredLgaIds.some((id) => !id)) return {
+  code: "DRIVER_LGA_COVERAGE_REQUIRED",
+  message: "The replacement driver requires canonical LGA identity for every endpoint operated by this leg.",
  };
  const requiredServiceZoneIds = [...new Set([originServiceZoneId, destinationServiceZoneId])];
  const activeZones = await tx.serviceZone.findMany({
@@ -97,7 +105,12 @@ export async function findParcelExecutionEligibility(tx, assignment, now) {
   ? ["FULL", "TEST_LIMITED"]
   : ["FULL"];
  const driver = await tx.driverProfile.findFirst({
-  where: eligibleParcelAssignmentDriverWhere({
+  where: {
+   ...(requireCurrentDriverIntent ? driverServiceEligibilityWhere({
+    serviceType: "PARCEL_DELIVERY",
+    requiredLgaIds,
+   }) : {}),
+   ...eligibleParcelAssignmentDriverWhere({
    driverProfileId: assignment.driverProfileId, capability, now, strictMode, kycTiers, requiredServiceZoneIds,
   }),
   select: { id: true },
@@ -282,7 +295,7 @@ export function createAssignmentsRepository(prismaClient = prisma) {
      driverProfileId: replacementDriverProfileId,
      vehicleId: replacementVehicleId,
     };
-    const eligibility = await findParcelExecutionEligibility(tx, candidateAssignment, now);
+    const eligibility = await findParcelExecutionEligibility(tx, candidateAssignment, now, { requireCurrentDriverIntent: true });
     if (eligibility) return { ineligible: eligibility };
     const driver = await tx.driverProfile.findUnique({
      where: { id: replacementDriverProfileId },
