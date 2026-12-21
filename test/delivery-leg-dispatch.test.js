@@ -694,6 +694,8 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
     id: "recovery-booking", senderId: "sender-1", publicReference: "LH-RECOVERY-1",
     status: "IN_TRANSIT", paymentStatus: "SUCCEEDED", currency: "NGN",
     integrationClientId: null, integrationDispatchAuthorizedAt: null,
+    pickupStateId: "state-hub", pickupLgaId: "lga-hub",
+    destinationStateId: "state-final", destinationLgaId: "lga-final",
     destinationLatitude: 6.525, destinationLongitude: 3.38,
     parcelPackages: packageFacts, quotes: [quote],
   };
@@ -759,6 +761,8 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
         payoutAssessment: {
           status: "RESOLVED",
           serviceZoneId: "zone-final",
+          geographicEndpointId: "endpoint-lga-final",
+          stateId: "state-final", lgaId: "lga-final",
           legType: "FINAL_MILE",
           totalDriverPayoutMinor: "30000",
           currency: "NGN",
@@ -770,7 +774,9 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
             rule: {
               id: "final-mile-payout-rule",
               version: 2,
-              serviceZoneId: "zone-final",
+              serviceZoneId: null,
+              geographicEndpointId: "endpoint-lga-final",
+              stateId: "state-final", lgaId: "lga-final",
               legType: "FINAL_MILE",
               parcelCategory: "GENERAL",
               minWeightGrams: 0,
@@ -797,13 +803,19 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
   };
   const activePayoutRule = {
     id: "final-mile-payout-rule", version: 2,
-    serviceZoneId: "zone-final", legType: "FINAL_MILE",
+    serviceZoneId: null, geographicEndpointId: "endpoint-lga-final",
+    legType: "FINAL_MILE",
     parcelCategory: "GENERAL", minWeightGrams: 0, maxWeightGrams: 1000,
     currency: "NGN", driverPayoutMinor: 30000n,
     effectiveFrom: new Date("2026-10-01T00:00:00.000Z"),
     effectiveUntil: null, status: "ACTIVE",
   };
   const tx = {
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }) },
+    geographicEndpoint: { findUnique: async () => ({
+      id: "endpoint-lga-final", scope: "LGA", stateId: "state-final", lgaId: "lga-final",
+    }) },
+    serviceZoneLga: { findMany: async () => [{ serviceZoneId: "zone-final" }] },
     hubPoint: { findUnique: async () => ({ id: "hub-recovery", status: "ACTIVE" }) },
     hubPointOperator: { findUnique: async () => ({ isActive: true, canDispatch: true }) },
     deliveryLeg: {
