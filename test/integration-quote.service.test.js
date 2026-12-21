@@ -272,6 +272,75 @@ test("local direct routes use one active platform tariff per package and keep dr
   assert.equal(state.options[0].packageRateSnapshot.length, 2);
 });
 
+test("canonical local-direct integration quotes persist and expose the directed LGA corridor snapshot", async () => {
+  const platformRates = [
+    { id: "canonical_platform_box", geographicCorridorId: "corridor_lga_a_to_b", version: 2,
+      parcelCategory: "electronics", minWeightGrams: 1, maxWeightGrams: 1000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 2500n,
+      platformChargeMinor: 300n, driverPayoutMinor: 1800n, estimatedTransitMinutes: 60 },
+    { id: "canonical_platform_docs", geographicCorridorId: "corridor_lga_a_to_b", version: 1,
+      parcelCategory: "documents", minWeightGrams: 1001, maxWeightGrams: 3000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 4000n,
+      platformChargeMinor: 400n, driverPayoutMinor: 2800n, estimatedTransitMinutes: 90 },
+  ];
+  const { prismaClient, state } = mockPrisma({
+    sameState: true, platformAvailability: { id: "canonical_availability", isEnabled: true }, platformRates,
+  });
+  const service = createIntegrationQuoteService({ prismaClient });
+  const result = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-local-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-local-1",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_a", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(result.body.quoteSession.status, "QUOTED");
+  assert.equal(result.body.options.length, 1);
+  assert.equal(result.body.options[0].routeMode, "LOCAL_DIRECT");
+  assert.equal(result.body.options[0].route.geographicRequest.pickupLgaId, "lga_a");
+  assert.equal(result.body.options[0].route.geographicResolution.corridor.id, "corridor_lga_a_to_b");
+  assert.equal(result.body.options[0].route.geographicResolution.matchMode, "EXACT_LGA");
+  assert.equal(state.sessions[0].pickupStateId, "state_a");
+  assert.equal(state.sessions[0].pickupLgaId, "lga_a");
+  assert.equal(state.sessions[0].destinationLgaId, "lga_b");
+});
+
+test("canonical integration quote acceptance revalidates the saved corridor policy version", async () => {
+  const platformRates = [
+    { id: "canonical_platform_box", geographicCorridorId: "corridor_lga_a_to_b", version: 2,
+      parcelCategory: "electronics", minWeightGrams: 1, maxWeightGrams: 1000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 2500n,
+      platformChargeMinor: 300n, driverPayoutMinor: 1800n, estimatedTransitMinutes: 60 },
+    { id: "canonical_platform_docs", geographicCorridorId: "corridor_lga_a_to_b", version: 1,
+      parcelCategory: "documents", minWeightGrams: 1001, maxWeightGrams: 3000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 4000n,
+      platformChargeMinor: 400n, driverPayoutMinor: 2800n, estimatedTransitMinutes: 90 },
+  ];
+  const { prismaClient, state, canonicalCorridor } = mockPrisma({
+    sameState: true, platformAvailability: { id: "canonical_availability", isEnabled: true }, platformRates,
+  });
+  const service = createIntegrationQuoteService({ prismaClient });
+  const created = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-local-002",
+    input: {
+      ...baseInput, externalReference: "order-canonical-local-2",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_a", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(created.body.quoteSession.status, "QUOTED");
+  canonicalCorridor.policyVersion = 2;
+  await assert.rejects(
+    service.acceptOption({
+      client, quoteSessionId: created.body.quoteSession.id,
+      optionId: created.body.options[0].id, idempotencyKey: "quote-canonical-accept-002",
+    }),
+    error => error.code === "INTEGRATION_QUOTE_ROUTE_CHANGED",
+  );
+  assert.equal(state.sessions[0].status, "QUOTED");
+});
+
 test("local direct route without explicit corridor approval remains unavailable", async () => {
   const { prismaClient, state } = mockPrisma({ sameState: true });
   const service = createIntegrationQuoteService({ prismaClient });
