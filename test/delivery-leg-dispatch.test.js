@@ -695,7 +695,6 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
     status: "IN_TRANSIT", paymentStatus: "SUCCEEDED", currency: "NGN",
     integrationClientId: null, integrationDispatchAuthorizedAt: null,
     destinationLatitude: 6.525, destinationLongitude: 3.38,
-    destinationLgaId: "lga-final",
     parcelPackages: packageFacts, quotes: [quote],
   };
   const recoveryLeg = {
