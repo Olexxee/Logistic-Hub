@@ -4218,7 +4218,7 @@ paths:
       tags: [Admin]
       operationId: addPartnerRate
       summary: Add a route-specific transport rate to a draft rate card
-      description: Only active service zones and positive integer minor-unit charges are accepted.
+      description: Accepts either a complete legacy ServiceZone pair or a canonical PARCEL_DELIVERY geographic corridor locator. Corridor enablement is evaluated during quote resolution, not tariff authoring.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -4234,10 +4234,11 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, parcelCategory, transportChargeMinor]
+              required: [parcelCategory, transportChargeMinor]
               properties:
                 originServiceZoneId: { type: string, minLength: 1, maxLength: 128 }
                 destinationServiceZoneId: { type: string, minLength: 1, maxLength: 128 }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128, description: Canonical directed corridor ID; mutually exclusive with both legacy service-zone endpoints. }
                 serviceType: { $ref: '#/components/schemas/ServiceType', default: PARCEL_DELIVERY }
                 parcelCategory: { type: string, minLength: 2, maxLength: 80 }
                 minWeightGrams: { type: integer, minimum: 0, default: 0 }
@@ -4253,7 +4254,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Rate card is not a draft or a route zone is inactive. }
+        '409': { description: Rate card is not a draft, a legacy route zone is inactive, or the canonical corridor is invalid. }
   /admin/partner-rate-cards/{rateCardId}/publish:
     post:
       tags: [Admin]
