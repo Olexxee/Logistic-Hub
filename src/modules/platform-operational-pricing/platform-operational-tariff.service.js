@@ -1,5 +1,6 @@
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
 import { ConflictError, NotFoundError } from "../../shared/http/app-error.js";
+import { assertLgaParcelServiceable, ensureLgaGeographicEndpoint } from "../geographic-corridors/geographic-endpoint.repository.js";
 
 const effective = (record, at) => Boolean(record?.isEnabled
   && (!record.startsAt || record.startsAt <= at)
@@ -17,6 +18,7 @@ const locator = input => ({
   legType: input.legType ?? null,
   operationType: input.operationType ?? null,
   serviceZoneId: input.serviceZoneId ?? null,
+  geographicEndpointId: input.geographicEndpointId ?? null,
   originHubPointId: input.originHubPointId ?? null,
   destinationHubPointId: input.destinationHubPointId ?? null,
   hubPointId: input.hubPointId ?? null,
@@ -26,20 +28,39 @@ const locatorWhere = input => Object.fromEntries(
   Object.entries(locator(input)).filter(([key]) => key !== "scope").map(([key, value]) => [key, value]),
 );
 
-async function assertLocatorExists(tx, input) {
+async function resolveLocator(tx, input) {
   if (input.scope === "LOCAL_ZONE") {
     const zone = await tx.serviceZone.findUnique({ where: { id: input.serviceZoneId }, select: { id: true } });
     if (!zone) throw new NotFoundError("Service zone not found.", "SERVICE_ZONE_NOT_FOUND");
-    return;
+    return input;
+  }
+  if (input.scope === "LOCAL_LGA") {
+    const endpoint = await ensureLgaGeographicEndpoint(tx, { stateId: input.stateId, lgaId: input.lgaId });
+    return { ...input, geographicEndpointId: endpoint.id };
   }
   const ids = input.scope === "HUB_PAIR"
     ? [input.originHubPointId, input.destinationHubPointId]
     : [input.hubPointId];
   const hubs = await tx.hubPoint.findMany({ where: { id: { in: ids } }, select: { id: true } });
   if (hubs.length !== ids.length) throw new NotFoundError("One or more hub points were not found.", "HUB_POINT_NOT_FOUND");
+  return input;
 }
 
 async function assertLocatorServiceable(tx, input, at) {
+  if (input.scope === "LOCAL_LGA") {
+    const endpoint = await tx.geographicEndpoint.findUnique({
+      where: { id: input.geographicEndpointId },
+      select: { id: true, scope: true, stateId: true, lgaId: true },
+    });
+    if (!endpoint || endpoint.scope !== "LGA" || !endpoint.lgaId) {
+      throw new ConflictError("LOCAL_LGA requires an LGA geographic endpoint.", "OPERATIONAL_TARIFF_LOCATION_UNAVAILABLE");
+    }
+    await assertLgaParcelServiceable(tx, {
+      stateId: endpoint.stateId, lgaId: endpoint.lgaId,
+      serviceType: input.serviceType ?? "PARCEL_DELIVERY", at,
+    });
+    return;
+  }
   if (input.scope === "LOCAL_ZONE") {
     const zone = await tx.serviceZone.findUnique({
       where: { id: input.serviceZoneId },
@@ -82,6 +103,10 @@ export function createPlatformOperationalTariffService({ prismaClient, clock = (
           ...(filters.scope ? { scope: filters.scope } : {}),
           ...(filters.status ? { status: filters.status } : {}),
           ...(filters.serviceZoneId ? { serviceZoneId: filters.serviceZoneId } : {}),
+          ...(filters.stateId || filters.lgaId ? { geographicEndpoint: { is: {
+            ...(filters.stateId ? { stateId: filters.stateId } : {}),
+            ...(filters.lgaId ? { lgaId: filters.lgaId } : {}),
+          } } } : {}),
           ...(filters.legType ? { legType: filters.legType } : {}),
           ...(filters.originHubPointId ? { originHubPointId: filters.originHubPointId } : {}),
           ...(filters.destinationHubPointId ? { destinationHubPointId: filters.destinationHubPointId } : {}),
@@ -91,6 +116,7 @@ export function createPlatformOperationalTariffService({ prismaClient, clock = (
         },
         include: {
           serviceZone: { select: { id: true, code: true, name: true } },
+          geographicEndpoint: { select: { id: true, scope: true, canonicalKey: true, state: { select: { id: true, code: true, name: true } }, lga: { select: { id: true, code: true, name: true } } } },
           originHub: { select: { id: true, name: true, status: true } },
           destinationHub: { select: { id: true, name: true, status: true } },
           hubPoint: { select: { id: true, name: true, status: true } },
@@ -105,6 +131,10 @@ export function createPlatformOperationalTariffService({ prismaClient, clock = (
         where: {
           ...(filters.scope ? { scope: filters.scope } : {}),
           ...(filters.serviceZoneId ? { serviceZoneId: filters.serviceZoneId } : {}),
+          ...(filters.stateId || filters.lgaId ? { geographicEndpoint: { is: {
+            ...(filters.stateId ? { stateId: filters.stateId } : {}),
+            ...(filters.lgaId ? { lgaId: filters.lgaId } : {}),
+          } } } : {}),
           ...(filters.legType ? { legType: filters.legType } : {}),
           ...(filters.originHubPointId ? { originHubPointId: filters.originHubPointId } : {}),
           ...(filters.destinationHubPointId ? { destinationHubPointId: filters.destinationHubPointId } : {}),
@@ -114,6 +144,7 @@ export function createPlatformOperationalTariffService({ prismaClient, clock = (
         },
         include: {
           serviceZone: { select: { id: true, code: true, name: true } },
+          geographicEndpoint: { select: { id: true, scope: true, canonicalKey: true, state: { select: { id: true, code: true, name: true } }, lga: { select: { id: true, code: true, name: true } } } },
           originHub: { select: { id: true, name: true, status: true } },
           destinationHub: { select: { id: true, name: true, status: true } },
           hubPoint: { select: { id: true, name: true, status: true } },
@@ -126,9 +157,9 @@ export function createPlatformOperationalTariffService({ prismaClient, clock = (
     async create(input, actorUserId) {
       const { reason, ...data } = input;
       return prismaClient.$transaction(async tx => {
-        await assertLocatorExists(tx, data);
+        const resolvedData = await resolveLocator(tx, data);
         const identity = {
-          ...locator(data),
+          ...locator(resolvedData),
           parcelCategory: data.parcelCategory,
           currency: data.currency,
           minWeightGrams: data.minWeightGrams,
@@ -144,7 +175,7 @@ export function createPlatformOperationalTariffService({ prismaClient, clock = (
         });
         const tariff = await tx.platformOperationalTariff.create({
           data: {
-            ...locator(data),
+            ...locator(resolvedData),
             parcelCategory: data.parcelCategory,
             minWeightGrams: data.minWeightGrams,
             maxWeightGrams: data.maxWeightGrams,
@@ -159,6 +190,7 @@ export function createPlatformOperationalTariffService({ prismaClient, clock = (
             version: (last?.version ?? 0) + 1,
             createdByUserId: actorUserId,
           },
+          include: { geographicEndpoint: { select: { id: true, scope: true, canonicalKey: true, state: { select: { id: true, code: true, name: true } }, lga: { select: { id: true, code: true, name: true } } } } },
         });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "PLATFORM_OPERATIONAL_TARIFF", entityId: tariff.id,
@@ -228,17 +260,17 @@ export function createPlatformOperationalTariffService({ prismaClient, clock = (
     async setAvailability(input, actorUserId) {
       const { reason, ...data } = input;
       return prismaClient.$transaction(async tx => {
-        await assertLocatorExists(tx, data);
-        if (data.isEnabled) await assertLocatorServiceable(tx, data, clock());
-        const where = scopeAvailabilityWhere(data);
+        const resolvedData = await resolveLocator(tx, data);
+        if (resolvedData.isEnabled) await assertLocatorServiceable(tx, resolvedData, clock());
+        const where = scopeAvailabilityWhere(resolvedData);
         const before = await tx.platformOperationalTariffAvailability.findFirst({ where });
         const after = before
           ? await tx.platformOperationalTariffAvailability.update({
             where: { id: before.id },
-            data: { isEnabled: data.isEnabled, startsAt: data.startsAt ?? null, endsAt: data.endsAt ?? null },
+            data: { isEnabled: resolvedData.isEnabled, startsAt: resolvedData.startsAt ?? null, endsAt: resolvedData.endsAt ?? null },
           })
           : await tx.platformOperationalTariffAvailability.create({
-            data: { ...locator(data), isEnabled: data.isEnabled, startsAt: data.startsAt ?? null, endsAt: data.endsAt ?? null },
+            data: { ...locator(resolvedData), isEnabled: resolvedData.isEnabled, startsAt: resolvedData.startsAt ?? null, endsAt: resolvedData.endsAt ?? null },
           });
         await writeOperationalAuditEvent(tx, {
           actorUserId, entityType: "PLATFORM_OPERATIONAL_TARIFF_AVAILABILITY", entityId: after.id,
