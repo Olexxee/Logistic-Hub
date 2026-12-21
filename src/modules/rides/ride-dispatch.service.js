@@ -43,7 +43,13 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
             user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
             vehicles: { some: { type: ride.vehicleType, isActive: true, verificationStatus: "VERIFIED" } },
             coverage: { some: { serviceZoneId: ride.pickupServiceZoneId, serviceType: "PASSENGER_RIDE", isEnabled: true } },
-            AND: [{ coverage: { some: { serviceZoneId: ride.destinationServiceZoneId, serviceType: "PASSENGER_RIDE", isEnabled: true } } }],
+            AND: [
+              driverServiceEligibilityWhere({
+                serviceType: "PASSENGER_RIDE",
+                requiredLgaIds: [ride.pickupLgaId, ride.destinationLgaId],
+              }),
+              { coverage: { some: { serviceZoneId: ride.destinationServiceZoneId, serviceType: "PASSENGER_RIDE", isEnabled: true } } },
+            ],
             assignments: { none: { status: { in: ACTIVE_ASSIGNMENTS } } },
           },
           select: { id: true },
@@ -174,6 +180,10 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
             user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
             vehicles: { some: { type: ride.vehicleType, isActive: true, verificationStatus: "VERIFIED" } },
             AND: [
+              driverServiceEligibilityWhere({
+                serviceType: "PASSENGER_RIDE",
+                requiredLgaIds: [ride.pickupLgaId, ride.destinationLgaId],
+              }),
               { coverage: { some: { serviceZoneId: ride.pickupServiceZoneId, serviceType: "PASSENGER_RIDE", isEnabled: true } } },
               { coverage: { some: { serviceZoneId: ride.destinationServiceZoneId, serviceType: "PASSENGER_RIDE", isEnabled: true } } },
             ],
