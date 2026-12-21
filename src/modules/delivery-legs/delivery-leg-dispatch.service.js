@@ -16,7 +16,7 @@ function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-function payoutPolicyMatchesSnapshot(current, pinned) {
+export function payoutPolicyMatchesSnapshot(current, pinned) {
   if (!current || !pinned || current.status !== "RESOLVED" || pinned.status !== "RESOLVED"
     || current.serviceZoneId !== pinned.serviceZoneId
     || (current.geographicEndpointId ?? null) !== (pinned.geographicEndpointId ?? null)
