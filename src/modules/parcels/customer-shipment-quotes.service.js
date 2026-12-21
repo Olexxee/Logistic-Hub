@@ -87,6 +87,13 @@ function sameSnapshot(left, right) {
   return JSON.stringify(stableSnapshotValue(left)) === JSON.stringify(stableSnapshotValue(right));
 }
 
+function sameGeographicResolution(left, right) {
+  if (!left || !right) return false;
+  const { resolvedAt: leftResolvedAt, ...leftPolicy } = left;
+  const { resolvedAt: rightResolvedAt, ...rightPolicy } = right;
+  return sameSnapshot(leftPolicy, rightPolicy);
+}
+
 async function serializable(prismaClient, work) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -670,7 +677,7 @@ export function createCustomerShipmentQuotesService({
                 || currentPartnerGeographicResolution?.status !== "RESOLVED"
                 || !currentPartnerGeographicResolution.endpointServiceAvailability.originServiceZoneIds.includes(booking.pickupServiceZoneId)
                 || !currentPartnerGeographicResolution.endpointServiceAvailability.destinationServiceZoneIds.includes(booking.destinationServiceZoneId)
-                || !sameSnapshot(currentPartnerGeographicResolution, canonicalResolutionSnapshot))
+                || !sameGeographicResolution(currentPartnerGeographicResolution, canonicalResolutionSnapshot))
               : (adminPartnerEndpointCount !== 0
                 || rate.originServiceZoneId !== booking.pickupServiceZoneId
                 || rate.destinationServiceZoneId !== booking.destinationServiceZoneId))
@@ -779,7 +786,7 @@ export function createCustomerShipmentQuotesService({
           if (assessed.status !== "QUOTED" || !option
             || option.currency !== quote.currency
             || !sameSnapshot(quote.inputSnapshot.packageRateSnapshot, option.rateSnapshot)
-            || (canonicalPlatformQuote && !sameSnapshot(quote.inputSnapshot.geographicResolution, assessed.assessment.geographicResolution))
+            || (canonicalPlatformQuote && !sameGeographicResolution(quote.inputSnapshot.geographicResolution, assessed.assessment.geographicResolution))
             || option.logisticsCost !== quote.transportChargeMinor
             || option.platformCharge !== quote.platformChargeMinor
             || option.customerCharge !== quote.totalCustomerChargeMinor
@@ -831,7 +838,7 @@ export function createCustomerShipmentQuotesService({
             || option.partnerRateId !== quote.partnerRateId
             || result.pricingRuleId !== quote.inputSnapshot.pricingRuleId
             || result.pricingRuleVersion !== quote.inputSnapshot.pricingRuleVersion
-            || (canonicalPartnerQuote && !sameSnapshot(result.geographicResolution, storedGeographicResolution))
+            || (canonicalPartnerQuote && !sameGeographicResolution(result.geographicResolution, storedGeographicResolution))
             || option.transportChargeMinor !== quote.transportChargeMinor
             || option.platformChargeMinor !== quote.platformChargeMinor
             || option.totalCustomerChargeMinor !== quote.totalCustomerChargeMinor
