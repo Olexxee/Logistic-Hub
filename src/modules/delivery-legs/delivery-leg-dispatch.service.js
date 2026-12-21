@@ -58,7 +58,7 @@ function conflict(code, message) {
   return new ConflictError(message, code);
 }
 function assertEligibleDriver(driver, leg, now) {
-  if (!driver || driver.verificationStatus !== "VERIFIED" || driver.suspendedAt || driver.kycTier !== "FULL" || !driver.isOnline || !driver.isAvailable) return false;
+  if (!driver || driver.verificationStatus !== "VERIFIED" || driver.suspendedAt || driver.kycTier !== "FULL" || !driver.isOnline) return false;
   if (!driver.lastLocationAt || driver.lastLocationAt > now || driver.lastLocationAt < new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000)) return false;
   const location = driver.locations?.[0];
   if (!location || location.recordedAt > now || location.recordedAt < new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000)) return false;
