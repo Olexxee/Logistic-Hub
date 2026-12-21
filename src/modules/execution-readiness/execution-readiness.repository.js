@@ -98,7 +98,6 @@ export function createExecutionReadinessRepository({ prismaClient }) {
           },
           AND: [
             driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
-
           ],
           assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
         },
@@ -153,7 +152,6 @@ export function createExecutionReadinessRepository({ prismaClient }) {
           },
           AND: [
             driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
-
           ],
           assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
         },
