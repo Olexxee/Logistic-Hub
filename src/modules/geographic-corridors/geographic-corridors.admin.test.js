@@ -96,7 +96,7 @@ function createServiceHarness({ existing = null, corridor = null } = {}) {
       },
     },
     geographicCorridor: {
-      findUnique: async () => existing,
+      findUnique: async ({ where }) => where?.id ? corridor : existing,
       create: async ({ data, include }) => {
         calls.creates.push({ data, include });
         return corridor ?? {
