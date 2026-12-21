@@ -124,26 +124,8 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
                 serviceType: "PARCEL_DELIVERY",
                 requiredLgaIds: [booking.pickupLgaId, booking.destinationLgaId],
               }),
-              {
-                coverage: {
-                  some: {
-                    serviceZoneId: booking.pickupServiceZoneId,
-                    serviceType: "PARCEL_DELIVERY",
-                    isEnabled: true,
-                    serviceZone: { is: activeServiceZoneWhere(now) },
-                  },
-                },
-              },
-              {
-                coverage: {
-                  some: {
-                    serviceZoneId: booking.destinationServiceZoneId,
-                    serviceType: "PARCEL_DELIVERY",
-                    isEnabled: true,
-                    serviceZone: { is: activeServiceZoneWhere(now) },
-                  },
-                },
-              },
+              // Driver geography is enforced by canonical LGA coverage above.
+              // Service-zone activation is checked independently for the booking.
             ],
             assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
           },
@@ -495,8 +477,7 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
                 serviceType: "PARCEL_DELIVERY",
                 requiredLgaIds: [booking.pickupLgaId, booking.destinationLgaId],
               }),
-              { coverage: { some: { serviceZoneId: booking.pickupServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
-              { coverage: { some: { serviceZoneId: booking.destinationServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
+              // Recheck canonical LGA coverage and service preference at reservation.
             ],
             assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
           },
