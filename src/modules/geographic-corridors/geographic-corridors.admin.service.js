@@ -19,6 +19,7 @@ const corridorSnapshot = corridor => ({
   startsAt: corridor.startsAt,
   endsAt: corridor.endsAt,
   allowsLgaFallback: corridor.allowsLgaFallback,
+  policyVersion: corridor.policyVersion,
   originEndpoint: corridor.originEndpoint ? endpointSnapshot(corridor.originEndpoint) : undefined,
   destinationEndpoint: corridor.destinationEndpoint ? endpointSnapshot(corridor.destinationEndpoint) : undefined,
 });
@@ -130,6 +131,7 @@ export function createGeographicCorridorsAdminService({ prismaClient }) {
         }
         const data = {
           isEnabled: input.isEnabled,
+          policyVersion: { increment: 1 },
           ...(Object.hasOwn(input, "startsAt") ? { startsAt: input.startsAt } : {}),
           ...(Object.hasOwn(input, "endsAt") ? { endsAt: input.endsAt } : {}),
           ...(Object.hasOwn(input, "allowsLgaFallback") ? { allowsLgaFallback: input.allowsLgaFallback } : {}),
