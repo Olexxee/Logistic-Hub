@@ -42,13 +42,11 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
             verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null, isOnline: true,
             user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
             vehicles: { some: { type: ride.vehicleType, isActive: true, verificationStatus: "VERIFIED" } },
-            coverage: { some: { serviceZoneId: ride.pickupServiceZoneId, serviceType: "PASSENGER_RIDE", isEnabled: true } },
             AND: [
               driverServiceEligibilityWhere({
                 serviceType: "PASSENGER_RIDE",
                 requiredLgaIds: [ride.pickupLgaId, ride.destinationLgaId],
               }),
-              { coverage: { some: { serviceZoneId: ride.destinationServiceZoneId, serviceType: "PASSENGER_RIDE", isEnabled: true } } },
             ],
             assignments: { none: { status: { in: ACTIVE_ASSIGNMENTS } } },
           },
@@ -184,8 +182,7 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
                 serviceType: "PASSENGER_RIDE",
                 requiredLgaIds: [ride.pickupLgaId, ride.destinationLgaId],
               }),
-              { coverage: { some: { serviceZoneId: ride.pickupServiceZoneId, serviceType: "PASSENGER_RIDE", isEnabled: true } } },
-              { coverage: { some: { serviceZoneId: ride.destinationServiceZoneId, serviceType: "PASSENGER_RIDE", isEnabled: true } } },
+              // Reservation rechecks explicit service intent and both endpoint LGAs.
             ],
             assignments: { none: { status: { in: ACTIVE_ASSIGNMENTS } } },
           },
