@@ -560,7 +560,7 @@ export function createCustomerShipmentQuotesService({
           : storedRouteSnapshot;
         // Admin operational-trip pricing snapshots a synthetic LOCAL_DIRECT leg,
         // while customer route pricing stores the resolver's empty LOCAL_DIRECT plan.
-        const currentRouteSnapshot = source === "ADMIN_OPERATIONAL_TRIP"
+        let currentRouteSnapshot = source === "ADMIN_OPERATIONAL_TRIP"
           ? buildOperationalTripRouteSnapshot(route)
           : routeSnapshot;
 
@@ -735,6 +735,7 @@ export function createCustomerShipmentQuotesService({
             || option.driverPayout.toString() !== quote.inputSnapshot.driverPayoutMinor) {
             return conflict("PLATFORM_TARIFF_CHANGED", "The platform tariff, corridor policy or internal execution allocation changed after this quote was issued. Request a fresh quote.");
           }
+          if (canonicalPlatformQuote) currentRouteSnapshot = option.routeSnapshot ?? currentRouteSnapshot;
           payoutMinor = option.driverPayout.toString();
           packageRateSnapshot = option.rateSnapshot;
         } else if (quote.inputSnapshot?.source === "PARTNER_RATE_CARD") {
@@ -806,7 +807,7 @@ export function createCustomerShipmentQuotesService({
         const changed = await tx.parcelBooking.updateMany({ where: { id: booking.id, senderId: userId, status: "DRAFT" }, data: { status: nextBookingStatus, driverFareMinor: payoutMinor == null ? null : BigInt(payoutMinor), connectionFeeMinor: quote.platformChargeMinor, customerPayableMinor: quote.totalCustomerChargeMinor, pricingRuleId: null, pricingSnapshot, updatedAt: now } });
         if (changed.count !== 1) throw new ConflictError("The booking changed while the quote was being accepted.", "BOOKING_STATE_CHANGED");
         const plan = await createPlan({ tx, booking: { ...booking, packages, pricingSnapshot }, quote: { ...quote, inputSnapshot: { ...quote.inputSnapshot, routeSnapshot: currentRouteSnapshot, packageRateSnapshot, ...(payoutMinor != null ? { driverPayoutMinor: payoutMinor } : {}) } }, actorUserId: userId, now });
-        if (source === "PLATFORM_ROUTE_RATE" && (plan.legs.length !== 1 || plan.legs[0].type !== "LOCAL_PICKUP")) throw new ConflictError("This platform-priced route has no supported customer dispatch plan.", "CUSTOMER_ROUTE_DISPATCH_UNAVAILABLE");
+        if ((source === "PLATFORM_ROUTE_RATE" || canonicalPlatformQuote) && (plan.legs.length !== 1 || plan.legs[0].type !== "LOCAL_PICKUP")) throw new ConflictError("This platform-priced route has no supported customer dispatch plan.", "CUSTOMER_ROUTE_DISPATCH_UNAVAILABLE");
         await tx.bookingEvent.create({ data: { parcelBookingId: booking.id, actorUserId: userId, eventType: "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED", fromStatus: "DRAFT", toStatus: nextBookingStatus, metadata: { quoteId: quote.id, quoteVersion: quote.version, pricingSource: source, totalCustomerChargeMinor: quote.totalCustomerChargeMinor.toString(), deliveryLegIds: plan.legs.map(leg => leg.id) } } });
         return { quote: customerQuoteView({ ...quote, status: "ACCEPTED", acceptedAt: now }), booking: { id: booking.id, publicReference: booking.publicReference, status: nextBookingStatus, paymentStatus: booking.paymentStatus, currency: quote.currency, customerPayableMinor: quote.totalCustomerChargeMinor.toString() }, deliveryPlan: customerDeliveryPlanView(plan) };
       });
