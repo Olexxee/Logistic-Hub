@@ -9673,9 +9673,11 @@ paths:
       x-implementation-status: implemented
       security: [{ bearerAuth: [] }]
       parameters:
-        - { in: query, name: scope, schema: { type: string, enum: [LOCAL_ZONE, HUB_PAIR, HUB_HANDLING] } }
+        - { in: query, name: scope, schema: { type: string, enum: [LOCAL_ZONE, LOCAL_LGA, HUB_PAIR, HUB_HANDLING] } }
         - { in: query, name: status, schema: { type: string, enum: [DRAFT, ACTIVE, RETIRED] } }
         - { in: query, name: serviceZoneId, schema: { type: string } }
+        - { in: query, name: stateId, schema: { type: string } }
+        - { in: query, name: lgaId, schema: { type: string } }
         - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] } }
         - { in: query, name: originHubPointId, schema: { type: string } }
         - { in: query, name: destinationHubPointId, schema: { type: string } }
@@ -9702,9 +9704,11 @@ paths:
               additionalProperties: false
               required: [scope, parcelCategory, minWeightGrams, maxWeightGrams, customerChargeMinor, reason]
               properties:
-                scope: { type: string, enum: [LOCAL_ZONE, HUB_PAIR, HUB_HANDLING] }
+                scope: { type: string, enum: [LOCAL_ZONE, LOCAL_LGA, HUB_PAIR, HUB_HANDLING] }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
-                serviceZoneId: { type: string }
+                serviceZoneId: { type: string, description: Required only for LOCAL_ZONE. }
+                stateId: { type: string, description: Required with lgaId only for LOCAL_LGA; creates or reuses the immutable LGA endpoint. }
+                lgaId: { type: string, description: Required with stateId only for LOCAL_LGA. }
                 legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] }
                 originHubPointId: { type: string }
                 destinationHubPointId: { type: string }
@@ -9789,8 +9793,10 @@ paths:
       x-implementation-status: implemented
       security: [{ bearerAuth: [] }]
       parameters:
-        - { in: query, name: scope, schema: { type: string, enum: [LOCAL_ZONE, HUB_PAIR, HUB_HANDLING] } }
+        - { in: query, name: scope, schema: { type: string, enum: [LOCAL_ZONE, LOCAL_LGA, HUB_PAIR, HUB_HANDLING] } }
         - { in: query, name: serviceZoneId, schema: { type: string } }
+        - { in: query, name: stateId, schema: { type: string } }
+        - { in: query, name: lgaId, schema: { type: string } }
         - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] } }
         - { in: query, name: originHubPointId, schema: { type: string } }
         - { in: query, name: destinationHubPointId, schema: { type: string } }
@@ -9817,9 +9823,11 @@ paths:
               additionalProperties: false
               required: [scope, isEnabled, reason]
               properties:
-                scope: { type: string, enum: [LOCAL_ZONE, HUB_PAIR, HUB_HANDLING] }
+                scope: { type: string, enum: [LOCAL_ZONE, LOCAL_LGA, HUB_PAIR, HUB_HANDLING] }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
-                serviceZoneId: { type: string }
+                serviceZoneId: { type: string, description: Required only for LOCAL_ZONE. }
+                stateId: { type: string, description: Required with lgaId only for LOCAL_LGA. }
+                lgaId: { type: string, description: Required with stateId only for LOCAL_LGA. }
                 legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] }
                 originHubPointId: { type: string }
                 destinationHubPointId: { type: string }
@@ -10123,6 +10131,8 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { in: query, name: serviceZoneId, schema: { type: string } }
+        - { in: query, name: stateId, schema: { type: string } }
+        - { in: query, name: lgaId, schema: { type: string } }
         - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE] } }
         - { in: query, name: parcelCategory, schema: { type: string } }
         - { in: query, name: currency, schema: { type: string, pattern: '^[A-Za-z]{3}$' } }
@@ -10145,9 +10155,19 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [serviceZoneId, legType, parcelCategory, minWeightGrams, driverPayoutMinor, reason]
+              oneOf:
+                - required: [serviceZoneId]
+                  not:
+                    anyOf:
+                      - required: [stateId]
+                      - required: [lgaId]
+                - required: [stateId, lgaId]
+                  not: { required: [serviceZoneId] }
+              required: [legType, parcelCategory, minWeightGrams, driverPayoutMinor, reason]
               properties:
                 serviceZoneId: { type: string, minLength: 1 }
+                stateId: { type: string, minLength: 1, description: Canonical LGA payout State; supplied together with lgaId. }
+                lgaId: { type: string, minLength: 1, description: Canonical LGA payout endpoint; supplied together with stateId. }
                 legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE] }
                 parcelCategory: { type: string, minLength: 1, maxLength: 80 }
                 minWeightGrams: { type: integer, minimum: 0 }
