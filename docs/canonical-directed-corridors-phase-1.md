@@ -130,3 +130,22 @@ This phase does not:
 - define new ride pricing formulas;
 - create production tariffs, route availability, hubs, partner agreements or driver coverage;
 - infer routes from maps, distance, coordinates or administrative adjacency.
+
+
+## 11. Phase 1A implementation snapshot
+
+**Branch:** `feature/canonical-directed-corridors`
+
+**Migration:** `20261221120000_canonical_directed_corridors`
+
+Phase 1A introduces:
+
+- `GeographicEndpoint`: one canonical State or LGA endpoint, keyed as `STATE:<stateId>` or `LGA:<lgaId>`.
+- `GeographicCorridor`: one ordered endpoint pair and service type, with independent enablement, effective window and explicit `allowsLgaFallback`.
+- Composite LGA/State foreign key, endpoint-shape check, unique canonical endpoint key and directed corridor uniqueness.
+- Database trigger rejecting mixed State/LGA corridor pairs and rejecting LGA fallback on anything other than State-to-State corridors.
+- No legacy data backfill and no change to existing ServiceZone-based rates, partner rates, operational tariffs, quote snapshots or booking records.
+
+The canonical endpoint table is a registry populated on demand by the future corridor administration service; this migration does not create endpoint records for all 37 States or 774 LGAs. The corridor table is empty after migration.
+
+**Validation gate:** Prisma schema validation, migration SQL/constraint CI, regression tests and an isolated PostgreSQL migration test must pass before merge. No production database application is authorized by this phase branch.
