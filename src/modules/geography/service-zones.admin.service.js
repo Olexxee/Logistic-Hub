@@ -222,6 +222,11 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         if (!assessment.geographyActive) activationBlockers.push("GEOGRAPHY_INACTIVE");
         const stateZoneRecordCount = zones.filter(item => item.stateId === candidate.stateId).length;
         if (stateZoneRecordCount > 1) activationBlockers.push("STATE_ZONE_CONSOLIDATION_REQUIRED");
+        const duplicateActiveStateZone = zones.some(other =>
+          other.id !== candidate.id && other.stateId === candidate.stateId && other.isActive &&
+          other.state?.isActive && other.state?.country?.isActive
+        );
+        if (duplicateActiveStateZone) activationBlockers.push("STATE_SERVICE_ZONE_ALREADY_ACTIVE");
         const serviceChecks = [];
         for (const availability of enabledServices) {
           const serviceBlockers = [];
@@ -252,6 +257,9 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           bookingReadyZones: assessed.filter(zone => zone.bookingReady).length,
           blockedZones: assessed.filter(zone => !zone.bookingReady).length,
           zonesWithoutDispatchCoverage: assessed.filter(zone => zone.bookingReady && !zone.dispatchCoverageConfigured).length,
+          totalSelectedLgas: assessed.reduce((sum, zone) => sum + zone.lgaServiceSummary.selectedLgas, 0),
+          serviceReadyLgas: assessed.reduce((sum, zone) => sum + zone.lgaServiceSummary.readyLgas, 0),
+          blockedLgas: assessed.reduce((sum, zone) => sum + zone.lgaServiceSummary.blockedLgas, 0),
           activeBoundaryOverlapCount: 0,
           ...(serviceType === "PARCEL_DELIVERY" ? {
             totalConfiguredCorridors: new Set([...parcelRouteRates, ...parcelRouteAvailability].map(routePairKey)).size,
