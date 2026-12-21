@@ -166,6 +166,8 @@ export function createGeographicCorridorResolver({ tx }) {
         });
       }
 
+      if (originStateId === destinationStateId) return { status: "STATE_FALLBACK_NOT_APPLICABLE" };
+
       const originStateEndpoint = await repository.findEndpointByCanonicalKey(`STATE:${originStateId}`);
       const destinationStateEndpoint = await repository.findEndpointByCanonicalKey(`STATE:${destinationStateId}`);
       if (!originStateEndpoint || !destinationStateEndpoint) return { status: "CORRIDOR_UNAVAILABLE" };
