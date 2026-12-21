@@ -184,6 +184,6 @@ test("canonical LGA payout cannot publish when parcel serviceability is absent",
   });
   await assert.rejects(
     serviceFor(tx).publish("payout-1", "admin-1", "Canonical payout approved"),
-    error => error.code === "OPERATIONAL_TARIFF_LOCATION_UNAVAILABLE",
+    error => error.code === "PLATFORM_DRIVER_PAYOUT_LOCATION_UNAVAILABLE",
   );
 });
