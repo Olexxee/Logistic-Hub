@@ -1,6 +1,6 @@
 # Phase 1 — Canonical Directed Corridors
 
-**Status:** Phase 1A persistence implementation complete; Phase 1B administration and read model pending.  
+**Status:** Phase 1A persistence and Phase 1B administration/read model implemented and validated in PR #454; Phase 2 pricing/readiness integration is audited separately in [the Phase 2 audit](canonical-corridor-pricing-readiness-phase-2-audit.md).  
 **Base:** `main` at the branch point used for this phase.  
 **Scope:** Canonical directed route identity and the contract that later pricing and route-availability integrations must consume.
 
