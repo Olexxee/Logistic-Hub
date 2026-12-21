@@ -9812,6 +9812,9 @@ paths:
           name: destinationServiceZoneId
           schema: { type: string }
         - in: query
+          name: geographicCorridorId
+          schema: { type: string }
+        - in: query
           name: status
           schema: { type: string, enum: [DRAFT, ACTIVE, RETIRED] }
       responses:
@@ -9832,10 +9835,18 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, parcelCategory, customerTransportChargeMinor, driverPayoutMinor, reason]
+              anyOf:
+                - required: [originServiceZoneId, destinationServiceZoneId]
+                - required: [geographicCorridorId]
+              not:
+                anyOf:
+                  - required: [geographicCorridorId, originServiceZoneId]
+                  - required: [geographicCorridorId, destinationServiceZoneId]
+              required: [parcelCategory, customerTransportChargeMinor, driverPayoutMinor, reason]
               properties:
                 originServiceZoneId: { type: string }
                 destinationServiceZoneId: { type: string }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
                 parcelCategory: { type: string }
                 minWeightGrams: { type: integer, minimum: 0 }
@@ -9878,10 +9889,18 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, parcelCategory, minWeightGrams, maxWeightGrams, customerTransportChargeMinor, driverPayoutMinor, reason]
+              anyOf:
+                - required: [originServiceZoneId, destinationServiceZoneId]
+                - required: [geographicCorridorId]
+              not:
+                anyOf:
+                  - required: [geographicCorridorId, originServiceZoneId]
+                  - required: [geographicCorridorId, destinationServiceZoneId]
+              required: [parcelCategory, minWeightGrams, maxWeightGrams, customerTransportChargeMinor, driverPayoutMinor, reason]
               properties:
                 originServiceZoneId: { type: string }
                 destinationServiceZoneId: { type: string }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
                 parcelCategory: { type: string }
                 minWeightGrams: { type: integer, minimum: 1 }
@@ -9920,6 +9939,9 @@ paths:
           name: destinationServiceZoneId
           schema: { type: string, minLength: 1, maxLength: 128 }
         - in: query
+          name: geographicCorridorId
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - in: query
           name: serviceType
           schema: { type: string, const: PARCEL_DELIVERY }
       responses:
@@ -9945,6 +9967,7 @@ paths:
                             id: { type: string }
                             originServiceZoneId: { type: string }
                             destinationServiceZoneId: { type: string }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
                             serviceType: { type: string, const: PARCEL_DELIVERY }
                             isEnabled: { type: boolean }
                             startsAt: { type: [string, 'null'], format: date-time }
@@ -9967,7 +9990,14 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, isEnabled, reason]
+              anyOf:
+                - required: [originServiceZoneId, destinationServiceZoneId]
+                - required: [geographicCorridorId]
+              not:
+                anyOf:
+                  - required: [geographicCorridorId, originServiceZoneId]
+                  - required: [geographicCorridorId, destinationServiceZoneId]
+              required: [isEnabled, reason]
               properties:
                 originServiceZoneId: { type: string }
                 destinationServiceZoneId: { type: string }
