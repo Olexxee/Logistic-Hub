@@ -157,6 +157,7 @@ test("duplicate directed corridor identity is rejected without creating another 
 test("updating LGA corridor availability cannot enable State fallback", async () => {
   const corridor = {
     id: "corridor-1",
+    policyVersion: 1,
     isEnabled: false,
     startsAt: null,
     endsAt: null,
@@ -196,7 +197,7 @@ test("availability update preserves omitted windows and records before/after aud
     reason: "Enable approved corridor",
   }, "admin-1");
 
-  assert.deepEqual(calls.updates[0].data, { isEnabled: true });
+  assert.deepEqual(calls.updates[0].data, { isEnabled: true, policyVersion: { increment: 1 } });
   assert.equal(calls.audits[0].action, "GEOGRAPHIC_CORRIDOR_AVAILABILITY_UPDATED");
   assert.equal(calls.audits[0].before.isEnabled, false);
   assert.equal(calls.audits[0].after.isEnabled, true);
