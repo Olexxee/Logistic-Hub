@@ -312,3 +312,48 @@ test("enabling a parcel corridor still rejects overlapping same-level zones", as
   }, "admin-1"), { code: "ACTIVE_ZONE_BOUNDARY_OVERLAP" });
   assert.equal(availabilityWriteCalled, false);
 });
+
+
+test("canonical availability is configured against one corridor without touching legacy zones", async () => {
+  const calls = { corridor: 0, availabilityWhere: null, upsert: null, audit: 0 };
+  const service = createPlatformRoutePricingService({
+    prismaClient: {
+      $transaction: async callback => callback({
+        geographicCorridor: {
+          findUnique: async ({ where }) => {
+            calls.corridor += 1;
+            assert.equal(where.id, "corridor-1");
+            return { id: "corridor-1", serviceType: "PARCEL_DELIVERY" };
+          },
+        },
+        platformRouteAvailability: {
+          findUnique: async args => { calls.availabilityWhere = args.where; return null; },
+          upsert: async args => { calls.upsert = args; return { id: "availability-1", ...args.create }; },
+        },
+        operationalAuditEvent: {
+          create: async () => { calls.audit += 1; },
+        },
+      }),
+    },
+  });
+
+  const result = await service.setAvailability({
+    geographicCorridorId: "corridor-1",
+    serviceType: "PARCEL_DELIVERY",
+    isEnabled: true,
+    reason: "Approve canonical parcel route pricing",
+  }, "admin-1");
+
+  assert.equal(result.geographicCorridorId, "corridor-1");
+  assert.deepEqual(calls.availabilityWhere, {
+    geographicCorridorId_serviceType: {
+      geographicCorridorId: "corridor-1",
+      serviceType: "PARCEL_DELIVERY",
+    },
+  });
+  assert.equal(calls.upsert.create.originServiceZoneId, null);
+  assert.equal(calls.upsert.create.destinationServiceZoneId, null);
+  assert.equal(calls.upsert.create.geographicCorridorId, "corridor-1");
+  assert.equal(calls.corridor, 1);
+  assert.equal(calls.audit, 1);
+});
