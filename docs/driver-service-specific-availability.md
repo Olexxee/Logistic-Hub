@@ -12,13 +12,14 @@ Driver service availability is a driver-controlled intent signal, stored indepen
 ## Separation of concerns
 
 - `DriverProfile.isOnline` remains profile-wide presence and continues to govern location publishing.
-- `DriverProfile.isAvailable` and `PATCH /availability` remain a legacy global compatibility contract in this phase.
+- `DriverProfile.isAvailable` and `PATCH /availability` remain a legacy compatibility contract for older clients. Dispatch no longer treats this global flag as a service eligibility signal or mutates it to reserve work.
 - `DriverServiceAvailability` expresses willingness to receive a particular service; it is not proof of dispatch eligibility.
 - `DriverLgaCoverage` describes where a driver operates. It is not changed by this endpoint.
 - Service-zone activation and service capability activation are not prerequisites for saving the driver's preference.
 - Dispatch candidate selection and transactional reservation require an explicit `DriverServiceAvailability` row with `isAvailable: true` for the requested service and enabled `DriverLgaCoverage` for every distinct LGA endpoint operated by that driver. Missing endpoint LGA identity fails closed.
 - Parcel direct matching and passenger-ride matching require both booking endpoint LGAs. Driver-operated `LOCAL_PICKUP` legs require the booking pickup LGA; `FINAL_MILE` legs require the booking destination LGA. Partner-operated and hub-transfer legs are not converted into driver execution.
 - These driver-side checks remain independent of service-zone/service-capability activation, KYC/verification, vehicle capability, fresh location, and active-assignment constraints. Reservation rechecks the driver-side preference and coverage within the transaction; candidate discovery alone is not authoritative.
+- Administrator-selected local executors for hub-assisted legs use the same rules during candidate assessment and immutable execution-snapshot selection. A selected driver cannot be released to hub dispatch if the requested parcel-service preference or required LGA coverage is missing or revoked.
 
 ## Migration
 
