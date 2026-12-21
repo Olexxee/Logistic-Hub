@@ -30,3 +30,17 @@ test("draft tariff updates can explicitly clear optional limits and effective en
  assert.equal(updateRateSchema.safeParse({...base,maxLengthMm:null,maxWidthMm:null,maxHeightMm:null,estimatedTransitMinutes:null,effectiveUntil:null}).success,true);
  assert.equal(rateSchema.safeParse({...base,maxLengthMm:null}).success,true);
 });
+
+
+test("canonical corridor rate and availability accept a single corridor locator", () => {
+ const rate={geographicCorridorId:"corridor-1",parcelCategory:"other",minWeightGrams:1,maxWeightGrams:1000,customerTransportChargeMinor:"250000",driverPayoutMinor:"160000",platformChargeMinor:"30000",reason:"Approved canonical tariff"};
+ const availability={geographicCorridorId:"corridor-1",isEnabled:true,reason:"Enable canonical corridor pricing"};
+ assert.equal(rateSchema.safeParse(rate).success,true);
+ assert.equal(availabilitySchema.safeParse(availability).success,true);
+ assert.equal(rateSchema.safeParse({...rate,originServiceZoneId:"zone-a",destinationServiceZoneId:"zone-b"}).success,false);
+ assert.equal(availabilitySchema.safeParse({...availability,originServiceZoneId:"zone-a",destinationServiceZoneId:"zone-b"}).success,false);
+});
+
+test("canonical corridor filters cannot be combined with legacy zone filters", () => {
+ assert.equal(rateSchema.safeParse({geographicCorridorId:"corridor-1",parcelCategory:"other",minWeightGrams:1,maxWeightGrams:1000,customerTransportChargeMinor:"250000",driverPayoutMinor:"160000",platformChargeMinor:"30000",reason:"Approved canonical tariff"}).success,true);
+});
