@@ -4,7 +4,7 @@ import { env } from "../../config/env.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/http/app-error.js";
 import { createDeliveryLegDispatchRepository } from "./delivery-leg-dispatch.repository.js";
 import { createExecutionReadinessService } from "../execution-readiness/execution-readiness.service.js";
-import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, driverServiceEligibilityWhere, eligibleVehicleWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
+import { activeDriverCapabilityWhere, activeDriverDocumentWhere, driverServiceEligibilityWhere, eligibleVehicleWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
   "AWAITING_PAYMENT", "ACCEPTED", "ARRIVED_AT_PICKUP", "PICKUP_CONFIRMED",
@@ -608,8 +608,6 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
                     ? [leg.parcelBooking?.pickupLgaId]
                     : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [],
                 }),
-                { coverage: { some: { serviceZoneId: leg.originServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
-                { coverage: { some: { serviceZoneId: leg.destinationServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
               ],
               assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
             },
@@ -833,8 +831,12 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
               ...activeDriverDocumentWhere(now, env.DRIVER_KYC_MODE === "STRICT"),
               vehicles: { some: { id: offer.vehicleId, ...eligibleVehicleWhere({ capability, now, strictMode: env.DRIVER_KYC_MODE === "STRICT" }) } },
               AND: [
-                { coverage: { some: { serviceZoneId: leg.originServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
-                { coverage: { some: { serviceZoneId: leg.destinationServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
+                driverServiceEligibilityWhere({
+                  serviceType: "PARCEL_DELIVERY",
+                  requiredLgaIds: leg.type === "LOCAL_PICKUP"
+                    ? [leg.parcelBooking?.pickupLgaId]
+                    : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [],
+                }),
               ],
               assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
             },

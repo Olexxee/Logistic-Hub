@@ -32,11 +32,18 @@ test("hub occupancy counts packages, not intake records, and preserves missing v
 });
 
 
-test("selected driver revalidation requires the exact vehicle, both route zones and no active assignment", async () => {
+test("selected driver revalidation requires the exact vehicle, endpoint LGA and no active assignment", async () => {
   const repository = createExecutionReadinessRepository({ prismaClient: {} });
   const now = new Date("2026-11-13T18:00:00.000Z");
   let query;
+  let zoneQuery;
   const tx = {
+    serviceZone: {
+      findMany: async value => {
+        zoneQuery = value;
+        return value.where.id.in.map(id => ({ id }));
+      },
+    },
     driverProfile: {
       findFirst: async value => {
         query = value;
@@ -52,10 +59,14 @@ test("selected driver revalidation requires the exact vehicle, both route zones 
   };
   const result = await repository.findEligibleLocalDriver(tx, leg, "driver-1", "vehicle-1", now);
   assert.equal(result.id, "driver-1");
+  assert.deepEqual(zoneQuery.where.id.in, ["zone-origin", "zone-destination"]);
+  assert.equal(zoneQuery.where.availability.some.serviceType, "PARCEL_DELIVERY");
+  assert.equal("coverage" in query.where, false);
   assert.equal(query.where.id, "driver-1");
   assert.equal(query.where.vehicles.some.id, "vehicle-1");
   assert.equal(query.where.assignments.none.status.in.includes("IN_PROGRESS"), true);
-  assert.equal(query.where.AND.length, 3);
+  assert.equal(query.where.AND.length, 1);
+  assert.equal("coverage" in query.where, false);
   assert.deepEqual(query.where.AND[0], {
     AND: [
       { serviceAvailability: { some: { serviceType: "PARCEL_DELIVERY", isAvailable: true } } },
