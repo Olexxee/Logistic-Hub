@@ -184,7 +184,7 @@ For State fallback, `matchMode` is `AUTHORIZED_STATE_FALLBACK`; `corridor` ident
 
 The same quote snapshot must retain the selected commercial authority:
 - platform direct: PlatformRouteRate ID/version and all money/package/effective fields;
-- partner: PartnerRate ID, PartnerRateCard ID/version, PartnerAgreement ID/version, transport amount and separate PricingRule ID/version/connection fee;
+- partner: PartnerRate ID, PartnerRateCard ID/version, PartnerAgreement ID plus the applicable PartnerAgreementRevision ID/version, transport amount and separate PricingRule ID/version/connection fee;
 - hub-assisted: each local-LGA tariff, each hub-pair tariff and each hub-handling tariff ID/version, with per-leg/package breakdown;
 - local driver payout: payout-rule ID/version and amount where payout is part of the quote assessment.
 
