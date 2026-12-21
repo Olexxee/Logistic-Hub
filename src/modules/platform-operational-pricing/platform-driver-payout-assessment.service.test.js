@@ -68,7 +68,7 @@ test("canonical local pickup payout resolves only the booking pickup LGA rule", 
     packages: [{ id: "pkg-a", packageCategory: "other", weightGrams: 500 }],
     currency: "NGN", now: payoutNow,
   });
-  assert.equal(result.status, "ASSESSED");
+  assert.equal(result.status, "RESOLVED");
   assert.equal(result.geographicEndpointId, "endpoint-lga-a");
   assert.equal(result.stateId, "state-a");
   assert.equal(result.lgaId, "lga-a");
@@ -92,7 +92,7 @@ test("canonical final-mile payout resolves only the booking destination LGA rule
     packages: [{ id: "pkg-a", packageCategory: "other", weightGrams: 500 }],
     currency: "NGN", now: payoutNow,
   });
-  assert.equal(result.status, "ASSESSED");
+  assert.equal(result.status, "RESOLVED");
   assert.equal(result.geographicEndpointId, "endpoint-lga-b");
   assert.equal(getRuleWhere().geographicEndpointId, "endpoint-lga-b");
   assert.equal(getRuleWhere().serviceZoneId, null);
