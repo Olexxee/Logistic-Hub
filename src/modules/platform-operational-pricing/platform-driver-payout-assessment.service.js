@@ -109,9 +109,10 @@ export async function assessPlatformDriverPayout({ tx, leg, booking = leg?.parce
         lgaId: canonicalEndpoint.lgaId,
         serviceType: "PARCEL_DELIVERY",
         at: now,
+        errorCode: "LGA_SERVICE_UNAVAILABLE",
       });
     } catch (error) {
-      if (error?.code !== "OPERATIONAL_TARIFF_LOCATION_UNAVAILABLE") throw error;
+      if (error?.code !== "LGA_SERVICE_UNAVAILABLE") throw error;
       return {
         status: "LGA_SERVICE_UNAVAILABLE",
         reason: error.message,
