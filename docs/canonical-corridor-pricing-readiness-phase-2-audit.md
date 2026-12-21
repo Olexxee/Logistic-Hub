@@ -158,7 +158,9 @@ A quote may be **commercially priced but execution-unready** only where the exis
 - No production migration, SQL, seed, tariff publication or corridor enablement until the relevant PR is reviewed, merged and the production schema preflight is read-only and scoped.
 - No corridor should be declared booking-ready solely because a corridor and tariff exist.
 
-## 8. Blocking design decisions before Phase 2A implementation
+## 8. Design decisions resolved by Phase 2A
+
+The decisions below are now resolved in [the Phase 2A pricing contract](canonical-corridor-pricing-phase-2a-contract.md). The contract is the implementation authority; this audit remains the discovery record.
 
 1. **Platform rate representation:** add `geographicCorridorId` to PlatformRouteRate and route availability, or create corridor-scoped tariff tables? Prefer additive FK only if rate identity/version/overlap constraints can be made unambiguous without breaking legacy rows.
 2. **Partner rate representation:** add corridor identity to PartnerRate or introduce a corridor-scoped partner rate model? Partner agreement/rate-card version remains the governing commercial authority either way.
@@ -178,4 +180,4 @@ The correct next implementation is not a universal corridor tariff table. It is 
 - ride fare rules;
 - internal driver payout policy.
 
-**Phase 2A should settle the seven design decisions above and define the minimal additive schema before any pricing-engine code is changed.**
+**Phase 2A has now defined the pricing authority contract and minimal additive schema. The next implementation is Phase 2B: a shared canonical corridor resolver.**
