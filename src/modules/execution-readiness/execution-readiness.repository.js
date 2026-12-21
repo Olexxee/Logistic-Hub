@@ -12,6 +12,16 @@ const ACTIVE_ASSIGNMENT_STATUSES = [
   "IN_PROGRESS", "ARRIVED_AT_DESTINATION",
 ];
 
+async function hasActiveServiceZones(tx, leg, now) {
+  const serviceZoneIds = [...new Set([leg.originServiceZoneId, leg.destinationServiceZoneId].filter(Boolean))];
+  if (serviceZoneIds.length !== 2) return false;
+  const zones = await tx.serviceZone.findMany({
+    where: { id: { in: serviceZoneIds }, ...activeServiceZoneWhere(now) },
+    select: { id: true },
+  });
+  return zones.length === serviceZoneIds.length;
+}
+
 export function createExecutionReadinessRepository({ prismaClient }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
@@ -77,9 +87,9 @@ export function createExecutionReadinessRepository({ prismaClient }) {
       });
     },
 
-    findEligibleLocalDrivers(tx, leg, now) {
+    async findEligibleLocalDrivers(tx, leg, now) {
       const capability = parcelCapabilityForLegType(leg.type);
-      if (!capability) return Promise.resolve([]);
+      if (!capability || !(await hasActiveServiceZones(tx, leg, now))) return [];
       const requiredLgaIds = leg.type === "LOCAL_PICKUP"
         ? [leg.parcelBooking?.pickupLgaId]
         : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [];
@@ -119,9 +129,9 @@ export function createExecutionReadinessRepository({ prismaClient }) {
       });
     },
 
-    findEligibleLocalDriver(tx, leg, driverProfileId, vehicleId, now) {
+    async findEligibleLocalDriver(tx, leg, driverProfileId, vehicleId, now) {
       const capability = parcelCapabilityForLegType(leg.type);
-      if (!capability || !vehicleId) return Promise.resolve(null);
+      if (!capability || !vehicleId || !(await hasActiveServiceZones(tx, leg, now))) return null;
       const requiredLgaIds = leg.type === "LOCAL_PICKUP"
         ? [leg.parcelBooking?.pickupLgaId]
         : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [];
