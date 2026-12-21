@@ -1,4 +1,5 @@
 import { packageCategoryLookupValues, resolveStoredPackageCategory } from "../../shared/domain/package-categories.js";
+import { assertLgaParcelServiceable } from "../geographic-corridors/geographic-endpoint.repository.js";
 
 function inputError(message) {
   const error = new TypeError(message);
@@ -99,6 +100,23 @@ export async function assessPlatformDriverPayout({ tx, leg, booking = leg?.parce
         reason: "No canonical LGA endpoint and payout rule are configured for this local execution area.",
         deliveryLegId: leg.id, legType: leg.type, serviceZoneId,
         geographicEndpointId: endpoint?.id ?? null, stateId: canonicalEndpoint.stateId, lgaId: canonicalEndpoint.lgaId,
+        totalDriverPayoutMinor: null, currency, packages: [],
+      };
+    }
+    try {
+      await assertLgaParcelServiceable(tx, {
+        stateId: canonicalEndpoint.stateId,
+        lgaId: canonicalEndpoint.lgaId,
+        serviceType: "PARCEL_DELIVERY",
+        at: now,
+      });
+    } catch (error) {
+      if (error?.code !== "OPERATIONAL_TARIFF_LOCATION_UNAVAILABLE") throw error;
+      return {
+        status: "LGA_SERVICE_UNAVAILABLE",
+        reason: error.message,
+        deliveryLegId: leg.id, legType: leg.type, serviceZoneId,
+        geographicEndpointId: endpoint.id, stateId: canonicalEndpoint.stateId, lgaId: canonicalEndpoint.lgaId,
         totalDriverPayoutMinor: null, currency, packages: [],
       };
     }
