@@ -1,5 +1,6 @@
 import { writeOperationalAuditEvent } from "../../shared/audit/operational-audit.js";
 import { ConflictError, NotFoundError } from "../../shared/http/app-error.js";
+import { assertLgaParcelServiceable, ensureLgaGeographicEndpoint } from "../geographic-corridors/geographic-endpoint.repository.js";
 
 const view = row => ({ ...row, driverPayoutMinor: row.driverPayoutMinor.toString() });
 
@@ -11,11 +12,25 @@ function overlaps(a, b) {
 
 function scopeOf(rule) {
   return {
-    serviceZoneId: rule.serviceZoneId,
+    serviceZoneId: rule.serviceZoneId ?? null,
+    geographicEndpointId: rule.geographicEndpointId ?? null,
     legType: rule.legType,
     parcelCategory: rule.parcelCategory,
     currency: rule.currency,
   };
+}
+
+async function resolvePayoutLocator(tx, input) {
+  if (input.stateId || input.lgaId) {
+    const endpoint = await ensureLgaGeographicEndpoint(tx, { stateId: input.stateId, lgaId: input.lgaId });
+    return { ...input, serviceZoneId: null, geographicEndpointId: endpoint.id };
+  }
+  const zone = await tx.serviceZone.findUnique({
+    where: { id: input.serviceZoneId },
+    select: { id: true },
+  });
+  if (!zone) throw new NotFoundError("Service zone not found.", "SERVICE_ZONE_NOT_FOUND");
+  return { ...input, serviceZoneId: zone.id, geographicEndpointId: null };
 }
 
 export function createPlatformDriverPayoutService({ prismaClient, clock = () => new Date() }) {
@@ -26,12 +41,19 @@ export function createPlatformDriverPayoutService({ prismaClient, clock = () => 
       const rows = await prismaClient.platformDriverPayoutRule.findMany({
         where: {
           ...(filters.serviceZoneId ? { serviceZoneId: filters.serviceZoneId } : {}),
+          ...(filters.stateId || filters.lgaId ? { geographicEndpoint: { is: {
+            ...(filters.stateId ? { stateId: filters.stateId } : {}),
+            ...(filters.lgaId ? { lgaId: filters.lgaId } : {}),
+          } } } : {}),
           ...(filters.legType ? { legType: filters.legType } : {}),
           ...(filters.parcelCategory ? { parcelCategory: filters.parcelCategory } : {}),
           ...(filters.currency ? { currency: filters.currency } : {}),
           ...(filters.status ? { status: filters.status } : {}),
         },
-        include: { serviceZone: { select: { id: true, code: true, name: true } } },
+        include: {
+          serviceZone: { select: { id: true, code: true, name: true } },
+          geographicEndpoint: { select: { id: true, scope: true, canonicalKey: true, state: { select: { id: true, code: true, name: true } }, lga: { select: { id: true, code: true, name: true } } } },
+        },
         orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       });
       return rows.map(view);
@@ -40,13 +62,8 @@ export function createPlatformDriverPayoutService({ prismaClient, clock = () => 
     async create(input, actorUserId) {
       const { reason, ...data } = input;
       return prismaClient.$transaction(async tx => {
-        const zone = await tx.serviceZone.findUnique({
-          where: { id: data.serviceZoneId },
-          select: { id: true },
-        });
-        if (!zone) throw new NotFoundError("Service zone not found.", "SERVICE_ZONE_NOT_FOUND");
-
-        const identity = scopeOf(data);
+        const resolvedData = await resolvePayoutLocator(tx, data);
+        const identity = scopeOf(resolvedData);
         const last = await tx.platformDriverPayoutRule.findFirst({
           where: identity,
           orderBy: { version: "desc" },
@@ -55,11 +72,11 @@ export function createPlatformDriverPayoutService({ prismaClient, clock = () => 
         const rule = await tx.platformDriverPayoutRule.create({
           data: {
             ...identity,
-            minWeightGrams: data.minWeightGrams,
-            maxWeightGrams: data.maxWeightGrams ?? null,
-            driverPayoutMinor: BigInt(data.driverPayoutMinor),
-            effectiveFrom: data.effectiveFrom,
-            effectiveUntil: data.effectiveUntil ?? null,
+            minWeightGrams: resolvedData.minWeightGrams,
+            maxWeightGrams: resolvedData.maxWeightGrams ?? null,
+            driverPayoutMinor: BigInt(resolvedData.driverPayoutMinor),
+            effectiveFrom: resolvedData.effectiveFrom,
+            effectiveUntil: resolvedData.effectiveUntil ?? null,
             version: (last?.version ?? 0) + 1,
             createdByUserId: actorUserId,
           },
@@ -83,6 +100,16 @@ export function createPlatformDriverPayoutService({ prismaClient, clock = () => 
         if (rule.status !== "DRAFT") throw new ConflictError("Only draft driver payout rules can be published.", "PLATFORM_DRIVER_PAYOUT_RULE_NOT_DRAFT");
 
         const now = clock();
+        if (rule.geographicEndpointId) {
+          const endpoint = await tx.geographicEndpoint.findUnique({
+            where: { id: rule.geographicEndpointId },
+            select: { id: true, scope: true, stateId: true, lgaId: true },
+          });
+          if (!endpoint || endpoint.scope !== "LGA" || !endpoint.lgaId) {
+            throw new ConflictError("Canonical driver payout requires an LGA endpoint.", "PLATFORM_DRIVER_PAYOUT_LOCATION_UNAVAILABLE");
+          }
+          await assertLgaParcelServiceable(tx, { stateId: endpoint.stateId, lgaId: endpoint.lgaId, at: now });
+        }
         if (rule.effectiveFrom > now || (rule.effectiveUntil && rule.effectiveUntil <= now)) {
           throw new ConflictError("Driver payout rule is outside its effective window.", "PLATFORM_DRIVER_PAYOUT_RULE_OUTSIDE_EFFECTIVE_DATES");
         }
