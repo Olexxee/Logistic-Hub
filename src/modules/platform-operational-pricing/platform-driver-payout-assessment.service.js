@@ -22,6 +22,16 @@ function activeAt(rule, now) {
     && (rule.effectiveUntil == null || rule.effectiveUntil > now);
 }
 
+function canonicalEndpointForLeg(booking, legType) {
+  const fields = [booking?.pickupStateId, booking?.pickupLgaId, booking?.destinationStateId, booking?.destinationLgaId];
+  const count = fields.filter(value => typeof value === "string" && value.trim()).length;
+  if (count === 0) return { mode: "LEGACY" };
+  if (count !== fields.length) return { mode: "INVALID" };
+  return legType === "LOCAL_PICKUP"
+    ? { mode: "CANONICAL", stateId: booking.pickupStateId, lgaId: booking.pickupLgaId }
+    : { mode: "CANONICAL", stateId: booking.destinationStateId, lgaId: booking.destinationLgaId };
+}
+
 /**
  * Resolves internal driver compensation for one local execution leg.
  * This deliberately does not inspect or accept customer tariff amounts.
@@ -30,7 +40,7 @@ function activeAt(rule, now) {
  * to its destination service zone. Hub-transfer and interstate legs are
  * partner-execution legs and are not eligible for this rule family.
  */
-export async function assessPlatformDriverPayout({ tx, leg, packages, currency, now }) {
+export async function assessPlatformDriverPayout({ tx, leg, booking = leg?.parcelBooking, packages, currency, now }) {
   if (!tx?.platformDriverPayoutRule || !leg || !Array.isArray(packages)
     || packages.length === 0 || typeof currency !== "string"
     || !/^[A-Z]{3}$/.test(currency) || !(now instanceof Date)
@@ -51,6 +61,53 @@ export async function assessPlatformDriverPayout({ tx, leg, packages, currency, 
     };
   }
 
+  const canonicalEndpoint = canonicalEndpointForLeg(booking, leg.type);
+  if (canonicalEndpoint.mode === "INVALID") {
+    return {
+      status: "INVALID_CANONICAL_ENDPOINT_IDENTITY",
+      reason: "The booking has an incomplete canonical State/LGA endpoint identity; legacy ServiceZone payout fallback is prohibited.",
+      deliveryLegId: leg.id, legType: leg.type, serviceZoneId,
+      geographicEndpointId: null, stateId: null, lgaId: null,
+      totalDriverPayoutMinor: null, currency, packages: [],
+    };
+  }
+  let geographicEndpointId = null;
+  let payoutLocator;
+  if (canonicalEndpoint.mode === "CANONICAL") {
+    const lga = await tx.lGA.findFirst({
+      where: { id: canonicalEndpoint.lgaId, stateId: canonicalEndpoint.stateId },
+      select: { id: true, stateId: true },
+    });
+    if (!lga) {
+      return {
+        status: "NO_PAYOUT_RULE",
+        reason: "The booking's canonical local LGA identity is invalid; no legacy ServiceZone payout fallback is permitted.",
+        deliveryLegId: leg.id, legType: leg.type, serviceZoneId,
+        geographicEndpointId: null, stateId: canonicalEndpoint.stateId, lgaId: canonicalEndpoint.lgaId,
+        totalDriverPayoutMinor: null, currency, packages: [],
+      };
+    }
+    const endpoint = await tx.geographicEndpoint.findUnique({
+      where: { canonicalKey: `LGA:${canonicalEndpoint.lgaId}` },
+      select: { id: true, scope: true, stateId: true, lgaId: true },
+    });
+    if (!endpoint || endpoint.scope !== "LGA"
+      || endpoint.stateId !== canonicalEndpoint.stateId
+      || endpoint.lgaId !== canonicalEndpoint.lgaId) {
+      return {
+        status: "NO_PAYOUT_RULE",
+        reason: "No canonical LGA endpoint and payout rule are configured for this local execution area.",
+        deliveryLegId: leg.id, legType: leg.type, serviceZoneId,
+        geographicEndpointId: endpoint?.id ?? null, stateId: canonicalEndpoint.stateId, lgaId: canonicalEndpoint.lgaId,
+        totalDriverPayoutMinor: null, currency, packages: [],
+      };
+    }
+    geographicEndpointId = endpoint.id;
+    payoutLocator = { geographicEndpointId, serviceZoneId: null };
+  } else {
+    payoutLocator = { serviceZoneId, geographicEndpointId: null };
+  }
+
   const packageCategories = packages.map(pkg => resolveStoredPackageCategory(pkg?.packageCategory));
   if (packageCategories.some(category => !category)) {
     throw inputError("Every package must use a supported package category.");
@@ -63,6 +120,9 @@ export async function assessPlatformDriverPayout({ tx, leg, packages, currency, 
       deliveryLegId: leg.id,
       legType: leg.type,
       serviceZoneId,
+      geographicEndpointId,
+      stateId: canonicalEndpoint.stateId ?? null,
+      lgaId: canonicalEndpoint.lgaId ?? null,
       totalDriverPayoutMinor: null,
       currency,
       packages: [],
@@ -71,7 +131,7 @@ export async function assessPlatformDriverPayout({ tx, leg, packages, currency, 
 
   const rules = await tx.platformDriverPayoutRule.findMany({
     where: {
-      serviceZoneId,
+      ...payoutLocator,
       legType: leg.type,
       parcelCategory: { in: packageCategoryLookupValues(packageCategories) },
       currency,
@@ -109,6 +169,9 @@ export async function assessPlatformDriverPayout({ tx, leg, packages, currency, 
         deliveryLegId: leg.id,
         legType: leg.type,
         serviceZoneId,
+        geographicEndpointId,
+        stateId: canonicalEndpoint.stateId ?? null,
+        lgaId: canonicalEndpoint.lgaId ?? null,
         totalDriverPayoutMinor: null,
         currency,
         packages: [],
@@ -125,7 +188,10 @@ export async function assessPlatformDriverPayout({ tx, leg, packages, currency, 
       rule: {
         id: rule.id,
         version: rule.version,
-        serviceZoneId: rule.serviceZoneId,
+        serviceZoneId: rule.serviceZoneId ?? null,
+        geographicEndpointId: rule.geographicEndpointId ?? null,
+        stateId: canonicalEndpoint.stateId ?? null,
+        lgaId: canonicalEndpoint.lgaId ?? null,
         legType: rule.legType,
         parcelCategory: rule.parcelCategory,
         minWeightGrams: rule.minWeightGrams,
@@ -144,6 +210,9 @@ export async function assessPlatformDriverPayout({ tx, leg, packages, currency, 
     deliveryLegId: leg.id,
     legType: leg.type,
     serviceZoneId,
+    geographicEndpointId,
+    stateId: canonicalEndpoint.stateId ?? null,
+    lgaId: canonicalEndpoint.lgaId ?? null,
     totalDriverPayoutMinor: total.toString(),
     currency,
     packages: assessments,
