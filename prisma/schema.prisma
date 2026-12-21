@@ -359,6 +359,7 @@ enum PlatformRouteRateStatus {
 
 enum PlatformOperationalTariffScope {
   LOCAL_ZONE
+  LOCAL_LGA
   HUB_PAIR
   HUB_HANDLING
 }
@@ -1157,6 +1158,9 @@ model GeographicEndpoint {
 
   originCorridors      GeographicCorridor[] @relation("GeographicCorridorOrigin")
   destinationCorridors GeographicCorridor[] @relation("GeographicCorridorDestination")
+  operationalTariffs PlatformOperationalTariff[]
+  operationalAvailability PlatformOperationalTariffAvailability[]
+  driverPayoutRules PlatformDriverPayoutRule[]
 
   @@index([stateId, scope])
   @@index([lgaId])
@@ -2544,7 +2548,8 @@ model PlatformRouteRate {
 
 model PlatformDriverPayoutRule {
   id              String                  @id @default(cuid())
-  serviceZoneId   String
+  serviceZoneId   String?
+  geographicEndpointId String?
   legType         DeliveryLegType
   parcelCategory  String
   minWeightGrams  Int                     @default(0)
@@ -2560,10 +2565,13 @@ model PlatformDriverPayoutRule {
   createdAt       DateTime                @default(now())
   updatedAt       DateTime                @updatedAt
 
-  serviceZone ServiceZone @relation("PlatformDriverPayoutRuleServiceZone", fields: [serviceZoneId], references: [id], onDelete: Restrict)
+  serviceZone ServiceZone? @relation("PlatformDriverPayoutRuleServiceZone", fields: [serviceZoneId], references: [id], onDelete: Restrict)
+  geographicEndpoint GeographicEndpoint? @relation(fields: [geographicEndpointId], references: [id], onDelete: Restrict)
 
   @@unique([serviceZoneId, legType, parcelCategory, currency, version], map: "platform_driver_payout_rules_scope_version_key")
+  @@unique([geographicEndpointId, legType, parcelCategory, currency, version], map: "platform_driver_payout_rules_geographic_scope_version_key")
   @@index([serviceZoneId, legType, parcelCategory, currency, status], map: "platform_driver_payout_rules_scope_status_idx")
+  @@index([geographicEndpointId, legType, parcelCategory, currency, status], map: "platform_driver_payout_rules_geographic_scope_status_idx")
   @@index([status, effectiveFrom, effectiveUntil], map: "platform_driver_payout_rules_status_effective_idx")
   @@map("platform_driver_payout_rules")
 }
@@ -2575,6 +2583,7 @@ model PlatformOperationalTariff {
   legType DeliveryLegType?
   operationType HubAdditionalOperationType?
   serviceZoneId String?
+  geographicEndpointId String?
   originHubPointId String?
   destinationHubPointId String?
   hubPointId String?
@@ -2597,6 +2606,7 @@ model PlatformOperationalTariff {
   updatedAt DateTime @updatedAt
 
   serviceZone ServiceZone? @relation("OperationalTariffServiceZone", fields: [serviceZoneId], references: [id], onDelete: Restrict)
+  geographicEndpoint GeographicEndpoint? @relation(fields: [geographicEndpointId], references: [id], onDelete: Restrict)
   originHub HubPoint? @relation("OperationalTariffOriginHub", fields: [originHubPointId], references: [id], onDelete: Restrict)
   destinationHub HubPoint? @relation("OperationalTariffDestinationHub", fields: [destinationHubPointId], references: [id], onDelete: Restrict)
   hubPoint HubPoint? @relation("OperationalTariffHandlingHub", fields: [hubPointId], references: [id], onDelete: Restrict)
@@ -2605,6 +2615,7 @@ model PlatformOperationalTariff {
 
   @@index([scope, serviceType, parcelCategory, status])
   @@index([serviceZoneId, legType, status])
+  @@index([geographicEndpointId, legType, status])
   @@index([originHubPointId, destinationHubPointId, status])
   @@index([hubPointId, operationType, status])
   @@index([status, effectiveFrom, effectiveUntil])
@@ -2618,6 +2629,7 @@ model PlatformOperationalTariffAvailability {
   legType DeliveryLegType?
   operationType HubAdditionalOperationType?
   serviceZoneId String?
+  geographicEndpointId String?
   originHubPointId String?
   destinationHubPointId String?
   hubPointId String?
@@ -2628,12 +2640,14 @@ model PlatformOperationalTariffAvailability {
   updatedAt DateTime @updatedAt
 
   serviceZone ServiceZone? @relation("OperationalAvailabilityServiceZone", fields: [serviceZoneId], references: [id], onDelete: Restrict)
+  geographicEndpoint GeographicEndpoint? @relation(fields: [geographicEndpointId], references: [id], onDelete: Restrict)
   originHub HubPoint? @relation("OperationalAvailabilityOriginHub", fields: [originHubPointId], references: [id], onDelete: Restrict)
   destinationHub HubPoint? @relation("OperationalAvailabilityDestinationHub", fields: [destinationHubPointId], references: [id], onDelete: Restrict)
   hubPoint HubPoint? @relation("OperationalAvailabilityHandlingHub", fields: [hubPointId], references: [id], onDelete: Restrict)
 
   @@index([scope, serviceType, isEnabled])
   @@index([serviceZoneId, legType, isEnabled])
+  @@index([geographicEndpointId, legType, isEnabled])
   @@index([originHubPointId, destinationHubPointId, isEnabled])
   @@index([hubPointId, operationType, isEnabled])
   @@map("platform_operational_tariff_availability")
