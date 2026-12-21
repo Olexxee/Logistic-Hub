@@ -24,6 +24,8 @@ const sourceAssignment = {
     id: "booking_recovery",
     publicReference: "LH-RECOVERY-1",
     pickupServiceZoneId: "zone_origin",
+    pickupLgaId: "lga_origin",
+    destinationLgaId: "lga_destination",
     destinationServiceZoneId: "zone_destination",
     status: "IN_TRANSIT",
     paymentStatus: "SUCCEEDED",
@@ -326,7 +328,7 @@ test("replacement driver receipt creates a new assignment and retires the source
   assert.equal(state.source.status, "FAILED");
   assert.equal(state.source.executionHoldAt, null);
   assert.match(state.source.failureReason, /CUSTODY_RECOVERED_BY_RECOVERY/);
-  assert.deepEqual(state.driverAvailabilityWrites, [{ isAvailable: false }]);
+  assert.deepEqual(state.driverAvailabilityWrites, [], "service preference is independent of legacy global availability");
   assert.equal(state.events[0].eventType, "DRIVER_ASSIGNMENT_CUSTODY_RECOVERED");
   assert.equal(state.audits[0].action, "DRIVER_CUSTODY_RECOVERY_CONFIRMED");
 });
