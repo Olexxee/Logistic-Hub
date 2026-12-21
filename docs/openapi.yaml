@@ -9812,6 +9812,9 @@ paths:
           name: destinationServiceZoneId
           schema: { type: string }
         - in: query
+          name: geographicCorridorId
+          schema: { type: string }
+        - in: query
           name: status
           schema: { type: string, enum: [DRAFT, ACTIVE, RETIRED] }
       responses:
@@ -9832,10 +9835,18 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, parcelCategory, customerTransportChargeMinor, driverPayoutMinor, reason]
+              anyOf:
+                - required: [originServiceZoneId, destinationServiceZoneId]
+                - required: [geographicCorridorId]
+              not:
+                anyOf:
+                  - required: [geographicCorridorId, originServiceZoneId]
+                  - required: [geographicCorridorId, destinationServiceZoneId]
+              required: [parcelCategory, customerTransportChargeMinor, driverPayoutMinor, reason]
               properties:
                 originServiceZoneId: { type: string }
                 destinationServiceZoneId: { type: string }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
                 parcelCategory: { type: string }
                 minWeightGrams: { type: integer, minimum: 0 }
@@ -9878,10 +9889,18 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, parcelCategory, minWeightGrams, maxWeightGrams, customerTransportChargeMinor, driverPayoutMinor, reason]
+              anyOf:
+                - required: [originServiceZoneId, destinationServiceZoneId]
+                - required: [geographicCorridorId]
+              not:
+                anyOf:
+                  - required: [geographicCorridorId, originServiceZoneId]
+                  - required: [geographicCorridorId, destinationServiceZoneId]
+              required: [parcelCategory, minWeightGrams, maxWeightGrams, customerTransportChargeMinor, driverPayoutMinor, reason]
               properties:
                 originServiceZoneId: { type: string }
                 destinationServiceZoneId: { type: string }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
                 parcelCategory: { type: string }
                 minWeightGrams: { type: integer, minimum: 1 }
@@ -9920,6 +9939,9 @@ paths:
           name: destinationServiceZoneId
           schema: { type: string, minLength: 1, maxLength: 128 }
         - in: query
+          name: geographicCorridorId
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - in: query
           name: serviceType
           schema: { type: string, const: PARCEL_DELIVERY }
       responses:
@@ -9940,17 +9962,19 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, originServiceZoneId, destinationServiceZoneId, serviceType, isEnabled, origin, destination]
+                          required: [id, serviceType, isEnabled]
                           properties:
                             id: { type: string }
-                            originServiceZoneId: { type: string }
-                            destinationServiceZoneId: { type: string }
+                            originServiceZoneId: { type: [string, 'null'] }
+                            destinationServiceZoneId: { type: [string, 'null'] }
+                            geographicCorridorId: { type: [string, 'null'] }
                             serviceType: { type: string, const: PARCEL_DELIVERY }
                             isEnabled: { type: boolean }
                             startsAt: { type: [string, 'null'], format: date-time }
                             endsAt: { type: [string, 'null'], format: date-time }
-                            origin: { $ref: '#/components/schemas/ServiceZoneSummary' }
-                            destination: { $ref: '#/components/schemas/ServiceZoneSummary' }
+                            origin: { anyOf: [{ $ref: '#/components/schemas/ServiceZoneSummary' }, { type: 'null' }] }
+                            destination: { anyOf: [{ $ref: '#/components/schemas/ServiceZoneSummary' }, { type: 'null' }] }
+                            corridor: { type: [object, 'null'] }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -9967,10 +9991,18 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, isEnabled, reason]
+              anyOf:
+                - required: [originServiceZoneId, destinationServiceZoneId]
+                - required: [geographicCorridorId]
+              not:
+                anyOf:
+                  - required: [geographicCorridorId, originServiceZoneId]
+                  - required: [geographicCorridorId, destinationServiceZoneId]
+              required: [isEnabled, reason]
               properties:
                 originServiceZoneId: { type: string }
                 destinationServiceZoneId: { type: string }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
                 isEnabled: { type: boolean }
                 startsAt: { type: string, format: date-time }

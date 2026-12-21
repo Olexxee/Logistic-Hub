@@ -1170,12 +1170,14 @@ model GeographicCorridor {
   startsAt           DateTime?
   endsAt             DateTime?
   allowsLgaFallback  Boolean     @default(false)
-  policyVersion       Int         @default(1)
+  policyVersion      Int         @default(1)
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
   originEndpoint      GeographicEndpoint @relation("GeographicCorridorOrigin", fields: [originEndpointId], references: [id], onDelete: Restrict)
   destinationEndpoint GeographicEndpoint @relation("GeographicCorridorDestination", fields: [destinationEndpointId], references: [id], onDelete: Restrict)
+  platformRouteAvailability PlatformRouteAvailability[]
+  platformRouteRates PlatformRouteRate[]
 
   @@unique([originEndpointId, destinationEndpointId, serviceType], map: "geographic_corridors_directed_service_key")
   @@index([serviceType, isEnabled, startsAt, endsAt], map: "geographic_corridors_effective_idx")
@@ -1185,18 +1187,22 @@ model GeographicCorridor {
 
 model PlatformRouteAvailability {
   id                       String      @id @default(cuid())
-  originServiceZoneId      String
-  destinationServiceZoneId String
+  originServiceZoneId      String?
+  destinationServiceZoneId String?
+  geographicCorridorId     String?
   serviceType              ServiceType @default(PARCEL_DELIVERY)
   isEnabled                Boolean     @default(false)
   startsAt                 DateTime?
   endsAt                   DateTime?
   createdAt                DateTime    @default(now())
   updatedAt                DateTime    @updatedAt
-  originServiceZone        ServiceZone @relation("PlatformRouteOrigin", fields: [originServiceZoneId], references: [id], onDelete: Restrict, map: "platform_route_availability_origin_fkey")
-  destinationServiceZone   ServiceZone @relation("PlatformRouteDestination", fields: [destinationServiceZoneId], references: [id], onDelete: Restrict, map: "platform_route_availability_destination_fkey")
+  originServiceZone        ServiceZone? @relation("PlatformRouteOrigin", fields: [originServiceZoneId], references: [id], onDelete: Restrict, map: "platform_route_availability_origin_fkey")
+  destinationServiceZone   ServiceZone? @relation("PlatformRouteDestination", fields: [destinationServiceZoneId], references: [id], onDelete: Restrict, map: "platform_route_availability_destination_fkey")
+  geographicCorridor       GeographicCorridor? @relation(fields: [geographicCorridorId], references: [id], onDelete: Restrict)
   @@unique([originServiceZoneId, destinationServiceZoneId, serviceType], map: "platform_route_availability_route_service_key")
+  @@unique([geographicCorridorId, serviceType], map: "platform_route_availability_corridor_service_key")
   @@index([serviceType, isEnabled, startsAt, endsAt], map: "platform_route_availability_effective_idx")
+  @@index([geographicCorridorId, serviceType, isEnabled], map: "platform_route_availability_corridor_idx")
   @@map("platform_route_availability")
 }
 
@@ -2498,8 +2504,9 @@ model PartnerRate {
 
 model PlatformRouteRate {
   id                          String                  @id @default(cuid())
-  originServiceZoneId         String
-  destinationServiceZoneId    String
+  originServiceZoneId         String?
+  destinationServiceZoneId    String?
+  geographicCorridorId        String?
   serviceType                 ServiceType             @default(PARCEL_DELIVERY)
   parcelCategory              String
   minWeightGrams              Int                     @default(0)
@@ -2520,9 +2527,11 @@ model PlatformRouteRate {
   createdByUserId             String?
   createdAt                   DateTime                @default(now())
   updatedAt                   DateTime                @updatedAt
-  originServiceZone           ServiceZone @relation("PlatformRateOrigin", fields: [originServiceZoneId], references: [id], onDelete: Restrict, map: "platform_route_rates_origin_fkey")
-  destinationServiceZone      ServiceZone @relation("PlatformRateDestination", fields: [destinationServiceZoneId], references: [id], onDelete: Restrict, map: "platform_route_rates_destination_fkey")
+  originServiceZone           ServiceZone? @relation("PlatformRateOrigin", fields: [originServiceZoneId], references: [id], onDelete: Restrict, map: "platform_route_rates_origin_fkey")
+  destinationServiceZone      ServiceZone? @relation("PlatformRateDestination", fields: [destinationServiceZoneId], references: [id], onDelete: Restrict, map: "platform_route_rates_destination_fkey")
+  geographicCorridor          GeographicCorridor? @relation(fields: [geographicCorridorId], references: [id], onDelete: Restrict)
   @@index([originServiceZoneId, destinationServiceZoneId, serviceType, parcelCategory, status], map: "platform_route_rates_route_package_status_idx")
+  @@index([geographicCorridorId, serviceType, parcelCategory, status], map: "platform_route_rates_corridor_package_status_idx")
   @@index([status, effectiveFrom, effectiveUntil], map: "platform_route_rates_effective_idx")
   @@map("platform_route_rates")
 }
