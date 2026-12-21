@@ -331,9 +331,6 @@ export function createAssignmentsRepository(prismaClient = prisma) {
   updateAssignmentForRecovery(id, data, tx = prismaClient) {
    return tx.driverAssignment.update({ where: { id }, data });
   },
-  updateRecoveryDriverAvailability(id, isAvailable, tx = prismaClient) {
-   return tx.driverProfile.update({ where: { id }, data: { isAvailable } });
-  },
   findAssignmentForAdminHold(id, tx = prismaClient) {
    return tx.driverAssignment.findUnique({where:{id},include:{parcelBooking:{select:{id:true,publicReference:true}},deliveryLeg:{select:{id:true,sequence:true}},driverProfile:{select:{id:true,userId:true}},vehicle:{select:{id:true}}}});
   },
