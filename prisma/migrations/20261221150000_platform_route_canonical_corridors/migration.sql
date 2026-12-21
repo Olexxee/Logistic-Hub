@@ -54,8 +54,7 @@ CREATE INDEX "platform_route_availability_corridor_idx"
   ON "platform_route_availability" ("geographicCorridorId", "serviceType", "isEnabled");
 
 CREATE UNIQUE INDEX "platform_route_availability_corridor_service_key"
-  ON "platform_route_availability" ("geographicCorridorId", "serviceType")
-  WHERE "geographicCorridorId" IS NOT NULL;
+  ON "platform_route_availability" ("geographicCorridorId", "serviceType");
 
 CREATE INDEX "platform_route_rates_corridor_package_status_idx"
   ON "platform_route_rates" ("geographicCorridorId", "serviceType", "parcelCategory", "status");
