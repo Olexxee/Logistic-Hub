@@ -303,9 +303,9 @@ export function createAssignmentsRepository(prismaClient = prisma) {
     if (eligibility) return { ineligible: eligibility };
     const driver = await tx.driverProfile.findUnique({
      where: { id: replacementDriverProfileId },
-     select: { id: true, isOnline: true, isAvailable: true },
+     select: { id: true, isOnline: true },
     });
-    if (!driver || !driver.isOnline || !driver.isAvailable) return { blocker: "REPLACEMENT_DRIVER_UNAVAILABLE" };
+    if (!driver || !driver.isOnline) return { blocker: "REPLACEMENT_DRIVER_UNAVAILABLE" };
     const activeAssignment = await tx.driverAssignment.findFirst({
      where: { driverProfileId: replacementDriverProfileId, status: { notIn: ["COMPLETED", "CANCELLED", "FAILED"] } },
      select: { id: true },
