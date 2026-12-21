@@ -5,6 +5,7 @@ import { ConflictError } from "../../shared/http/app-error.js";
 import { resolveParcelServiceZonesByCoordinates } from "../geography/parcel-service-zone-resolution.js";
 import { assessPlatformRouteTariffs, rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
 import { assessEndToEndPartnerRates } from "../partner-pricing/end-to-end-partner-rate-assessment.service.js";
+import { resolveGeographicCorridor } from "../geographic-corridors/geographic-corridor-resolver.service.js";
 import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
 import { buildOperationalTripRouteSnapshot, validateOperationalTripQuote } from "../partner-pricing/operational-trip-pricing.service.js";
 import { customerQuoteView } from "./customer-shipment-quotes.view.js";
@@ -646,10 +647,31 @@ export function createCustomerShipmentQuotesService({
           const snapshot = quote.inputSnapshot.partnerRateSnapshot;
           const agreement = rate?.rateCard?.agreement;
           const packages = packageFacts(booking);
+          const canonicalResolutionSnapshot = snapshot?.geographicResolution ?? null;
+          const adminPartnerEndpointIds = [
+            booking.pickupStateId, booking.pickupLgaId,
+            booking.destinationStateId, booking.destinationLgaId,
+          ];
+          const adminPartnerEndpointCount = adminPartnerEndpointIds.filter(value => typeof value === "string" && value.trim()).length;
+          let currentPartnerGeographicResolution = null;
+          if (canonicalResolutionSnapshot && adminPartnerEndpointCount === 4) {
+            currentPartnerGeographicResolution = await resolveGeographicCorridor({
+              tx, serviceType: "PARCEL_DELIVERY",
+              originStateId: booking.pickupStateId, originLgaId: booking.pickupLgaId,
+              destinationStateId: booking.destinationStateId, destinationLgaId: booking.destinationLgaId,
+              now,
+            });
+          }
           if (!rate || !agreement || packages.length !== 1
             || !rate.isActive
-            || rate.originServiceZoneId !== booking.pickupServiceZoneId
-            || rate.destinationServiceZoneId !== booking.destinationServiceZoneId
+            || (canonicalResolutionSnapshot
+              ? (adminPartnerEndpointCount !== 4
+                || rate.geographicCorridorId !== canonicalResolutionSnapshot.corridor?.id
+                || currentPartnerGeographicResolution?.status !== "RESOLVED"
+                || !sameSnapshot(currentPartnerGeographicResolution, canonicalResolutionSnapshot))
+              : (adminPartnerEndpointCount !== 0
+                || rate.originServiceZoneId !== booking.pickupServiceZoneId
+                || rate.destinationServiceZoneId !== booking.destinationServiceZoneId))
             || rate.serviceType !== "PARCEL_DELIVERY"
             || !rateFitsPackage(rate, packages[0])
             || rate.rateCard.status !== "ACTIVE"
