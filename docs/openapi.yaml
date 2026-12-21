@@ -8477,12 +8477,24 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [billingAgreementReference, externalReference, pickupServiceZoneId, destinationServiceZoneId, pickupAddress, pickup, destinationAddress, destination, recipientName, recipientPhone, packages]
+              required: [billingAgreementReference, externalReference, pickupAddress, pickup, destinationAddress, destination, recipientName, recipientPhone, packages]
+              oneOf:
+                - not:
+                    anyOf:
+                      - required: [pickupStateId]
+                      - required: [pickupLgaId]
+                      - required: [destinationStateId]
+                      - required: [destinationLgaId]
+                - required: [pickupStateId, pickupLgaId, destinationStateId, destinationLgaId]
               properties:
                 billingAgreementReference: { type: string, minLength: 2, maxLength: 80 }
                 externalReference: { type: string, minLength: 1, maxLength: 128 }
-                pickupServiceZoneId: { type: string }
-                destinationServiceZoneId: { type: string }
+                pickupServiceZoneId: { type: string, description: Optional legacy service-zone hint; coordinates still resolve execution zones. }
+                destinationServiceZoneId: { type: string, description: Optional legacy service-zone hint; coordinates still resolve execution zones. }
+                pickupStateId: { type: string, minLength: 1, description: Explicit canonical pickup State ID; must be supplied with all other canonical State/LGA IDs. }
+                pickupLgaId: { type: string, minLength: 1, description: Explicit canonical pickup LGA ID belonging to pickupStateId. }
+                destinationStateId: { type: string, minLength: 1, description: Explicit canonical destination State ID; must be supplied with all other canonical State/LGA IDs. }
+                destinationLgaId: { type: string, minLength: 1, description: Explicit canonical destination LGA ID belonging to destinationStateId. }
                 pickupAddress: { type: string, minLength: 3, maxLength: 500 }
                 destinationAddress: { type: string, minLength: 3, maxLength: 500 }
                 pickup:
@@ -8518,7 +8530,7 @@ paths:
                       heightMm: { type: integer, minimum: 1 }
                       declaredValueMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
       responses:
-        '201': { description: Quote session and available delivery options. Local-direct or hub-assisted routes without fixed local-driver pricing return REQUIRES_OPERATIONAL_PRICING and no selectable options. }
+        '201': { description: Quote session and available delivery options. When all four canonical State/LGA IDs are supplied, canonical directed corridor pricing is used for local-direct and end-to-end partner routes; hub-assisted canonical pricing fails closed until its separate tariff adapter is implemented. Omitting all four IDs preserves legacy coordinate/zone pricing. Local-direct or hub-assisted routes without fixed pricing return REQUIRES_OPERATIONAL_PRICING and no selectable options. }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Integration scope is missing. }
@@ -8554,7 +8566,7 @@ paths:
                   success: { const: true }
                   data:
                     type: object
-                    required: [id, externalReference, status, billingAgreementReference, billingModel, billingAgreementVersion, currency, expiresAt, assessment, selectedOptionId, packages, options, createdAt]
+                    required: [id, externalReference, status, billingAgreementReference, billingModel, billingAgreementVersion, currency, expiresAt, pickupStateId, pickupLgaId, destinationStateId, destinationLgaId, assessment, selectedOptionId, packages, options, createdAt]
                     properties:
                       id: { type: string }
                       externalReference: { type: string }
@@ -8564,6 +8576,10 @@ paths:
                       billingAgreementVersion: { type: integer }
                       currency: { type: string, minLength: 3, maxLength: 3 }
                       expiresAt: { type: string, format: date-time }
+                      pickupStateId: { type: [string, 'null'] }
+                      pickupLgaId: { type: [string, 'null'] }
+                      destinationStateId: { type: [string, 'null'] }
+                      destinationLgaId: { type: [string, 'null'] }
                       assessment:
                         type: object
                         additionalProperties: true
