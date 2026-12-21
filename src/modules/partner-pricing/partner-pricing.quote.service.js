@@ -54,7 +54,11 @@ export function createPartnerQuoteService({
               destinationStateId: booking.destinationStateId, destinationLgaId: booking.destinationLgaId,
               now,
             });
-            if (geographicResolution.status !== "RESOLVED") return { invalidRate: true };
+            if (geographicResolution.status !== "RESOLVED"
+              || !geographicResolution.endpointServiceAvailability.originServiceZoneIds.includes(booking.pickupServiceZoneId)
+              || !geographicResolution.endpointServiceAvailability.destinationServiceZoneIds.includes(booking.destinationServiceZoneId)) {
+              return { invalidRate: true };
+            }
           }
           rate = await repository.findEligiblePartnerRate({
             partnerRateId: input.partnerRateId,
