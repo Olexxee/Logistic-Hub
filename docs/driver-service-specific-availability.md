@@ -15,6 +15,8 @@ Driver service availability is a driver-controlled intent signal, stored indepen
 - `DriverProfile.isAvailable` and `PATCH /availability` remain a legacy compatibility contract for older clients. Dispatch no longer treats this global flag as a service eligibility signal or mutates it to reserve work.
 - `DriverServiceAvailability` expresses willingness to receive a particular service; it is not proof of dispatch eligibility.
 - `DriverLgaCoverage` describes where a driver operates. It is not changed by this endpoint.
+- Legacy `DriverCoverage` rows are no longer a driver-geography prerequisite for parcel, ride, local-pickup, final-mile, or recovery eligibility. They are not used as a substitute for canonical LGA coverage. Existing rows are retained; this change does not migrate, delete, or backfill them.
+- Active service zones and service availability remain independently enforced on the booking/leg route. Removing legacy driver-to-zone coverage does not activate a service zone, enable a service capability, or authorize an otherwise unsupported route.
 - Service-zone activation and service capability activation are not prerequisites for saving the driver's preference.
 - Dispatch candidate selection and transactional reservation require an explicit `DriverServiceAvailability` row with `isAvailable: true` for the requested service and enabled `DriverLgaCoverage` for every distinct LGA endpoint operated by that driver. Missing endpoint LGA identity fails closed.
 - Parcel direct matching and passenger-ride matching require both booking endpoint LGAs. Driver-operated `LOCAL_PICKUP` legs require the booking pickup LGA; `FINAL_MILE` legs require the booking destination LGA. Partner-operated and hub-transfer legs are not converted into driver execution.
