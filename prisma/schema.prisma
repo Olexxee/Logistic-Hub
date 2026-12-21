@@ -2566,12 +2566,12 @@ model PlatformDriverPayoutRule {
   updatedAt       DateTime                @updatedAt
 
   serviceZone ServiceZone? @relation("PlatformDriverPayoutRuleServiceZone", fields: [serviceZoneId], references: [id], onDelete: Restrict)
-  geographicEndpoint GeographicEndpoint? @relation(fields: [geographicEndpointId], references: [id], onDelete: Restrict)
+  geographicEndpoint GeographicEndpoint? @relation(fields: [geographicEndpointId], references: [id], onDelete: Restrict, map: "platform_driver_payout_rules_geographic_endpoint_fkey")
 
   @@unique([serviceZoneId, legType, parcelCategory, currency, version], map: "platform_driver_payout_rules_scope_version_key")
   @@unique([geographicEndpointId, legType, parcelCategory, currency, version], map: "platform_driver_payout_rules_geographic_scope_version_key")
   @@index([serviceZoneId, legType, parcelCategory, currency, status], map: "platform_driver_payout_rules_scope_status_idx")
-  @@index([geographicEndpointId, legType, parcelCategory, currency, status], map: "platform_driver_payout_rules_geographic_scope_status_idx")
+  @@index([geographicEndpointId, legType, parcelCategory, currency, status], map: "driver_payout_geo_endpoint_scope_status_idx")
   @@index([status, effectiveFrom, effectiveUntil], map: "platform_driver_payout_rules_status_effective_idx")
   @@map("platform_driver_payout_rules")
 }
@@ -2606,7 +2606,7 @@ model PlatformOperationalTariff {
   updatedAt DateTime @updatedAt
 
   serviceZone ServiceZone? @relation("OperationalTariffServiceZone", fields: [serviceZoneId], references: [id], onDelete: Restrict)
-  geographicEndpoint GeographicEndpoint? @relation(fields: [geographicEndpointId], references: [id], onDelete: Restrict)
+  geographicEndpoint GeographicEndpoint? @relation(fields: [geographicEndpointId], references: [id], onDelete: Restrict, map: "platform_operational_tariffs_geo_endpoint_fkey")
   originHub HubPoint? @relation("OperationalTariffOriginHub", fields: [originHubPointId], references: [id], onDelete: Restrict)
   destinationHub HubPoint? @relation("OperationalTariffDestinationHub", fields: [destinationHubPointId], references: [id], onDelete: Restrict)
   hubPoint HubPoint? @relation("OperationalTariffHandlingHub", fields: [hubPointId], references: [id], onDelete: Restrict)
@@ -2615,7 +2615,7 @@ model PlatformOperationalTariff {
 
   @@index([scope, serviceType, parcelCategory, status])
   @@index([serviceZoneId, legType, status])
-  @@index([geographicEndpointId, legType, status])
+  @@index([geographicEndpointId, legType, status], map: "operational_tariffs_geo_endpoint_leg_status_idx")
   @@index([originHubPointId, destinationHubPointId, status])
   @@index([hubPointId, operationType, status])
   @@index([status, effectiveFrom, effectiveUntil])
@@ -2640,14 +2640,14 @@ model PlatformOperationalTariffAvailability {
   updatedAt DateTime @updatedAt
 
   serviceZone ServiceZone? @relation("OperationalAvailabilityServiceZone", fields: [serviceZoneId], references: [id], onDelete: Restrict)
-  geographicEndpoint GeographicEndpoint? @relation(fields: [geographicEndpointId], references: [id], onDelete: Restrict)
+  geographicEndpoint GeographicEndpoint? @relation(fields: [geographicEndpointId], references: [id], onDelete: Restrict, map: "platform_operational_availability_geo_endpoint_fkey")
   originHub HubPoint? @relation("OperationalAvailabilityOriginHub", fields: [originHubPointId], references: [id], onDelete: Restrict)
   destinationHub HubPoint? @relation("OperationalAvailabilityDestinationHub", fields: [destinationHubPointId], references: [id], onDelete: Restrict)
   hubPoint HubPoint? @relation("OperationalAvailabilityHandlingHub", fields: [hubPointId], references: [id], onDelete: Restrict)
 
   @@index([scope, serviceType, isEnabled])
   @@index([serviceZoneId, legType, isEnabled])
-  @@index([geographicEndpointId, legType, isEnabled])
+  @@index([geographicEndpointId, legType, isEnabled], map: "operational_availability_geo_endpoint_leg_enabled_idx")
   @@index([originHubPointId, destinationHubPointId, isEnabled])
   @@index([hubPointId, operationType, isEnabled])
   @@map("platform_operational_tariff_availability")
