@@ -62,7 +62,6 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
           kycTier: true,
           suspendedAt: true,
           isOnline: true,
-          isAvailable: true,
           serviceRadiusMeters: true,
           lastLocationAt: true,
           locations: {
@@ -97,7 +96,7 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
     findDriverProfile(userId) {
       return prismaClient.driverProfile.findUnique({
         where: { userId },
-        select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true },
+        select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true },
       });
     },
     findDriverOffers(profileId, now) {
