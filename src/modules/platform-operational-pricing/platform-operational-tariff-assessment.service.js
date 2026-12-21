@@ -196,7 +196,7 @@ export async function assessPlatformOperationalTariffs({
   if (packages.some(pkg => pkg.weightGrams > 30000)) {
     return result("REQUIRES_MANUAL_ASSESSMENT",
       "Packages above the canonical 30 kg tariff ceiling require manual freight assessment.",
-      route, now, { currency, packageCount: packages.length });
+      assessmentRoute, now, { currency, packageCount: packages.length });
   }
 
   if (!Array.isArray(handlingOperations)) throw inputError("handlingOperations must be an array.");
