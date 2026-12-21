@@ -1170,6 +1170,7 @@ model GeographicCorridor {
   startsAt           DateTime?
   endsAt             DateTime?
   allowsLgaFallback  Boolean     @default(false)
+  policyVersion       Int         @default(1)
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
