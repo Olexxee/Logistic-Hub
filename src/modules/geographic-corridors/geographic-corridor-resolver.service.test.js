@@ -69,12 +69,15 @@ function createHarness({
         ? { id: "lga-a", stateId: "state-a" }
         : where.id === "lga-b" && where.stateId === "state-b"
           ? { id: "lga-b", stateId: "state-b" }
-          : null,
+          : where.id === "lga-c" && where.stateId === "state-a"
+            ? { id: "lga-c", stateId: "state-a" }
+            : null,
     },
     serviceZoneLga: {
       findMany: async ({ where }) => {
         if (where.lgaId === "lga-a" && originServiceEnabled) return [{ serviceZoneId: "zone-a", lgaId: "lga-a", stateId: "state-a" }];
         if (where.lgaId === "lga-b" && destinationServiceEnabled) return [{ serviceZoneId: "zone-b", lgaId: "lga-b", stateId: "state-b" }];
+        if (where.lgaId === "lga-c") return [{ serviceZoneId: "zone-c", lgaId: "lga-c", stateId: "state-a" }];
         return [];
       },
     },
@@ -156,9 +159,9 @@ test("inactive State or country blocks endpoint service before corridor lookup",
 });
 
 test("same-State requests cannot use State-to-State fallback", async () => {
-  const sameStateInput = { ...input, destinationStateId: "state-a" };
+  const sameStateInput = { ...input, destinationStateId: "state-a", destinationLgaId: "lga-c" };
   const { resolver } = createHarness();
-  assert.equal((await resolver.resolve(sameStateInput)).status, "DESTINATION_LGA_INVALID");
+  assert.equal((await resolver.resolve(sameStateInput)).status, "STATE_FALLBACK_NOT_APPLICABLE");
 });
 
 test("invalid transaction timestamp is rejected", async () => {
