@@ -3,6 +3,7 @@ import { routeSnapshotFor } from "../parcels/customer-shipment-quotes.service.js
 import { rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
 import { buildPartnerRateEligibilityWhere, isPositiveMinorAmount } from "./partner-pricing.quote.helpers.js";
 import { createPartnerQuoteRepository } from "./partner-pricing.quote.repository.js";
+import { resolveGeographicCorridor } from "../geographic-corridors/geographic-corridor-resolver.service.js";
 
 export function createPartnerQuoteService({
   prismaClient,
@@ -40,11 +41,28 @@ export function createPartnerQuoteService({
 
         let rate = null;
         let manualAgreement = null;
+        let geographicResolution = null;
         if (input.partnerRateId) {
           if (input.partnerAgreementId) return { invalidRate: true };
+          const endpointIds = [booking.pickupStateId, booking.pickupLgaId, booking.destinationStateId, booking.destinationLgaId];
+          const endpointCount = endpointIds.filter(value => typeof value === "string" && value.trim()).length;
+          if (endpointCount > 0 && endpointCount !== 4) return { invalidRate: true };
+          if (endpointCount === 4) {
+            geographicResolution = await resolveGeographicCorridor({
+              tx, serviceType: "PARCEL_DELIVERY",
+              originStateId: booking.pickupStateId, originLgaId: booking.pickupLgaId,
+              destinationStateId: booking.destinationStateId, destinationLgaId: booking.destinationLgaId,
+              now,
+            });
+            if (geographicResolution.status !== "RESOLVED"
+              || !geographicResolution.endpointServiceAvailability.originServiceZoneIds.includes(booking.pickupServiceZoneId)
+              || !geographicResolution.endpointServiceAvailability.destinationServiceZoneIds.includes(booking.destinationServiceZoneId)) {
+              return { invalidRate: true };
+            }
+          }
           rate = await repository.findEligiblePartnerRate({
             partnerRateId: input.partnerRateId,
-            where: buildPartnerRateEligibilityWhere(booking, now),
+            where: buildPartnerRateEligibilityWhere(booking, now, geographicResolution?.corridor?.id ?? null),
           }, tx);
           if (!rate || packages.length !== 1 || !fitsPackage(rate, packages[0])) {
             return { invalidRate: true };
@@ -89,6 +107,7 @@ export function createPartnerQuoteService({
           maxWeightGrams: rate.maxWeightGrams,
           transportChargeMinor: rate.transportChargeMinor.toString(),
           estimatedTransitMinutes: rate.estimatedTransitMinutes,
+          ...(geographicResolution ? { geographicResolution } : {}),
         } : null;
 
         const quote = await repository.createShipmentQuote({

@@ -83,8 +83,9 @@ export const rateCardInputSchema = z.object({
   message: "effectiveUntil must be later than effectiveFrom.", path: ["effectiveUntil"],
 });
 export const partnerRateInputSchema = z.object({
-  originServiceZoneId: id,
-  destinationServiceZoneId: id,
+  originServiceZoneId: id.optional(),
+  destinationServiceZoneId: id.optional(),
+  geographicCorridorId: id.optional(),
   serviceType: z.enum(["PARCEL_DELIVERY", "PASSENGER_RIDE", "HUB_POINT", "BUSINESS_LOGISTICS"]).default("PARCEL_DELIVERY"),
   parcelCategory: z.string().trim().min(2).max(80),
   minWeightGrams: z.number().int().min(0).max(100000000).default(0),
@@ -100,6 +101,24 @@ export const partnerRateInputSchema = z.object({
       code: z.ZodIssueCode.custom,
       path: ["parcelCategory"],
       message: "Select a supported parcel category.",
+    });
+  }
+  const hasZoneOrigin = Boolean(value.originServiceZoneId);
+  const hasZoneDestination = Boolean(value.destinationServiceZoneId);
+  const hasCorridor = Boolean(value.geographicCorridorId);
+  const hasLegacyPair = hasZoneOrigin && hasZoneDestination;
+  if (hasCorridor ? (hasZoneOrigin || hasZoneDestination) : !hasLegacyPair) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["geographicCorridorId"],
+      message: "Provide either a canonical geographicCorridorId or both legacy service-zone endpoints, never a mixed or partial locator.",
+    });
+  }
+  if (hasCorridor && value.serviceType !== "PARCEL_DELIVERY") {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["serviceType"],
+      message: "Canonical PartnerRate corridors support PARCEL_DELIVERY only.",
     });
   }
   if (value.maxWeightGrams !== undefined && value.maxWeightGrams < value.minWeightGrams) {

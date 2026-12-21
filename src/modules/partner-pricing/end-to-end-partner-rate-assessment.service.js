@@ -1,5 +1,6 @@
 import { rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
 import { isSupportedPackageCategory } from "../../shared/domain/package-categories.js";
+import { resolveGeographicCorridor } from "../geographic-corridors/geographic-corridor-resolver.service.js";
 
 function assessment(status, reason, options = []) {
   return { status, reason, options };
@@ -16,6 +17,10 @@ export async function assessEndToEndPartnerRates({
   tx,
   originServiceZoneId,
   destinationServiceZoneId,
+  originStateId,
+  originLgaId,
+  destinationStateId,
+  destinationLgaId,
   packages,
   currency,
   now,
@@ -23,10 +28,18 @@ export async function assessEndToEndPartnerRates({
   if (!tx?.pricingRule?.findMany || !tx?.partnerRate?.findMany) {
     throw new TypeError("A transaction client with pricing-rule and partner-rate queries is required.");
   }
-  if (typeof originServiceZoneId !== "string" || !originServiceZoneId.trim()
-    || typeof destinationServiceZoneId !== "string" || !destinationServiceZoneId.trim()
-    || originServiceZoneId === destinationServiceZoneId) {
-    throw new TypeError("Two distinct server-resolved service-zone identifiers are required.");
+  if (typeof originServiceZoneId !== "string" || !originServiceZoneId.trim()) {
+    throw new TypeError("A server-resolved origin service-zone identifier is required for platform connection-fee selection.");
+  }
+  const canonicalIds = [originStateId, originLgaId, destinationStateId, destinationLgaId];
+  const canonicalCount = canonicalIds.filter(value => typeof value === "string" && value.trim()).length;
+  const canonical = canonicalCount === 4;
+  if (canonicalCount !== 0 && !canonical) {
+    throw new TypeError("Canonical partner pricing requires all four persisted State/LGA endpoint identifiers.");
+  }
+  if (!canonical && (typeof destinationServiceZoneId !== "string" || !destinationServiceZoneId.trim()
+    || originServiceZoneId === destinationServiceZoneId)) {
+    throw new TypeError("Two distinct server-resolved service-zone identifiers are required for legacy partner pricing.");
   }
   if (!Array.isArray(packages) || packages.length === 0) {
     throw new TypeError("At least one package is required for contracted-rate assessment.");
@@ -69,10 +82,39 @@ export async function assessEndToEndPartnerRates({
     );
   }
 
+  let geographicResolution = null;
+  let rateLocator;
+  if (canonical) {
+    geographicResolution = await resolveGeographicCorridor({
+      tx,
+      serviceType: "PARCEL_DELIVERY",
+      originStateId,
+      originLgaId,
+      destinationStateId,
+      destinationLgaId,
+      now,
+    });
+    if (geographicResolution.status !== "RESOLVED") {
+      return {
+        ...assessment(geographicResolution.status, "No eligible canonical directed partner corridor is available for both serviceable endpoints."),
+        geographicResolution,
+      };
+    }
+    if (!geographicResolution.endpointServiceAvailability.originServiceZoneIds.includes(originServiceZoneId)
+      || !geographicResolution.endpointServiceAvailability.destinationServiceZoneIds.includes(destinationServiceZoneId)) {
+      return assessment(
+        "BOOKING_SERVICE_ZONE_MISMATCH",
+        "The persisted booking service-zone endpoints do not match the effective service-zone memberships of its canonical LGAs.",
+      );
+    }
+    rateLocator = { geographicCorridorId: geographicResolution.corridor.id };
+  } else {
+    rateLocator = { originServiceZoneId, destinationServiceZoneId };
+  }
+
   const rates = await tx.partnerRate.findMany({
     where: {
-      originServiceZoneId,
-      destinationServiceZoneId,
+      ...rateLocator,
       serviceType: "PARCEL_DELIVERY",
       isActive: true,
       parcelCategory: { in: [...new Set(packages.map(pkg => pkg.packageCategory.trim()))] },
@@ -126,6 +168,7 @@ export async function assessEndToEndPartnerRates({
     const transportChargeMinor = matched.reduce((sum, item) => sum + item.rate.transportChargeMinor, 0n);
     const platformChargeMinor = pricingRule.fixedConnectionFeeMinor;
     candidates.push({
+      ...(geographicResolution ? { geographicResolution } : {}),
       rateCardId,
       agreementId: cardRates[0].rateCard.agreementId,
       partnerId: cardRates[0].rateCard.agreement.partnerId,
@@ -171,6 +214,7 @@ export async function assessEndToEndPartnerRates({
     reason: null,
     pricingRuleId: pricingRule.id,
     pricingRuleVersion: pricingRule.version,
+    ...(geographicResolution ? { geographicResolution } : {}),
     options: candidates,
   };
 }

@@ -1178,6 +1178,7 @@ model GeographicCorridor {
   destinationEndpoint GeographicEndpoint @relation("GeographicCorridorDestination", fields: [destinationEndpointId], references: [id], onDelete: Restrict)
   platformRouteAvailability PlatformRouteAvailability[]
   platformRouteRates PlatformRouteRate[]
+  partnerRates PartnerRate[]
 
   @@unique([originEndpointId, destinationEndpointId, serviceType], map: "geographic_corridors_directed_service_key")
   @@index([serviceType, isEnabled, startsAt, endsAt], map: "geographic_corridors_effective_idx")
@@ -2477,8 +2478,9 @@ model PartnerHubServiceRate {
 model PartnerRate {
   id                      String      @id @default(cuid())
   rateCardId              String
-  originServiceZoneId     String
-  destinationServiceZoneId String
+  originServiceZoneId     String?
+  destinationServiceZoneId String?
+  geographicCorridorId    String?
   serviceType             ServiceType @default(PARCEL_DELIVERY)
   parcelCategory          String
   minWeightGrams          Int         @default(0)
@@ -2493,11 +2495,13 @@ model PartnerRate {
   updatedAt               DateTime    @updatedAt
 
   rateCard             PartnerRateCard @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
-  originServiceZone    ServiceZone     @relation("PartnerRateOriginZone", fields: [originServiceZoneId], references: [id], onDelete: Restrict)
-  destinationServiceZone ServiceZone    @relation("PartnerRateDestinationZone", fields: [destinationServiceZoneId], references: [id], onDelete: Restrict)
+  originServiceZone    ServiceZone?    @relation("PartnerRateOriginZone", fields: [originServiceZoneId], references: [id], onDelete: Restrict)
+  destinationServiceZone ServiceZone?  @relation("PartnerRateDestinationZone", fields: [destinationServiceZoneId], references: [id], onDelete: Restrict)
+  geographicCorridor   GeographicCorridor? @relation(fields: [geographicCorridorId], references: [id], onDelete: Restrict)
   quotes               ShipmentQuote[]
 
   @@index([originServiceZoneId, destinationServiceZoneId, serviceType, parcelCategory, isActive], map: "partner_rates_originServiceZoneId_destinationServiceZoneId_serv")
+  @@index([geographicCorridorId, serviceType, parcelCategory, isActive], map: "partner_rates_corridor_package_active_idx")
   @@index([rateCardId, isActive])
   @@map("partner_rates")
 }

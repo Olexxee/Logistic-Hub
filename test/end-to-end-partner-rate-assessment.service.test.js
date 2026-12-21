@@ -100,3 +100,70 @@ test("missing platform connection fee fails closed before partner-rate lookup", 
   assert.equal(result.status, "REQUIRES_OPERATIONAL_PRICING");
   assert.equal(calls.rates.length, 0);
 });
+
+
+test("canonical partner assessment selects only the resolved directed corridor and validates both zone memberships", async () => {
+  const corridor = {
+    id: "corridor-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, policyVersion: 3,
+    allowsLgaFallback: false, startsAt: null, endsAt: null,
+    originEndpoint: { id: "origin-endpoint", scope: "LGA", stateId: "state-a", lgaId: "lga-a" },
+    destinationEndpoint: { id: "destination-endpoint", scope: "LGA", stateId: "state-b", lgaId: "lga-b" },
+  };
+  const calls = { rateWhere: null };
+  const tx = {
+    state: { findUnique: async ({ where }) => ({ id: where.id, isActive: true, country: { isActive: true } }) },
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }) },
+    serviceZoneLga: { findMany: async ({ where }) => [{
+      serviceZoneId: where.lgaId === "lga-a" ? "zone-a" : "zone-b",
+      lgaId: where.lgaId, stateId: where.stateId,
+    }] },
+    geographicEndpoint: { findUnique: async ({ where }) => where.canonicalKey === "LGA:lga-a"
+      ? { id: "origin-endpoint", scope: "LGA", stateId: "state-a", lgaId: "lga-a" }
+      : { id: "destination-endpoint", scope: "LGA", stateId: "state-b", lgaId: "lga-b" } },
+    geographicCorridor: { findUnique: async () => corridor },
+    pricingRule: { findMany: async () => [{ id: "rule-zone", version: 4, serviceZoneId: "zone-a", fixedConnectionFeeMinor: 300n }] },
+    partnerRate: { findMany: async args => { calls.rateWhere = args.where; return [rate({ id: "canonical-rate", cardId: "canonical-card", amount: 900n })]; } },
+  };
+  const result = await assessEndToEndPartnerRates({
+    tx, originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+    originStateId: "state-a", originLgaId: "lga-a",
+    destinationStateId: "state-b", destinationLgaId: "lga-b",
+    packages: [packages[0]], currency: "NGN", now,
+  });
+  assert.equal(result.status, "QUOTED");
+  assert.equal(result.geographicResolution.corridor.id, "corridor-1");
+  assert.equal(result.options[0].geographicResolution.matchMode, "EXACT_LGA");
+  assert.deepEqual(calls.rateWhere.geographicCorridorId, "corridor-1");
+  assert.equal("originServiceZoneId" in calls.rateWhere, false);
+  assert.equal("destinationServiceZoneId" in calls.rateWhere, false);
+});
+
+test("canonical partner assessment rejects a booking zone pair that does not match LGA service membership", async () => {
+  const tx = {
+    state: { findUnique: async ({ where }) => ({ id: where.id, isActive: true, country: { isActive: true } }) },
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }) },
+    serviceZoneLga: { findMany: async ({ where }) => [{
+      serviceZoneId: "different-zone", lgaId: where.lgaId, stateId: where.stateId,
+    }] },
+    geographicEndpoint: { findUnique: async ({ where }) => ({
+      id: where.canonicalKey, scope: "LGA",
+      stateId: where.canonicalKey === "LGA:lga-a" ? "state-a" : "state-b",
+      lgaId: where.canonicalKey === "LGA:lga-a" ? "lga-a" : "lga-b",
+    }) },
+    geographicCorridor: { findUnique: async () => ({
+      id: "corridor-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, policyVersion: 1,
+      allowsLgaFallback: false, startsAt: null, endsAt: null,
+      originEndpoint: { id: "LGA:lga-a", scope: "LGA", stateId: "state-a", lgaId: "lga-a" },
+      destinationEndpoint: { id: "LGA:lga-b", scope: "LGA", stateId: "state-b", lgaId: "lga-b" },
+    }) },
+    pricingRule: { findMany: async () => [{ id: "rule-zone", version: 1, serviceZoneId: "zone-a", fixedConnectionFeeMinor: 300n }] },
+    partnerRate: { findMany: async () => { throw new Error("Rate query must not run for mismatched service-zone membership."); } },
+  };
+  const result = await assessEndToEndPartnerRates({
+    tx, originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+    originStateId: "state-a", originLgaId: "lga-a",
+    destinationStateId: "state-b", destinationLgaId: "lga-b",
+    packages: [packages[0]], currency: "NGN", now,
+  });
+  assert.equal(result.status, "BOOKING_SERVICE_ZONE_MISMATCH");
+});

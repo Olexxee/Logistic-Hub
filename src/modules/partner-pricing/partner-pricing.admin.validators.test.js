@@ -24,3 +24,27 @@ test("non-parcel partner services retain their own category vocabulary", () => {
     ...base, serviceType: "BUSINESS_LOGISTICS", parcelCategory: "palletized-freight",
   }).success, true);
 });
+
+
+test("partner rates accept a canonical corridor locator without legacy zone endpoints", () => {
+  const result = partnerRateInputSchema.safeParse({
+    geographicCorridorId: "corridor-1",
+    parcelCategory: "documents",
+    minWeightGrams: 0,
+    transportChargeMinor: "2500",
+  });
+  assert.equal(result.success, true);
+});
+
+test("partner rate locators reject mixed, partial, and non-parcel canonical shapes", () => {
+  assert.equal(partnerRateInputSchema.safeParse({
+    ...base, geographicCorridorId: "corridor-1",
+  }).success, false);
+  assert.equal(partnerRateInputSchema.safeParse({
+    originServiceZoneId: "zone-a", parcelCategory: "documents", transportChargeMinor: "2500",
+  }).success, false);
+  assert.equal(partnerRateInputSchema.safeParse({
+    geographicCorridorId: "corridor-1", serviceType: "PASSENGER_RIDE",
+    parcelCategory: "documents", transportChargeMinor: "2500",
+  }).success, false);
+});

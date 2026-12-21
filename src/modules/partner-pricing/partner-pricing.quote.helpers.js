@@ -2,11 +2,13 @@ export function isPositiveMinorAmount(value) {
   return /^(?:[1-9][0-9]{0,14})$/.test(String(value));
 }
 
-export function buildPartnerRateEligibilityWhere(booking, now = new Date()) {
+export function buildPartnerRateEligibilityWhere(booking, now = new Date(), geographicCorridorId = null) {
   return {
     isActive: true,
-    originServiceZoneId: booking.pickupServiceZoneId,
-    destinationServiceZoneId: booking.destinationServiceZoneId,
+    ...(geographicCorridorId ? { geographicCorridorId } : {
+      originServiceZoneId: booking.pickupServiceZoneId,
+      destinationServiceZoneId: booking.destinationServiceZoneId,
+    }),
     serviceType: "PARCEL_DELIVERY",
     parcelCategory: booking.parcelCategory,
     rateCard: {

@@ -5,6 +5,7 @@ import { ConflictError } from "../../shared/http/app-error.js";
 import { resolveParcelServiceZonesByCoordinates } from "../geography/parcel-service-zone-resolution.js";
 import { assessPlatformRouteTariffs, rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
 import { assessEndToEndPartnerRates } from "../partner-pricing/end-to-end-partner-rate-assessment.service.js";
+import { resolveGeographicCorridor } from "../geographic-corridors/geographic-corridor-resolver.service.js";
 import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
 import { buildOperationalTripRouteSnapshot, validateOperationalTripQuote } from "../partner-pricing/operational-trip-pricing.service.js";
 import { customerQuoteView } from "./customer-shipment-quotes.view.js";
@@ -84,6 +85,13 @@ function stableSnapshotValue(value) {
 
 function sameSnapshot(left, right) {
   return JSON.stringify(stableSnapshotValue(left)) === JSON.stringify(stableSnapshotValue(right));
+}
+
+function sameGeographicResolution(left, right) {
+  if (!left || !right) return false;
+  const leftPolicy = Object.fromEntries(Object.entries(left).filter(([key]) => key !== "resolvedAt"));
+  const rightPolicy = Object.fromEntries(Object.entries(right).filter(([key]) => key !== "resolvedAt"));
+  return sameSnapshot(leftPolicy, rightPolicy);
 }
 
 async function serializable(prismaClient, work) {
@@ -321,10 +329,36 @@ export function createCustomerShipmentQuotesService({
             },
           };
         } else {
+          const partnerEndpointIds = [
+            booking.pickupStateId,
+            booking.pickupLgaId,
+            booking.destinationStateId,
+            booking.destinationLgaId,
+          ];
+          const partnerCanonicalCount = partnerEndpointIds.filter(value => typeof value === "string" && value.trim()).length;
+          if (partnerCanonicalCount > 0 && partnerCanonicalCount !== 4) {
+            assessment = {
+              status: "BOOKING_ENDPOINT_GEOGRAPHY_INCOMPLETE",
+              routeMode: route.routeMode,
+              packageCount: packages.length,
+              reason: "Canonical partner pricing requires both persisted State/LGA endpoint pairs. Legacy zone-pair rates are not used for partially identified bookings.",
+              routeSnapshot,
+              assessedAt: now.toISOString(),
+            };
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now, assessmentGroupId);
+            if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+            return { assessment, quote: null };
+          }
+          const partnerCanonical = partnerCanonicalCount === 4;
           const result = await assessPartnerRates({
             tx,
             originServiceZoneId: booking.pickupServiceZoneId,
-            destinationServiceZoneId: booking.destinationServiceZoneId,
+            ...(!partnerCanonical ? { destinationServiceZoneId: booking.destinationServiceZoneId } : {
+              originStateId: booking.pickupStateId,
+              originLgaId: booking.pickupLgaId,
+              destinationStateId: booking.destinationStateId,
+              destinationLgaId: booking.destinationLgaId,
+            }),
             packages,
             currency: booking.currency,
             now,
@@ -364,6 +398,7 @@ export function createCustomerShipmentQuotesService({
               partnerRateSnapshots: selected.packageRateSnapshot,
               pricingRuleId: result.pricingRuleId,
               pricingRuleVersion: result.pricingRuleVersion,
+              ...(selected.geographicResolution ? { geographicResolution: selected.geographicResolution } : {}),
             },
           }));
           assessment = {
@@ -619,10 +654,33 @@ export function createCustomerShipmentQuotesService({
           const snapshot = quote.inputSnapshot.partnerRateSnapshot;
           const agreement = rate?.rateCard?.agreement;
           const packages = packageFacts(booking);
+          const canonicalResolutionSnapshot = snapshot?.geographicResolution ?? null;
+          const adminPartnerEndpointIds = [
+            booking.pickupStateId, booking.pickupLgaId,
+            booking.destinationStateId, booking.destinationLgaId,
+          ];
+          const adminPartnerEndpointCount = adminPartnerEndpointIds.filter(value => typeof value === "string" && value.trim()).length;
+          let currentPartnerGeographicResolution = null;
+          if (canonicalResolutionSnapshot && adminPartnerEndpointCount === 4) {
+            currentPartnerGeographicResolution = await resolveGeographicCorridor({
+              tx, serviceType: "PARCEL_DELIVERY",
+              originStateId: booking.pickupStateId, originLgaId: booking.pickupLgaId,
+              destinationStateId: booking.destinationStateId, destinationLgaId: booking.destinationLgaId,
+              now,
+            });
+          }
           if (!rate || !agreement || packages.length !== 1
             || !rate.isActive
-            || rate.originServiceZoneId !== booking.pickupServiceZoneId
-            || rate.destinationServiceZoneId !== booking.destinationServiceZoneId
+            || (canonicalResolutionSnapshot
+              ? (adminPartnerEndpointCount !== 4
+                || rate.geographicCorridorId !== canonicalResolutionSnapshot.corridor?.id
+                || currentPartnerGeographicResolution?.status !== "RESOLVED"
+                || !currentPartnerGeographicResolution.endpointServiceAvailability.originServiceZoneIds.includes(booking.pickupServiceZoneId)
+                || !currentPartnerGeographicResolution.endpointServiceAvailability.destinationServiceZoneIds.includes(booking.destinationServiceZoneId)
+                || !sameGeographicResolution(currentPartnerGeographicResolution, canonicalResolutionSnapshot))
+              : (adminPartnerEndpointCount !== 0
+                || rate.originServiceZoneId !== booking.pickupServiceZoneId
+                || rate.destinationServiceZoneId !== booking.destinationServiceZoneId))
             || rate.serviceType !== "PARCEL_DELIVERY"
             || !rateFitsPackage(rate, packages[0])
             || rate.rateCard.status !== "ACTIVE"
@@ -728,7 +786,7 @@ export function createCustomerShipmentQuotesService({
           if (assessed.status !== "QUOTED" || !option
             || option.currency !== quote.currency
             || !sameSnapshot(quote.inputSnapshot.packageRateSnapshot, option.rateSnapshot)
-            || (canonicalPlatformQuote && !sameSnapshot(quote.inputSnapshot.geographicResolution, assessed.assessment.geographicResolution))
+            || (canonicalPlatformQuote && !sameGeographicResolution(quote.inputSnapshot.geographicResolution, assessed.assessment.geographicResolution))
             || option.logisticsCost !== quote.transportChargeMinor
             || option.platformCharge !== quote.platformChargeMinor
             || option.customerCharge !== quote.totalCustomerChargeMinor
@@ -742,10 +800,28 @@ export function createCustomerShipmentQuotesService({
           if (route.routeMode !== "END_TO_END") {
             return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route is no longer an end-to-end contracted partner route. Request a fresh quote.");
           }
+          const storedGeographicResolution = quote.inputSnapshot?.geographicResolution ?? null;
+          const canonicalEndpointIds = [
+            booking.pickupStateId,
+            booking.pickupLgaId,
+            booking.destinationStateId,
+            booking.destinationLgaId,
+          ];
+          const canonicalEndpointCount = canonicalEndpointIds.filter(value => typeof value === "string" && value.trim()).length;
+          if ((storedGeographicResolution && canonicalEndpointCount !== 4)
+            || (!storedGeographicResolution && canonicalEndpointCount !== 0)) {
+            return conflict("QUOTE_ENDPOINT_GEOGRAPHY_CHANGED", "The booking's canonical endpoint identity changed after this quote was issued. Request a fresh quote.");
+          }
+          const canonicalPartnerQuote = Boolean(storedGeographicResolution);
           const result = await assessPartnerRates({
             tx,
             originServiceZoneId: booking.pickupServiceZoneId,
-            destinationServiceZoneId: booking.destinationServiceZoneId,
+            ...(!canonicalPartnerQuote ? { destinationServiceZoneId: booking.destinationServiceZoneId } : {
+              originStateId: booking.pickupStateId,
+              originLgaId: booking.pickupLgaId,
+              destinationStateId: booking.destinationStateId,
+              destinationLgaId: booking.destinationLgaId,
+            }),
             packages,
             currency: booking.currency,
             now,
@@ -762,6 +838,7 @@ export function createCustomerShipmentQuotesService({
             || option.partnerRateId !== quote.partnerRateId
             || result.pricingRuleId !== quote.inputSnapshot.pricingRuleId
             || result.pricingRuleVersion !== quote.inputSnapshot.pricingRuleVersion
+            || (canonicalPartnerQuote && !sameGeographicResolution(result.geographicResolution, storedGeographicResolution))
             || option.transportChargeMinor !== quote.transportChargeMinor
             || option.platformChargeMinor !== quote.platformChargeMinor
             || option.totalCustomerChargeMinor !== quote.totalCustomerChargeMinor
