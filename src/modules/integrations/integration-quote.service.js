@@ -96,6 +96,22 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
     });
   }
 
+  async function assertCanonicalEndpointIdentities(tx, input) {
+    if (!input.pickupStateId && !input.pickupLgaId && !input.destinationStateId && !input.destinationLgaId) return;
+    const [pickupLga, destinationLga] = await Promise.all([
+      tx.lGA.findFirst({
+        where: { id: input.pickupLgaId, stateId: input.pickupStateId },
+        select: { id: true, stateId: true },
+      }),
+      tx.lGA.findFirst({
+        where: { id: input.destinationLgaId, stateId: input.destinationStateId },
+        select: { id: true, stateId: true },
+      }),
+    ]);
+    if (!pickupLga) throw new ValidationError("pickupLgaId must identify an LGA belonging to pickupStateId.");
+    if (!destinationLga) throw new ValidationError("destinationLgaId must identify an LGA belonging to destinationStateId.");
+  }
+
   async function activeAgreement(tx, clientId, reference, now) {
     const agreement = await tx.integrationBillingAgreement.findFirst({
       where: {
@@ -361,6 +377,7 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           const replay = await replayOrConflict(tx, client.id, operation, idempotencyKey, payloadHash);
           if (replay) return replay;
           const agreement = await activeAgreement(tx, client.id, input.billingAgreementReference, now);
+          await assertCanonicalEndpointIdentities(tx, input);
           const resolvedZones = await resolveServiceZones(tx, {
             pickup: input.pickup,
             destination: input.destination,
