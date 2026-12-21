@@ -105,3 +105,28 @@ BEFORE INSERT OR UPDATE OF "originEndpointId", "destinationEndpointId", "allowsL
 ON "geographic_corridors"
 FOR EACH ROW
 EXECUTE FUNCTION enforce_geographic_corridor_endpoint_scopes();
+
+-- Canonical endpoint identity is immutable. If administrative identities ever
+-- need correction, create an explicit governed correction workflow rather
+-- than silently moving historical corridors to another geography.
+CREATE FUNCTION prevent_geographic_endpoint_identity_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW."scope" IS DISTINCT FROM OLD."scope"
+    OR NEW."stateId" IS DISTINCT FROM OLD."stateId"
+    OR NEW."lgaId" IS DISTINCT FROM OLD."lgaId"
+    OR NEW."canonicalKey" IS DISTINCT FROM OLD."canonicalKey" THEN
+    RAISE EXCEPTION 'Canonical geographic endpoint identity is immutable'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER "geographic_endpoints_identity_immutable"
+BEFORE UPDATE OF "scope", "stateId", "lgaId", "canonicalKey"
+ON "geographic_endpoints"
+FOR EACH ROW
+EXECUTE FUNCTION prevent_geographic_endpoint_identity_mutation();
