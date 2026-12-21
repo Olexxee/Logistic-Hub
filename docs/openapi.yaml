@@ -27,6 +27,7 @@ tags:
   - name: Notifications
   - name: Webhooks
   - name: Platform route pricing
+  - name: Geographic corridors
   - name: Hub additional operations
 paths:
   /health:
@@ -10845,6 +10846,192 @@ paths:
       responses:
         '200': { description: Public listing review recorded. }
         '409': { description: Listing is not pending or partner is ineligible. }
+  /admin/geographic-corridors/corridors:
+    get:
+      tags: [Geographic corridors]
+      operationId: listAdminGeographicCorridors
+      summary: List canonical directed State/LGA corridors
+      description: Lists explicit corridor availability. Endpoint identity is canonical geography; service availability, commercial pricing and execution readiness are assessed separately.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: serviceType
+          schema:
+            $ref: '#/components/schemas/ServiceType'
+        - in: query
+          name: isEnabled
+          schema:
+            type: boolean
+        - in: query
+          name: scope
+          schema:
+            type: string
+            enum: [STATE, LGA]
+        - in: query
+          name: originStateId
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - in: query
+          name: destinationStateId
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 200, default: 100 }
+      responses:
+        '200':
+          description: Directed corridors with canonical endpoint details.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { type: object }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Geographic corridors]
+      operationId: createAdminGeographicCorridor
+      summary: Create an explicit directed State/LGA corridor
+      description: Creates canonical endpoint registry records on demand and a disabled-by-default directed corridor. Does not enable service availability, create a tariff or assert execution capacity.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [origin, destination, serviceType, reason]
+              properties:
+                origin:
+                  oneOf:
+                    - type: object
+                      additionalProperties: false
+                      required: [scope, stateId]
+                      properties:
+                        scope: { const: STATE }
+                        stateId: { type: string, minLength: 1, maxLength: 128 }
+                    - type: object
+                      additionalProperties: false
+                      required: [scope, stateId, lgaId]
+                      properties:
+                        scope: { const: LGA }
+                        stateId: { type: string, minLength: 1, maxLength: 128 }
+                        lgaId: { type: string, minLength: 1, maxLength: 128 }
+                destination:
+                  oneOf:
+                    - type: object
+                      additionalProperties: false
+                      required: [scope, stateId]
+                      properties:
+                        scope: { const: STATE }
+                        stateId: { type: string, minLength: 1, maxLength: 128 }
+                    - type: object
+                      additionalProperties: false
+                      required: [scope, stateId, lgaId]
+                      properties:
+                        scope: { const: LGA }
+                        stateId: { type: string, minLength: 1, maxLength: 128 }
+                        lgaId: { type: string, minLength: 1, maxLength: 128 }
+                serviceType:
+                  $ref: '#/components/schemas/ServiceType'
+                isEnabled: { type: boolean, default: false }
+                startsAt: { type: [string, 'null'], format: date-time }
+                endsAt: { type: [string, 'null'], format: date-time }
+                allowsLgaFallback: { type: boolean, default: false }
+                reason: { type: string, minLength: 5, maxLength: 1000 }
+      responses:
+        '201':
+          description: Corridor created with canonical endpoints.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [corridor]
+                    properties:
+                      corridor: { type: object }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The directed corridor already exists or conflicts with current state.
+  /admin/geographic-corridors/corridors/{corridorId}/availability:
+    patch:
+      tags: [Geographic corridors]
+      operationId: updateAdminGeographicCorridorAvailability
+      summary: Update directed corridor availability and fallback policy
+      description: Updates only availability, effective window and explicit State-to-State LGA fallback authorization. Endpoint identity and service type are immutable.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: corridorId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [isEnabled, reason]
+              properties:
+                isEnabled: { type: boolean }
+                startsAt: { type: [string, 'null'], format: date-time }
+                endsAt: { type: [string, 'null'], format: date-time }
+                allowsLgaFallback: { type: boolean }
+                reason: { type: string, minLength: 5, maxLength: 1000 }
+      responses:
+        '200':
+          description: Corridor availability updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [corridor]
+                    properties:
+                      corridor: { type: object }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     bearerAuth:
