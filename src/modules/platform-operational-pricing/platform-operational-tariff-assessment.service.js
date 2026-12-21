@@ -153,6 +153,7 @@ function result(status, reason, route, now, extra = {}) {
         type: leg.type,
         originServiceZoneId: leg.originServiceZoneId ?? null,
         destinationServiceZoneId: leg.destinationServiceZoneId ?? null,
+        geographicEndpointId: leg.geographicEndpointId ?? null,
         originHubPointId: leg.originHubPointId ?? null,
         destinationHubPointId: leg.destinationHubPointId ?? null,
         origin: {
@@ -254,6 +255,14 @@ export async function assessPlatformOperationalTariffs({
         assessmentRoute, now, { currency, packageCount: packages.length });
     }
     canonicalLgaEndpoints = { origin, destination };
+    assessmentRoute = {
+      ...assessmentRoute,
+      legs: orderedLegs.map(leg => ({
+        ...leg,
+        geographicEndpointId: leg.type === "LOCAL_PICKUP" ? origin.id
+          : leg.type === "FINAL_MILE" ? destination.id : null,
+      })),
+    };
   }
   const assessedLegs = [];
   let customerChargeMinor = 0n;
