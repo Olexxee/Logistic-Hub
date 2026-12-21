@@ -1176,6 +1176,8 @@ model GeographicCorridor {
 
   originEndpoint      GeographicEndpoint @relation("GeographicCorridorOrigin", fields: [originEndpointId], references: [id], onDelete: Restrict)
   destinationEndpoint GeographicEndpoint @relation("GeographicCorridorDestination", fields: [destinationEndpointId], references: [id], onDelete: Restrict)
+  platformRouteAvailability PlatformRouteAvailability[]
+  platformRouteRates PlatformRouteRate[]
 
   @@unique([originEndpointId, destinationEndpointId, serviceType], map: "geographic_corridors_directed_service_key")
   @@index([serviceType, isEnabled, startsAt, endsAt], map: "geographic_corridors_effective_idx")
