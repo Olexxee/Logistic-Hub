@@ -425,7 +425,10 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
             quoteSession: {
               id: session.id, externalReference: session.externalReference, status: session.status,
               billingAgreementReference: agreement.reference, billingAgreementVersion: agreement.version, billingModel: agreement.billingModel,
-              currency: agreement.currency, expiresAt: session.expiresAt, assessment: assessment.assessment,
+              currency: agreement.currency, expiresAt: session.expiresAt,
+              pickupStateId: session.pickupStateId ?? null, pickupLgaId: session.pickupLgaId ?? null,
+              destinationStateId: session.destinationStateId ?? null, destinationLgaId: session.destinationLgaId ?? null,
+              assessment: assessment.assessment,
             },
             packages: input.packages.map((pkg, index) => ({
               packageSequence: index + 1,
