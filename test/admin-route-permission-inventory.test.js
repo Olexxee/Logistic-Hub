@@ -21,6 +21,7 @@ const inventoriedAdminRouteFiles = [
   "src/modules/drivers/drivers.capabilities.routes.js",
   "src/modules/drivers/drivers.routes.js",
   "src/modules/finance/finance.routes.js",
+  "src/modules/geographic-corridors/geographic-corridors.admin.routes.js",
   "src/modules/geography/geography.admin.routes.js",
   "src/modules/geography/service-zones.routes.js",
   "src/modules/hub-additional-operation-charges/hub-additional-operation-charges.routes.js",
