@@ -317,9 +317,9 @@ test("canonical customer hub-assisted quote snapshots and revalidates corridor p
   const { service, bookingRecord, corridor, calls } = makeHarness({ canonical: true });
   const issued = await service.createQuote({ bookingId: booking.id, userId: booking.senderId });
   assert.equal(issued.assessment.status, "QUOTED");
-  assert.equal(issued.quote.inputSnapshot.routeSnapshot.geographicResolution.corridor.id, "corridor-a-to-b");
+  assert.equal(calls.quoteCreate[0].inputSnapshot.routeSnapshot.geographicResolution.corridor.id, "corridor-a-to-b");
   assert.deepEqual(
-    issued.quote.inputSnapshot.operationalTariffAssessment.legs.map(leg => leg.geographicEndpointId),
+    calls.quoteCreate[0].inputSnapshot.operationalTariffAssessment.legs.map(leg => leg.geographicEndpointId),
     ["endpoint-lga-a", null, "endpoint-lga-b"],
   );
   corridor.policyVersion = 2;
