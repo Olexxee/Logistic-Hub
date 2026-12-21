@@ -160,15 +160,17 @@ A quote may be **commercially priced but execution-unready** only where the exis
 
 ## 8. Design decisions resolved by Phase 2A
 
-The decisions below are now resolved in [the Phase 2A pricing contract](canonical-corridor-pricing-phase-2a-contract.md). The contract is the implementation authority; this audit remains the discovery record.
+The [Phase 2A pricing contract](canonical-corridor-pricing-phase-2a-contract.md) is the implementation authority. The resolved decisions are:
 
-1. **Platform rate representation:** add `geographicCorridorId` to PlatformRouteRate and route availability, or create corridor-scoped tariff tables? Prefer additive FK only if rate identity/version/overlap constraints can be made unambiguous without breaking legacy rows.
-2. **Partner rate representation:** add corridor identity to PartnerRate or introduce a corridor-scoped partner rate model? Partner agreement/rate-card version remains the governing commercial authority either way.
-3. **Local operational tariffs:** should LOCAL_ZONE be keyed by canonical LGA plus leg type (with service zone retained only as execution context), or by a separate operational locality/coverage identity? A State service region must not collapse multiple local pickup/final-mile price points.
-4. **State fallback precedence:** exact LGA corridor always wins; if absent, can the State fallback be considered only when no exact corridor exists, or can an exact disabled corridor intentionally block fallback? Recommended: an explicit exact disabled corridor blocks fallback, so an administrator's negative decision cannot be bypassed by a broader policy.
-5. **Partner route vs geographic corridor:** define how END_TO_END route resolution chooses partner availability/executor and ensure the canonical corridor is a geographic gate, not a partner assignment.
-6. **Ride fare:** determine whether corridor is an availability gate only or whether a ride-specific corridor override is supported. Keep the ride fare engine separate.
-7. **Readiness response contract:** define stable blocker codes and per-dimension statuses consumed by the frontend; do not expose only a single `ready` flag.
+1. **Platform direct parcel:** extend `PlatformRouteRate` and `PlatformRouteAvailability` with a canonical corridor locator while retaining legacy zone-pair rows under mutually exclusive database locator constraints.
+2. **Partner parcel:** extend `PartnerRate` with the same canonical/legacy locator separation; retain mandatory PartnerRateCard and agreement ownership.
+3. **Hub-assisted local legs:** introduce `LOCAL_LGA` tariff and availability scope keyed to an LGA endpoint. Preserve `HUB_PAIR` and `HUB_HANDLING` hub identities.
+4. **Local driver payout:** add an LGA endpoint locator to the independent `PlatformDriverPayoutRule`; do not derive payout from customer price.
+5. **State fallback:** use exact LGA corridor first. An existing exact corridor that is disabled or outside its effective window blocks State fallback. State fallback is considered only when no exact corridor record exists and the parent State corridor explicitly allows it.
+6. **Partner connection fee:** retain `PricingRule` as a separate platform fee authority; snapshot the selected rule. Do not merge it into partner transport cost.
+7. **Rides and readiness:** keep ride fare logic separate. Define readiness as independent geographic, commercial, route, driver, hub, partner and quote-validity dimensions.
+8. **Quote snapshots:** use versioned JSON geographic-resolution snapshots and selected tariff/rate version snapshots. Preserve all historical quote and financial records unchanged.
+9. **Concurrency:** add a corridor policy version and reject pending quotes if corridor policy or selected pricing inputs change before acceptance.
 
 ## 9. Audit conclusion
 
