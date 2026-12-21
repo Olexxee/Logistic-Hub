@@ -1,6 +1,7 @@
 import { createGeographicCorridorResolverRepository } from "./geographic-corridor-resolver.repository.js";
 
 const RESOLVER_VERSION = 1;
+const SUPPORTED_SERVICE_TYPES = new Set(["PARCEL_DELIVERY", "PASSENGER_RIDE", "HUB_POINT", "BUSINESS_LOGISTICS"]);
 
 const isValidId = value => typeof value === "string" && value.trim().length > 0;
 const isValidDate = value => value instanceof Date && !Number.isNaN(value.getTime());
@@ -40,6 +41,7 @@ function validateInput(input) {
   ]) {
     if (!isValidId(input[field])) throw new TypeError(`${field} must be a non-empty canonical identifier.`);
   }
+  if (!SUPPORTED_SERVICE_TYPES.has(input.serviceType)) throw new TypeError("serviceType must be a supported canonical service type.");
   if (!isValidDate(input.now)) throw new TypeError("A valid transaction assessment timestamp is required.");
   if (input.originLgaId === input.destinationLgaId) {
     throw new TypeError("Origin and destination LGAs must differ.");
