@@ -136,6 +136,7 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
         tariff.scope === where.scope
         && tariff.legType === where.legType
         && tariff.serviceZoneId === where.serviceZoneId
+        && (tariff.geographicEndpointId ?? null) === (where.geographicEndpointId ?? null)
         && tariff.originHubPointId === where.originHubPointId
         && tariff.destinationHubPointId === where.destinationHubPointId
         && tariff.currency === where.currency
@@ -229,9 +230,9 @@ test("quote session prices every package against one contracted rate card", asyn
 
 test("hub-assisted routes require fixed local pickup and final-mile pricing before quote options are offered", async () => {
   const hubs = [
-    { id: "origin_hub", name: "Origin Hub", serviceZoneId: "zone_a", latitude: 6.51, longitude: 3.31,
+    { id: "origin_hub", name: "Origin Hub", status: "ACTIVE", serviceZoneId: "zone_a", latitude: 6.51, longitude: 3.31,
       acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
-    { id: "destination_hub", name: "Destination Hub", serviceZoneId: "zone_b", latitude: 7.41, longitude: 3.91,
+    { id: "destination_hub", name: "Destination Hub", status: "ACTIVE", serviceZoneId: "zone_b", latitude: 7.41, longitude: 3.91,
       acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
   ];
   const { prismaClient, state } = mockPrisma({ hubs });
