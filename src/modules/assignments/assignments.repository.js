@@ -110,12 +110,12 @@ export async function findParcelExecutionEligibility(tx, assignment, now, { requ
     AND: [
      driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
      eligibleParcelAssignmentDriverWhere({
-      driverProfileId: assignment.driverProfileId, capability, now, strictMode, kycTiers, requiredServiceZoneIds,
+      driverProfileId: assignment.driverProfileId, capability, now, strictMode, kycTiers,
      }),
     ],
    }
    : eligibleParcelAssignmentDriverWhere({
-    driverProfileId: assignment.driverProfileId, capability, now, strictMode, kycTiers, requiredServiceZoneIds,
+    driverProfileId: assignment.driverProfileId, capability, now, strictMode, kycTiers,
    }),
   select: { id: true },
  });
