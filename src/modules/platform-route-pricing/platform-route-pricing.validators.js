@@ -5,33 +5,47 @@ import { isSupportedPackageCategory } from "../../shared/domain/package-categori
 const id = z.string().trim().min(1).max(128);
 const reason = z.string().trim().min(5).max(1000);
 
-export const availabilitySchema = z.object({
+const legacyLocator = {
   originServiceZoneId: id,
   destinationServiceZoneId: id,
+  geographicCorridorId: z.never().optional(),
+};
+const canonicalLocator = {
+  originServiceZoneId: z.never().optional(),
+  destinationServiceZoneId: z.never().optional(),
+  geographicCorridorId: id,
+};
+
+const availabilityBase = {
   serviceType: z.literal("PARCEL_DELIVERY").default("PARCEL_DELIVERY"),
   isEnabled: z.boolean(),
   startsAt: z.coerce.date().nullable().optional(),
   endsAt: z.coerce.date().nullable().optional(),
   reason,
-}).strict()
-  .refine(value => value.originServiceZoneId !== value.destinationServiceZoneId, {
-    message: "Origin and destination must differ.",
-    path: ["destinationServiceZoneId"],
-  })
-  .refine(value => !value.startsAt || !value.endsAt || value.endsAt > value.startsAt, {
-    message: "endsAt must be later than startsAt.",
-    path: ["endsAt"],
-  });
+};
+
+export const availabilitySchema = z.union([
+  z.object({ ...legacyLocator, ...availabilityBase }).strict()
+    .refine(value => value.originServiceZoneId !== value.destinationServiceZoneId, {
+      message: "Origin and destination must differ.",
+      path: ["destinationServiceZoneId"],
+    }),
+  z.object({ ...canonicalLocator, ...availabilityBase }).strict(),
+]).refine(value => !value.startsAt || !value.endsAt || value.endsAt > value.startsAt, {
+  message: "endsAt must be later than startsAt.",
+  path: ["endsAt"],
+});
 
 export const availabilityListSchema = z.object({
   originServiceZoneId: id.optional(),
   destinationServiceZoneId: id.optional(),
+  geographicCorridorId: id.optional(),
   serviceType: z.literal("PARCEL_DELIVERY").optional(),
-}).strict();
+}).strict().refine(value => !(value.geographicCorridorId && (value.originServiceZoneId || value.destinationServiceZoneId)), {
+  message: "Filter by either a geographic corridor or a legacy service-zone pair, not both.",
+});
 
-export const rateSchema = z.object({
-  originServiceZoneId: id,
-  destinationServiceZoneId: id,
+const rateFields = {
   serviceType: z.literal("PARCEL_DELIVERY").default("PARCEL_DELIVERY"),
   parcelCategory: z.string().trim().min(2).max(80).refine(isSupportedPackageCategory, {
     message: "Select a supported parcel category.",
@@ -49,25 +63,30 @@ export const rateSchema = z.object({
   effectiveFrom: z.coerce.date().default(() => new Date()),
   effectiveUntil: z.coerce.date().nullable().optional(),
   reason,
-}).strict()
-  .refine(value => value.originServiceZoneId !== value.destinationServiceZoneId, {
-    message: "Origin and destination must differ.",
-    path: ["destinationServiceZoneId"],
-  })
-  .refine(value => isCanonicalPlatformRouteWeightBand(value.minWeightGrams, value.maxWeightGrams), {
-    message: "Select exactly one of the seven supported platform weight bands (0.001–30.000 kg).",
-    path: ["minWeightGrams"],
-  })
-  .refine(value => !value.effectiveUntil || value.effectiveUntil > value.effectiveFrom, {
-    message: "effectiveUntil must be later than effectiveFrom.",
-    path: ["effectiveUntil"],
-  });
+};
+
+export const rateSchema = z.union([
+  z.object({ ...legacyLocator, ...rateFields }).strict()
+    .refine(value => value.originServiceZoneId !== value.destinationServiceZoneId, {
+      message: "Origin and destination must differ.",
+      path: ["destinationServiceZoneId"],
+    }),
+  z.object({ ...canonicalLocator, ...rateFields }).strict(),
+]).refine(value => isCanonicalPlatformRouteWeightBand(value.minWeightGrams, value.maxWeightGrams), {
+  message: "Select exactly one of the seven supported platform weight bands (0.001–30.000 kg).",
+  path: ["minWeightGrams"],
+}).refine(value => !value.effectiveUntil || value.effectiveUntil > value.effectiveFrom, {
+  message: "effectiveUntil must be later than effectiveFrom.",
+  path: ["effectiveUntil"],
+});
 
 export const updateRateSchema = rateSchema;
-
 export const reasonSchema = z.object({ reason }).strict();
 export const listSchema = z.object({
   originServiceZoneId: id.optional(),
   destinationServiceZoneId: id.optional(),
+  geographicCorridorId: id.optional(),
   status: z.enum(["DRAFT", "ACTIVE", "RETIRED"]).optional(),
-}).strict();
+}).strict().refine(value => !(value.geographicCorridorId && (value.originServiceZoneId || value.destinationServiceZoneId)), {
+  message: "Filter by either a geographic corridor or a legacy service-zone pair, not both.",
+});
