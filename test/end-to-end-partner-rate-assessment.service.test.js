@@ -104,7 +104,7 @@ test("missing platform connection fee fails closed before partner-rate lookup", 
 
 test("canonical partner assessment selects only the resolved directed corridor and validates both zone memberships", async () => {
   const corridor = {
-    id: "corridor-1", serviceType: "PARCEL_DELIVERY", policyVersion: 3,
+    id: "corridor-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, policyVersion: 3,
     allowsLgaFallback: false, startsAt: null, endsAt: null,
     originEndpoint: { id: "origin-endpoint", scope: "LGA", stateId: "state-a", lgaId: "lga-a" },
     destinationEndpoint: { id: "destination-endpoint", scope: "LGA", stateId: "state-b", lgaId: "lga-b" },
@@ -151,7 +151,7 @@ test("canonical partner assessment rejects a booking zone pair that does not mat
       lgaId: where.canonicalKey === "LGA:lga-a" ? "lga-a" : "lga-b",
     }) },
     geographicCorridor: { findUnique: async () => ({
-      id: "corridor-1", serviceType: "PARCEL_DELIVERY", policyVersion: 1,
+      id: "corridor-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, policyVersion: 1,
       allowsLgaFallback: false, startsAt: null, endsAt: null,
       originEndpoint: { id: "LGA:lga-a", scope: "LGA", stateId: "state-a", lgaId: "lga-a" },
       destinationEndpoint: { id: "LGA:lga-b", scope: "LGA", stateId: "state-b", lgaId: "lga-b" },
