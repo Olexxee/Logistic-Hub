@@ -90,8 +90,10 @@ export const tariffSchema = z.object({
   });
 
 export const availabilityListSchema = z.object({
-  scope: z.enum(["LOCAL_ZONE", "HUB_PAIR", "HUB_HANDLING"]).optional(),
+  scope: z.enum(["LOCAL_ZONE", "LOCAL_LGA", "HUB_PAIR", "HUB_HANDLING"]).optional(),
   serviceZoneId: id.optional(),
+  stateId: id.optional(),
+  lgaId: id.optional(),
   legType: z.enum(["LOCAL_PICKUP", "FINAL_MILE", "INTERSTATE_TRANSPORT"]).optional(),
   originHubPointId: id.optional(),
   destinationHubPointId: id.optional(),
