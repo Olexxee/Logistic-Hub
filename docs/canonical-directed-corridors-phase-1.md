@@ -37,7 +37,7 @@ A directed corridor is an ordered pair of endpoints plus service type. Supported
 - LGA → LGA, within one State;
 - LGA → LGA, across States;
 - State → State, across States;
-- State → State, same State, only when deliberately configured as a State-wide policy.
+- State → State, across States only. A same-State State → State corridor is invalid because both endpoints would resolve to the same canonical endpoint; intra-State corridors must identify distinct LGAs.
 
 Do not support mixed LGA → State or State → LGA endpoints in this phase. Do not infer endpoints from service-zone IDs, free-text addresses, approximate coordinates, driver coverage or route geometry.
 
