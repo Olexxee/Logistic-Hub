@@ -25,7 +25,7 @@ export async function ensureLgaGeographicEndpoint(tx, { stateId, lgaId }) {
   });
 }
 
-export async function assertLgaParcelServiceable(tx, { stateId, lgaId, serviceType = "PARCEL_DELIVERY", at }) {
+export async function assertLgaParcelServiceable(tx, { stateId, lgaId, serviceType = "PARCEL_DELIVERY", at, errorCode = "CANONICAL_LGA_SERVICE_UNAVAILABLE" }) {
   if (!(at instanceof Date) || Number.isNaN(at.getTime())) {
     throw new TypeError("A valid serviceability assessment timestamp is required.");
   }
@@ -53,7 +53,7 @@ export async function assertLgaParcelServiceable(tx, { stateId, lgaId, serviceTy
   if (!memberships.length) {
     throw new ConflictError(
       "The LGA must have an active State/country and at least one effective parcel service-zone membership.",
-      "OPERATIONAL_TARIFF_LOCATION_UNAVAILABLE",
+      errorCode,
     );
   }
   return [...new Set(memberships.map(item => item.serviceZoneId))];
