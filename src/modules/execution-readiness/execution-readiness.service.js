@@ -439,7 +439,7 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
             env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000,
           ));
           if (!eligibleDrivers.length) {
-            blockers.push(blocker("NO_ELIGIBLE_LOCAL_DRIVER", "No verified, available local driver with approved capability, eligible vehicle, active coverage and fresh pickup-radius location can execute this leg."));
+            blockers.push(blocker("NO_ELIGIBLE_LOCAL_DRIVER", "No verified, available local driver with approved capability, eligible vehicle, the required service preference and exact LGA coverage, and a fresh pickup-radius location can execute this leg."));
           }
           execution = {
             mode: "PLATFORM_DRIVER",
@@ -676,7 +676,7 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
             now,
             env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000,
           )) {
-            return { blocked: true, blockers: [blocker("SELECTED_DRIVER_NO_LONGER_ELIGIBLE", "The selected driver, vehicle, coverage, availability or fresh pickup-radius location is no longer eligible.")] };
+            return { blocked: true, blockers: [blocker("SELECTED_DRIVER_NO_LONGER_ELIGIBLE", "The selected driver, vehicle, service preference, exact LGA coverage or fresh pickup-radius location is no longer eligible.")] };
           }
           executionCostMinor = BigInt(assessment.execution.payoutAssessment.totalDriverPayoutMinor);
           costSource = "PLATFORM_DRIVER_PAYOUT_RULE";
