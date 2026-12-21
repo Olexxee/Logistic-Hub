@@ -202,3 +202,31 @@ test("availability update preserves omitted windows and records before/after aud
   assert.equal(calls.audits[0].before.isEnabled, false);
   assert.equal(calls.audits[0].after.isEnabled, true);
 });
+
+
+test("repeating identical corridor policy does not increment policy version", async () => {
+  const corridor = {
+    id: "corridor-1",
+    policyVersion: 4,
+    isEnabled: false,
+    startsAt: null,
+    endsAt: null,
+    allowsLgaFallback: false,
+    originEndpoint: { id: "state-a", scope: "STATE" },
+    destinationEndpoint: { id: "state-b", scope: "STATE" },
+  };
+  const { service, calls, tx } = createServiceHarness({ corridor });
+  tx.geographicCorridor.findUnique = async ({ where }) => where.id ? corridor : null;
+  tx.geographicCorridor.update = async ({ where, data }) => {
+    calls.updates.push({ where, data });
+    return { ...corridor, ...data };
+  };
+
+  await service.updateAvailability("corridor-1", {
+    isEnabled: false,
+    reason: "Confirm existing corridor policy",
+  }, "admin-1");
+
+  assert.deepEqual(calls.updates[0].data, { isEnabled: false });
+  assert.equal(calls.audits[0].before.policyVersion, 4);
+});
