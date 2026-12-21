@@ -60,10 +60,10 @@ ALTER TABLE "platform_operational_tariff_availability"
 
 ALTER TABLE "platform_driver_payout_rules"
   ADD CONSTRAINT "platform_driver_payout_rules_locator_check" CHECK (
-    "legType" IN ('LOCAL_PICKUP', 'FINAL_MILE')
-    AND (
-      ("serviceZoneId" IS NOT NULL AND "geographicEndpointId" IS NULL)
-      OR ("serviceZoneId" IS NULL AND "geographicEndpointId" IS NOT NULL)
+    ("serviceZoneId" IS NOT NULL AND "geographicEndpointId" IS NULL)
+    OR (
+      "serviceZoneId" IS NULL AND "geographicEndpointId" IS NOT NULL
+      AND "legType" IN ('LOCAL_PICKUP', 'FINAL_MILE')
     )
   );
 
