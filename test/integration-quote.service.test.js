@@ -357,6 +357,32 @@ test("local direct route without explicit corridor approval remains unavailable"
   assert.equal(state.options.length, 0);
 });
 
+test("disabled canonical corridor persists as NO_COVERAGE while preserving the detailed resolver status", async () => {
+  const { prismaClient, state, canonicalCorridor } = mockPrisma({
+    sameState: true, platformAvailability: { id: "canonical_availability", isEnabled: true },
+    platformRates: [
+      { id: "canonical_platform_box", geographicCorridorId: "corridor_lga_a_to_b", version: 1,
+        parcelCategory: "electronics", minWeightGrams: 1, maxWeightGrams: 1000,
+        maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 2500n,
+        platformChargeMinor: 300n, driverPayoutMinor: 1800n, estimatedTransitMinutes: 60 },
+    ],
+  });
+  canonicalCorridor.isEnabled = false;
+  const service = createIntegrationQuoteService({ prismaClient });
+  const result = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-disabled-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-disabled-1",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_a", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(result.body.quoteSession.status, "NO_COVERAGE");
+  assert.equal(result.body.quoteSession.assessment.status, "CORRIDOR_DISABLED");
+  assert.equal(state.sessions[0].status, "NO_COVERAGE");
+  assert.equal(result.body.options.length, 0);
+});
+
 test("canonical integration quote rejects an LGA supplied under the wrong State", async () => {
   const platformRates = [
     { id: "canonical_platform_box", geographicCorridorId: "corridor_lga_a_to_b", version: 2,
