@@ -153,7 +153,7 @@ function result(status, reason, route, now, extra = {}) {
         type: leg.type,
         originServiceZoneId: leg.originServiceZoneId ?? null,
         destinationServiceZoneId: leg.destinationServiceZoneId ?? null,
-        geographicEndpointId: leg.geographicEndpointId ?? null,
+        ...(leg.geographicEndpointId ? { geographicEndpointId: leg.geographicEndpointId } : {}),
         originHubPointId: leg.originHubPointId ?? null,
         destinationHubPointId: leg.destinationHubPointId ?? null,
         origin: {
