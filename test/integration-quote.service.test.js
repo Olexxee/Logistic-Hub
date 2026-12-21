@@ -94,7 +94,11 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
       findMany: async () => [],
       findUnique: async ({ where }) => ({ id: where.id, isActive: true, country: { isActive: true } }),
     },
-    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }) },
+    lGA: { findFirst: async ({ where }) => {
+      const endpoint = where.id === "lga_a" ? canonicalCorridor.originEndpoint
+        : where.id === "lga_b" ? canonicalCorridor.destinationEndpoint : null;
+      return endpoint?.stateId === where.stateId ? { id: endpoint.lgaId, stateId: endpoint.stateId } : null;
+    } },
     serviceZoneLga: { findMany: async ({ where }) => serviceZones.flatMap(zone =>
       zone.lgaAssociations.filter(item => item.lgaId === where.lgaId && item.stateId === where.stateId)
         .map(item => ({ serviceZoneId: zone.id, lgaId: item.lgaId, stateId: item.stateId }))) },
@@ -351,6 +355,33 @@ test("local direct route without explicit corridor approval remains unavailable"
   assert.equal(result.body.quoteSession.status, "REQUIRES_OPERATIONAL_PRICING");
   assert.equal(result.body.options.length, 0);
   assert.equal(state.options.length, 0);
+});
+
+test("canonical integration quote rejects an LGA supplied under the wrong State", async () => {
+  const platformRates = [
+    { id: "canonical_platform_box", geographicCorridorId: "corridor_lga_a_to_b", version: 2,
+      parcelCategory: "electronics", minWeightGrams: 1, maxWeightGrams: 1000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 2500n,
+      platformChargeMinor: 300n, driverPayoutMinor: 1800n, estimatedTransitMinutes: 60 },
+    { id: "canonical_platform_docs", geographicCorridorId: "corridor_lga_a_to_b", version: 1,
+      parcelCategory: "documents", minWeightGrams: 1001, maxWeightGrams: 3000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 4000n,
+      platformChargeMinor: 400n, driverPayoutMinor: 2800n, estimatedTransitMinutes: 90 },
+  ];
+  const { prismaClient } = mockPrisma({
+    sameState: true, platformAvailability: { id: "canonical_availability", isEnabled: true }, platformRates,
+  });
+  const service = createIntegrationQuoteService({ prismaClient });
+  const result = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-wrong-state-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-wrong-state-1",
+      pickupStateId: "state_b", pickupLgaId: "lga_a",
+      destinationStateId: "state_a", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(result.body.quoteSession.status, "ORIGIN_LGA_INVALID");
+  assert.equal(result.body.options.length, 0);
 });
 
 test("canonical end-to-end integration quotes use the canonical partner corridor and preserve rate-card pricing", async () => {
