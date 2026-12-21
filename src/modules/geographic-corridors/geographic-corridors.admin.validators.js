@@ -17,7 +17,7 @@ const effectiveWindow = (value, ctx) => {
 
 export const corridorListSchema = z.object({
   serviceType: serviceType.optional(),
-  isEnabled: z.coerce.boolean().optional(),
+  isEnabled: z.preprocess(value => value === "true" ? true : value === "false" ? false : value, z.boolean()).optional(),
   scope: z.enum(["STATE", "LGA"]).optional(),
   originStateId: id.optional(),
   destinationStateId: id.optional(),
