@@ -39,6 +39,7 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
   };
   const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [], legCreate: [], bookingEvents: [], pricingAvailabilityWhere: null, pricingRateWhere: null };
   let storedQuote = initialQuote;
+  let corridorPolicyVersion = 5;
   const tx = {
     parcelBooking: {
       findUnique: async () => bookingRecord,
@@ -70,7 +71,7 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
     geographicCorridor: { findUnique: async ({ where }) => {
       const key = where.originEndpointId_destinationEndpointId_serviceType;
       return key.originEndpointId === "endpoint-lga-1" && key.destinationEndpointId === "endpoint-lga-2"
-        ? { id: "corridor-lga-1-to-lga-2", serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null, allowsLgaFallback: false, policyVersion: 5,
+        ? { id: "corridor-lga-1-to-lga-2", serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null, allowsLgaFallback: false, policyVersion: corridorPolicyVersion,
           originEndpoint: { id: "endpoint-lga-1", scope: "LGA", stateId: "state-1", lgaId: "lga-1" },
           destinationEndpoint: { id: "endpoint-lga-2", scope: "LGA", stateId: "state-1", lgaId: "lga-2" } }
         : null;
@@ -128,7 +129,7 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
     shipmentQuote: { findMany: async () => storedQuote ? [storedQuote] : [] },
     $transaction: async work => work(tx),
   };
-  return { service: createCustomerShipmentQuotesService({ prismaClient, clock: () => now, ...serviceOptions }), calls };
+  return { service: createCustomerShipmentQuotesService({ prismaClient, clock: () => now, ...serviceOptions }), calls, setCorridorPolicyVersion: value => { corridorPolicyVersion = value; } };
 }
 
 const platformRate = {
@@ -585,4 +586,50 @@ test("partially identified customer booking endpoints cannot fall back to legacy
   assert.equal(result.quote, null);
   assert.equal(calls.pricingAvailabilityWhere, null);
   assert.equal(calls.pricingRateWhere, null);
+});
+
+
+test("accepts a canonical direct quote only while its corridor policy and tariff snapshot remain current", async () => {
+  const record = booking({
+    pickupStateId: "state-1",
+    pickupLgaId: "lga-1",
+    destinationStateId: "state-1",
+    destinationLgaId: "lga-2",
+  });
+  const { service, calls } = createHarness({ bookingRecord: record, rates: [platformRate] });
+  const offered = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+  assert.equal(offered.assessment.status, "QUOTED");
+
+  const accepted = await service.acceptQuote({
+    bookingId: "booking-1",
+    quoteId: offered.quote.id,
+    userId: "sender-1",
+  });
+
+  assert.equal(accepted.quote.status, "ACCEPTED");
+  assert.equal(calls.bookingUpdate.at(-1).data.pricingSnapshot.source, "PLATFORM_ROUTE_RATE_CANONICAL_CORRIDOR");
+  assert.equal(calls.bookingUpdate.at(-1).data.pricingSnapshot.routeSnapshot.geographicResolution.corridor.policyVersion, 5);
+});
+
+test("rejects acceptance when the canonical corridor policy version changes after quote issuance", async () => {
+  const record = booking({
+    pickupStateId: "state-1",
+    pickupLgaId: "lga-1",
+    destinationStateId: "state-1",
+    destinationLgaId: "lga-2",
+  });
+  const { service, calls, setCorridorPolicyVersion } = createHarness({ bookingRecord: record, rates: [platformRate] });
+  const offered = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+  assert.equal(offered.assessment.status, "QUOTED");
+  setCorridorPolicyVersion(6);
+
+  const result = await service.acceptQuote({
+    bookingId: "booking-1",
+    quoteId: offered.quote.id,
+    userId: "sender-1",
+  });
+
+  assert.equal(result.conflict.code, "PLATFORM_TARIFF_CHANGED");
+  assert.equal(calls.bookingUpdate.at(-1).data.pricingSnapshot, undefined);
+  assert.equal(calls.quoteUpdate.some(item => item.where?.id === offered.quote.id && item.data?.status === "ACCEPTED"), false);
 });
