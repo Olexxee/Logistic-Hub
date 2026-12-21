@@ -12,6 +12,8 @@ const endpointSnapshot = endpoint => ({
   lga: endpoint.lga,
 });
 
+const dateValue = value => value == null ? null : new Date(value).getTime();
+
 const corridorSnapshot = corridor => ({
   id: corridor.id,
   serviceType: corridor.serviceType,
@@ -129,9 +131,13 @@ export function createGeographicCorridorsAdminService({ prismaClient }) {
         if (allowsLgaFallback && (current.originEndpoint.scope !== "STATE" || current.destinationEndpoint.scope !== "STATE")) {
           throw new ValidationError("LGA fallback is only valid on State-to-State corridors.");
         }
+        const policyChanged = input.isEnabled !== current.isEnabled
+          || (Object.hasOwn(input, "startsAt") && dateValue(input.startsAt) !== dateValue(current.startsAt))
+          || (Object.hasOwn(input, "endsAt") && dateValue(input.endsAt) !== dateValue(current.endsAt))
+          || (Object.hasOwn(input, "allowsLgaFallback") && input.allowsLgaFallback !== current.allowsLgaFallback);
         const data = {
           isEnabled: input.isEnabled,
-          policyVersion: { increment: 1 },
+          ...(policyChanged ? { policyVersion: { increment: 1 } } : {}),
           ...(Object.hasOwn(input, "startsAt") ? { startsAt: input.startsAt } : {}),
           ...(Object.hasOwn(input, "endsAt") ? { endsAt: input.endsAt } : {}),
           ...(Object.hasOwn(input, "allowsLgaFallback") ? { allowsLgaFallback: input.allowsLgaFallback } : {}),
