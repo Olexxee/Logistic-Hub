@@ -24,6 +24,8 @@ function sessionView(session) {
     billingModel: session.billingAgreement?.billingModel ?? null,
     billingAgreementVersion: session.billingAgreementVersion,
     currency: session.currency, expiresAt: session.expiresAt,
+    pickupStateId: session.pickupStateId ?? null, pickupLgaId: session.pickupLgaId ?? null,
+    destinationStateId: session.destinationStateId ?? null, destinationLgaId: session.destinationLgaId ?? null,
     assessment: session.assessmentSnapshot,
     selectedOptionId: session.selectedOptionId ?? null,
     packages: (session.packages ?? []).map(p => ({
@@ -55,6 +57,16 @@ async function serializableTransaction(prismaClient, work) {
 }
 function serializeCached(value) {
   return JSON.parse(JSON.stringify(value));
+}
+function comparableRouteSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return snapshot;
+  const result = { ...snapshot };
+  if (result.geographicResolution && typeof result.geographicResolution === "object") {
+    const resolution = { ...result.geographicResolution };
+    delete resolution.resolvedAt;
+    result.geographicResolution = resolution;
+  }
+  return result;
 }
 
 export function createIntegrationQuoteService({ prismaClient, clock = () => new Date(), resolveServiceZones = resolveParcelServiceZonesByCoordinates }) {
@@ -127,6 +139,15 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
     const zoneById = new Map(route.zones.map(zone => [zone.id, zone]));
     const routeSnapshot = {
       routeMode: route.routeMode,
+      ...(input.pickupStateId && input.pickupLgaId && input.destinationStateId && input.destinationLgaId ? {
+        geographicRequest: {
+          pickupStateId: input.pickupStateId,
+          pickupLgaId: input.pickupLgaId,
+          destinationStateId: input.destinationStateId,
+          destinationLgaId: input.destinationLgaId,
+          contractVersion: 1,
+        },
+      } : {}),
       origin: {
         serviceZoneId: input.pickupServiceZoneId,
         code: zoneById.get(input.pickupServiceZoneId).code,
@@ -156,10 +177,20 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
     };
 
     if (route.routeMode === "LOCAL_DIRECT") {
+      const canonical = Boolean(input.pickupStateId && input.pickupLgaId && input.destinationStateId && input.destinationLgaId);
       return assessPlatformRouteTariffs({
         tx,
-        originServiceZoneId: input.pickupServiceZoneId,
-        destinationServiceZoneId: input.destinationServiceZoneId,
+        ...(canonical ? {
+          originStateId: input.pickupStateId,
+          originLgaId: input.pickupLgaId,
+          destinationStateId: input.destinationStateId,
+          destinationLgaId: input.destinationLgaId,
+          resolvedOriginServiceZoneId: input.pickupServiceZoneId,
+          resolvedDestinationServiceZoneId: input.destinationServiceZoneId,
+        } : {
+          originServiceZoneId: input.pickupServiceZoneId,
+          destinationServiceZoneId: input.destinationServiceZoneId,
+        }),
         packages,
         currency: agreement.currency,
         now,
@@ -169,6 +200,20 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
     }
 
     if (route.routeMode === "HUB_ASSISTED") {
+      if (input.pickupStateId || input.pickupLgaId || input.destinationStateId || input.destinationLgaId) {
+        return {
+          status: "REQUIRES_OPERATIONAL_PRICING",
+          options: [],
+          assessment: {
+            status: "REQUIRES_OPERATIONAL_PRICING",
+            packageCount: packages.length,
+            routeMode: route.routeMode,
+            reason: "Canonical State/LGA corridor pricing is not yet implemented for hub-assisted routes. No legacy zone/hub tariff fallback is permitted for a canonical geography request.",
+            routeSnapshot,
+            assessedAt: now.toISOString(),
+          },
+        };
+      }
       const operationalAssessment = await assessPlatformOperationalTariffs({
         tx, route, packages, currency: agreement.currency, now,
       });
@@ -233,6 +278,12 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
       tx,
       originServiceZoneId: input.pickupServiceZoneId,
       destinationServiceZoneId: input.destinationServiceZoneId,
+      ...(input.pickupStateId && input.pickupLgaId && input.destinationStateId && input.destinationLgaId ? {
+        originStateId: input.pickupStateId,
+        originLgaId: input.pickupLgaId,
+        destinationStateId: input.destinationStateId,
+        destinationLgaId: input.destinationLgaId,
+      } : {}),
       packages,
       currency: agreement.currency,
       now,
@@ -252,7 +303,10 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           reason: partnerAssessment.reason,
           packageCount: packages.length,
           source: "INTEGRATOR_DECLARED",
-          routeSnapshot,
+          routeSnapshot: partnerAssessment.geographicResolution
+            ? { ...routeSnapshot, geographicResolution: partnerAssessment.geographicResolution }
+            : routeSnapshot,
+          ...(partnerAssessment.geographicResolution ? { geographicResolution: partnerAssessment.geographicResolution } : {}),
           assessedAt: now.toISOString(),
         },
       };
@@ -265,7 +319,10 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
         packageCount: packages.length,
         source: "INTEGRATOR_DECLARED",
         operationalPlanStatus: "FULLY_PRICED",
-        routeSnapshot,
+        routeSnapshot: partnerAssessment.geographicResolution
+          ? { ...routeSnapshot, geographicResolution: partnerAssessment.geographicResolution }
+          : routeSnapshot,
+        ...(partnerAssessment.geographicResolution ? { geographicResolution: partnerAssessment.geographicResolution } : {}),
         assessedAt: now.toISOString(),
       },
       options: candidates.slice(0, 10).map((candidate, index) => ({
@@ -286,7 +343,9 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
         partnerLabel: candidate.partnerName,
         rateCardVersion: candidate.rateCardVersion,
         optionCode: `OPTION-${String(index + 1).padStart(2, "0")}`,
-        routeSnapshot,
+        routeSnapshot: partnerAssessment.geographicResolution
+          ? { ...routeSnapshot, geographicResolution: partnerAssessment.geographicResolution }
+          : routeSnapshot,
         expiresAt,
       })),
     };
@@ -322,6 +381,8 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
               externalReference: input.externalReference, idempotencyKey, payloadHash,
               status: assessment.status, currency: agreement.currency,
               pickupServiceZoneId: resolvedInput.pickupServiceZoneId, destinationServiceZoneId: resolvedInput.destinationServiceZoneId,
+              pickupStateId: input.pickupStateId ?? null, pickupLgaId: input.pickupLgaId ?? null,
+              destinationStateId: input.destinationStateId ?? null, destinationLgaId: input.destinationLgaId ?? null,
               pickupAddress: input.pickupAddress, pickupLatitude: input.pickup.latitude, pickupLongitude: input.pickup.longitude,
               destinationAddress: input.destinationAddress, destinationLatitude: input.destination.latitude, destinationLongitude: input.destination.longitude,
               recipientName: input.recipientName, recipientPhone: input.recipientPhone,
@@ -482,7 +543,13 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           ], now);
           const fresh = await buildOptions(tx, {
             packages,
-            input: { ...resolvedZones, pickup, destination },
+            input: {
+              ...resolvedZones, pickup, destination,
+              pickupStateId: session.pickupStateId ?? undefined,
+              pickupLgaId: session.pickupLgaId ?? undefined,
+              destinationStateId: session.destinationStateId ?? undefined,
+              destinationLgaId: session.destinationLgaId ?? undefined,
+            },
             agreement,
             now,
             expiresAt: session.expiresAt,
@@ -495,7 +562,7 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
                 : "PARTNER_RATE_CHANGED";
             throw new ConflictError("Route availability or pricing changed after quote issuance. Request a fresh quote.", code);
           }
-          if (hashPayload(option.routeSnapshot) !== hashPayload(refreshed.routeSnapshot)) {
+          if (hashPayload(comparableRouteSnapshot(option.routeSnapshot)) !== hashPayload(comparableRouteSnapshot(refreshed.routeSnapshot))) {
             throw new ConflictError("The resolved route changed after quote issuance. Request a fresh quote.", "INTEGRATION_QUOTE_ROUTE_CHANGED");
           }
           if (hashPayload(option.packageRateSnapshot) !== hashPayload(refreshed.rateSnapshot)
