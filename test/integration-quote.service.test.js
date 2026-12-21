@@ -46,6 +46,12 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     { id: "lga_mapping_b", datasetId: administrativeDataset.id, featureId: "lga_feature_b", stateId: sameState ? "state_a" : "state_b", lgaId: "lga_b",
       reviewStatus: "APPROVED", canonicalSnapshotKey },
   ];
+  const canonicalCorridor = {
+    id: "corridor_lga_a_to_b", serviceType: "PARCEL_DELIVERY", isEnabled: true,
+    startsAt: null, endsAt: null, allowsLgaFallback: false, policyVersion: 1,
+    originEndpoint: { id: "endpoint_lga_a", scope: "LGA", stateId: "state_a", lgaId: "lga_a" },
+    destinationEndpoint: { id: "endpoint_lga_b", scope: "LGA", stateId: "state_a", lgaId: "lga_b" },
+  };
   const rateCard = {
     id: "card_1", version: 3, agreementId: "partner_agreement_1", status: "ACTIVE", currency: "NGN",
     agreement: { id: "partner_agreement_1", partner: { id: "partner_1", displayName: "Contracted carrier" } },
@@ -84,7 +90,20 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
       create: async ({ data }) => { state.idempotency.push(data); return data; },
     },
     integrationBillingAgreement: { findFirst: async () => agreement },
-    state: { findMany: async () => [] },
+    state: {
+      findMany: async () => [],
+      findUnique: async ({ where }) => ({ id: where.id, isActive: true, country: { isActive: true } }),
+    },
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }) },
+    serviceZoneLga: { findMany: async ({ where }) => serviceZones.flatMap(zone =>
+      zone.lgaAssociations.filter(item => item.lgaId === where.lgaId && item.stateId === where.stateId)
+        .map(item => ({ serviceZoneId: zone.id, lgaId: item.lgaId, stateId: item.stateId }))) },
+    geographicEndpoint: { findUnique: async ({ where }) => {
+      if (where.canonicalKey === "LGA:lga_a") return canonicalCorridor.originEndpoint;
+      if (where.canonicalKey === "LGA:lga_b") return canonicalCorridor.destinationEndpoint;
+      return null;
+    } },
+    geographicCorridor: { findUnique: async () => canonicalCorridor },
     administrativeBoundaryDataset: { findFirst: async ({ where }) => administrativeDatasetAvailable
       && administrativeDataset.sourceKey === where.sourceKey
       && administrativeDataset.verificationStatus === where.verificationStatus
@@ -167,7 +186,7 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     integrationExternalReference: { create: async ({ data }) => { state.externalRefs.push(data); return data; } },
   };
   const prismaClient = { ...tx, $transaction: work => work(tx) };
-  return { prismaClient, state, agreement, hubs, operationalTariffs, availability, parcelServiceability, rates, serviceZones };
+  return { prismaClient, state, agreement, hubs, operationalTariffs, availability, parcelServiceability, rates, serviceZones, canonicalCorridor };
 }
 
 const client = { id: "client_1", code: "market_iq", scopes: ["quotes:write", "quotes:read"] };
