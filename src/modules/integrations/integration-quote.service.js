@@ -58,6 +58,17 @@ async function serializableTransaction(prismaClient, work) {
 function serializeCached(value) {
   return JSON.parse(JSON.stringify(value));
 }
+const INTEGRATION_QUOTE_SESSION_STATUSES = new Set([
+  "QUOTED", "SELECTED", "BOOKED", "REQUIRES_MEASUREMENT",
+  "REQUIRES_OPERATIONAL_PRICING", "NO_COVERAGE", "EXPIRED",
+]);
+function persistedQuoteSessionStatus(status) {
+  if (INTEGRATION_QUOTE_SESSION_STATUSES.has(status)) return status;
+  if (status === "REQUIRES_MANUAL_ASSESSMENT" || status === "REQUIRES_OPERATIONAL_REVIEW") {
+    return "REQUIRES_OPERATIONAL_PRICING";
+  }
+  return "NO_COVERAGE";
+}
 function comparableRouteSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return snapshot;
   const result = { ...snapshot };
@@ -411,7 +422,7 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
             data: {
               clientId: client.id, billingAgreementId: agreement.id, billingAgreementVersion: agreement.version,
               externalReference: input.externalReference, idempotencyKey, payloadHash,
-              status: assessment.status, currency: agreement.currency,
+              status: persistedQuoteSessionStatus(assessment.status), currency: agreement.currency,
               pickupServiceZoneId: resolvedInput.pickupServiceZoneId, destinationServiceZoneId: resolvedInput.destinationServiceZoneId,
               pickupStateId: input.pickupStateId ?? null, pickupLgaId: input.pickupLgaId ?? null,
               destinationStateId: input.destinationStateId ?? null, destinationLgaId: input.destinationLgaId ?? null,
