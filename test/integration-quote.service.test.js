@@ -372,16 +372,17 @@ test("canonical integration quote rejects an LGA supplied under the wrong State"
     sameState: true, platformAvailability: { id: "canonical_availability", isEnabled: true }, platformRates,
   });
   const service = createIntegrationQuoteService({ prismaClient });
-  const result = await service.createQuote({
-    client, idempotencyKey: "quote-canonical-wrong-state-001",
-    input: {
-      ...baseInput, externalReference: "order-canonical-wrong-state-1",
-      pickupStateId: "state_b", pickupLgaId: "lga_a",
-      destinationStateId: "state_a", destinationLgaId: "lga_b",
-    },
-  });
-  assert.equal(result.body.quoteSession.status, "ORIGIN_LGA_INVALID");
-  assert.equal(result.body.options.length, 0);
+  await assert.rejects(
+    service.createQuote({
+      client, idempotencyKey: "quote-canonical-wrong-state-001",
+      input: {
+        ...baseInput, externalReference: "order-canonical-wrong-state-1",
+        pickupStateId: "state_b", pickupLgaId: "lga_a",
+        destinationStateId: "state_a", destinationLgaId: "lga_b",
+      },
+    }),
+    error => error.code === "VALIDATION_ERROR" && /pickupLgaId must identify an LGA belonging to pickupStateId/.test(error.message),
+  );
 });
 
 test("canonical end-to-end integration quotes use the canonical partner corridor and preserve rate-card pricing", async () => {
