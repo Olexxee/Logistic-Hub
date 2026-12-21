@@ -7,13 +7,13 @@ const now = new Date("2026-11-09T12:00:00.000Z");
 
 function zone(id, {
   stateId = "state-1", isActive = true, availability = true, serviceType = "PARCEL_DELIVERY",
-  pricingRules = [], geographyActive = true, boundaryGeoJson = null,
+  pricingRules = [], geographyActive = true, boundaryGeoJson = null, lgaAssociations = [],
 } = {}) {
   return {
     id, code: id.toUpperCase(), name: id, stateId, isActive, boundaryGeoJson,
     state: { id: stateId, code: "NG-XX", name: "Test State", isActive: geographyActive, country: { isActive: true } },
     availability: availability ? [{ serviceType, isEnabled: true, startsAt: null, endsAt: null }] : [],
-    coverage: [], pricingRules,
+    coverage: [], pricingRules, lgaAssociations,
   };
 }
 
@@ -73,24 +73,28 @@ test("readiness blocks a duplicate active service zone for the same State", asyn
   assert.ok(candidate.activationReadiness.blockers.includes("STATE_ZONE_CONSOLIDATION_REQUIRED"));
 });
 
-test("readiness still requires effective service availability", async () => {
+test("State region activation readiness does not require a service to be enabled", async () => {
   const report = await serviceFor([zone("state-zone", { availability: false })]).listReadiness();
-  assert.equal(report.zones[0].zoneActivationReady, false);
-  assert.ok(report.zones[0].activationReadiness.blockers.includes("SERVICE_AVAILABILITY_REQUIRED"));
+  assert.equal(report.zones[0].zoneActivationReady, true);
+  assert.deepEqual(report.zones[0].activationReadiness.blockers, []);
 });
 
-test("non-parcel services still require pricing configuration", async () => {
+test("Passenger Ride service readiness is independent of fare configuration", async () => {
   const report = await serviceFor([
     zone("state-zone", { serviceType: "PASSENGER_RIDE", pricingRules: [] }),
   ]).listReadiness("PASSENGER_RIDE");
-  assert.ok(report.zones[0].activationReadiness.blockers.includes("PRICING_UNAVAILABLE"));
+  assert.equal(report.zones[0].zoneActivationReady, true);
+  assert.equal(report.zones[0].activationReadiness.blockers.includes("PRICING_UNAVAILABLE"), false);
+  assert.equal(report.zones[0].activationReadiness.services[0].pricingRequiredForActivation, false);
+  assert.equal(report.zones[0].activationReadiness.services[0].commercialPricingConfigured, false);
 });
 
-test("effective global pricing remains a valid fallback for non-parcel services", async () => {
+test("effective global fare configuration is reported separately from service readiness", async () => {
   const report = await serviceFor([
     zone("state-zone", { serviceType: "PASSENGER_RIDE" }),
   ], [{ id: "global-pricing", serviceType: "PASSENGER_RIDE" }]).listReadiness("PASSENGER_RIDE");
   assert.equal(report.zones[0].zoneActivationReady, true);
+  assert.equal(report.zones[0].activationReadiness.services[0].commercialPricingConfigured, true);
 });
 
 test("hub and business service availability is not incorrectly gated by legacy ride PricingRule", async () => {
@@ -99,7 +103,27 @@ test("hub and business service availability is not incorrectly gated by legacy r
       zone("state-zone", { serviceType, pricingRules: [] }),
     ]).listReadiness(serviceType);
     assert.equal(report.zones[0].zoneActivationReady, true, serviceType);
-    assert.equal(report.zones[0].activationReadiness.services[0].pricingRequired, false);
-    assert.equal(report.zones[0].activationReadiness.services[0].pricingConfigured, null);
+    assert.equal(report.zones[0].activationReadiness.services[0].pricingRequiredForActivation, false);
+    assert.equal(report.zones[0].activationReadiness.services[0].commercialPricingConfigured, false);
   }
+});
+
+
+test("LGA readiness is evaluated from explicit membership and per-LGA service availability", async () => {
+  const osunZone = zone("osun-zone", {
+    serviceType: "PARCEL_DELIVERY",
+    lgaAssociations: [
+      { lgaId: "ife-central", lga: { id: "ife-central", code: "NG-OS-IS", name: "Ife Central" }, serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }] },
+      { lgaId: "osogbo", lga: { id: "osogbo", code: "NG-OS-OSU", name: "Osogbo" }, serviceAvailabilities: [] },
+    ],
+  });
+  const report = await serviceFor([osunZone]).listReadiness("PARCEL_DELIVERY");
+  const [ife, osogbo] = report.zones[0].lgaServiceReadiness;
+  assert.equal(ife.ready, true);
+  assert.equal(ife.serviceEnabled, true);
+  assert.equal(osogbo.ready, false);
+  assert.equal(osogbo.serviceEnabled, false);
+  assert.equal(report.summary.totalSelectedLgas, 2);
+  assert.equal(report.summary.serviceReadyLgas, 1);
+  assert.equal(report.summary.blockedLgas, 1);
 });

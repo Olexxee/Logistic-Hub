@@ -16,6 +16,9 @@ test("readiness repository loads enabled-service inputs and effective prices acr
   const globalPricingQuery = calls.find(([kind]) => kind === "global-pricing")[1];
   assert.equal(zoneQuery.include.availability.select.isEnabled, true);
   assert.deepEqual(zoneQuery.include.coverage.where, { isEnabled: true });
+  assert.deepEqual(zoneQuery.include.lgaAssociations.orderBy, { lga: { name: "asc" } });
+  assert.equal(zoneQuery.include.lgaAssociations.include.lga.select.name, true);
+  assert.equal(zoneQuery.include.lgaAssociations.include.serviceAvailabilities.select.isEnabled, true);
   assert.equal(zoneQuery.include.pricingRules.where.effectiveFrom.lte, now);
   assert.equal(zoneQuery.include.pricingRules.where.serviceType, undefined);
   assert.equal(globalPricingQuery.where.serviceZoneId, null);

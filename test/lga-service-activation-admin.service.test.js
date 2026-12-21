@@ -105,14 +105,13 @@ test("service activation is rejected for an LGA that is not selected", async () 
   );
 });
 
-test("passenger ride activation requires effective State-level pricing", async () => {
+test("Passenger Ride activation does not require State-level pricing", async () => {
   const f = fixture();
   await f.service.addSelectedLgas("zone-1", ["lga-1"], "admin-1");
-  await assert.rejects(
-    f.service.setLgaServiceAvailabilities("zone-1", "lga-1", [
-      { serviceType: "PASSENGER_RIDE", isEnabled: true },
-    ], "admin-1"),
-    { code: "PRICING_UNAVAILABLE", statusCode: 409 },
-  );
-  assert.equal(f.writes.filter(item => item.type === "service").length, 0);
+  const result = await f.service.setLgaServiceAvailabilities("zone-1", "lga-1", [
+    { serviceType: "PASSENGER_RIDE", isEnabled: true },
+  ], "admin-1");
+  assert.equal(result.services[0].serviceType, "PASSENGER_RIDE");
+  assert.equal(result.services[0].isEnabled, true);
+  assert.equal(f.writes.filter(item => item.type === "service").length, 1);
 });

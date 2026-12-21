@@ -33,6 +33,13 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
         state: { include: { country: true, lgas: { orderBy: { name: "asc" }, select: { id: true, code: true, name: true } } } },
         availability: { select: { serviceType: true, isEnabled: true, startsAt: true, endsAt: true } },
         coverage: { where: { isEnabled: true }, select: { id: true, serviceType: true } },
+        lgaAssociations: {
+          orderBy: { lga: { name: "asc" } },
+          include: {
+            lga: { select: { id: true, code: true, name: true } },
+            serviceAvailabilities: { select: { serviceType: true, isEnabled: true, startsAt: true, endsAt: true } },
+          },
+        },
         pricingRules: {
           where: {
             isActive: true, effectiveFrom: { lte: now },
@@ -48,16 +55,6 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
         AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gte: now } }] }],
       },
       select: { id: true, serviceType: true },
-    }),
-    findEffectivePricingRules: ({ serviceZoneId, serviceType, now }) => prismaClient.pricingRule.findMany({
-      where: {
-        serviceType, isActive: true, effectiveFrom: { lte: now },
-        AND: [
-          { OR: [{ effectiveUntil: null }, { effectiveUntil: { gte: now } }] },
-          { OR: [{ serviceZoneId }, { serviceZoneId: null }] },
-        ],
-      },
-      select: { id: true, serviceZoneId: true },
     }),
     listParcelRouteRatesForZones: ({ zoneIds }) => prismaClient.platformRouteRate.findMany({
       where: {

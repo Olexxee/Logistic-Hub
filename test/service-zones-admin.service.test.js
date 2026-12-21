@@ -295,3 +295,44 @@ test("multiple service availability changes are saved and audited in one transac
   assert.equal(audits.length, 3);
   assert.equal(audits.every(item => item.metadata.batchUpdated === true), true);
 });
+
+
+test("LGA service activation succeeds without a State-level Passenger Ride price", async () => {
+  const zone = {
+    id: "zone-1",
+    stateId: "state-1",
+    isActive: true,
+    state: { id: "state-1", isActive: true, country: { isActive: true } },
+  };
+  const membership = {
+    serviceZoneId: "zone-1",
+    lgaId: "lga-1",
+    lga: { id: "lga-1", code: "NG-XX-01", name: "Test LGA" },
+    serviceAvailabilities: [],
+  };
+  const audits = [];
+  let upserted = null;
+  let pricingLookups = 0;
+  const tx = {
+    serviceZone: { findUnique: async () => zone },
+    serviceZoneLga: { findUnique: async () => membership },
+    lgaServiceAvailability: {
+      upsert: async ({ create, update }) => {
+        upserted = { id: "lga-service-1", ...create, ...update };
+        return upserted;
+      },
+    },
+    pricingRule: { findMany: async () => { pricingLookups += 1; return []; } },
+    operationalAuditEvent: { create: async ({ data }) => { audits.push(data); return data; } },
+  };
+  const prisma = { $transaction: async callback => callback(tx) };
+  const service = createServiceZonesAdminService({ prismaClient: prisma, clock: () => now });
+  const result = await service.setLgaServiceAvailabilities("zone-1", "lga-1", [
+    { serviceType: "PASSENGER_RIDE", isEnabled: true, startsAt: null, endsAt: null },
+  ], "admin-1");
+  assert.equal(result.services[0].serviceType, "PASSENGER_RIDE");
+  assert.equal(result.services[0].isEnabled, true);
+  assert.equal(upserted.isEnabled, true);
+  assert.equal(pricingLookups, 0);
+  assert.equal(audits[0].action, "LGA_SERVICE_AVAILABILITY_UPDATED");
+});
