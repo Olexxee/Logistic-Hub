@@ -8530,7 +8530,22 @@ paths:
                       heightMm: { type: integer, minimum: 1 }
                       declaredValueMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
       responses:
-        '201': { description: Quote session and available delivery options. When all four canonical State/LGA IDs are supplied, canonical directed corridor pricing is used for local-direct and end-to-end partner routes; hub-assisted canonical pricing fails closed until its separate tariff adapter is implemented. Omitting all four IDs preserves legacy coordinate/zone pricing. Local-direct or hub-assisted routes without fixed pricing return REQUIRES_OPERATIONAL_PRICING and no selectable options. }
+        '201':
+          description: Quote session and available delivery options. When all four canonical State/LGA IDs are supplied, canonical directed corridor pricing is used for local-direct and end-to-end partner routes; hub-assisted canonical pricing fails closed until its separate tariff adapter is implemented. Omitting all four IDs preserves legacy coordinate/zone pricing. Local-direct or hub-assisted routes without fixed pricing return REQUIRES_OPERATIONAL_PRICING and no selectable options.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [quoteSession, packages, options]
+                    properties:
+                      quoteSession: { type: object, additionalProperties: true }
+                      packages: { type: array, items: { type: object, additionalProperties: true } }
+                      options: { type: array, items: { type: object, additionalProperties: true } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Integration scope is missing. }
