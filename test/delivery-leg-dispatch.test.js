@@ -68,6 +68,35 @@ test("matching creates offers only for fresh eligible drivers on a ready local l
   assert.equal(event.eventType, "DELIVERY_LEG_MATCHING_REQUESTED");
 });
 
+test("local pickup and final-mile candidate geography uses only the operated endpoint LGA", async () => {
+  const repository = createDeliveryLegDispatchRepository({ prismaClient: {} });
+  const queries = [];
+  const tx = {
+    driverProfile: {
+      findMany: async query => {
+        queries.push(query);
+        return [];
+      },
+    },
+  };
+  const booking = { pickupLgaId: "lga-pickup", destinationLgaId: "lga-destination" };
+
+  await repository.findEligibleDrivers(tx, { ...leg, type: "LOCAL_PICKUP", parcelBooking: booking }, now);
+  await repository.findEligibleDrivers(tx, { ...leg, type: "FINAL_MILE", parcelBooking: booking }, now);
+
+  assert.equal(queries.length, 2);
+  for (const query of queries) {
+    assert.equal("coverage" in query.where, false);
+    assert.equal(query.where.AND.length, 1);
+  }
+  assert.deepEqual(queries[0].where.AND[0].AND[1], {
+    lgaCoverage: { some: { serviceType: "PARCEL_DELIVERY", lgaId: "lga-pickup", isEnabled: true } },
+  });
+  assert.deepEqual(queries[1].where.AND[0].AND[1], {
+    lgaCoverage: { some: { serviceType: "PARCEL_DELIVERY", lgaId: "lga-destination", isEnabled: true } },
+  });
+});
+
 test("interstate transport legs cannot be dispatched to local drivers", async () => {
   const repository = {
     transaction: (callback) => callback({}),
