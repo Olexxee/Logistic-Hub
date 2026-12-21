@@ -920,6 +920,8 @@ model LGA {
   serviceZoneAssociations ServiceZoneLga[]
   parcelPickupBookings ParcelBooking[] @relation("ParcelPickupLga")
   parcelDestinationBookings ParcelBooking[] @relation("ParcelDestinationLga")
+  integrationQuotePickupSessions IntegrationQuoteSession[] @relation("IntegrationQuotePickupLga")
+  integrationQuoteDestinationSessions IntegrationQuoteSession[] @relation("IntegrationQuoteDestinationLga")
   ridePickupBookings RideBooking[] @relation("RidePickupLga")
   rideDestinationBookings RideBooking[] @relation("RideDestinationLga")
   administrativeBoundaryMappings AdministrativeBoundaryLgaMapping[] @relation("AdministrativeBoundaryLgaMappingLga")
@@ -3349,6 +3351,10 @@ model IntegrationQuoteSession {
   currency                 String                        @default("NGN")
   pickupServiceZoneId      String
   destinationServiceZoneId String
+  pickupStateId            String?
+  pickupLgaId              String?
+  destinationStateId       String?
+  destinationLgaId         String?
   pickupAddress            String
   pickupLatitude           Decimal                       @db.Decimal(10, 7)
   pickupLongitude          Decimal                       @db.Decimal(10, 7)
@@ -3365,6 +3371,8 @@ model IntegrationQuoteSession {
 
   client           IntegrationClient          @relation(fields: [clientId], references: [id], onDelete: Restrict)
   billingAgreement IntegrationBillingAgreement @relation(fields: [billingAgreementId], references: [id], onDelete: Restrict)
+  pickupLga        LGA?                        @relation("IntegrationQuotePickupLga", fields: [pickupLgaId, pickupStateId], references: [id, stateId], onDelete: Restrict, map: "integration_quote_sessions_pickup_lga_state_fkey")
+  destinationLga   LGA?                        @relation("IntegrationQuoteDestinationLga", fields: [destinationLgaId, destinationStateId], references: [id, stateId], onDelete: Restrict, map: "integration_quote_sessions_destination_lga_state_fkey")
   packages         IntegrationQuotePackage[]
   options          IntegrationQuoteOption[]
   paymentAttestations IntegrationPaymentAttestation[]
@@ -3373,6 +3381,8 @@ model IntegrationQuoteSession {
   @@unique([clientId, idempotencyKey])
   @@index([clientId, status, createdAt])
   @@index([billingAgreementId, createdAt])
+  @@index([pickupStateId, pickupLgaId], map: "integration_quote_sessions_pickup_state_lga_idx")
+  @@index([destinationStateId, destinationLgaId], map: "integration_quote_sessions_destination_state_lga_idx")
   @@map("integration_quote_sessions")
 }
 

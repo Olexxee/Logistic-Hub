@@ -23,6 +23,10 @@ export const integrationQuoteCreateSchema = z.object({
   externalReference: z.string().trim().min(1).max(128),
   pickupServiceZoneId: id.optional(),
   destinationServiceZoneId: id.optional(),
+  pickupStateId: id.optional(),
+  pickupLgaId: id.optional(),
+  destinationStateId: id.optional(),
+  destinationLgaId: id.optional(),
   pickupAddress: z.string().trim().min(3).max(500),
   pickup: coordinates,
   destinationAddress: z.string().trim().min(3).max(500),
@@ -35,6 +39,18 @@ export const integrationQuoteCreateSchema = z.object({
   const refs = input.packages.map(pkg => pkg.externalPackageRef).filter(Boolean);
   if (new Set(refs).size !== refs.length) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["packages"], message: "externalPackageRef values must be unique within the consignment." });
+  }
+  const geographyFields = ["pickupStateId", "pickupLgaId", "destinationStateId", "destinationLgaId"];
+  const geographyCount = geographyFields.filter(field => typeof input[field] === "string" && input[field].trim()).length;
+  if (geographyCount !== 0 && geographyCount !== geographyFields.length) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["pickupStateId"],
+      message: "Canonical geography must include pickup State/LGA and destination State/LGA IDs together, or omit all four for legacy coordinate-based resolution.",
+    });
+  }
+  if (geographyCount === geographyFields.length && input.pickupLgaId === input.destinationLgaId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["destinationLgaId"], message: "Pickup and destination LGAs must differ." });
   }
 });
 

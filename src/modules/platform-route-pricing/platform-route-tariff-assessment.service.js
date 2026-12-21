@@ -22,14 +22,21 @@ function validateAssessmentInput(input) {
   const canonicalCount = canonicalFields.filter(field => typeof input[field] === "string" && input[field].trim()).length;
   const hasAnyCanonical = canonicalFields.some(field => input[field] != null);
   const hasLegacy = input.originServiceZoneId != null || input.destinationServiceZoneId != null;
+  const resolvedZoneCount = [input.resolvedOriginServiceZoneId, input.resolvedDestinationServiceZoneId]
+    .filter(value => typeof value === "string" && value.trim()).length;
 
   if (hasAnyCanonical) {
-    if (canonicalCount !== canonicalFields.length || hasLegacy) {
-      throw new TypeError("Canonical pricing requires all four State/LGA IDs and cannot be mixed with legacy service-zone identifiers.");
+    if (canonicalCount !== canonicalFields.length || hasLegacy || (resolvedZoneCount !== 0 && resolvedZoneCount !== 2)) {
+      throw new TypeError("Canonical pricing requires all four State/LGA IDs, cannot be mixed with legacy service-zone locator fields, and requires either both resolved service-zone IDs or neither.");
     }
     if (input.originLgaId === input.destinationLgaId) {
       throw new TypeError("Origin and destination LGAs must differ.");
     }
+    if (resolvedZoneCount === 2 && input.resolvedOriginServiceZoneId === input.resolvedDestinationServiceZoneId) {
+      throw new TypeError("Resolved origin and destination service zones must differ.");
+    }
+  } else if (resolvedZoneCount > 0) {
+    throw new TypeError("Resolved service-zone IDs are only valid with complete canonical endpoint identities.");
   } else if (
     typeof input.originServiceZoneId !== "string" || !input.originServiceZoneId.trim()
     || typeof input.destinationServiceZoneId !== "string" || !input.destinationServiceZoneId.trim()
@@ -84,6 +91,8 @@ export async function assessPlatformRouteTariffs({
   originLgaId,
   destinationStateId,
   destinationLgaId,
+  resolvedOriginServiceZoneId,
+  resolvedDestinationServiceZoneId,
   packages,
   currency,
   now,
@@ -93,6 +102,7 @@ export async function assessPlatformRouteTariffs({
   const input = {
     tx, originServiceZoneId, destinationServiceZoneId,
     originStateId, originLgaId, destinationStateId, destinationLgaId,
+    resolvedOriginServiceZoneId, resolvedDestinationServiceZoneId,
     packages, currency, now,
   };
   validateAssessmentInput(input);
@@ -110,6 +120,19 @@ export async function assessPlatformRouteTariffs({
       return failed(
         geographicResolution.status,
         "The canonical directed corridor or endpoint service availability is not eligible for platform direct parcel pricing.",
+        packages.length,
+        routeSnapshot,
+        now,
+        { geographicResolution },
+      );
+    }
+    if (resolvedOriginServiceZoneId && (
+      !geographicResolution.endpointServiceAvailability.originServiceZoneIds.includes(resolvedOriginServiceZoneId)
+      || !geographicResolution.endpointServiceAvailability.destinationServiceZoneIds.includes(resolvedDestinationServiceZoneId)
+    )) {
+      return failed(
+        "BOOKING_SERVICE_ZONE_MISMATCH",
+        "The coordinate-resolved booking service zones do not match the effective service-zone memberships of the supplied canonical LGAs.",
         packages.length,
         routeSnapshot,
         now,
