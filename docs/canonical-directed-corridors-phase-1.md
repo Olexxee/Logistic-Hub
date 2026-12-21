@@ -1,6 +1,6 @@
 # Phase 1 — Canonical Directed Corridors
 
-**Status:** Design contract; implementation not yet started.  
+**Status:** Phase 1A persistence implementation complete; Phase 1B administration and read model pending.  
 **Base:** `main` at the branch point used for this phase.  
 **Scope:** Canonical directed route identity and the contract that later pricing and route-availability integrations must consume.
 
@@ -48,7 +48,7 @@ Database enforcement must include:
 - no automatic reverse-direction record;
 - no implicit symmetry.
 
-The exact physical representation (one corridor table with partial/NULLS NOT DISTINCT uniqueness, or normalized endpoint records with stable canonical endpoint keys) must be chosen against Prisma 6 capabilities and PostgreSQL constraints before migration authoring. Do not weaken referential integrity merely to make Prisma schema syntax convenient.
+The selected representation is a normalized endpoint registry plus directed corridor table. Endpoint identity uses a unique canonical key (`STATE:<stateId>` or `LGA:<lgaId>`), while a composite LGA/State foreign key preserves parent identity. PostgreSQL triggers enforce same-scope corridor endpoints, State-only LGA fallback authorization and immutable endpoint identity. Do not weaken referential integrity merely to make Prisma schema syntax convenient.
 
 ## 4. Direction, availability and fallback
 
@@ -104,7 +104,7 @@ Route resolution must happen before selecting the commercial authority. Quote ac
 5. **1E — Quote snapshots:** persist exact/fallback resolution and all source versions; revalidate on acceptance.
 6. **1F — Admin UI and readiness:** add LGA/State endpoint selectors and independent geographic, route, commercial and execution readiness.
 
-Phase 1A must not alter production data. No production SQL, seed, migration or deployment is authorized by this design document.
+Phase 1A does not alter production data. Its migration has been applied and behavior-tested only on a disposable Prisma task database. No production SQL, seed, migration or deployment is authorized by this design document.
 
 ## 9. Required regression matrix
 
@@ -148,4 +148,4 @@ Phase 1A introduces:
 
 The canonical endpoint table is a registry populated on demand by the future corridor administration service; this migration does not create endpoint records for all 37 States or 774 LGAs. The corridor table is empty after migration.
 
-**Validation gate:** Prisma schema validation, migration SQL/constraint CI, regression tests and an isolated PostgreSQL migration test must pass before merge. No production database application is authorized by this phase branch.
+**Validation evidence:** backend regression suite passed; application topology passed; Prisma schema and PostgreSQL constraints workflow passed. The migration was applied to an isolated Prisma task database. A disposable SQL behavior test verified reverse-direction independence, State fallback acceptance, mixed-scope rejection, composite LGA/State rejection and immutable endpoint identity. Both canonical tables were empty after the test. No production database application is authorized by this phase branch.
