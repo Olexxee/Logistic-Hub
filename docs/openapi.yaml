@@ -9962,18 +9962,19 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, originServiceZoneId, destinationServiceZoneId, serviceType, isEnabled, origin, destination]
+                          required: [id, serviceType, isEnabled]
                           properties:
                             id: { type: string }
-                            originServiceZoneId: { type: string }
-                            destinationServiceZoneId: { type: string }
-                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
+                            originServiceZoneId: { type: [string, 'null'] }
+                            destinationServiceZoneId: { type: [string, 'null'] }
+                            geographicCorridorId: { type: [string, 'null'] }
                             serviceType: { type: string, const: PARCEL_DELIVERY }
                             isEnabled: { type: boolean }
                             startsAt: { type: [string, 'null'], format: date-time }
                             endsAt: { type: [string, 'null'], format: date-time }
-                            origin: { $ref: '#/components/schemas/ServiceZoneSummary' }
-                            destination: { $ref: '#/components/schemas/ServiceZoneSummary' }
+                            origin: { anyOf: [{ $ref: '#/components/schemas/ServiceZoneSummary' }, { type: 'null' }] }
+                            destination: { anyOf: [{ $ref: '#/components/schemas/ServiceZoneSummary' }, { type: 'null' }] }
+                            corridor: { type: [object, 'null'] }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -10001,6 +10002,7 @@ paths:
               properties:
                 originServiceZoneId: { type: string }
                 destinationServiceZoneId: { type: string }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
                 isEnabled: { type: boolean }
                 startsAt: { type: string, format: date-time }
