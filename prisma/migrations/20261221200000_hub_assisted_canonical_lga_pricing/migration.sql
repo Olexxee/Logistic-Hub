@@ -68,17 +68,17 @@ ALTER TABLE "platform_driver_payout_rules"
   );
 
 ALTER TABLE "platform_operational_tariffs"
-  ADD CONSTRAINT "platform_operational_tariffs_geographicEndpointId_fkey"
+  ADD CONSTRAINT "platform_operational_tariffs_geo_endpoint_fkey"
   FOREIGN KEY ("geographicEndpointId") REFERENCES "geographic_endpoints"("id")
   ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "platform_operational_tariff_availability"
-  ADD CONSTRAINT "platform_operational_tariff_availability_geographicEndpointId_fkey"
+  ADD CONSTRAINT "platform_operational_availability_geo_endpoint_fkey"
   FOREIGN KEY ("geographicEndpointId") REFERENCES "geographic_endpoints"("id")
   ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "platform_driver_payout_rules"
-  ADD CONSTRAINT "platform_driver_payout_rules_geographicEndpointId_fkey"
+  ADD CONSTRAINT "platform_driver_payout_rules_geographic_endpoint_fkey"
   FOREIGN KEY ("geographicEndpointId") REFERENCES "geographic_endpoints"("id")
   ON DELETE RESTRICT ON UPDATE CASCADE;
 
