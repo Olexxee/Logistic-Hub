@@ -80,10 +80,6 @@ export function createExecutionReadinessRepository({ prismaClient }) {
     findEligibleLocalDrivers(tx, leg, now) {
       const capability = parcelCapabilityForLegType(leg.type);
       if (!capability) return Promise.resolve([]);
-      const requiredServiceZoneIds = [...new Set([
-        leg.originServiceZoneId,
-        leg.destinationServiceZoneId,
-      ])];
       const requiredLgaIds = leg.type === "LOCAL_PICKUP"
         ? [leg.parcelBooking?.pickupLgaId]
         : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [];
@@ -136,7 +132,6 @@ export function createExecutionReadinessRepository({ prismaClient }) {
     findEligibleLocalDriver(tx, leg, driverProfileId, vehicleId, now) {
       const capability = parcelCapabilityForLegType(leg.type);
       if (!capability || !vehicleId) return Promise.resolve(null);
-      const requiredServiceZoneIds = [...new Set([leg.originServiceZoneId, leg.destinationServiceZoneId])];
       const requiredLgaIds = leg.type === "LOCAL_PICKUP"
         ? [leg.parcelBooking?.pickupLgaId]
         : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [];
