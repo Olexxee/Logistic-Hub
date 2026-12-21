@@ -551,6 +551,13 @@ export function createCustomerShipmentQuotesService({
         const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
         const source = quote.inputSnapshot?.source;
+        const canonicalPlatformQuote = source === "PLATFORM_ROUTE_RATE_CANONICAL_CORRIDOR";
+        // Canonical geographic resolution is revalidated separately from the
+        // physical route plan. The latter must remain byte-for-byte equivalent.
+        const storedRouteSnapshot = quote.inputSnapshot?.routeSnapshot;
+        const comparableStoredRouteSnapshot = canonicalPlatformQuote && storedRouteSnapshot
+          ? Object.fromEntries(Object.entries(storedRouteSnapshot).filter(([key]) => key !== "geographicResolution"))
+          : storedRouteSnapshot;
         // Admin operational-trip pricing snapshots a synthetic LOCAL_DIRECT leg,
         // while customer route pricing stores the resolver's empty LOCAL_DIRECT plan.
         const currentRouteSnapshot = source === "ADMIN_OPERATIONAL_TRIP"
@@ -563,8 +570,8 @@ export function createCustomerShipmentQuotesService({
         // customer snapshot comparison first masks those source-specific failures and compares
         // a synthetic LOCAL_DIRECT leg against the customer resolver's empty LOCAL_DIRECT plan.
         if (source !== "ADMIN_OPERATIONAL_TRIP"
-          && (!quote.inputSnapshot?.routeSnapshot
-            || !sameSnapshot(quote.inputSnapshot.routeSnapshot, currentRouteSnapshot))) {
+          && (!storedRouteSnapshot
+            || !sameSnapshot(comparableStoredRouteSnapshot, currentRouteSnapshot))) {
           return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route changed after this quote was issued. Request a fresh quote.");
         }
         if (quote.currency !== booking.currency) {
@@ -689,20 +696,44 @@ export function createCustomerShipmentQuotesService({
           };
         } else if (route.routeMode === "HUB_ASSISTED") {
           return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
-        } else if (quote.inputSnapshot?.source === "PLATFORM_ROUTE_RATE") {
+        } else if (source === "PLATFORM_ROUTE_RATE" || canonicalPlatformQuote) {
           if (route.routeMode !== "LOCAL_DIRECT") {
             return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route is no longer a local direct route. Request a fresh quote.");
           }
-          const assessed = await assessPlatformRouteTariffs({ tx, originServiceZoneId: booking.pickupServiceZoneId, destinationServiceZoneId: booking.destinationServiceZoneId, packages, currency: booking.currency, now, routeSnapshot, expiresAt: quote.expiresAt });
+          const canonicalIdentity = [
+            booking.pickupStateId,
+            booking.pickupLgaId,
+            booking.destinationStateId,
+            booking.destinationLgaId,
+          ];
+          const canonicalIdentityCount = canonicalIdentity.filter(value => typeof value === "string" && value.trim()).length;
+          if ((canonicalPlatformQuote && canonicalIdentityCount !== 4)
+            || (!canonicalPlatformQuote && canonicalIdentityCount !== 0)) {
+            return conflict("QUOTE_ENDPOINT_GEOGRAPHY_CHANGED", "The booking's canonical endpoint identity changed after this quote was issued. Request a fresh quote.");
+          }
+          const assessed = await assessPlatformRouteTariffs({
+            tx,
+            ...(canonicalPlatformQuote ? {
+              originStateId: booking.pickupStateId,
+              originLgaId: booking.pickupLgaId,
+              destinationStateId: booking.destinationStateId,
+              destinationLgaId: booking.destinationLgaId,
+            } : {
+              originServiceZoneId: booking.pickupServiceZoneId,
+              destinationServiceZoneId: booking.destinationServiceZoneId,
+            }),
+            packages, currency: booking.currency, now, routeSnapshot, expiresAt: quote.expiresAt,
+          });
           const option = assessed.options?.[0];
           if (assessed.status !== "QUOTED" || !option
             || option.currency !== quote.currency
             || !sameSnapshot(quote.inputSnapshot.packageRateSnapshot, option.rateSnapshot)
+            || (canonicalPlatformQuote && !sameSnapshot(quote.inputSnapshot.geographicResolution, assessed.assessment.geographicResolution))
             || option.logisticsCost !== quote.transportChargeMinor
             || option.platformCharge !== quote.platformChargeMinor
             || option.customerCharge !== quote.totalCustomerChargeMinor
             || option.driverPayout.toString() !== quote.inputSnapshot.driverPayoutMinor) {
-            return conflict("PLATFORM_TARIFF_CHANGED", "The platform tariff or its internal execution allocation changed after this quote was issued. Request a fresh quote.");
+            return conflict("PLATFORM_TARIFF_CHANGED", "The platform tariff, corridor policy or internal execution allocation changed after this quote was issued. Request a fresh quote.");
           }
           payoutMinor = option.driverPayout.toString();
           packageRateSnapshot = option.rateSnapshot;
