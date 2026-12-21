@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { createDeliveryLegDispatchService } from "../src/modules/delivery-legs/delivery-leg-dispatch.service.js";
+import { createDeliveryLegDispatchService, payoutPolicyMatchesSnapshot } from "../src/modules/delivery-legs/delivery-leg-dispatch.service.js";
 import { createDeliveryLegDispatchRepository } from "../src/modules/delivery-legs/delivery-leg-dispatch.repository.js";
 import { createExecutionReadinessService } from "../src/modules/execution-readiness/execution-readiness.service.js";
 
@@ -1212,4 +1212,37 @@ test("hub dispatch cannot claim active offers that were created without its prov
     }),
     error => error.code === "HUB_DISPATCH_ALREADY_REQUESTED" && error.statusCode === 409,
   );
+});
+
+
+test("payout snapshot comparison pins canonical LGA endpoint identity even when payout amount is unchanged", () => {
+  const pinned = {
+    status: "RESOLVED", serviceZoneId: "zone-a",
+    geographicEndpointId: "endpoint-lga-a", stateId: "state-a", lgaId: "lga-a",
+    legType: "LOCAL_PICKUP", currency: "NGN", totalDriverPayoutMinor: "3000",
+    packages: [{
+      packageId: "package-a", packageSequence: 1, packageCategory: "OTHER", weightGrams: 500,
+      rule: {
+        id: "rule-a", version: 1, serviceZoneId: null,
+        geographicEndpointId: "endpoint-lga-a", stateId: "state-a", lgaId: "lga-a",
+        legType: "LOCAL_PICKUP", parcelCategory: "OTHER", minWeightGrams: 0,
+        maxWeightGrams: 1000, currency: "NGN", driverPayoutMinor: "3000",
+        effectiveFrom: now.toISOString(), effectiveUntil: null,
+      },
+    }],
+  };
+  const current = {
+    ...pinned,
+    geographicEndpointId: "endpoint-lga-b",
+    stateId: "state-b", lgaId: "lga-b",
+    packages: [{
+      ...pinned.packages[0],
+      rule: {
+        ...pinned.packages[0].rule,
+        geographicEndpointId: "endpoint-lga-b", stateId: "state-b", lgaId: "lga-b",
+      },
+    }],
+  };
+  assert.equal(payoutPolicyMatchesSnapshot(current, pinned), false);
+  assert.equal(payoutPolicyMatchesSnapshot(pinned, pinned), true);
 });
