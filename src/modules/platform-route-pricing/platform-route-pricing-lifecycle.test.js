@@ -200,3 +200,52 @@ test("retires an active tariff with an actor-attributed audit event", async () =
   assert.equal(calls.audit[0].data.actorUserId, "admin-1");
   assert.equal(calls.audit[0].data.reason, "Commercial rates withdrawn");
 });
+
+
+test("publishes a canonical corridor tariff using canonical availability and corridor policy only", async () => {
+  const rate = draftRate({
+    originServiceZoneId: null,
+    destinationServiceZoneId: null,
+    geographicCorridorId: "corridor-1",
+  });
+  const calls = { availabilityWhere: null, overlapWhere: null, updated: 0, audit: 0, zoneReads: 0 };
+  const service = createPlatformRoutePricingService({
+    prismaClient: {
+      $transaction: async callback => callback({
+        platformRouteRate: {
+          findUnique: async () => rate,
+          findFirst: async args => { calls.overlapWhere = args.where; return null; },
+          update: async ({ data }) => { calls.updated += 1; return { ...rate, ...data }; },
+        },
+        platformRouteAvailability: {
+          findUnique: async args => {
+            calls.availabilityWhere = args.where;
+            return { isEnabled: true, startsAt: null, endsAt: null };
+          },
+        },
+        geographicCorridor: {
+          findUnique: async ({ where }) => where.id === "corridor-1"
+            ? { id: "corridor-1", serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }
+            : null,
+        },
+        serviceZone: {
+          findMany: async () => { calls.zoneReads += 1; return []; },
+        },
+        operationalAuditEvent: {
+          create: async () => { calls.audit += 1; },
+        },
+      }),
+    },
+    clock: () => now,
+  });
+
+  const result = await service.publish("rate-1", "admin-1", "Canonical commercial tariff approved");
+
+  assert.equal(result.status, "ACTIVE");
+  assert.equal(calls.availabilityWhere.geographicCorridorId_serviceType.geographicCorridorId, "corridor-1");
+  assert.equal(calls.overlapWhere.geographicCorridorId, "corridor-1");
+  assert.equal(calls.overlapWhere.originServiceZoneId, undefined);
+  assert.equal(calls.zoneReads, 0);
+  assert.equal(calls.updated, 1);
+  assert.equal(calls.audit, 1);
+});
