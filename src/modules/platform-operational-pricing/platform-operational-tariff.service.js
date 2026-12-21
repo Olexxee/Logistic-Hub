@@ -58,6 +58,7 @@ async function assertLocatorServiceable(tx, input, at) {
     await assertLgaParcelServiceable(tx, {
       stateId: endpoint.stateId, lgaId: endpoint.lgaId,
       serviceType: input.serviceType ?? "PARCEL_DELIVERY", at,
+      errorCode: "OPERATIONAL_TARIFF_LOCATION_UNAVAILABLE",
     });
     return;
   }
