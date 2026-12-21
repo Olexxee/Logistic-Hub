@@ -27,7 +27,7 @@ function validateAssessmentInput(input) {
 
   if (hasAnyCanonical) {
     if (canonicalCount !== canonicalFields.length || hasLegacy || (resolvedZoneCount !== 0 && resolvedZoneCount !== 2)) {
-      throw new TypeError("Canonical pricing requires all four State/LGA IDs, no legacy locator fields, and either both resolved service-zone IDs or neither.");
+      throw new TypeError("Canonical pricing requires all four State/LGA IDs, cannot be mixed with legacy service-zone locator fields, and requires either both resolved service-zone IDs or neither.");
     }
     if (input.originLgaId === input.destinationLgaId) {
       throw new TypeError("Origin and destination LGAs must differ.");
