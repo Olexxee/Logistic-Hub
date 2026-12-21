@@ -108,7 +108,10 @@ export function createPlatformDriverPayoutService({ prismaClient, clock = () => 
           if (!endpoint || endpoint.scope !== "LGA" || !endpoint.lgaId) {
             throw new ConflictError("Canonical driver payout requires an LGA endpoint.", "PLATFORM_DRIVER_PAYOUT_LOCATION_UNAVAILABLE");
           }
-          await assertLgaParcelServiceable(tx, { stateId: endpoint.stateId, lgaId: endpoint.lgaId, at: now });
+          await assertLgaParcelServiceable(tx, {
+            stateId: endpoint.stateId, lgaId: endpoint.lgaId, at: now,
+            errorCode: "PLATFORM_DRIVER_PAYOUT_LOCATION_UNAVAILABLE",
+          });
         }
         if (rule.effectiveFrom > now || (rule.effectiveUntil && rule.effectiveUntil <= now)) {
           throw new ConflictError("Driver payout rule is outside its effective window.", "PLATFORM_DRIVER_PAYOUT_RULE_OUTSIDE_EFFECTIVE_DATES");
