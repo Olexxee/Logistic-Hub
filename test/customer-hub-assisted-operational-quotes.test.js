@@ -199,9 +199,13 @@ function makeHarness({ missingScope = null, canonical = false } = {}) {
     },
   };
   const prismaClient = { $transaction: async work => work(tx) };
+  let clockOffset = 0;
+  const clock = () => new Date(now.getTime() + clockOffset);
   return {
-    service: createCustomerShipmentQuotesService({ prismaClient, clock: () => now }),
-    calls, tariffs, hubRecords, bookingRecord, corridor, get storedQuote() { return storedQuote; },
+    service: createCustomerShipmentQuotesService({ prismaClient, clock }),
+    calls, tariffs, hubRecords, bookingRecord, corridor,
+    advanceClock: milliseconds => { clockOffset += milliseconds; },
+    get storedQuote() { return storedQuote; },
   };
 }
 
@@ -329,6 +333,23 @@ test("canonical customer hub-assisted quote snapshots and revalidates corridor p
   assert.equal(accepted.conflict.code, "OPERATIONAL_TARIFF_CHANGED");
   assert.equal(calls.deliveryLegCreate.length, 0);
   assert.equal(bookingRecord.status, "DRAFT");
+});
+
+test("canonical customer hub-assisted quote accepts when only resolver time advances", async () => {
+  const { service, bookingRecord, calls, advanceClock } = makeHarness({ canonical: true });
+  const issued = await service.createQuote({ bookingId: booking.id, userId: booking.senderId });
+  advanceClock(1000);
+  const accepted = await service.acceptQuote({
+    bookingId: booking.id, quoteId: issued.quote.id, userId: booking.senderId,
+  });
+  assert.equal(accepted.booking.status, "AWAITING_PARTNER_ASSIGNMENT");
+  assert.equal(accepted.booking.pricingSnapshot.routeSnapshot.geographicResolution.corridor.id, "corridor-a-to-b");
+  assert.deepEqual(
+    accepted.booking.pricingSnapshot.routeSnapshot.legs.map(leg => leg.geographicEndpointId),
+    ["endpoint-lga-a", undefined, "endpoint-lga-b"],
+  );
+  assert.equal(calls.deliveryLegCreate.length, 3);
+  assert.equal(bookingRecord.status, "AWAITING_PARTNER_ASSIGNMENT");
 });
 
 test("canonical customer hub-assisted quote does not fall back to legacy LOCAL_ZONE tariffs", async () => {
