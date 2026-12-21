@@ -830,6 +830,14 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
               ...activeDriverCapabilityWhere(capability),
               ...activeDriverDocumentWhere(now, env.DRIVER_KYC_MODE === "STRICT"),
               vehicles: { some: { id: offer.vehicleId, ...eligibleVehicleWhere({ capability, now, strictMode: env.DRIVER_KYC_MODE === "STRICT" }) } },
+              AND: [
+                driverServiceEligibilityWhere({
+                  serviceType: "PARCEL_DELIVERY",
+                  requiredLgaIds: leg.type === "LOCAL_PICKUP"
+                    ? [leg.parcelBooking?.pickupLgaId]
+                    : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [],
+                }),
+              ],
               assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
             },
             data: {},
