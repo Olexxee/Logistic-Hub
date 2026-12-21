@@ -13,8 +13,9 @@ const ACTIVE_ASSIGNMENT_STATUSES = [
 ];
 
 async function hasActiveServiceZones(tx, leg, now) {
-  const serviceZoneIds = [...new Set([leg.originServiceZoneId, leg.destinationServiceZoneId].filter(Boolean))];
-  if (serviceZoneIds.length !== 2) return false;
+  const routeZoneIds = [leg.originServiceZoneId, leg.destinationServiceZoneId];
+  if (routeZoneIds.some(id => !id)) return false;
+  const serviceZoneIds = [...new Set(routeZoneIds)];
   const zones = await tx.serviceZone.findMany({
     where: { id: { in: serviceZoneIds }, ...activeServiceZoneWhere(now) },
     select: { id: true },
