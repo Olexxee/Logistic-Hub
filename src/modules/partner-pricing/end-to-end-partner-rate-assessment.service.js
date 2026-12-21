@@ -100,6 +100,13 @@ export async function assessEndToEndPartnerRates({
         geographicResolution,
       };
     }
+    if (!geographicResolution.endpointServiceAvailability.originServiceZoneIds.includes(originServiceZoneId)
+      || !geographicResolution.endpointServiceAvailability.destinationServiceZoneIds.includes(destinationServiceZoneId)) {
+      return assessment(
+        "BOOKING_SERVICE_ZONE_MISMATCH",
+        "The persisted booking service-zone endpoints do not match the effective service-zone memberships of its canonical LGAs.",
+      );
+    }
     rateLocator = { geographicCorridorId: geographicResolution.corridor.id };
   } else {
     rateLocator = { originServiceZoneId, destinationServiceZoneId };
