@@ -43,6 +43,7 @@ function tariff(scope, legType, locator, id, charge) {
   return {
     id, version: 1, scope, legType, operationType: null, status: "ACTIVE",
     serviceZoneId: locator.serviceZoneId ?? null,
+    geographicEndpointId: locator.geographicEndpointId ?? null,
     originHubPointId: locator.originHubPointId ?? null,
     destinationHubPointId: locator.destinationHubPointId ?? null,
     hubPointId: null, parcelCategory: "documents",
@@ -55,16 +56,31 @@ function tariff(scope, legType, locator, id, charge) {
   };
 }
 
-function makeHarness({ missingScope = null } = {}) {
-  const tariffs = [
+function makeHarness({ missingScope = null, canonical = false } = {}) {
+  const tariffs = canonical ? [
+    tariff("LOCAL_LGA", "LOCAL_PICKUP", { geographicEndpointId: "endpoint-lga-a" }, "pickup-lga", 1000),
+    tariff("HUB_PAIR", "INTERSTATE_TRANSPORT", { originHubPointId: "hub-a", destinationHubPointId: "hub-b" }, "linehaul", 2000),
+    tariff("LOCAL_LGA", "FINAL_MILE", { geographicEndpointId: "endpoint-lga-b" }, "final-lga", 3000),
+  ] : [
     tariff("LOCAL_ZONE", "LOCAL_PICKUP", { serviceZoneId: "zone-a" }, "pickup", 1000),
     tariff("HUB_PAIR", "INTERSTATE_TRANSPORT", { originHubPointId: "hub-a", destinationHubPointId: "hub-b" }, "linehaul", 2000),
     tariff("LOCAL_ZONE", "FINAL_MILE", { serviceZoneId: "zone-b" }, "final", 3000),
   ];
   const bookingRecord = {
     ...booking,
+    ...(canonical ? {
+      pickupStateId: "state-a", pickupLgaId: "lga-a",
+      destinationStateId: "state-b", destinationLgaId: "lga-b",
+    } : {}),
     parcelPackages: booking.parcelPackages.map(pkg => ({ ...pkg })),
     pricingSnapshot: null,
+  };
+  const originEndpoint = { id: "endpoint-lga-a", scope: "LGA", stateId: "state-a", lgaId: "lga-a", canonicalKey: "LGA:lga-a" };
+  const destinationEndpoint = { id: "endpoint-lga-b", scope: "LGA", stateId: "state-b", lgaId: "lga-b", canonicalKey: "LGA:lga-b" };
+  const corridor = {
+    id: "corridor-a-to-b", serviceType: "PARCEL_DELIVERY", isEnabled: true,
+    startsAt: null, endsAt: null, allowsLgaFallback: false, policyVersion: 1,
+    originEndpoint, destinationEndpoint,
   };
   const hubRecords = hubs.map(hub => ({ ...hub }));
   const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [], deliveryLegCreate: [], bookingEvents: [] };
@@ -88,7 +104,19 @@ function makeHarness({ missingScope = null } = {}) {
           boundaryGeoJson: { type: "Polygon", coordinates: [[[4.26, 7.46], [4.5, 7.46], [4.5, 7.7], [4.26, 7.7], [4.26, 7.46]]] } },
       ],
     },
-    state: { findMany: async () => [] },
+    state: {
+      findMany: async () => [],
+      findUnique: async ({ where }) => ({ id: where.id, isActive: true, country: { isActive: true } }),
+    },
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }) },
+    serviceZoneLga: { findMany: async ({ where }) => [{
+      serviceZoneId: where.lgaId === "lga-a" ? "zone-a" : "zone-b",
+      lgaId: where.lgaId, stateId: where.stateId,
+    }] },
+    geographicEndpoint: {
+      findUnique: async ({ where }) => where.canonicalKey === "LGA:lga-a" ? originEndpoint : destinationEndpoint,
+    },
+    geographicCorridor: { findUnique: async () => corridor },
     administrativeBoundaryDataset: { findFirst: async () => ({
       id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
       sourceVersion: "2026.06", verificationStatus: "VERIFIED",
@@ -118,6 +146,7 @@ function makeHarness({ missingScope = null } = {}) {
       findMany: async ({ where }) => tariffs.filter(item =>
         item.scope === where.scope && item.legType === where.legType
         && item.serviceZoneId === where.serviceZoneId
+        && item.geographicEndpointId === where.geographicEndpointId
         && item.originHubPointId === where.originHubPointId
         && item.destinationHubPointId === where.destinationHubPointId
         && where.parcelCategory.in.includes(item.parcelCategory)
@@ -172,7 +201,7 @@ function makeHarness({ missingScope = null } = {}) {
   const prismaClient = { $transaction: async work => work(tx) };
   return {
     service: createCustomerShipmentQuotesService({ prismaClient, clock: () => now }),
-    calls, tariffs, hubRecords, bookingRecord, get storedQuote() { return storedQuote; },
+    calls, tariffs, hubRecords, bookingRecord, corridor, get storedQuote() { return storedQuote; },
   };
 }
 
@@ -281,4 +310,41 @@ test("acceptance replay returns the existing delivery plan without duplicating l
   assert.equal(second.deliveryPlan.legs.length, 3);
   assert.equal(calls.deliveryLegCreate.length, 3);
   assert.equal(calls.bookingEvents.length, 1);
+});
+
+
+test("canonical customer hub-assisted quote snapshots and revalidates corridor policy", async () => {
+  const { service, bookingRecord, corridor, calls } = makeHarness({ canonical: true });
+  const issued = await service.createQuote({ bookingId: booking.id, userId: booking.senderId });
+  assert.equal(issued.assessment.status, "QUOTED");
+  assert.equal(issued.quote.inputSnapshot.routeSnapshot.geographicResolution.corridor.id, "corridor-a-to-b");
+  assert.deepEqual(
+    issued.quote.inputSnapshot.operationalTariffAssessment.legs.map(leg => leg.geographicEndpointId),
+    ["endpoint-lga-a", null, "endpoint-lga-b"],
+  );
+  corridor.policyVersion = 2;
+  const accepted = await service.acceptQuote({
+    bookingId: booking.id, quoteId: issued.quote.id, userId: booking.senderId,
+  });
+  assert.equal(accepted.conflict.code, "OPERATIONAL_TARIFF_CHANGED");
+  assert.equal(calls.deliveryLegCreate.length, 0);
+  assert.equal(bookingRecord.status, "DRAFT");
+});
+
+test("canonical customer hub-assisted quote does not fall back to legacy LOCAL_ZONE tariffs", async () => {
+  const { service, tariffs, calls } = makeHarness({ canonical: true });
+  tariffs.splice(0, 1, tariff("LOCAL_ZONE", "LOCAL_PICKUP", { serviceZoneId: "zone-a" }, "legacy-pickup", 1000));
+  const result = await service.createQuote({ bookingId: booking.id, userId: booking.senderId });
+  assert.equal(result.assessment.status, "NO_COVERAGE");
+  assert.equal(result.quote, null);
+  assert.equal(calls.quoteCreate.length, 0);
+});
+
+test("customer hub-assisted quote fails closed on partial canonical endpoint identity", async () => {
+  const { service, bookingRecord, calls } = makeHarness({ canonical: true });
+  bookingRecord.destinationLgaId = null;
+  const result = await service.createQuote({ bookingId: booking.id, userId: booking.senderId });
+  assert.equal(result.assessment.status, "BOOKING_ENDPOINT_GEOGRAPHY_INCOMPLETE");
+  assert.equal(result.quote, null);
+  assert.equal(calls.quoteCreate.length, 0);
 });
