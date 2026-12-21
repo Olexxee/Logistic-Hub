@@ -89,8 +89,8 @@ function sameSnapshot(left, right) {
 
 function sameGeographicResolution(left, right) {
   if (!left || !right) return false;
-  const { resolvedAt: leftResolvedAt, ...leftPolicy } = left;
-  const { resolvedAt: rightResolvedAt, ...rightPolicy } = right;
+  const leftPolicy = Object.fromEntries(Object.entries(left).filter(([key]) => key !== "resolvedAt"));
+  const rightPolicy = Object.fromEntries(Object.entries(right).filter(([key]) => key !== "resolvedAt"));
   return sameSnapshot(leftPolicy, rightPolicy);
 }
 
