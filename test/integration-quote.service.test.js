@@ -57,9 +57,9 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     agreement: { id: "partner_agreement_1", partner: { id: "partner_1", displayName: "Contracted carrier" } },
   };
   const rates = [
-    { id: "rate_box", rateCardId: "card_1", parcelCategory: "electronics", minWeightGrams: 0, maxWeightGrams: 10000,
+    { id: "rate_box", rateCardId: "card_1", version: 1, parcelCategory: "electronics", minWeightGrams: 0, maxWeightGrams: 10000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 2500n, estimatedTransitMinutes: 180, rateCard },
-    { id: "rate_carton", rateCardId: "card_1", parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
+    { id: "rate_carton", rateCardId: "card_1", version: 1, parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 4000n, estimatedTransitMinutes: 240, rateCard },
   ];
   const alternateRateCard = {
@@ -67,9 +67,9 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     agreement: { id: "partner_agreement_2", partner: { id: "partner_2", displayName: "Alternate carrier" } },
   };
   rates.push(
-    { id: "rate_box_alt", rateCardId: "card_2", parcelCategory: "electronics", minWeightGrams: 0, maxWeightGrams: 10000,
+    { id: "rate_box_alt", rateCardId: "card_2", version: 1, parcelCategory: "electronics", minWeightGrams: 0, maxWeightGrams: 10000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 3000n, estimatedTransitMinutes: 150, rateCard: alternateRateCard },
-    { id: "rate_carton_alt", rateCardId: "card_2", parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
+    { id: "rate_carton_alt", rateCardId: "card_2", version: 1, parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 4500n, estimatedTransitMinutes: 200, rateCard: alternateRateCard },
   );
   const serviceZones = [
@@ -142,7 +142,7 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
         && where.parcelCategory.in.includes(tariff.parcelCategory)
         && tariff.status === "ACTIVE"),
     },
-    pricingRule: { findMany: async () => [{ id: "pricing_1", serviceZoneId: "zone_a", currency: "NGN", fixedConnectionFeeMinor: 500n }] },
+    pricingRule: { findMany: async () => [{ id: "pricing_1", version: 4, serviceZoneId: "zone_a", currency: "NGN", fixedConnectionFeeMinor: 500n }] },
     partnerRate: { findMany: async () => rates },
     integrationQuoteSession: {
       create: async ({ data }) => {
