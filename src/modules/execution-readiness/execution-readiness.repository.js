@@ -98,16 +98,7 @@ export function createExecutionReadinessRepository({ prismaClient }) {
           },
           AND: [
             driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
-            ...requiredServiceZoneIds.map(serviceZoneId => ({
-              coverage: {
-                some: {
-                  serviceZoneId,
-                  serviceType: "PARCEL_DELIVERY",
-                  isEnabled: true,
-                  serviceZone: { is: activeServiceZoneWhere(now) },
-                },
-              },
-            })),
+
           ],
           assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
         },
@@ -162,16 +153,7 @@ export function createExecutionReadinessRepository({ prismaClient }) {
           },
           AND: [
             driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
-            ...requiredServiceZoneIds.map(serviceZoneId => ({
-              coverage: {
-                some: {
-                  serviceZoneId,
-                  serviceType: "PARCEL_DELIVERY",
-                  isEnabled: true,
-                  serviceZone: { is: activeServiceZoneWhere(now) },
-                },
-              },
-            })),
+
           ],
           assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
         },
