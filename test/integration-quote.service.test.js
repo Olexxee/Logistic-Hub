@@ -492,7 +492,7 @@ test("canonical hub-assisted integration quotes use LGA local tariffs and the ex
       version: 1, status: "ACTIVE", effectiveFrom: new Date("2026-01-01T00:00:00.000Z"), effectiveUntil: null,
     })),
   ];
-  const { prismaClient, state } = mockPrisma({ hubs, operationalAvailability: true, operationalTariffs });
+  const { prismaClient, state, canonicalCorridor } = mockPrisma({ hubs, operationalAvailability: true, operationalTariffs });
   const service = createIntegrationQuoteService({ prismaClient });
   const result = await service.createQuote({
     client, idempotencyKey: "quote-canonical-hub-001",
@@ -510,6 +510,15 @@ test("canonical hub-assisted integration quotes use LGA local tariffs and the ex
     "endpoint_lga_a", null, "endpoint_lga_b",
   ]);
   assert.equal(state.options.length, 1);
+  canonicalCorridor.policyVersion = 2;
+  await assert.rejects(
+    service.acceptOption({
+      client, quoteSessionId: result.body.quoteSession.id,
+      optionId: result.body.options[0].id, idempotencyKey: "quote-canonical-hub-accept-001",
+    }),
+    error => error.code === "INTEGRATION_QUOTE_ROUTE_CHANGED",
+  );
+  assert.equal(state.sessions[0].status, "QUOTED");
 });
 
 test("missing declared weight creates a measurement-required session without price options", async () => {
