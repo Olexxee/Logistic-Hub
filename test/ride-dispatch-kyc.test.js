@@ -7,7 +7,7 @@ test("passenger ride matching excludes test-limited and suspended drivers",async
   const service=createRideDispatchService({
     prismaClient:{
       $transaction:callback=>callback({
-        rideBooking:{findUnique:async()=>({id:"ride-1",passengerId:"passenger-1",status:"DRAFT"})},
+        rideBooking:{findUnique:async()=>({id:"ride-1",passengerId:"passenger-1",status:"DRAFT",pickupLgaId:"lga-pickup",destinationLgaId:"lga-destination"})},
         driverProfile:{findMany:async args=>{query=args;return[];}},
       }),
     },

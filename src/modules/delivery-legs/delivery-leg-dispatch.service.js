@@ -4,7 +4,7 @@ import { env } from "../../config/env.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/http/app-error.js";
 import { createDeliveryLegDispatchRepository } from "./delivery-leg-dispatch.repository.js";
 import { createExecutionReadinessService } from "../execution-readiness/execution-readiness.service.js";
-import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, eligibleVehicleWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
+import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, driverServiceEligibilityWhere, eligibleVehicleWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
   "AWAITING_PAYMENT", "ACCEPTED", "ARRIVED_AT_PICKUP", "PICKUP_CONFIRMED",
@@ -58,7 +58,7 @@ function conflict(code, message) {
   return new ConflictError(message, code);
 }
 function assertEligibleDriver(driver, leg, now) {
-  if (!driver || driver.verificationStatus !== "VERIFIED" || driver.suspendedAt || driver.kycTier !== "FULL" || !driver.isOnline || !driver.isAvailable) return false;
+  if (!driver || driver.verificationStatus !== "VERIFIED" || driver.suspendedAt || driver.kycTier !== "FULL" || !driver.isOnline) return false;
   if (!driver.lastLocationAt || driver.lastLocationAt > now || driver.lastLocationAt < new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000)) return false;
   const location = driver.locations?.[0];
   if (!location || location.recordedAt > now || location.recordedAt < new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000)) return false;
@@ -307,7 +307,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
 
     async listDriverOffers({ userId }) {
       const profile = await db.findDriverProfile(userId);
-      if (!profile || profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || profile.kycTier !== "FULL" || !profile.isOnline || !profile.isAvailable) {
+      if (!profile || profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || profile.kycTier !== "FULL" || !profile.isOnline) {
         throw new ForbiddenError("A verified, online and available driver profile is required.");
       }
       return (await db.findDriverOffers(profile.id, clock())).map(serializeDriverOffer);
@@ -321,7 +321,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
         return await db.transaction(async (tx) => {
           const profile = await tx.driverProfile.findUnique({
             where: { userId },
-            select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true },
+            select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true,  },
           });
           if (!profile) throw new ForbiddenError("A verified driver profile is required.");
           const offer = await db.findOfferForDriver(tx, offerId);
@@ -332,7 +332,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
             if (offer.proposalPayloadHash !== proposalHash) throw conflict("IDEMPOTENCY_CONFLICT", "The Idempotency-Key was already used with a different fare proposal.");
             return { offerId, proposedFareMinor: offer.proposedFareMinor.toString(), currency: offer.currency, status: offer.status, replay: true };
           }
-          if (profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || profile.kycTier !== "FULL" || !profile.isOnline || !profile.isAvailable) {
+          if (profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || profile.kycTier !== "FULL" || !profile.isOnline) {
             throw new ForbiddenError("A verified, online and available driver profile is required.");
           }
           if (offer.fixedPayoutMinor != null) {
@@ -416,10 +416,10 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
         return await db.acceptOfferTransaction(async (tx) => {
           const profile = await tx.driverProfile.findUnique({
             where: { userId },
-            select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true },
+            select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true,  },
           });
           if (!profile || profile.verificationStatus !== "VERIFIED" || profile.kycTier !== "FULL"
-            || profile.suspendedAt || !profile.isOnline || !profile.isAvailable) {
+            || profile.suspendedAt || !profile.isOnline) {
             throw new ForbiddenError("A verified, online and available driver profile is required.");
           }
 
@@ -576,12 +576,13 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
 
           const driver = await tx.driverProfile.findFirst({
             where: {
-              id: profile.id, verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null,
-              isOnline: true, isAvailable: true,
+              id: profile.id,
+              verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null,
+              isOnline: true, 
               lastLocationAt: { gte: new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000), lte: now },
             },
             select: {
-              id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true,
+              id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, 
               serviceRadiusMeters: true, lastLocationAt: true,
               locations: { orderBy: { recordedAt: "desc" }, take: 1, select: { latitude: true, longitude: true, recordedAt: true } },
             },
@@ -594,19 +595,25 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           const reserved = await tx.driverProfile.updateMany({
             where: {
               id: profile.id, verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null,
-              isOnline: true, isAvailable: true,
+              isOnline: true, 
               lastLocationAt: { gte: new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000), lte: now },
               user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
               ...activeDriverCapabilityWhere(capability),
               ...activeDriverDocumentWhere(now, env.DRIVER_KYC_MODE === "STRICT"),
               vehicles: { some: { id: vehicle.id, ...eligibleVehicleWhere({ capability, now, strictMode: env.DRIVER_KYC_MODE === "STRICT" }) } },
               AND: [
+                driverServiceEligibilityWhere({
+                  serviceType: "PARCEL_DELIVERY",
+                  requiredLgaIds: leg.type === "LOCAL_PICKUP"
+                    ? [leg.parcelBooking?.pickupLgaId]
+                    : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [],
+                }),
                 { coverage: { some: { serviceZoneId: leg.originServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
                 { coverage: { some: { serviceZoneId: leg.destinationServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
               ],
               assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
             },
-            data: { isAvailable: false },
+            data: {},
           });
           if (reserved.count !== 1) throw conflict("DRIVER_NO_LONGER_AVAILABLE", "This driver is no longer available for assignment.");
 
@@ -801,11 +808,11 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
               id: offer.driverProfileId,
               verificationStatus: "VERIFIED",
               isOnline: true,
-              isAvailable: true,
+              
               lastLocationAt: { gte: new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000), lte: now },
             },
             select: {
-              id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true,
+              id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, 
               serviceRadiusMeters: true, lastLocationAt: true,
               locations: {
                 orderBy: { recordedAt: "desc" }, take: 1,
@@ -819,7 +826,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           const driverReserved = await tx.driverProfile.updateMany({
             where: {
               id: offer.driverProfileId,
-              verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null, isOnline: true, isAvailable: true,
+              verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null, isOnline: true, 
               lastLocationAt: { gte: new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000), lte: now },
               user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
               ...activeDriverCapabilityWhere(capability),
@@ -831,7 +838,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
               ],
               assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
             },
-            data: { isAvailable: false },
+            data: {},
           });
           if (driverReserved.count !== 1) throw conflict("DRIVER_NO_LONGER_AVAILABLE", "The selected driver is no longer available.");
           const accepted = await tx.deliveryLegOffer.updateMany({

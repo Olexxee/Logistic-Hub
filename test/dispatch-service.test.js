@@ -51,6 +51,8 @@ test("parcel matching creates offers only for fresh, nearby eligible drivers", a
     currency: "NGN",
     pickupServiceZoneId: "zone_pickup",
     destinationServiceZoneId: "zone_destination",
+    pickupLgaId: "lga_pickup",
+    destinationLgaId: "lga_destination",
     pickupLatitude: 6.5244,
     pickupLongitude: 3.3792,
   };
@@ -120,6 +122,8 @@ test("cross-state parcel routes cannot enter direct local-driver matching", asyn
     currency: "NGN",
     pickupServiceZoneId: "lagos_zone",
     destinationServiceZoneId: "ogun_zone",
+    pickupLgaId: "lga-lagos",
+    destinationLgaId: "lga-ogun",
     pickupLatitude: 6.5244,
     pickupLongitude: 3.3792,
   };
@@ -261,7 +265,7 @@ test("customer fare acceptance locks the agreed price and creates a temporary as
   assert.equal(result.otherChargesMinor, "50");
   assert.equal(result.customerPayableMinor, "2850");
   assert.equal(result.paymentExpiresAt.toISOString(), new Date(now.getTime() + 15 * 60_000).toISOString());
-  assert.equal(writes.find(([kind]) => kind === "driver")[1].data.isAvailable, false);
+  assert.deepEqual(writes.find(([kind]) => kind === "driver")[1].data, {}, "legacy global availability is not changed on reservation");
   assert.equal(writes.find(([kind]) => kind === "booking")[1].data.status, "AWAITING_PAYMENT");
   assert.equal(writes.find(([kind]) => kind === "deliveryLeg")[1].data.sequence, 1);
   assert.equal(writes.find(([kind]) => kind === "deliveryLeg")[1].data.type, "DIRECT");

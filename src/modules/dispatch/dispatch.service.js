@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { env } from "../../config/env.js";
-import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, eligibleParcelDriverWhere, eligibleVehicleWhere, isDriverWithinPickupRadius } from "../drivers/driver-dispatch-eligibility.js";
+import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, driverServiceEligibilityWhere, eligibleParcelDriverWhere, eligibleVehicleWhere, isDriverWithinPickupRadius } from "../drivers/driver-dispatch-eligibility.js";
 export { distanceBetweenCoordinatesMeters, isDriverWithinPickupRadius } from "../drivers/driver-dispatch-eligibility.js";
 
 function payloadHash(value) {
@@ -73,6 +73,10 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
           throw conflict("BOOKING_STATE_CONFLICT", "Only a draft booking can request driver offers.");
         }
 
+        if (!booking.pickupLgaId || !booking.destinationLgaId) {
+          throw conflict("BOOKING_ENDPOINT_LGA_REQUIRED", "Canonical pickup and destination LGAs are required before direct driver matching.");
+        }
+
         if (booking.pricingSnapshot?.status === "AWAITING_ROUTE_QUOTE") {
           throw conflict("ROUTE_QUOTE_REQUIRED", "This booking must receive and accept a route-aware customer quote before legacy driver matching can begin.");
         }
@@ -116,6 +120,10 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
               lte: now,
             },
             AND: [
+              driverServiceEligibilityWhere({
+                serviceType: "PARCEL_DELIVERY",
+                requiredLgaIds: [booking.pickupLgaId, booking.destinationLgaId],
+              }),
               {
                 coverage: {
                   some: {
@@ -222,9 +230,9 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
     async listDriverOffers({ userId }) {
       const profile = await prismaClient.driverProfile.findUnique({
         where: { userId },
-        select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true },
+        select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true,  },
       });
-      if (!profile || profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || !(profile.kycTier === "FULL" || (env.DRIVER_KYC_MODE === "TEST" && profile.kycTier === "TEST_LIMITED")) || !profile.isOnline || !profile.isAvailable) {
+      if (!profile || profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || !(profile.kycTier === "FULL" || (env.DRIVER_KYC_MODE === "TEST" && profile.kycTier === "TEST_LIMITED")) || !profile.isOnline) {
         throw forbidden("A verified, online and available driver profile is required.");
       }
 
@@ -268,9 +276,9 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
         return await prismaClient.$transaction(async (tx) => {
         const profile = await tx.driverProfile.findUnique({
           where: { userId },
-          select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true },
+          select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true,  },
         });
-        if (!profile || profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || !(profile.kycTier === "FULL" || (env.DRIVER_KYC_MODE === "TEST" && profile.kycTier === "TEST_LIMITED")) || !profile.isOnline || !profile.isAvailable) {
+        if (!profile || profile.verificationStatus !== "VERIFIED" || profile.suspendedAt || !(profile.kycTier === "FULL" || (env.DRIVER_KYC_MODE === "TEST" && profile.kycTier === "TEST_LIMITED")) || !profile.isOnline) {
           throw forbidden("A verified, online and available driver profile is required.");
         }
 
@@ -476,19 +484,23 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
             kycTier: { in: env.DRIVER_KYC_MODE === "TEST" ? ["FULL", "TEST_LIMITED"] : ["FULL"] },
             suspendedAt: null,
             isOnline: true,
-            isAvailable: true,
+            
             lastLocationAt: { gte: new Date(now.getTime() - MAX_DRIVER_LOCATION_AGE_MS), lte: now },
             user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
             ...activeDriverCapabilityWhere("LOCAL_DISPATCH"),
             ...activeDriverDocumentWhere(now, env.DRIVER_KYC_MODE === "STRICT"),
             vehicles: { some: { id: offer.vehicleId, ...eligibleVehicleWhere({ capability: "LOCAL_DISPATCH", now, strictMode: env.DRIVER_KYC_MODE === "STRICT" }) } },
             AND: [
+              driverServiceEligibilityWhere({
+                serviceType: "PARCEL_DELIVERY",
+                requiredLgaIds: [booking.pickupLgaId, booking.destinationLgaId],
+              }),
               { coverage: { some: { serviceZoneId: booking.pickupServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
               { coverage: { some: { serviceZoneId: booking.destinationServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
             ],
             assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
           },
-          data: { isAvailable: false },
+          data: {},
         });
         if (driverReserved.count !== 1) {
           throw conflict("DRIVER_NO_LONGER_AVAILABLE", "The driver is no longer available. Select another fare proposal.");

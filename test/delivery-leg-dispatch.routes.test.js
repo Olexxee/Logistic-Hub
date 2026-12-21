@@ -17,7 +17,7 @@ const leg = {
   originLongitude: 3.3515,
   originServiceZoneId: "zone-1",
   destinationServiceZoneId: "zone-1",
-  parcelBooking: { id: "booking-1", senderId: "sender-1", currency: "NGN" },
+  parcelBooking: { id: "booking-1", senderId: "sender-1", currency: "NGN", pickupLgaId: "lga-1", destinationLgaId: "lga-1" },
 };
 const driver = {
   id: "driver-profile-1",

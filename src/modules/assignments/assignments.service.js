@@ -197,7 +197,6 @@ export function createAssignmentsService({prismaClient,clock=()=>new Date()}){
      startedAt:now,
      payoutReviewRequired:true,
     },tx);
-    await repository.updateRecoveryDriverAvailability(recovery.replacementDriverProfileId,false,tx);
     const updated=await repository.updateAssignmentRecovery(recoveryId,{
      status:"CONFIRMED",replacementAssignmentId:replacementAssignment.id,
      receiptConfirmedByUserId:userId,receiptConfirmedAt:now,

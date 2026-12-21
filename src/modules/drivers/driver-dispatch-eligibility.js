@@ -9,6 +9,21 @@ export function parcelCapabilityForLegType(legType) {
   return null;
 }
 
+export function driverServiceEligibilityWhere({ serviceType, requiredLgaIds = [] }) {
+  const lgaIds = [...new Set(requiredLgaIds.filter(Boolean))];
+  if (!serviceType || lgaIds.length === 0 || requiredLgaIds.some((id) => !id)) {
+    return { id: { in: [] } };
+  }
+  return {
+    AND: [
+      { serviceAvailability: { some: { serviceType, isAvailable: true } } },
+      ...lgaIds.map((lgaId) => ({
+        lgaCoverage: { some: { serviceType, lgaId, isEnabled: true } },
+      })),
+    ],
+  };
+}
+
 export function activeDriverCapabilityWhere(capability) {
   return {
     capabilities: { some: { capability, status: "APPROVED" } },
@@ -117,7 +132,6 @@ export function eligibleParcelDriverWhere({ capability, now, strictMode = false,
     kycTier: { in: kycTiers },
     suspendedAt: null,
     isOnline: true,
-    isAvailable: true,
     user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
     ...activeDriverCapabilityWhere(capability),
     ...activeDriverDocumentWhere(now, strictMode),

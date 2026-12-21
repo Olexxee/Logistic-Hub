@@ -9,6 +9,7 @@ test("delivery-leg matching excludes suspended and TEST_LIMITED drivers",async()
   const now = new Date("2026-11-04T12:00:00.000Z");
   await repository.findEligibleDrivers({driverProfile:{findMany:async args=>{query=args;return[];}}}, {
     originServiceZoneId:"origin-zone",destinationServiceZoneId:"destination-zone",type:"LOCAL_PICKUP",
+    parcelBooking:{pickupLgaId:"lga-origin"},
   },now);
   assert.deepEqual(query.where.kycTier.in,["FULL"]);
   assert.equal(query.where.suspendedAt,null);

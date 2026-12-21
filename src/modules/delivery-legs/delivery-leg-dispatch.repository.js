@@ -1,5 +1,5 @@
 import { env } from "../../config/env.js";
-import { activeServiceZoneWhere, eligibleParcelDriverWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
+import { activeServiceZoneWhere, driverServiceEligibilityWhere, eligibleParcelDriverWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
   "AWAITING_PAYMENT", "ACCEPTED", "ARRIVED_AT_PICKUP", "PICKUP_CONFIRMED",
@@ -22,7 +22,7 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
               id: true, senderId: true, publicReference: true, status: true,
               currency: true, paymentStatus: true, integrationClientId: true,
               integrationDispatchAuthorizedAt: true, parcelCategory: true, parcelSize: true,
-              pickupLatitude: true, pickupLongitude: true,
+              pickupLatitude: true, pickupLongitude: true, pickupLgaId: true, destinationLgaId: true,
               destinationLatitude: true, destinationLongitude: true,
             },
           },
@@ -36,6 +36,10 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
     findEligibleDrivers(tx, leg, now) {
       const capability = parcelCapabilityForLegType(leg.type);
       if (!capability) return Promise.resolve([]);
+      const requiredLgaIds = leg.type === "LOCAL_PICKUP"
+        ? [leg.parcelBooking?.pickupLgaId]
+        : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [];
+      if (!requiredLgaIds.length || requiredLgaIds.some((id) => !id)) return Promise.resolve([]);
       return tx.driverProfile.findMany({
         where: {
           ...eligibleParcelDriverWhere({
@@ -46,6 +50,7 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
           }),
           lastLocationAt: { gte: new Date(now.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000), lte: now },
           AND: [
+            driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
             { coverage: { some: { serviceZoneId: leg.originServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
             { coverage: { some: { serviceZoneId: leg.destinationServiceZoneId, serviceType: "PARCEL_DELIVERY", isEnabled: true, serviceZone: { is: activeServiceZoneWhere(now) } } } },
           ],
@@ -57,7 +62,6 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
           kycTier: true,
           suspendedAt: true,
           isOnline: true,
-          isAvailable: true,
           serviceRadiusMeters: true,
           lastLocationAt: true,
           locations: {
@@ -92,7 +96,7 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
     findDriverProfile(userId) {
       return prismaClient.driverProfile.findUnique({
         where: { userId },
-        select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true, isAvailable: true },
+        select: { id: true, verificationStatus: true, kycTier: true, suspendedAt: true, isOnline: true },
       });
     },
     findDriverOffers(profileId, now) {

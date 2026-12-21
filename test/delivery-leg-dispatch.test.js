@@ -695,6 +695,7 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
     status: "IN_TRANSIT", paymentStatus: "SUCCEEDED", currency: "NGN",
     integrationClientId: null, integrationDispatchAuthorizedAt: null,
     destinationLatitude: 6.525, destinationLongitude: 3.38,
+    destinationLgaId: "lga-final",
     parcelPackages: packageFacts, quotes: [quote],
   };
   const recoveryLeg = {
@@ -818,7 +819,10 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
     hubPoint: { findUnique: async () => hub },
     serviceZone: { findMany: async ({ where }) => where.id.in.map(id => ({ id })) },
     hubIntakeRecord: { findMany: async () => [] },
-    driverProfile: { findMany: async () => [selectedDriver] },
+    driverProfile: {
+      findMany: async () => [selectedDriver],
+      findFirst: async () => selectedDriver,
+    },
     platformDriverPayoutRule: {
       findMany: async () => [activePayoutRule],
     },

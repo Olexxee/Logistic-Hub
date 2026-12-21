@@ -1,6 +1,7 @@
 import { env } from "../../config/env.js";
 import {
   activeServiceZoneWhere,
+  driverServiceEligibilityWhere,
   eligibleParcelDriverWhere,
   eligibleVehicleWhere,
   parcelCapabilityForLegType,
@@ -83,6 +84,10 @@ export function createExecutionReadinessRepository({ prismaClient }) {
         leg.originServiceZoneId,
         leg.destinationServiceZoneId,
       ])];
+      const requiredLgaIds = leg.type === "LOCAL_PICKUP"
+        ? [leg.parcelBooking?.pickupLgaId]
+        : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [];
+      if (!requiredLgaIds.length || requiredLgaIds.some((id) => !id)) return Promise.resolve([]);
       return tx.driverProfile.findMany({
         where: {
           ...eligibleParcelDriverWhere({
@@ -96,6 +101,7 @@ export function createExecutionReadinessRepository({ prismaClient }) {
             lte: now,
           },
           AND: [
+            driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
             ...requiredServiceZoneIds.map(serviceZoneId => ({
               coverage: {
                 some: {
@@ -131,6 +137,10 @@ export function createExecutionReadinessRepository({ prismaClient }) {
       const capability = parcelCapabilityForLegType(leg.type);
       if (!capability || !vehicleId) return Promise.resolve(null);
       const requiredServiceZoneIds = [...new Set([leg.originServiceZoneId, leg.destinationServiceZoneId])];
+      const requiredLgaIds = leg.type === "LOCAL_PICKUP"
+        ? [leg.parcelBooking?.pickupLgaId]
+        : leg.type === "FINAL_MILE" ? [leg.parcelBooking?.destinationLgaId] : [];
+      if (!requiredLgaIds.length || requiredLgaIds.some((id) => !id)) return Promise.resolve(null);
       return tx.driverProfile.findFirst({
         where: {
           id: driverProfileId,
@@ -156,6 +166,7 @@ export function createExecutionReadinessRepository({ prismaClient }) {
             },
           },
           AND: [
+            driverServiceEligibilityWhere({ serviceType: "PARCEL_DELIVERY", requiredLgaIds }),
             ...requiredServiceZoneIds.map(serviceZoneId => ({
               coverage: {
                 some: {
