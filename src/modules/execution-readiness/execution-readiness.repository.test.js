@@ -48,11 +48,18 @@ test("selected driver revalidation requires the exact vehicle, both route zones 
     type: "FINAL_MILE",
     originServiceZoneId: "zone-origin",
     destinationServiceZoneId: "zone-destination",
+    parcelBooking: { pickupLgaId: "lga-pickup", destinationLgaId: "lga-dropoff" },
   };
   const result = await repository.findEligibleLocalDriver(tx, leg, "driver-1", "vehicle-1", now);
   assert.equal(result.id, "driver-1");
   assert.equal(query.where.id, "driver-1");
   assert.equal(query.where.vehicles.some.id, "vehicle-1");
   assert.equal(query.where.assignments.none.status.in.includes("IN_PROGRESS"), true);
-  assert.equal(query.where.AND.length, 2);
+  assert.equal(query.where.AND.length, 3);
+  assert.deepEqual(query.where.AND[0], {
+    AND: [
+      { serviceAvailability: { some: { serviceType: "PARCEL_DELIVERY", isAvailable: true } } },
+      { lgaCoverage: { some: { serviceType: "PARCEL_DELIVERY", lgaId: "lga-dropoff", isEnabled: true } } },
+    ],
+  });
 });
