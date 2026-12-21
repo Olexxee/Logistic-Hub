@@ -15,7 +15,7 @@ const view = value => ({
 
 function locatorWhere(input) {
   return input.geographicCorridorId
-    ? { geographicCorridorId: input.geographicCorridorId, serviceType: input.serviceType }
+    ? { geographicCorridorId_serviceType: { geographicCorridorId: input.geographicCorridorId, serviceType: input.serviceType } }
     : {
       originServiceZoneId_destinationServiceZoneId_serviceType: {
         originServiceZoneId: input.originServiceZoneId,
