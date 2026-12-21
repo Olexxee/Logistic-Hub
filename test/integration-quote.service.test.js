@@ -407,6 +407,36 @@ test("canonical end-to-end integration quotes use the canonical partner corridor
   assert.equal(state.sessions[0].destinationStateId, "state_b");
 });
 
+test("canonical partner quote acceptance detects rate-card version changes", async () => {
+  const { prismaClient, state, rates } = mockPrisma();
+  rates.splice(0, rates.length, ...rates.map(rate => ({
+    ...rate, geographicCorridorId: "corridor_lga_a_to_b",
+    originServiceZoneId: null, destinationServiceZoneId: null,
+  })));
+  const service = createIntegrationQuoteService({ prismaClient });
+  const created = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-partner-version-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-partner-version-1",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_b", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(created.body.quoteSession.status, "QUOTED");
+  assert.equal(state.options[0].packageRateSnapshot[0].rateCardVersion, 3);
+  assert.equal(state.options[0].packageRateSnapshot[0].pricingRuleVersion, 4);
+  assert.equal(state.options[0].packageRateSnapshot[0].rateVersion, 1);
+  rates[0].rateCard.version = 4;
+  await assert.rejects(
+    service.acceptOption({
+      client, quoteSessionId: created.body.quoteSession.id,
+      optionId: created.body.options[0].id, idempotencyKey: "quote-canonical-partner-version-accept-001",
+    }),
+    error => error.code === "PARTNER_RATE_CHANGED",
+  );
+  assert.equal(state.sessions[0].status, "QUOTED");
+});
+
 test("canonical hub-assisted integration routes fail closed instead of using legacy hub tariffs", async () => {
   const hubs = [
     { id: "origin_hub", name: "Origin Hub", serviceZoneId: "zone_a", latitude: 6.51, longitude: 3.31,
