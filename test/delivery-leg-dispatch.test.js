@@ -896,6 +896,11 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
   let acceptedAssignment;
   const acceptTx = {
     $queryRaw: async () => [],
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }) },
+    geographicEndpoint: { findUnique: async () => ({
+      id: "endpoint-lga-final", scope: "LGA", stateId: "state-final", lgaId: "lga-final",
+    }) },
+    serviceZoneLga: { findMany: async () => [{ serviceZoneId: "zone-final" }] },
     driverProfile: {
       findUnique: async () => ({
         id: selectedDriver.id, verificationStatus: "VERIFIED", kycTier: "FULL",
