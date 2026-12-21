@@ -463,7 +463,7 @@ test("canonical partner quote acceptance detects rate-card version changes", asy
   assert.equal(state.sessions[0].status, "QUOTED");
 });
 
-test("canonical hub-assisted integration routes fail closed instead of using legacy hub tariffs", async () => {
+test("canonical hub-assisted integration quotes use LGA local tariffs and the exact hub pair", async () => {
   const hubs = [
     { id: "origin_hub", name: "Origin Hub", serviceZoneId: "zone_a", latitude: 6.51, longitude: 3.31,
       acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
@@ -471,8 +471,23 @@ test("canonical hub-assisted integration routes fail closed instead of using leg
       acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
   ];
   const operationalTariffs = [
-    { scope: "LOCAL_ZONE", legType: "LOCAL_PICKUP", serviceZoneId: "zone_a", originHubPointId: null, destinationHubPointId: null,
-      currency: "NGN", parcelCategory: "electronics", status: "ACTIVE", amountMinor: 1000n },
+    ...[
+      ["LOCAL_LGA", "LOCAL_PICKUP", "endpoint_lga_a", "electronics", 1000n],
+      ["LOCAL_LGA", "LOCAL_PICKUP", "endpoint_lga_a", "documents", 1200n],
+      ["HUB_PAIR", "INTERSTATE_TRANSPORT", null, "electronics", 2000n],
+      ["HUB_PAIR", "INTERSTATE_TRANSPORT", null, "documents", 2500n],
+      ["LOCAL_LGA", "FINAL_MILE", "endpoint_lga_b", "electronics", 3000n],
+      ["LOCAL_LGA", "FINAL_MILE", "endpoint_lga_b", "documents", 3500n],
+    ].map(([scope, legType, geographicEndpointId, parcelCategory, customerChargeMinor], index) => ({
+      id: `canonical-operational-${index + 1}`, scope, serviceType: "PARCEL_DELIVERY", legType,
+      operationType: null, serviceZoneId: null, geographicEndpointId,
+      originHubPointId: scope === "HUB_PAIR" ? "origin_hub" : null,
+      destinationHubPointId: scope === "HUB_PAIR" ? "destination_hub" : null,
+      hubPointId: null, parcelCategory, minWeightGrams: 1, maxWeightGrams: 30000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
+      currency: "NGN", customerChargeMinor, platformChargeMinor: 100n,
+      version: 1, status: "ACTIVE", effectiveFrom: new Date("2026-01-01T00:00:00.000Z"), effectiveUntil: null,
+    })),
   ];
   const { prismaClient, state } = mockPrisma({ hubs, operationalAvailability: true, operationalTariffs });
   const service = createIntegrationQuoteService({ prismaClient });
@@ -484,10 +499,14 @@ test("canonical hub-assisted integration routes fail closed instead of using leg
       destinationStateId: "state_b", destinationLgaId: "lga_b",
     },
   });
-  assert.equal(result.body.quoteSession.status, "REQUIRES_OPERATIONAL_PRICING");
-  assert.match(result.body.quoteSession.assessment.reason, /No legacy zone\/hub tariff fallback/i);
-  assert.equal(result.body.options.length, 0);
-  assert.equal(state.options.length, 0);
+  assert.equal(result.body.quoteSession.status, "QUOTED");
+  assert.equal(result.body.options.length, 1);
+  assert.equal(result.body.options[0].routeMode, "HUB_ASSISTED");
+  assert.equal(result.body.options[0].route.geographicResolution.corridor.id, "corridor_lga_a_to_b");
+  assert.deepEqual(result.body.options[0].route.legs.map(leg => leg.geographicEndpointId), [
+    "endpoint_lga_a", null, "endpoint_lga_b",
+  ]);
+  assert.equal(state.options.length, 1);
 });
 
 test("missing declared weight creates a measurement-required session without price options", async () => {
