@@ -4262,7 +4262,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Rate card is not a draft, a legacy route zone is inactive, or the canonical corridor is invalid. }
+        '409': { $ref: '#/components/responses/Conflict' }
   /admin/partner-rate-cards/{rateCardId}/publish:
     post:
       tags: [Admin]
