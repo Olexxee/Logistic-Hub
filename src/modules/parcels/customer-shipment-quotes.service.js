@@ -668,6 +668,8 @@ export function createCustomerShipmentQuotesService({
               ? (adminPartnerEndpointCount !== 4
                 || rate.geographicCorridorId !== canonicalResolutionSnapshot.corridor?.id
                 || currentPartnerGeographicResolution?.status !== "RESOLVED"
+                || !currentPartnerGeographicResolution.endpointServiceAvailability.originServiceZoneIds.includes(booking.pickupServiceZoneId)
+                || !currentPartnerGeographicResolution.endpointServiceAvailability.destinationServiceZoneIds.includes(booking.destinationServiceZoneId)
                 || !sameSnapshot(currentPartnerGeographicResolution, canonicalResolutionSnapshot))
               : (adminPartnerEndpointCount !== 0
                 || rate.originServiceZoneId !== booking.pickupServiceZoneId
