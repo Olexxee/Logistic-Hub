@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availabilitySchema, rateSchema, updateRateSchema } from "../src/modules/platform-route-pricing/platform-route-pricing.validators.js";
+import { availabilitySchema, availabilityListSchema, listSchema, rateSchema, updateRateSchema } from "../src/modules/platform-route-pricing/platform-route-pricing.validators.js";
 
 test("platform route rate requires independent customer and driver amounts in minor units",()=>{
  const base={originServiceZoneId:"zone-a",destinationServiceZoneId:"zone-b",parcelCategory:"other",minWeightGrams:1,maxWeightGrams:1000,customerTransportChargeMinor:"250000",driverPayoutMinor:"160000",platformChargeMinor:"30000",reason:"Approved commercial tariff"};
@@ -42,5 +42,8 @@ test("canonical corridor rate and availability accept a single corridor locator"
 });
 
 test("canonical corridor filters cannot be combined with legacy zone filters", () => {
- assert.equal(rateSchema.safeParse({geographicCorridorId:"corridor-1",parcelCategory:"other",minWeightGrams:1,maxWeightGrams:1000,customerTransportChargeMinor:"250000",driverPayoutMinor:"160000",platformChargeMinor:"30000",reason:"Approved canonical tariff"}).success,true);
+ assert.equal(listSchema.safeParse({geographicCorridorId:"corridor-1",status:"ACTIVE"}).success,true);
+ assert.equal(listSchema.safeParse({geographicCorridorId:"corridor-1",originServiceZoneId:"zone-a"}).success,false);
+ assert.equal(availabilityListSchema.safeParse({geographicCorridorId:"corridor-1"}).success,true);
+ assert.equal(availabilityListSchema.safeParse({geographicCorridorId:"corridor-1",destinationServiceZoneId:"zone-b"}).success,false);
 });
