@@ -61,3 +61,47 @@ CREATE INDEX "geographic_corridors_effective_idx"
   ON "geographic_corridors"("serviceType", "isEnabled", "startsAt", "endsAt");
 CREATE INDEX "geographic_corridors_destination_lookup_idx"
   ON "geographic_corridors"("destinationEndpointId", "serviceType", "isEnabled");
+
+-- Mixed STATE/LGA endpoint pairs are deliberately unsupported. A corridor
+-- may be LGA->LGA or STATE->STATE only. State fallback is only valid for
+-- a State-to-State corridor and must be explicitly enabled.
+CREATE FUNCTION enforce_geographic_corridor_endpoint_scopes()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  origin_scope "GeographicEndpointScope";
+  destination_scope "GeographicEndpointScope";
+BEGIN
+  SELECT "scope" INTO origin_scope
+  FROM "geographic_endpoints"
+  WHERE "id" = NEW."originEndpointId";
+
+  SELECT "scope" INTO destination_scope
+  FROM "geographic_endpoints"
+  WHERE "id" = NEW."destinationEndpointId";
+
+  IF origin_scope IS NULL OR destination_scope IS NULL THEN
+    RAISE EXCEPTION 'Both geographic corridor endpoints must exist'
+      USING ERRCODE = '23503';
+  END IF;
+
+  IF origin_scope <> destination_scope THEN
+    RAISE EXCEPTION 'Geographic corridors must use matching endpoint scopes'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW."allowsLgaFallback" AND origin_scope <> 'STATE' THEN
+    RAISE EXCEPTION 'LGA fallback is only valid for State-to-State corridors'
+      USING ERRCODE = '23514';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER "geographic_corridors_endpoint_scope_guard"
+BEFORE INSERT OR UPDATE OF "originEndpointId", "destinationEndpointId", "allowsLgaFallback"
+ON "geographic_corridors"
+FOR EACH ROW
+EXECUTE FUNCTION enforce_geographic_corridor_endpoint_scopes();
