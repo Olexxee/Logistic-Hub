@@ -14,6 +14,7 @@ export function createDriversAdminRepository({ prismaClient }) {
             user: { select: { id: true, fullName: true, email: true, phone: true, status: true, createdAt: true } },
             vehicles: { select: { id: true, type: true, make: true, model: true, registrationPlate: true, verificationStatus: true, isActive: true } },
             coverage: { select: { id: true, serviceZoneId: true, serviceType: true, isEnabled: true, serviceZone: { select: { code: true, name: true, isActive: true } } } },
+            lgaCoverage: { orderBy: [{ serviceType: "asc" }, { lga: { name: "asc" } }], select: { id: true, lgaId: true, serviceType: true, isEnabled: true, lga: { select: { id: true, name: true, code: true, stateId: true, state: { select: { id: true, name: true, code: true } } } } } },
           },
         }),
         prismaClient.driverProfile.count({ where }),
