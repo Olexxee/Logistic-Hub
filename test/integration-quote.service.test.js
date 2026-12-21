@@ -353,6 +353,55 @@ test("local direct route without explicit corridor approval remains unavailable"
   assert.equal(state.options.length, 0);
 });
 
+test("canonical end-to-end integration quotes use the canonical partner corridor and preserve rate-card pricing", async () => {
+  const { prismaClient, state, rates } = mockPrisma();
+  rates.splice(0, rates.length, ...rates.map(rate => ({
+    ...rate, geographicCorridorId: "corridor_lga_a_to_b",
+    originServiceZoneId: null, destinationServiceZoneId: null,
+  })));
+  const service = createIntegrationQuoteService({ prismaClient });
+  const result = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-partner-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-partner-1",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_b", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(result.body.quoteSession.status, "QUOTED");
+  assert.equal(result.body.options[0].routeMode, "END_TO_END");
+  assert.equal(result.body.options[0].route.geographicResolution.corridor.id, "corridor_lga_a_to_b");
+  assert.equal(result.body.options[0].route.geographicResolution.matchMode, "EXACT_LGA");
+  assert.equal(state.sessions[0].destinationStateId, "state_b");
+});
+
+test("canonical hub-assisted integration routes fail closed instead of using legacy hub tariffs", async () => {
+  const hubs = [
+    { id: "origin_hub", name: "Origin Hub", serviceZoneId: "zone_a", latitude: 6.51, longitude: 3.31,
+      acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
+    { id: "destination_hub", name: "Destination Hub", serviceZoneId: "zone_b", latitude: 7.41, longitude: 3.91,
+      acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
+  ];
+  const operationalTariffs = [
+    { scope: "LOCAL_ZONE", legType: "LOCAL_PICKUP", serviceZoneId: "zone_a", originHubPointId: null, destinationHubPointId: null,
+      currency: "NGN", parcelCategory: "electronics", status: "ACTIVE", amountMinor: 1000n },
+  ];
+  const { prismaClient, state } = mockPrisma({ hubs, operationalAvailability: true, operationalTariffs });
+  const service = createIntegrationQuoteService({ prismaClient });
+  const result = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-hub-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-hub-1",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_b", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(result.body.quoteSession.status, "REQUIRES_OPERATIONAL_PRICING");
+  assert.match(result.body.quoteSession.assessment.reason, /No legacy zone\/hub tariff fallback/i);
+  assert.equal(result.body.options.length, 0);
+  assert.equal(state.options.length, 0);
+});
+
 test("missing declared weight creates a measurement-required session without price options", async () => {
   const { prismaClient, state } = mockPrisma();
   const service = createIntegrationQuoteService({ prismaClient });
