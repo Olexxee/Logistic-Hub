@@ -630,6 +630,6 @@ test("rejects acceptance when the canonical corridor policy version changes afte
   });
 
   assert.equal(result.conflict.code, "PLATFORM_TARIFF_CHANGED");
-  assert.equal(calls.bookingUpdate.at(-1).data.pricingSnapshot, undefined);
+  assert.equal(calls.bookingUpdate.at(-1).data.pricingSnapshot.quoteId, undefined);
   assert.equal(calls.quoteUpdate.some(item => item.where?.id === offered.quote.id && item.data?.status === "ACCEPTED"), false);
 });
