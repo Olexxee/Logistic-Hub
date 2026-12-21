@@ -102,6 +102,7 @@ export async function assessPlatformRouteTariffs({
   const input = {
     tx, originServiceZoneId, destinationServiceZoneId,
     originStateId, originLgaId, destinationStateId, destinationLgaId,
+    resolvedOriginServiceZoneId, resolvedDestinationServiceZoneId,
     packages, currency, now,
   };
   validateAssessmentInput(input);
