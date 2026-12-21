@@ -250,10 +250,39 @@ export function createCustomerShipmentQuotesService({
             executionReadiness: operational.executionReadiness,
           };
         } else if (route.routeMode === "LOCAL_DIRECT") {
+          const canonicalIdentity = [
+            booking.pickupStateId,
+            booking.pickupLgaId,
+            booking.destinationStateId,
+            booking.destinationLgaId,
+          ];
+          const canonicalIdentityCount = canonicalIdentity.filter(value => typeof value === "string" && value.trim()).length;
+          if (canonicalIdentityCount > 0 && canonicalIdentityCount !== 4) {
+            assessment = {
+              status: "BOOKING_ENDPOINT_GEOGRAPHY_INCOMPLETE",
+              routeMode: route.routeMode,
+              packageCount: packages.length,
+              reason: "Canonical booking endpoints must contain both State/LGA pairs. Legacy tariff lookup is not permitted for a partially identified booking.",
+              routeSnapshot,
+              assessedAt: now.toISOString(),
+            };
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, assessment, now, assessmentGroupId);
+            if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+            return { assessment, quote: null };
+          }
+
+          const canonical = canonicalIdentityCount === 4;
           const result = await assessPlatformRouteTariffs({
             tx,
-            originServiceZoneId: booking.pickupServiceZoneId,
-            destinationServiceZoneId: booking.destinationServiceZoneId,
+            ...(canonical ? {
+              originStateId: booking.pickupStateId,
+              originLgaId: booking.pickupLgaId,
+              destinationStateId: booking.destinationStateId,
+              destinationLgaId: booking.destinationLgaId,
+            } : {
+              originServiceZoneId: booking.pickupServiceZoneId,
+              destinationServiceZoneId: booking.destinationServiceZoneId,
+            }),
             packages,
             currency: booking.currency,
             now,
@@ -268,8 +297,10 @@ export function createCustomerShipmentQuotesService({
             return { assessment, quote: null };
           }
           const option = result.options[0];
+          const pricedRouteSnapshot = option.routeSnapshot ?? routeSnapshot;
+          const pricingSource = canonical ? "PLATFORM_ROUTE_RATE_CANONICAL_CORRIDOR" : "PLATFORM_ROUTE_RATE";
           candidate = {
-            source: "PLATFORM_ROUTE_RATE",
+            source: pricingSource,
             partnerAgreementId: null,
             partnerRateId: null,
             currency: option.currency,
@@ -278,11 +309,12 @@ export function createCustomerShipmentQuotesService({
             totalCustomerChargeMinor: option.customerCharge,
             estimatedTransitMinutes: option.estimatedTransitMinutes,
             packageRateSnapshot: option.rateSnapshot,
-            routeSnapshot,
+            routeSnapshot: pricedRouteSnapshot,
             expiresAt,
             inputSnapshot: {
-              source: "PLATFORM_ROUTE_RATE",
-              routeSnapshot,
+              source: pricingSource,
+              routeSnapshot: pricedRouteSnapshot,
+              ...(canonical ? { geographicResolution: result.assessment.geographicResolution } : {}),
               driverPayoutMinor: option.driverPayout.toString(),
               packageRateSnapshot: option.rateSnapshot,
               assessmentSnapshot: assessment,
