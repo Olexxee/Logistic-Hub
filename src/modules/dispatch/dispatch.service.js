@@ -146,7 +146,7 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
         }, now, MAX_DRIVER_LOCATION_AGE_MS));
 
         if (eligibleDrivers.length === 0) {
-          throw conflict("NO_ELIGIBLE_DRIVERS", "No verified, available drivers with fresh locations inside their pickup radius cover both service zones.");
+          throw conflict("NO_ELIGIBLE_DRIVERS", "No verified, available drivers with fresh locations inside their pickup radius have the required service preference and coverage for both endpoint LGAs.");
         }
 
         const expiresAt = new Date(now.getTime() + 20 * 60 * 1000);
