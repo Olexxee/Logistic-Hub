@@ -507,7 +507,7 @@ test("canonical hub-assisted integration quotes use LGA local tariffs and the ex
   assert.equal(result.body.options[0].routeMode, "HUB_ASSISTED");
   assert.equal(result.body.options[0].route.geographicResolution.corridor.id, "corridor_lga_a_to_b");
   assert.deepEqual(result.body.options[0].route.legs.map(leg => leg.geographicEndpointId), [
-    "endpoint_lga_a", null, "endpoint_lga_b",
+    "endpoint_lga_a", undefined, "endpoint_lga_b",
   ]);
   assert.equal(state.options.length, 1);
   canonicalCorridor.policyVersion = 2;
