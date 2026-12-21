@@ -50,7 +50,7 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     id: "corridor_lga_a_to_b", serviceType: "PARCEL_DELIVERY", isEnabled: true,
     startsAt: null, endsAt: null, allowsLgaFallback: false, policyVersion: 1,
     originEndpoint: { id: "endpoint_lga_a", scope: "LGA", stateId: "state_a", lgaId: "lga_a" },
-    destinationEndpoint: { id: "endpoint_lga_b", scope: "LGA", stateId: "state_a", lgaId: "lga_b" },
+    destinationEndpoint: { id: "endpoint_lga_b", scope: "LGA", stateId: sameState ? "state_a" : "state_b", lgaId: "lga_b" },
   };
   const rateCard = {
     id: "card_1", version: 3, agreementId: "partner_agreement_1", status: "ACTIVE", currency: "NGN",
