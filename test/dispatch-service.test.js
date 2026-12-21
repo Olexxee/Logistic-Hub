@@ -122,6 +122,8 @@ test("cross-state parcel routes cannot enter direct local-driver matching", asyn
     currency: "NGN",
     pickupServiceZoneId: "lagos_zone",
     destinationServiceZoneId: "ogun_zone",
+    pickupLgaId: "lga-lagos",
+    destinationLgaId: "lga-ogun",
     pickupLatitude: 6.5244,
     pickupLongitude: 3.3792,
   };
