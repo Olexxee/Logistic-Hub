@@ -145,6 +145,11 @@ enum ServiceType {
   BUSINESS_LOGISTICS
 }
 
+enum GeographicEndpointScope {
+  STATE
+  LGA
+}
+
 enum BookingStatus {
   DRAFT
   MATCHING
@@ -891,6 +896,7 @@ model State {
   country Country       @relation(fields: [countryId], references: [id], onDelete: Restrict)
   lgas    LGA[]
   zones   ServiceZone[]
+  geographicEndpoints GeographicEndpoint[]
   administrativeBoundaryStateMappings AdministrativeBoundaryStateMapping[]
   administrativeBoundaryOperationalScopes AdministrativeBoundaryOperationalScope[]
 
@@ -910,6 +916,7 @@ model LGA {
 
   state State         @relation(fields: [stateId], references: [id], onDelete: Restrict)
   zones ServiceZone[]
+  geographicEndpoints GeographicEndpoint[]
   serviceZoneAssociations ServiceZoneLga[]
   parcelPickupBookings ParcelBooking[] @relation("ParcelPickupLga")
   parcelDestinationBookings ParcelBooking[] @relation("ParcelDestinationLga")
@@ -1132,6 +1139,47 @@ model LgaServiceAvailability {
   @@id([serviceZoneId, lgaId, serviceType])
   @@index([serviceZoneId, lgaId, serviceType, isEnabled], map: "lga_service_availability_lookup_idx")
   @@map("lga_service_availability")
+}
+
+model GeographicEndpoint {
+  id           String                  @id @default(cuid())
+  scope        GeographicEndpointScope
+  stateId      String
+  lgaId        String?
+  canonicalKey String                  @unique
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+
+  state State @relation(fields: [stateId], references: [id], onDelete: Restrict)
+  lga   LGA?  @relation(fields: [lgaId, stateId], references: [id, stateId], onDelete: Restrict)
+
+  originCorridors      GeographicCorridor[] @relation("GeographicCorridorOrigin")
+  destinationCorridors GeographicCorridor[] @relation("GeographicCorridorDestination")
+
+  @@index([stateId, scope])
+  @@index([lgaId])
+  @@map("geographic_endpoints")
+}
+
+model GeographicCorridor {
+  id                 String      @id @default(cuid())
+  originEndpointId   String
+  destinationEndpointId String
+  serviceType        ServiceType
+  isEnabled          Boolean     @default(false)
+  startsAt           DateTime?
+  endsAt             DateTime?
+  allowsLgaFallback  Boolean     @default(false)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  originEndpoint      GeographicEndpoint @relation("GeographicCorridorOrigin", fields: [originEndpointId], references: [id], onDelete: Restrict)
+  destinationEndpoint GeographicEndpoint @relation("GeographicCorridorDestination", fields: [destinationEndpointId], references: [id], onDelete: Restrict)
+
+  @@unique([originEndpointId, destinationEndpointId, serviceType], map: "geographic_corridors_directed_service_key")
+  @@index([serviceType, isEnabled, startsAt, endsAt], map: "geographic_corridors_effective_idx")
+  @@index([destinationEndpointId, serviceType, isEnabled], map: "geographic_corridors_destination_lookup_idx")
+  @@map("geographic_corridors")
 }
 
 model PlatformRouteAvailability {
