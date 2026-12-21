@@ -37,7 +37,7 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
       { id: "lga-2", stateId: "state-1", code: "LGA-2", name: "Test LGA 2" },
     ],
   };
-  const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [], legCreate: [], bookingEvents: [] };
+  const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [], legCreate: [], bookingEvents: [], pricingAvailabilityWhere: null, pricingRateWhere: null };
   let storedQuote = initialQuote;
   const tx = {
     parcelBooking: {
@@ -57,7 +57,24 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
         ].filter(zone => !where?.id?.in || where.id.in.includes(zone.id));
       },
     },
-    state: { findMany: async () => [canonicalState] },
+    state: {
+      findMany: async () => [canonicalState],
+      findUnique: async ({ where }) => where.id === "state-1" ? { id: "state-1", isActive: true, country: { isActive: true } } : null,
+    },
+    lGA: { findFirst: async ({ where }) => canonicalState.lgas.find(item => item.id === where.id && item.stateId === where.stateId) ?? null },
+    serviceZoneLga: { findMany: async ({ where }) => [{ serviceZoneId: where.lgaId === "lga-1" ? "zone-a" : "zone-b", lgaId: where.lgaId, stateId: where.stateId }] },
+    geographicEndpoint: { findUnique: async ({ where }) => ({
+      id: where.canonicalKey === "LGA:lga-1" ? "endpoint-lga-1" : where.canonicalKey === "LGA:lga-2" ? "endpoint-lga-2" : "endpoint-state-1",
+      scope: "LGA", stateId: "state-1", lgaId: where.canonicalKey === "LGA:lga-1" ? "lga-1" : "lga-2", canonicalKey: where.canonicalKey,
+    }) },
+    geographicCorridor: { findUnique: async ({ where }) => {
+      const key = where.originEndpointId_destinationEndpointId_serviceType;
+      return key.originEndpointId === "endpoint-lga-1" && key.destinationEndpointId === "endpoint-lga-2"
+        ? { id: "corridor-lga-1-to-lga-2", serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null, allowsLgaFallback: false, policyVersion: 5,
+          originEndpoint: { id: "endpoint-lga-1", scope: "LGA", stateId: "state-1", lgaId: "lga-1" },
+          destinationEndpoint: { id: "endpoint-lga-2", scope: "LGA", stateId: "state-1", lgaId: "lga-2" } }
+        : null;
+    } },
     administrativeBoundaryDataset: { findFirst: async () => ({
       id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
       sourceVersion: "2026.06", verificationStatus: "VERIFIED",
@@ -83,9 +100,9 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
         reviewStatus: "APPROVED", canonicalSnapshotKey: "NIGERIA_ADMINISTRATIVE_DIVISIONS:2026.06" },
     ] },
     platformRouteAvailability: {
-      findFirst: async () => availability ? { id: "availability-1" } : null,
+      findFirst: async args => { calls.pricingAvailabilityWhere = args.where; return availability ? { id: "availability-1" } : null; },
     },
-    platformRouteRate: { findMany: async () => rates },
+    platformRouteRate: { findMany: async args => { calls.pricingRateWhere = args.where; return rates; } },
     deliveryLeg: { create: async ({ data }) => { calls.legCreate.push(data); return { id: `leg-${calls.legCreate.length}`, ...data }; } },
     bookingEvent: { create: async ({ data }) => { calls.bookingEvents.push(data); return { id: `event-${calls.bookingEvents.length}`, ...data }; } },
     shipmentQuote: {
@@ -535,4 +552,37 @@ test("accepts an Admin operational trip quote for a HUB_ASSISTED multi-leg route
   assert.equal(accepted.deliveryPlan.routeMode, "HUB_ASSISTED");
   assert.equal(accepted.deliveryPlan.legs.length, 3);
   assert.equal(planArgs.quote.inputSnapshot.routeSnapshot.legs.length, 3);
+});
+
+
+test("new customer direct parcel quotes use persisted canonical endpoints and snapshot corridor policy", async () => {
+  const record = booking({
+    pickupStateId: "state-1",
+    pickupLgaId: "lga-1",
+    destinationStateId: "state-1",
+    destinationLgaId: "lga-2",
+  });
+  const { service, calls } = createHarness({ bookingRecord: record, rates: [platformRate] });
+  const result = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+
+  assert.equal(result.assessment.status, "QUOTED");
+  assert.equal(result.quote.totalCustomerChargeMinor, "1200");
+  assert.equal(calls.pricingAvailabilityWhere.geographicCorridorId, "corridor-lga-1-to-lga-2");
+  assert.equal(calls.pricingAvailabilityWhere.originServiceZoneId, undefined);
+  assert.equal(calls.pricingRateWhere.geographicCorridorId, "corridor-lga-1-to-lga-2");
+  assert.equal(calls.pricingRateWhere.originServiceZoneId, undefined);
+  assert.equal(calls.quoteCreate[0].inputSnapshot.source, "PLATFORM_ROUTE_RATE_CANONICAL_CORRIDOR");
+  assert.equal(calls.quoteCreate[0].inputSnapshot.geographicResolution.corridor.policyVersion, 5);
+  assert.equal(calls.quoteCreate[0].inputSnapshot.routeSnapshot.geographicResolution.matchMode, "EXACT_LGA");
+});
+
+test("partially identified customer booking endpoints cannot fall back to legacy zone tariffs", async () => {
+  const record = booking({ pickupStateId: "state-1", pickupLgaId: "lga-1" });
+  const { service, calls } = createHarness({ bookingRecord: record, rates: [platformRate] });
+  const result = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+
+  assert.equal(result.assessment.status, "BOOKING_ENDPOINT_GEOGRAPHY_INCOMPLETE");
+  assert.equal(result.quote, null);
+  assert.equal(calls.pricingAvailabilityWhere, null);
+  assert.equal(calls.pricingRateWhere, null);
 });
