@@ -149,3 +149,18 @@ Phase 1A introduces:
 The canonical endpoint table is a registry populated on demand by the future corridor administration service; this migration does not create endpoint records for all 37 States or 774 LGAs. The corridor table is empty after migration.
 
 **Validation evidence:** backend regression suite passed; application topology passed; Prisma schema and PostgreSQL constraints workflow passed. The migration was applied to an isolated Prisma task database. A disposable SQL behavior test verified reverse-direction independence, State fallback acceptance, mixed-scope rejection, composite LGA/State rejection and immutable endpoint identity. Both canonical tables were empty after the test. No production database application is authorized by this phase branch.
+
+
+## 12. Phase 1B — corridor administration
+
+The admin API now provides:
+
+- `GET /api/v1/admin/geographic-corridors/corridors` with service, direction, endpoint scope, state and enablement filters.
+- `POST /api/v1/admin/geographic-corridors/corridors` to resolve or create canonical endpoint registry rows and create a directed corridor disabled by default.
+- `PATCH /api/v1/admin/geographic-corridors/corridors/:corridorId/availability` to update enablement, effective windows and State fallback authorization without changing endpoint identity or service type.
+
+All mutations require an authenticated ADMIN or PLATFORM_OWNER, a non-empty operational reason, serializable transaction handling and actor-attributed before/after audit events. Endpoint resolution verifies the supplied State and, for LGA scope, verifies that the LGA belongs to that exact State. The API deliberately does not require LGA service availability, route tariff or driver/hub/partner capacity to create or enable corridor identity; those remain separate readiness dimensions.
+
+The endpoints are documented in `docs/openapi.yaml`. Automated tests cover State/LGA scope validation, reverse-direction identity, explicit State fallback, effective windows, strict boolean query parsing, endpoint upsert and audit behavior.
+
+**Not yet implemented:** pricing adapters, quote-resolution snapshots, readiness aggregation and Admin frontend.
