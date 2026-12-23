@@ -102,3 +102,51 @@ test("draft tariff update rejects an active tariff without attempting zone or ra
   assert.equal(harness.getUpdateArgs(), undefined);
   assert.equal(harness.auditEvents.length, 0);
 });
+
+
+test("creates a canonical corridor tariff draft without requiring legacy service zones", async () => {
+  const calls = { corridor: 0, rateQuery: null, create: null, audit: 0 };
+  const service = createPlatformRoutePricingService({
+    prismaClient: {
+      $transaction: async callback => callback({
+        geographicCorridor: {
+          findUnique: async ({ where }) => {
+            calls.corridor += 1;
+            assert.equal(where.id, "corridor-1");
+            return { id: "corridor-1", serviceType: "PARCEL_DELIVERY" };
+          },
+        },
+        platformRouteRate: {
+          findFirst: async args => { calls.rateQuery = args; return null; },
+          create: async ({ data }) => { calls.create = data; return { id: "canonical-rate-1", ...data }; },
+        },
+        operationalAuditEvent: {
+          create: async () => { calls.audit += 1; },
+        },
+      }),
+    },
+  });
+
+  const result = await service.create({
+    geographicCorridorId: "corridor-1",
+    serviceType: "PARCEL_DELIVERY",
+    parcelCategory: "documents",
+    minWeightGrams: 1,
+    maxWeightGrams: 1000,
+    currency: "NGN",
+    customerTransportChargeMinor: "150000",
+    platformChargeMinor: "5000",
+    driverPayoutMinor: "100000",
+    effectiveFrom: new Date("2026-11-20T00:00:00.000Z"),
+    reason: "Prepare canonical corridor tariff",
+  }, "admin-1");
+
+  assert.equal(result.id, "canonical-rate-1");
+  assert.equal(result.geographicCorridorId, "corridor-1");
+  assert.equal(calls.create.originServiceZoneId, null);
+  assert.equal(calls.create.destinationServiceZoneId, null);
+  assert.equal(calls.create.customerTransportChargeMinor, 150000n);
+  assert.equal(calls.rateQuery.where.geographicCorridorId, "corridor-1");
+  assert.equal(calls.corridor, 1);
+  assert.equal(calls.audit, 1);
+});
