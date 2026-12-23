@@ -1,6 +1,8 @@
-# GEO-13 — Lagos and Ekiti boundary activation readiness
+# GEO-13 — Lagos and Ekiti boundary activation readiness (superseded)
 
-**Status:** Audit queued; no Lagos/Ekiti production activation is claimed.  
+> **Superseded direction:** GEO-14 replaces mandatory boundary-first booking identity with canonical State/LGA directory validation and optional spatial inference. Retain this document as the historical record of the earlier Lagos/Ekiti boundary activation plan; do not use it as the active implementation sequence. See [GEO-14](geo-14-canonical-administrative-identity.md).
+
+**Historical status:** Audit queued; no Lagos/Ekiti production activation is claimed.  
 **Target workstream:** Read-only production audit first, followed by reviewed, state-by-state implementation and activation.  
 **Predecessor:** GEO-12 reviewed scoped boundary resolution and service-zone activation.
 
