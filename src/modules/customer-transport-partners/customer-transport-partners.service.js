@@ -16,6 +16,25 @@ function publicProfileView(profile) {
   };
 }
 
+function activePublicRateWhere(now) {
+  return {
+    isActive: true,
+    serviceType: "PARCEL_DELIVERY",
+    OR: [
+      { geographicCorridorId: null },
+      {
+        geographicCorridor: {
+          is: {
+            isEnabled: true,
+            startsAt: { lte: now },
+            OR: [{ endsAt: null }, { endsAt: { gt: now } }],
+          },
+        },
+      },
+    ],
+  };
+}
+
 export function createCustomerTransportPartnersService({
   prismaClient,
   clock = () => new Date(),
@@ -42,7 +61,7 @@ export function createCustomerTransportPartnersService({
                 some: {
                   status: "ACTIVE",
                   ...effectiveAt(now),
-                  rates: { some: { isActive: true, serviceType: "PARCEL_DELIVERY" } },
+                  rates: { some: activePublicRateWhere(now) },
                 },
               },
             },
@@ -62,7 +81,7 @@ export function createCustomerTransportPartnersService({
                       where: { status: "ACTIVE", ...effectiveAt(now) },
                       select: {
                         rates: {
-                          where: { isActive: true, serviceType: "PARCEL_DELIVERY" },
+                          where: activePublicRateWhere(now),
                           select: {
                             originServiceZone: { select: { name: true, state: { select: { name: true } } } },
                             destinationServiceZone: { select: { name: true, state: { select: { name: true } } } },
