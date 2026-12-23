@@ -1,6 +1,6 @@
 # Canonical Partner Parcel Pricing — Phase 2D Implementation
 
-**Status:** Implemented on a stacked feature branch; pending CI review.
+**Status:** Implemented and reconciled onto current `main` through PR #465; all CI validation passed 2026-12-23.
 **Depends on:** PR #454 (corridor persistence/admin), PR #457 (shared resolver), PR #458 (platform direct canonical pricing).
 **Audit:** `docs/canonical-partner-parcel-pricing-phase-2d-audit.md`.
 
@@ -37,9 +37,9 @@
 
 This is an additive, no-backfill migration. It has not been applied to production.
 
-## Known follow-up before merge
+## Validation and rollout
 
-- Full backend regression and PostgreSQL migration/integrity workflows must pass on this stacked branch.
-- Review admin read-model consumers for nullable legacy ServiceZone relations.
-- Validate the Prisma migration against disposable PostgreSQL, including existing legacy rate preservation, canonical insert, mixed-locator rejection, and service-type mismatch rejection.
-- Do not merge this branch or apply its migration to production until the parent corridor and resolver PRs are merged and the complete stack is reviewed.
+- PR #465 passes the full backend regression suite, application topology checks, Prisma schema/client generation, OpenAPI validation, disposable PostgreSQL migration application, migration-history checks and PostgreSQL/API integrity tests.
+- Database validation preserves legacy zone-pair rows and rejects mixed/partial locator shapes and corridor/service-type mismatches.
+- The implementation is reconciled onto current `main`; it remains a draft PR pending final review.
+- No production migration, data backfill or deployment has been performed. Production rollout requires a separate `REVIEWED_SCOPED` read-only preflight, explicit approval and recorded safeguards.
