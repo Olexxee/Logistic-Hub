@@ -385,7 +385,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
       };
       return {
         serviceType, assessedAt: now,
-        canonicalGeographyMode: "CANONICAL_CORRIDOR",
+        canonicalGeographyMode: serviceType === "PARCEL_DELIVERY" ? "CANONICAL_CORRIDOR" : "NOT_REQUIRED",
         canonicalCorridors: canonicalCorridorReadiness,
         summary: {
           totalZones: assessed.length,
