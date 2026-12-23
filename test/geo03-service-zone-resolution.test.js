@@ -331,31 +331,36 @@ test("address assessment uses explicit LGA service membership regardless of cust
   assert.equal(result.destination.serviceZoneId, "pickup-zone");
 });
 
-test("address assessment requires complete canonical State/LGA assertions when customer identity is supplied", async () => {
+test("address assessment trusts validated canonical selections rather than re-inferring identity from coordinates", async () => {
   const service = createParcelBookingsService({
     repository: {
       findServiceableParcelZones: async () => [
         { ...zone("pickup-zone"), state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
         { ...zone("destination-zone", { type: "Polygon", coordinates: [[[5, 6], [6, 6], [6, 7], [5, 7], [5, 6]]] }), state: { id: "state-b" }, lga: { id: "lga-b" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
       ],
-      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
       findActiveLgaInState: async ({ stateId, lgaId }) => ({ id: lgaId, stateId }),
+      findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => {
+        throw new Error("Canonical selections must not trigger spatial inference.");
+      },
     },
   });
 
-  await assert.rejects(
-    () => service.assessLocations({
-      input: {
-        pickup: point(3.5, 6.5),
-        destination: point(5.5, 6.5),
-        pickupStateId: "state-b",
-        pickupLgaId: "lga-b",
-        destinationStateId: "state-b",
-        destinationLgaId: "lga-b",
-      },
-    }),
-    error => error.code === "SERVICE_ZONE_NOT_FOUND",
-  );
+  const result = await service.assessLocations({
+    input: {
+      pickup: point(3.5, 6.5),
+      destination: point(5.5, 6.5),
+      pickupStateId: "state-b",
+      pickupLgaId: "lga-b",
+      destinationStateId: "state-b",
+      destinationLgaId: "lga-b",
+    },
+  });
+
+  assert.equal(result.pickup.stateId, "state-b");
+  assert.equal(result.pickup.lgaId, "lga-b");
+  assert.equal(result.pickup.serviceZoneId, "destination-zone");
+  assert.equal(result.destination.serviceZoneId, "destination-zone");
+  assert.equal(result.resolutionMethod, "CUSTOMER_CONFIRMED");
 });
 
 test("address assessment fails closed when verified Nigerian boundary data is unavailable", async () => {
