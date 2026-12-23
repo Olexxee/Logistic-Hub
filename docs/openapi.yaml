@@ -1668,7 +1668,12 @@ paths:
           schema: { type: string, minLength: 5, maxLength: 5 }
         - in: query
           name: lgaName
+          description: Filters by the hub's physical LGA, resolved from its coordinates.
           schema: { type: string, minLength: 1, maxLength: 100 }
+        - in: query
+          name: includeLocationLga
+          description: Include optional physical hub State/LGA metadata resolved from coordinates; does not establish serviceability.
+          schema: { type: boolean, default: false }
         - in: query
           name: serviceZoneId
           schema: { type: string }
@@ -1711,13 +1716,23 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, name, address, latitude, longitude, serviceZone]
+                          required: [id, name, address, latitude, longitude, hubLocation, serviceZone]
                           properties:
                             id: { type: string }
                             name: { type: string }
                             address: { type: string }
                             latitude: { type: string }
                             longitude: { type: string }
+                            hubLocation:
+                              type: object
+                              required: [stateId, stateCode, stateName, lgaId, lgaName, resolutionMethod]
+                              properties:
+                                stateId: { type: [string, 'null'] }
+                                stateCode: { type: [string, 'null'] }
+                                stateName: { type: [string, 'null'] }
+                                lgaId: { type: [string, 'null'] }
+                                lgaName: { type: [string, 'null'] }
+                                resolutionMethod: { type: string, enum: [VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT, PROVISIONAL_SCOPED_ADMINISTRATIVE_POLYGON_CONTAINMENT, UNRESOLVED] }
                             serviceZone:
                               type: object
                               required: [id, code, name, lga, state]
@@ -1725,7 +1740,7 @@ paths:
                                 id: { type: string }
                                 code: { type: string }
                                 name: { type: string }
-                                lga: { type: [string, 'null'] }
+                                lga: { type: [string, 'null'], description: Configured service-zone LGA; not the physical hub location LGA. }
                                 state:
                                   type: object
                                   required: [code, name, countryCode, countryName]
@@ -1754,7 +1769,20 @@ paths:
           schema: { type: string, minLength: 5, maxLength: 5 }
         - in: query
           name: lgaName
+          description: Filters by the hub's physical LGA, resolved from its coordinates.
           schema: { type: string, minLength: 1, maxLength: 100 }
+        - in: query
+          name: includeLocationLga
+          description: Include optional physical hub State/LGA metadata resolved from coordinates; does not establish serviceability.
+          schema: { type: boolean, default: false }
+        - in: query
+          name: addressStateId
+          description: Canonical customer address State ID. Valid only with mode=SERVICEABLE and addressLgaId.
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - in: query
+          name: addressLgaId
+          description: Canonical customer address LGA ID. Valid only with mode=SERVICEABLE and addressStateId.
+          schema: { type: string, minLength: 1, maxLength: 128 }
         - in: query
           name: serviceZoneId
           schema: { type: string }
@@ -1775,7 +1803,7 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 50000, default: 10000 }
         - in: query
           name: mode
-          description: SERVICEABLE resolves the supplied coordinates against current parcel coverage; NEARBY performs geographic ranking. When omitted, coordinates imply NEARBY and no coordinates imply DIRECTORY.
+          description: SERVICEABLE resolves the customer address against current parcel coverage. Supply addressStateId and addressLgaId together to use canonical identity without boundary polygons; omit both to retain coordinate inference. NEARBY performs geographic ranking. When omitted, coordinates imply NEARBY and no coordinates imply DIRECTORY.
           schema: { type: string, enum: [NEARBY, SERVICEABLE] }
         - in: query
           name: cursor
@@ -1805,13 +1833,23 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, name, address, latitude, longitude, serviceZone]
+                          required: [id, name, address, latitude, longitude, hubLocation, serviceZone]
                           properties:
                             id: { type: string }
                             name: { type: string }
                             address: { type: string }
                             latitude: { type: string }
                             longitude: { type: string }
+                            hubLocation:
+                              type: object
+                              required: [stateId, stateCode, stateName, lgaId, lgaName, resolutionMethod]
+                              properties:
+                                stateId: { type: [string, 'null'] }
+                                stateCode: { type: [string, 'null'] }
+                                stateName: { type: [string, 'null'] }
+                                lgaId: { type: [string, 'null'] }
+                                lgaName: { type: [string, 'null'] }
+                                resolutionMethod: { type: string, enum: [VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT, PROVISIONAL_SCOPED_ADMINISTRATIVE_POLYGON_CONTAINMENT, UNRESOLVED] }
                             distanceMeters: { type: integer, minimum: 0, description: Present only for coordinate-based nearby searches. }
                             publicService:
                               type: object
