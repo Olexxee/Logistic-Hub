@@ -21,7 +21,7 @@ function assertCompleteAdministrativeAssertions(input) {
     if (!input[stateField] || !input[lgaField]) {
       throw new ValidationError(
         "Select both a State and an LGA for the " + label.toLowerCase() + " location.",
-        [{ path: label.toLowerCase() + ".lgaId", message: "Both State and LGA are required." }],
+        [{ path: lgaField, message: "Both State and LGA are required." }],
       );
     }
   }
@@ -36,12 +36,12 @@ async function customerConfirmedAdministrativeLocations(db, input) {
 
   if (!pickupLga) {
     throw new ValidationError("The selected Pickup LGA does not belong to the selected active Nigerian State.", [
-      { path: "pickup.lgaId", message: "Select an active LGA belonging to the selected State." },
+      { path: "pickupLgaId", message: "Select an active LGA belonging to the selected State." },
     ]);
   }
   if (!destinationLga) {
     throw new ValidationError("The selected Destination LGA does not belong to the selected active Nigerian State.", [
-      { path: "destination.lgaId", message: "Select an active LGA belonging to the selected State." },
+      { path: "destinationLgaId", message: "Select an active LGA belonging to the selected State." },
     ]);
   }
 
