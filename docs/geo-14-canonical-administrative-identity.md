@@ -107,7 +107,7 @@ No schema changes, migrations, production SQL writes, data backfills, booking mo
 
 ## GEO-14C — Passenger Ride canonical identity (merged and deployed)
 
-The Passenger Ride backend consumer is being migrated to the same customer-confirmed identity contract.
+The Passenger Ride backend consumer now uses the same customer-confirmed identity contract.
 
 - `POST /ride-bookings` accepts pickup and destination State/LGA identifiers.
 - If any administrative identifier is supplied, all four identifiers are required. Partial assertions are rejected rather than silently switching to polygon inference.
@@ -118,7 +118,7 @@ The Passenger Ride backend consumer is being migrated to the same customer-confi
 - Booking event metadata records the resolution method and confidence. Customer-confirmed resolution has no polygon dataset provenance and must not be represented as spatially verified.
 - Driver matching and passenger fare acceptance recheck current exact-LGA Passenger Ride availability and confirm the resolved service-zone IDs still match the persisted ride snapshot, within serializable transactions. Driver LGA coverage remains a separate capacity condition and cannot substitute for service activation.
 - The existing nullable State/LGA foreign-key columns on `ride_bookings` are reused; this slice requires no schema migration or historical backfill.
-- OpenAPI request documentation and regression tests are merged in backend PR [#470](https://github.com/Olexxee/Logistic-Hub/pull/470). The existing nullable State/LGA columns were reused; no migration was required.
+- OpenAPI request documentation and regression tests are merged in backend PR [#470](https://github.com/Olexxee/Logistic-Hub/pull/470).
 - Render deployment `dep-dclteu8u01pc73eghaag` reported `live` on merge commit `c69ec58f0bfd083ac63539573491621ac180716e`; runtime logs confirmed the app started and connected to Prisma Postgres.
 
 **Implementation boundary:** this is a backend API migration only. The operational frontend's Rides page remains a placeholder; a customer-facing Ride booking UI and authenticated end-to-end acceptance have not been delivered or verified. No synthetic production booking was created.
