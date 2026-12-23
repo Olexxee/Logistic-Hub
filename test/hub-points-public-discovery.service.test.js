@@ -4,6 +4,7 @@ import { createHubPointsService } from "../src/modules/hub-points/hub-points.ser
 
 test("public hub discovery requires explicit parcel actions and eligible partner ownership", async () => {
   let args;
+  let locationResolutionCalls = 0;
   const point = {
     id: "hub-1",
     name: "Ikeja Parcel Hub",
@@ -29,7 +30,16 @@ test("public hub discovery requires explicit parcel actions and eligible partner
     },
   };
   const service = createHubPointsService({
-    prismaClient: { hubPoint: { findMany: async input => { args = input; return [point]; } } },
+    prismaClient: {
+      hubPoint: { findMany: async input => { args = input; return [point]; } },
+      lGA: { findMany: async () => [] },
+    },
+    geographicIntelligence: {
+      resolveCoordinatesBatch: async () => {
+        locationResolutionCalls += 1;
+        return { status: "UNRESOLVED", code: "ADMIN_BOUNDARY_UNAVAILABLE" };
+      },
+    },
     clock: () => new Date("2026-11-17T12:00:00.000Z"),
   });
 
@@ -45,6 +55,9 @@ test("public hub discovery requires explicit parcel actions and eligible partner
   assert.equal(args.include.publicServices.where.isDiscoverable, true);
   assert.equal(result.data[0].publicService.acceptsDropOff, true);
   assert.equal(result.data[0].publicService.supportsCollection, false);
+  assert.equal(result.data[0].hubLocation.resolutionMethod, "UNRESOLVED");
+  assert.equal(result.data[0].serviceZone.lga, "Ikeja");
+  assert.equal(locationResolutionCalls, 0);
   assert.equal("operatorPhone" in result.data[0], false);
   assert.equal("capacityConfig" in result.data[0], false);
 });
