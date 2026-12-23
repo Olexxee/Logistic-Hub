@@ -160,6 +160,8 @@ export async function assertRideBookingServiceability({
   pickupLgaId,
   destinationStateId,
   destinationLgaId,
+  expectedPickupServiceZoneId,
+  expectedDestinationServiceZoneId,
   now,
 } = {}) {
   if (!pickupStateId || !pickupLgaId || !destinationStateId || !destinationLgaId) {
@@ -170,10 +172,16 @@ export async function assertRideBookingServiceability({
   }
 
   const zones = await db.findServiceableRideZones(now);
-  return {
-    pickupZone: resolveRequiredRideZone(zones, { stateId: pickupStateId, lgaId: pickupLgaId }, "Pickup"),
-    destinationZone: resolveRequiredRideZone(zones, { stateId: destinationStateId, lgaId: destinationLgaId }, "Destination"),
-  };
+  const pickupZone = resolveRequiredRideZone(zones, { stateId: pickupStateId, lgaId: pickupLgaId }, "Pickup");
+  const destinationZone = resolveRequiredRideZone(zones, { stateId: destinationStateId, lgaId: destinationLgaId }, "Destination");
+  if ((expectedPickupServiceZoneId && expectedPickupServiceZoneId !== pickupZone.id)
+    || (expectedDestinationServiceZoneId && expectedDestinationServiceZoneId !== destinationZone.id)) {
+    throw new ConflictError(
+      "The active Passenger Ride service-zone assignment changed after this ride draft was created.",
+      "SERVICE_ZONE_RESOLUTION_MISMATCH",
+    );
+  }
+  return { pickupZone, destinationZone };
 }
 
 /**
