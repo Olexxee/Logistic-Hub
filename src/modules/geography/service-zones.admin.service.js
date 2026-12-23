@@ -245,7 +245,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async listReadiness(serviceType = "PARCEL_DELIVERY") {
       const now = clock();
       const zones = await read.listReadiness({ serviceType, now });
-      const [globalPricingRules, parcelRouteRates, parcelRouteAvailability, canonicalCorridors, canonicalRates, canonicalAvailability] = await Promise.all([
+      const [globalPricingRules, parcelRouteRates, parcelRouteAvailability, canonicalCorridors] = await Promise.all([
         read.listGlobalPricingRules({ serviceTypes: SERVICE_TYPES, now }),
         serviceType === "PARCEL_DELIVERY" && zones.length
           ? read.listParcelRouteRatesForZones({ zoneIds: zones.map(zone => zone.id) })
@@ -256,13 +256,13 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         serviceType === "PARCEL_DELIVERY"
           ? read.listCanonicalCorridorsForReadiness({ serviceType })
           : Promise.resolve([]),
-        serviceType === "PARCEL_DELIVERY"
-          ? read.listCanonicalCorridorsForReadiness({ serviceType }).then(items => read.listCanonicalPlatformRouteRates({ corridorIds: items.map(item => item.id) }))
-          : Promise.resolve([]),
-        serviceType === "PARCEL_DELIVERY"
-          ? read.listCanonicalCorridorsForReadiness({ serviceType }).then(items => read.listCanonicalPlatformRouteAvailability({ corridorIds: items.map(item => item.id) }))
-          : Promise.resolve([]),
       ]);
+      const [canonicalRates, canonicalAvailability] = serviceType === "PARCEL_DELIVERY" && canonicalCorridors.length
+        ? await Promise.all([
+          read.listCanonicalPlatformRouteRates({ corridorIds: canonicalCorridors.map(item => item.id) }),
+          read.listCanonicalPlatformRouteAvailability({ corridorIds: canonicalCorridors.map(item => item.id) }),
+        ])
+        : [[], []];
       const assessed = zones.map(zone => {
         const boundary = { status: "NOT_REQUIRED", issues: [] };
         const availability = zone.availability.find(item => item.serviceType === serviceType) ?? null;
