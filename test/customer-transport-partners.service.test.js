@@ -122,13 +122,17 @@ test("public partner directory renders canonical GeographicCorridor coverage wit
       }],
     },
   };
+  let directoryQuery;
   const prismaClient = {
     transportPartnerPublicProfile: {
-      findMany: async () => [profile],
+      findMany: async args => { directoryQuery = args; return [profile]; },
       count: async () => 1,
     },
   };
   const service = createCustomerTransportPartnersService({ prismaClient });
   const result = await service.listDirectory({ page: 1, limit: 20 });
   assert.deepEqual(result.items[0].coverageCorridors, ["Ikeja, Lagos → Abeokuta, Ogun"]);
+  const rateFilter = directoryQuery.where.partner.agreements.some.rateCards.some.rates.some;
+  assert.equal(rateFilter.OR[1].geographicCorridor.is.isEnabled, true);
+  assert.ok(rateFilter.OR[1].geographicCorridor.is.startsAt.lte instanceof Date);
 });
