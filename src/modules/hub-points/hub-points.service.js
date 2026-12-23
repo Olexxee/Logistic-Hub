@@ -183,7 +183,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
           })
         : points.map(point => ({ ...point, _resolvedHubLocation: null }));
       if (query.lgaName) {
-        const filtered = enriched.filter(point => point._resolvedLgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase());
+        const filtered = enriched.filter(point => point._resolvedHubLocation?.lgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase());
         return pageFilteredPoints(filtered, query, serializeOperationalHubPoint);
       }
       return pageResult(enriched, query.limit, serializeOperationalHubPoint);
@@ -280,7 +280,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
             })
           : points.map(point => ({ ...point, _resolvedHubLocation: null }));
         if (query.lgaName) {
-          const filtered = enriched.filter(point => point._resolvedLgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase());
+          const filtered = enriched.filter(point => point._resolvedHubLocation?.lgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase());
           return pageFilteredPoints(filtered, query, serializeDiscoverableHubPoint);
         }
         return pageResult(enriched, query.limit, serializeDiscoverableHubPoint);
@@ -378,7 +378,7 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
         : allPoints.map(point => ({ ...point, _resolvedHubLocation: null }));
       const byId = new Map(enrichedAllPoints.map(point => [point.id, point]));
       const eligibleRanks = query.lgaName
-        ? ranked.filter(item => byId.get(item.id)?._resolvedLgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase())
+        ? ranked.filter(item => byId.get(item.id)?._resolvedHubLocation?.lgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase())
         : ranked;
       const hasMore = eligibleRanks.length > query.limit;
       const pageRanks = hasMore ? eligibleRanks.slice(0, query.limit) : eligibleRanks;
