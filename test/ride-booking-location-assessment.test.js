@@ -14,7 +14,7 @@ function snapshot() {
     sourceVersion: "grid3-ride",
     verificationStatus: "VERIFIED",
     verificationReportSha256: "c".repeat(64),
-      verificationCanonicalSnapshotDigest: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    verificationCanonicalSnapshotDigest: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     verifiedAt: new Date("2026-11-21T00:00:00.000Z"),
   };
   const key = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
@@ -35,32 +35,46 @@ function snapshot() {
   };
 }
 
-function fixture({ pickupHint, destinationHint } = {}) {
-  const boundary = polygon(3.6, 4.6, 4.4, 5.4);
-  const zone = id => ({
-    id,
-    boundaryGeoJson: boundary,
+function fixture({ pickupHint, destinationHint, rideEnabled = true } = {}) {
+  const administrativeSnapshot = snapshot();
+  let snapshotReads = 0;
+  const zone = {
+    id: "ride-zone-a",
     state: { id: "state-1" },
     lga: { id: "lga-1" },
-    availability: [{ serviceType: "PASSENGER_RIDE", isEnabled: true }],
-  });
-  const administrativeSnapshot = snapshot();
+    availability: [{ serviceType: "PASSENGER_RIDE", isEnabled: rideEnabled }],
+  };
   const db = {
-    findServiceableRideZones: async () => [zone("ride-zone-a")],
-    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot,
+    findServiceableRideZones: async () => [zone],
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => {
+      snapshotReads += 1;
+      return administrativeSnapshot;
+    },
+    findActiveLgaInState: async ({ stateId, lgaId }) =>
+      stateId === "state-1" && lgaId === "lga-1"
+        ? { id: lgaId, stateId, name: "Test LGA" }
+        : null,
   };
   const geographicIntelligence = {
     resolveCoordinatesBatch: async ({ locations }) => ({
       status: "RESOLVED",
       points: Object.fromEntries(locations.map(location => [location.key, {
         administrative: { stateId: "state-1", lgaId: "lga-1" },
-        provenance: { stateFeatureId: "state-feature", lgaFeatureId: "lga-feature" },
+        provenance: {
+          stateFeatureId: "state-feature",
+          lgaFeatureId: "lga-feature",
+          datasetId: administrativeSnapshot.dataset.id,
+          datasetVersion: administrativeSnapshot.dataset.sourceVersion,
+          canonicalSnapshotKey: administrativeSnapshot.stateMappings[0].canonicalSnapshotKey,
+          operationalMode: "VERIFIED",
+        },
       }])),
     }),
   };
   return {
     db,
     geographicIntelligence,
+    getSnapshotReads: () => snapshotReads,
     input: {
       ...(pickupHint ? { pickupServiceZoneId: pickupHint } : {}),
       ...(destinationHint ? { destinationServiceZoneId: destinationHint } : {}),
@@ -70,21 +84,84 @@ function fixture({ pickupHint, destinationHint } = {}) {
   };
 }
 
-test("ride assessment derives both active passenger-ride zones from coordinates", async () => {
+const now = new Date("2026-11-26T12:00:00.000Z");
+const canonicalInput = {
+  pickupStateId: "state-1",
+  pickupLgaId: "lga-1",
+  destinationStateId: "state-1",
+  destinationLgaId: "lga-1",
+};
+
+test("ride assessment derives both active passenger-ride zones from legacy coordinates", async () => {
   const data = fixture();
-  const result = await assessRideBookingLocations({
-    ...data,
-    now: new Date("2026-11-26T12:00:00.000Z"),
-  });
+  const result = await assessRideBookingLocations({ ...data, now });
   assert.equal(result.pickupZone.id, "ride-zone-a");
   assert.equal(result.destinationZone.id, "ride-zone-a");
   assert.equal(result.pickupAdministrativeLocation.lgaId, "lga-1");
+  assert.equal(result.pickupAdministrativeLocation.resolutionMethod, "VERIFIED_SPATIAL_INFERENCE");
+  assert.equal(data.getSnapshotReads(), 1);
 });
 
-test("legacy ride zone IDs are mismatch hints and cannot override coordinate resolution", async () => {
+test("customer-confirmed State/LGA identity resolves without reading boundary snapshots", async () => {
+  const data = fixture();
+  const result = await assessRideBookingLocations({
+    ...data,
+    now,
+    input: { ...data.input, ...canonicalInput },
+  });
+  assert.equal(data.getSnapshotReads(), 0);
+  assert.equal(result.snapshot, null);
+  assert.equal(result.expectedCanonicalSnapshotKey, null);
+  assert.equal(result.pickupZone.id, "ride-zone-a");
+  assert.equal(result.destinationZone.id, "ride-zone-a");
+  assert.equal(result.pickupAdministrativeLocation.resolutionMethod, "CUSTOMER_CONFIRMED");
+  assert.equal(result.pickupAdministrativeLocation.confidence, "AUTHORITATIVE");
+  assert.equal(result.destinationAdministrativeLocation.stateId, "state-1");
+});
+
+test("customer-confirmed ride identity rejects an LGA outside its selected State", async () => {
+  const data = fixture();
+  await assert.rejects(
+    assessRideBookingLocations({
+      ...data,
+      now,
+      input: { ...data.input, ...canonicalInput, destinationStateId: "state-other" },
+    }),
+    error => error.statusCode === 400,
+  );
+  assert.equal(data.getSnapshotReads(), 0);
+});
+
+test("partial canonical ride identity is rejected instead of silently falling back to polygons", async () => {
+  const data = fixture();
+  await assert.rejects(
+    assessRideBookingLocations({
+      ...data,
+      now,
+      input: { ...data.input, pickupStateId: "state-1", pickupLgaId: "lga-1" },
+    }),
+    error => error.statusCode === 400,
+  );
+  assert.equal(data.getSnapshotReads(), 0);
+});
+
+test("customer-confirmed ride identity still requires active exact-LGA Passenger Ride availability", async () => {
+  const data = fixture({ rideEnabled: false });
+  await assert.rejects(
+    assessRideBookingLocations({
+      ...data,
+      now,
+      input: { ...data.input, ...canonicalInput },
+    }),
+    error => error.code === "SERVICE_ZONE_NOT_FOUND",
+  );
+  assert.equal(data.getSnapshotReads(), 0);
+});
+
+test("legacy ride zone IDs are mismatch hints and cannot override server resolution", async () => {
   const data = fixture({ pickupHint: "client-selected-zone" });
   await assert.rejects(
-    () => assessRideBookingLocations({ ...data, now: new Date("2026-11-26T12:00:00.000Z") }),
+    () => assessRideBookingLocations({ ...data, now }),
     error => error.code === "SERVICE_ZONE_RESOLUTION_MISMATCH",
   );
 });
