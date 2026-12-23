@@ -14,6 +14,7 @@ const activeParcelAvailability = (now) => ({
 });
 
 function serializeOperationalHubPoint(point) {
+  const hubLocation = point._resolvedHubLocation ?? {};
   return {
     id: point.id,
     name: point.name,
@@ -22,11 +23,19 @@ function serializeOperationalHubPoint(point) {
     longitude: String(point.longitude),
     openingHours: point.openingHours,
     acceptedParcelTypes: point.acceptedParcelTypes,
+    hubLocation: {
+      stateId: hubLocation.stateId ?? null,
+      stateCode: hubLocation.stateCode ?? null,
+      stateName: hubLocation.stateName ?? null,
+      lgaId: hubLocation.lgaId ?? null,
+      lgaName: hubLocation.lgaName ?? null,
+      resolutionMethod: hubLocation.resolutionMethod ?? "UNRESOLVED",
+    },
     serviceZone: {
       id: point.serviceZone.id,
       code: point.serviceZone.code,
       name: point.serviceZone.name,
-      lga: point._resolvedLgaName ?? point.serviceZone.lga?.name ?? null,
+      lga: point.serviceZone.lga?.name ?? null,
       state: {
         code: point.serviceZone.state.code,
         name: point.serviceZone.state.name,
@@ -50,10 +59,11 @@ function serializeDiscoverableHubPoint(point) {
 }
 
 async function resolveHubLgaMetadata(points, { prismaClient, geographicIntelligence, strict = false } = {}) {
+  const unresolved = () => points.map(point => ({ ...point, _resolvedHubLocation: null }));
   if (!points.length) return points;
   if (!prismaClient.lGA?.findMany) {
-    if (strict) throw new ConflictError("LGA location filtering is unavailable for these hubs.", "HUB_LGA_RESOLUTION_UNAVAILABLE");
-    return points;
+    if (strict) throw new ConflictError("Hub location LGA filtering is unavailable.", "HUB_LGA_RESOLUTION_UNAVAILABLE");
+    return unresolved();
   }
   const locations = points.map(point => ({
     key: `hub_${point.id}`,
@@ -61,7 +71,7 @@ async function resolveHubLgaMetadata(points, { prismaClient, geographicIntellige
   }));
   const batch = await geographicIntelligence.resolveCoordinatesBatch({
     locations,
-    inputSource: "SAVED_ADDRESS",
+    inputSource: "HUB_LOCATION",
   });
   if (batch.status !== "RESOLVED") {
     if (strict) {
@@ -71,17 +81,33 @@ async function resolveHubLgaMetadata(points, { prismaClient, geographicIntellige
         failure.code ?? "HUB_LGA_RESOLUTION_UNAVAILABLE",
       );
     }
-    return points;
+    return unresolved();
   }
-  const lgaIds = [...new Set(points.map(point => batch.points[`hub_${point.id}`].administrative.lgaId))];
+  const resolvedPoints = points.map(point => batch.points[`hub_${point.id}`]);
+  const lgaIds = [...new Set(resolvedPoints.map(point => point.administrative.lgaId))];
   const lgas = await prismaClient.lGA.findMany({
     where: { id: { in: lgaIds } },
-    select: { id: true, name: true },
+    select: {
+      id: true,
+      name: true,
+      state: { select: { id: true, code: true, name: true } },
+    },
   });
   const lgaById = new Map(lgas.map(lga => [lga.id, lga]));
   return points.map(point => {
-    const lgaId = batch.points[`hub_${point.id}`].administrative.lgaId;
-    return { ...point, _resolvedLgaId: lgaId, _resolvedLgaName: lgaById.get(lgaId)?.name ?? null };
+    const resolved = batch.points[`hub_${point.id}`];
+    const lga = lgaById.get(resolved.administrative.lgaId);
+    return {
+      ...point,
+      _resolvedHubLocation: {
+        stateId: resolved.administrative.stateId,
+        stateCode: lga?.state?.code ?? null,
+        stateName: lga?.state?.name ?? null,
+        lgaId: resolved.administrative.lgaId,
+        lgaName: lga?.name ?? null,
+        resolutionMethod: resolved.provenance.resolutionMethod,
+      },
+    };
   });
 }
 
@@ -151,9 +177,11 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
           ? { orderBy: [{ name: "asc" }, { id: "asc" }] }
           : pagination(query)),
       });
-      const enriched = await resolveHubLgaMetadata(points, {
-        prismaClient, geographicIntelligence, strict: Boolean(query.lgaName),
-      });
+      const enriched = query.lgaName || query.includeLocationLga
+        ? await resolveHubLgaMetadata(points, {
+            prismaClient, geographicIntelligence, strict: Boolean(query.lgaName),
+          })
+        : points.map(point => ({ ...point, _resolvedHubLocation: null }));
       if (query.lgaName) {
         const filtered = enriched.filter(point => point._resolvedLgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase());
         return pageFilteredPoints(filtered, query, serializeOperationalHubPoint);
@@ -173,6 +201,12 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
             input: {
               pickup: { latitude: query.latitude, longitude: query.longitude },
               destination: { latitude: query.latitude, longitude: query.longitude },
+              ...(query.addressStateId && query.addressLgaId ? {
+                pickupStateId: query.addressStateId,
+                pickupLgaId: query.addressLgaId,
+                destinationStateId: query.addressStateId,
+                destinationLgaId: query.addressLgaId,
+              } : {}),
             },
             now,
           });
@@ -240,9 +274,11 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
             ? { orderBy: [{ name: "asc" }, { id: "asc" }] }
             : pagination(query)),
         });
-        const enriched = await resolveHubLgaMetadata(points, {
-          prismaClient, geographicIntelligence, strict: Boolean(query.lgaName),
-        });
+        const enriched = query.lgaName || query.includeLocationLga
+          ? await resolveHubLgaMetadata(points, {
+              prismaClient, geographicIntelligence, strict: Boolean(query.lgaName),
+            })
+          : points.map(point => ({ ...point, _resolvedHubLocation: null }));
         if (query.lgaName) {
           const filtered = enriched.filter(point => point._resolvedLgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase());
           return pageFilteredPoints(filtered, query, serializeDiscoverableHubPoint);
@@ -335,9 +371,11 @@ export function createHubPointsService({ prismaClient, clock = () => new Date(),
         where: { ...where, id: { in: ranked.map(item => item.id) } },
         include,
       });
-      const enrichedAllPoints = await resolveHubLgaMetadata(allPoints, {
-        prismaClient, geographicIntelligence, strict: Boolean(query.lgaName),
-      });
+      const enrichedAllPoints = query.lgaName || query.includeLocationLga
+        ? await resolveHubLgaMetadata(allPoints, {
+            prismaClient, geographicIntelligence, strict: Boolean(query.lgaName),
+          })
+        : allPoints.map(point => ({ ...point, _resolvedHubLocation: null }));
       const byId = new Map(enrichedAllPoints.map(point => [point.id, point]));
       const eligibleRanks = query.lgaName
         ? ranked.filter(item => byId.get(item.id)?._resolvedLgaName?.toLocaleLowerCase() === query.lgaName.toLocaleLowerCase())
