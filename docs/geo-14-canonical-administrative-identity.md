@@ -116,7 +116,7 @@ The Passenger Ride backend consumer is being migrated to the same customer-confi
 - Coordinates remain mandatory for physical pickup and destination positioning.
 - Coordinate-only requests retain the existing verified spatial-inference compatibility path; this is not the preferred new-client contract.
 - Booking event metadata records the resolution method and confidence. Customer-confirmed resolution has no polygon dataset provenance and must not be represented as spatially verified.
-- Driver matching and passenger fare acceptance recheck current exact-LGA Passenger Ride availability. Driver LGA coverage remains a separate capacity condition and cannot substitute for service activation.
+- Driver matching and passenger fare acceptance recheck current exact-LGA Passenger Ride availability and confirm the resolved service-zone IDs still match the persisted ride snapshot, within serializable transactions. Driver LGA coverage remains a separate capacity condition and cannot substitute for service activation.
 - The existing nullable State/LGA foreign-key columns on `ride_bookings` are reused; this slice requires no schema migration or historical backfill.
 - OpenAPI request documentation and regression tests are updated in the implementation branch.
 
