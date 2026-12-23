@@ -259,18 +259,32 @@ test("LGA discovery resolves each hub's coordinates instead of reading LGA from 
   });
   const points = [makePoint("ikeja-hub", 6.6), makePoint("other-hub", 6.8)];
   let queryArgs;
+  let inputSource;
   const service = createHubPointsService({
     prismaClient: {
       hubPoint: { findMany: async args => { queryArgs = args; return points; } },
-      lGA: { findMany: async () => [{ id: "lga-ikeja", name: "Ikeja" }] },
+      lGA: {
+        findMany: async () => [{
+          id: "lga-ikeja",
+          name: "Ikeja",
+          state: { id: "state-1", code: "NG-LA", name: "Lagos" },
+        }],
+      },
     },
     geographicIntelligence: {
-      resolveCoordinatesBatch: async ({ locations }) => ({
-        status: "RESOLVED",
-        points: Object.fromEntries(locations.map(location => [location.key, {
-          administrative: { lgaId: location.key === "hub_ikeja-hub" ? "lga-ikeja" : "lga-other" },
-        }])),
-      }),
+      resolveCoordinatesBatch: async ({ locations, inputSource: source }) => {
+        inputSource = source;
+        return {
+          status: "RESOLVED",
+          points: Object.fromEntries(locations.map(location => [location.key, {
+            administrative: {
+              stateId: "state-1",
+              lgaId: location.key === "hub_ikeja-hub" ? "lga-ikeja" : "lga-other",
+            },
+            provenance: { resolutionMethod: "VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT" },
+          }])),
+        };
+      },
     },
     clock: () => new Date("2026-11-17T12:00:00.000Z"),
   });
@@ -281,5 +295,66 @@ test("LGA discovery resolves each hub's coordinates instead of reading LGA from 
 
   assert.equal(queryArgs.where.serviceZone.lga, undefined);
   assert.deepEqual(result.data.map(item => item.id), ["ikeja-hub"]);
-  assert.equal(result.data[0].serviceZone.lga, "Ikeja");
+  assert.equal(inputSource, "HUB_LOCATION");
+  assert.equal(result.data[0].serviceZone.lga, null);
+  assert.equal(result.data[0].hubLocation.lgaName, "Ikeja");
+  assert.equal(result.data[0].hubLocation.lgaId, "lga-ikeja");
+  assert.equal(result.data[0].hubLocation.resolutionMethod, "VERIFIED_ADMINISTRATIVE_POLYGON_CONTAINMENT");
+});
+
+
+test("canonical SERVICEABLE hub discovery resolves the customer address without boundary polygons", async () => {
+  let transactionOptions;
+  let serviceZoneQuery;
+  let geographicResolutionCalls = 0;
+  const zone = {
+    id: "canonical-parcel-zone",
+    code: "IKEJA",
+    name: "Ikeja",
+    state: { id: "state-1", code: "NG-LA", name: "Lagos", country: { code: "NG", name: "Nigeria" } },
+    lga: { id: "lga-1", name: "Ikeja" },
+    availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
+  };
+  const tx = {
+    lGA: {
+      findFirst: async ({ where }) => where.id === "lga-1" && where.stateId === "state-1"
+        ? { id: "lga-1", stateId: "state-1" }
+        : null,
+    },
+    serviceZone: {
+      findMany: async args => { serviceZoneQuery = args; return [zone]; },
+    },
+  };
+  const service = createHubPointsService({
+    prismaClient: {
+      $transaction: async (callback, options) => {
+        transactionOptions = options;
+        return callback(tx);
+      },
+      $queryRaw: async () => [],
+      hubPoint: { findMany: async () => [] },
+    },
+    geographicIntelligence: {
+      resolveCoordinatesBatch: async () => {
+        geographicResolutionCalls += 1;
+        return { status: "UNRESOLVED", code: "ADMIN_BOUNDARY_UNAVAILABLE" };
+      },
+    },
+    clock: () => new Date("2026-11-26T12:00:00.000Z"),
+  });
+  const result = await service.listDiscoverable({
+    countryCode: "NG",
+    latitude: 6.6,
+    longitude: 3.3,
+    mode: "SERVICEABLE",
+    addressStateId: "state-1",
+    addressLgaId: "lga-1",
+    radiusMeters: 8000,
+    limit: 10,
+  });
+  assert.equal(transactionOptions.isolationLevel, "Serializable");
+  assert.equal(serviceZoneQuery.where.id, undefined);
+  assert.equal(serviceZoneQuery.where.lgaAssociations.some.lgaId, "lga-1");
+  assert.equal(geographicResolutionCalls, 0);
+  assert.deepEqual(result, { data: [], nextCursor: null });
 });
