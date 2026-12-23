@@ -238,7 +238,7 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           canonicalLgaContainment: { valid: null, status: "NOT_REQUIRED" },
           parcelAvailabilityEffective: availabilityEffective,
           draftEligible: geographyActive,
-          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive && availabilityEffective),
+          routeAvailabilityEligible: Boolean(zone.isActive && geographyActive),
         };
       });
     },
