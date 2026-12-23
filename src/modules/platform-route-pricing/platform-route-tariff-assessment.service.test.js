@@ -136,3 +136,126 @@ test("other requires an explicit other tariff and never falls back to another ca
   assert.equal(result.status, "NO_COVERAGE");
   assert.equal(result.options.length, 0);
 });
+
+
+function canonicalTransaction({ corridorEnabled = true, availability = { id: "canonical-route-availability" }, rates = [rate()] } = {}) {
+  const originEndpoint = { id: "origin-endpoint", scope: "LGA", stateId: "state-a", lgaId: "lga-a" };
+  const destinationEndpoint = { id: "destination-endpoint", scope: "LGA", stateId: "state-b", lgaId: "lga-b" };
+  const corridor = {
+    id: "canonical-corridor",
+    serviceType: "PARCEL_DELIVERY",
+    isEnabled: corridorEnabled,
+    startsAt: null,
+    endsAt: null,
+    allowsLgaFallback: false,
+    policyVersion: 7,
+    originEndpoint,
+    destinationEndpoint,
+  };
+  const calls = { availabilityWhere: null, rateWhere: null, availability: 0, rates: 0 };
+  const tx = {
+    state: {
+      findUnique: async ({ where }) => ({
+        id: where.id,
+        isActive: true,
+        country: { isActive: true },
+      }),
+    },
+    lGA: {
+      findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }),
+    },
+    serviceZoneLga: {
+      findMany: async ({ where }) => [{
+        serviceZoneId: `zone-${where.lgaId}`,
+        lgaId: where.lgaId,
+        stateId: where.stateId,
+      }],
+    },
+    geographicEndpoint: {
+      findUnique: async ({ where }) => where.canonicalKey === "LGA:lga-a"
+        ? originEndpoint
+        : where.canonicalKey === "LGA:lga-b"
+          ? destinationEndpoint
+          : null,
+    },
+    geographicCorridor: {
+      findUnique: async ({ where }) => {
+        const key = where.originEndpointId_destinationEndpointId_serviceType;
+        return key.originEndpointId === originEndpoint.id
+          && key.destinationEndpointId === destinationEndpoint.id
+          ? corridor
+          : null;
+      },
+    },
+    platformRouteAvailability: {
+      findFirst: async args => {
+        calls.availability += 1;
+        calls.availabilityWhere = args.where;
+        return availability;
+      },
+    },
+    platformRouteRate: {
+      findMany: async args => {
+        calls.rates += 1;
+        calls.rateWhere = args.where;
+        return rates;
+      },
+    },
+  };
+  return { tx, calls };
+}
+
+const canonicalInput = {
+  originStateId: "state-a",
+  originLgaId: "lga-a",
+  destinationStateId: "state-b",
+  destinationLgaId: "lga-b",
+};
+
+test("canonical platform pricing resolves the exact corridor and reads only canonical availability and rates", async () => {
+  const { tx, calls } = canonicalTransaction();
+  const result = await assessPlatformRouteTariffs({
+    tx, ...canonicalInput, packages: [pkg()], currency: "NGN", now, routeSnapshot,
+  });
+
+  assert.equal(result.status, "QUOTED");
+  assert.equal(result.options[0].customerCharge, 5500n);
+  assert.equal(result.options[0].driverPayout, 3500n);
+  assert.equal(result.assessment.geographicResolution.matchMode, "EXACT_LGA");
+  assert.equal(result.assessment.geographicResolution.corridor.policyVersion, 7);
+  assert.equal(calls.availabilityWhere.geographicCorridorId, "canonical-corridor");
+  assert.equal(calls.availabilityWhere.originServiceZoneId, undefined);
+  assert.equal(calls.rateWhere.geographicCorridorId, "canonical-corridor");
+  assert.equal(calls.rateWhere.originServiceZoneId, undefined);
+  assert.equal(result.options[0].rateSnapshot[0].geographicCorridorId, "canonical-corridor");
+});
+
+test("canonical pricing fails closed when no canonical corridor exists and never queries legacy tariffs", async () => {
+  const { tx, calls } = canonicalTransaction();
+  tx.geographicCorridor.findUnique = async () => null;
+  const result = await assessPlatformRouteTariffs({
+    tx, ...canonicalInput, packages: [pkg()], currency: "NGN", now, routeSnapshot,
+  });
+
+  assert.equal(result.status, "CORRIDOR_UNAVAILABLE");
+  assert.equal(calls.availability, 0);
+  assert.equal(calls.rates, 0);
+});
+
+test("canonical pricing rejects partial or mixed endpoint locators", async () => {
+  const { tx } = canonicalTransaction();
+  await assert.rejects(
+    assessPlatformRouteTariffs({
+      tx, ...canonicalInput, originServiceZoneId: "legacy-zone",
+      packages: [pkg()], currency: "NGN", now, routeSnapshot,
+    }),
+    /cannot be mixed/,
+  );
+  await assert.rejects(
+    assessPlatformRouteTariffs({
+      tx, originStateId: "state-a", originLgaId: "lga-a",
+      destinationStateId: "state-b", packages: [pkg()], currency: "NGN", now, routeSnapshot,
+    }),
+    /all four State\/LGA IDs/,
+  );
+});
