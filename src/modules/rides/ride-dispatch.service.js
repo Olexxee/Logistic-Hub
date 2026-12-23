@@ -141,7 +141,7 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
       const proposed = BigInt(proposedFareMinor);
       const payloadHash = hash({ offerId, proposedFareMinor });
       const now = clock();
-      return runRideServiceabilityTransaction(prismaClient, async (tx) => {
+      return prismaClient.$transaction(async (tx) => {
         const existing = await tx.driverOffer.findUnique({ where: { fareProposalIdempotencyKey: idempotencyKey } });
         if (existing) {
           if (existing.driverProfileId !== (await tx.driverProfile.findUnique({ where: { userId }, select: { id: true } }))?.id ||
@@ -171,7 +171,7 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
     async acceptFare({ rideBookingId, user, offerId, idempotencyKey }) {
       const payloadHash = hash({ rideBookingId, offerId });
       const now = clock();
-      return prismaClient.$transaction(async (tx) => {
+      return runRideServiceabilityTransaction(prismaClient, async (tx) => {
         const ride = await tx.rideBooking.findUnique({ where: { id: rideBookingId } });
         if (!ride) return null;
         if (ride.passengerId !== user.id) throw forbidden();
