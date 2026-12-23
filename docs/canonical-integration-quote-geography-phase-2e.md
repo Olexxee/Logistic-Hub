@@ -37,6 +37,6 @@ Coordinates remain required for route planning and location-dependent execution.
 
 - No coordinate-to-LGA inference.
 - No automatic mapping from legacy ServiceZone records to canonical endpoints.
-- No hub-assisted canonical tariff fallback.
+- No fallback from canonical hub-assisted pricing to legacy ServiceZone tariffs or unscoped hub-pair pricing.
 - No change to integration billing agreement eligibility, idempotency, package measurement requirements, payment attestation or settlement behavior.
 - No production migration or data change in this phase.
