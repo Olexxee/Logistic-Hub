@@ -5,7 +5,7 @@
 **Backend GEO-14B code merge:** `16aed404136cd8d05f9586e3b4b627f08429a120`  
 **Backend GEO-14C code merge:** `c69ec58f0bfd083ac63539573491621ac180716e`  
 **Operational frontend GEO-14B code merge:** `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`  
-**Open implementation pull requests:** 0 in both repositories. GEO-14C documentation closeout is tracked separately in backend PR #471.
+**Open implementation pull requests:** backend PR [#472](https://github.com/Olexxee/Logistic-Hub/pull/472) covers GEO-14D Integration Quote resolver correction; frontend 0. GEO-14C documentation closeout merged in PR #471.
 
 ## Current engineering position
 
