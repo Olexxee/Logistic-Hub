@@ -118,9 +118,19 @@ export function createRideBookingsService({ prismaClient, repository, clock = ()
               publicReference: reference,
               pricingRuleId: rule.id,
               locationResolution: {
-                datasetId: assessment.snapshot.dataset.id,
-                sourceVersion: assessment.snapshot.dataset.sourceVersion,
-                canonicalSnapshotKey: assessment.expectedCanonicalSnapshotKey,
+                method: assessment.pickupAdministrativeLocation.resolutionMethod,
+                confidence: assessment.pickupAdministrativeLocation.confidence,
+                requiresConfirmation: assessment.pickupAdministrativeLocation.requiresConfirmation,
+                datasetId: assessment.snapshot?.dataset?.id
+                  ?? assessment.pickupAdministrativeLocation.datasetId
+                  ?? null,
+                sourceVersion: assessment.snapshot?.dataset?.sourceVersion
+                  ?? assessment.pickupAdministrativeLocation.sourceVersion
+                  ?? null,
+                canonicalSnapshotKey: assessment.expectedCanonicalSnapshotKey
+                  ?? assessment.pickupAdministrativeLocation.canonicalSnapshotKey
+                  ?? null,
+                operationalMode: assessment.pickupAdministrativeLocation.operationalMode ?? null,
                 pickup: assessment.pickupAdministrativeLocation,
                 destination: assessment.destinationAdministrativeLocation,
                 pickupServiceZoneId,
