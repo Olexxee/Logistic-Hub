@@ -1,6 +1,6 @@
 # Hub-Assisted Canonical LGA Tariffs and Local Driver Payout — Phase 2F
 
-**Status:** Implemented on a stacked feature branch; pending full CI and review.
+**Status:** Implemented and reconciled onto current `main` through PR #465; all CI validation passed 2026-12-23.
 **Design audit:** `docs/hub-assisted-canonical-lga-pricing-phase-2f-audit.md`.
 
 ## Customer-facing operational tariffs
@@ -54,5 +54,5 @@ Legacy integration quote requests that omit all four canonical IDs retain the ex
 - No coordinate-to-LGA inference.
 - No automatic all-LGA tariff or payout generation.
 - No legacy fallback for canonical requests.
-- No production schema/data changes, merge or deployment in this phase.
+- No production schema/data changes or deployment have been performed. Production migration remains a separate `REVIEWED_SCOPED` operation.
 - Existing payment, settlement, recovery and idempotency invariants remain unchanged.
