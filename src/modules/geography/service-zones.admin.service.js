@@ -48,6 +48,111 @@ function routeAvailabilityEffective(value, now) {
     (value.startsAt == null || new Date(value.startsAt) <= now) &&
     (value.endsAt == null || new Date(value.endsAt) >= now);
 }
+function isWindowEffective(value, now, enabledField = "isEnabled", startsField = "startsAt", endsField = "endsAt") {
+  return Boolean(value?.[enabledField])
+    && (value[startsField] == null || new Date(value[startsField]) <= now)
+    && (value[endsField] == null || new Date(value[endsField]) > now);
+}
+function isPublishedRateEffective(rate, now) {
+  return rate.status === "ACTIVE" && rate.publishedAt != null
+    && new Date(rate.effectiveFrom) <= now
+    && (rate.effectiveUntil == null || new Date(rate.effectiveUntil) > now);
+}
+function assessCanonicalEndpoint(endpoint, zones, serviceType, now) {
+  const blockers = [];
+  const stateActive = Boolean(endpoint.state?.isActive && endpoint.state?.country?.isActive);
+  if (!stateActive) blockers.push("GEOGRAPHY_INACTIVE");
+  if (endpoint.scope === "STATE") {
+    return {
+      scope: "STATE",
+      state: endpoint.state,
+      lga: null,
+      geographyReady: stateActive,
+      serviceabilityStatus: "DEFERRED_TO_LGA_RESOLUTION",
+      serviceabilityReady: null,
+      blockers,
+    };
+  }
+  const memberships = zones.flatMap(zone => (zone.lgaAssociations ?? [])
+    .filter(item => item.lgaId === endpoint.lgaId && zone.stateId === endpoint.stateId)
+    .map(item => ({ zone, membership: item })));
+  if (memberships.length === 0) blockers.push("LGA_NOT_SELECTED_IN_SERVICE_REGION");
+  if (memberships.length > 1) blockers.push("LGA_SERVICE_REGION_AMBIGUOUS");
+  const activeMemberships = memberships.filter(({ zone }) => zone.isActive && zone.state?.isActive && zone.state?.country?.isActive);
+  if (memberships.length > 0 && activeMemberships.length === 0) blockers.push("SERVICE_REGION_INACTIVE");
+  const selected = activeMemberships.length === 1 ? activeMemberships[0] : null;
+  const availability = selected?.membership.serviceAvailabilities?.find(item => item.serviceType === serviceType) ?? null;
+  const serviceabilityReady = Boolean(selected && availabilityIsEffective(availability, now));
+  if (selected && !serviceabilityReady) blockers.push("LGA_SERVICE_AVAILABILITY_INACTIVE");
+  return {
+    scope: "LGA",
+    state: endpoint.state,
+    lga: endpoint.lga,
+    geographyReady: stateActive,
+    serviceabilityStatus: serviceabilityReady ? "READY" : "BLOCKED",
+    serviceabilityReady,
+    serviceZoneId: selected?.zone.id ?? null,
+    serviceAvailability: availability ? {
+      isEnabled: availability.isEnabled,
+      startsAt: availability.startsAt,
+      endsAt: availability.endsAt,
+      effective: serviceabilityReady,
+    } : null,
+    blockers,
+  };
+}
+function assessCanonicalCorridors({ corridors, rates, availabilities, zones, serviceType, now }) {
+  return corridors.map(corridor => {
+    const policyEffective = isWindowEffective(corridor, now);
+    const availability = availabilities.find(item => item.geographicCorridorId === corridor.id) ?? null;
+    const availabilityEffective = isWindowEffective(availability, now);
+    const corridorRates = rates.filter(rate => rate.geographicCorridorId === corridor.id);
+    const effectiveRates = corridorRates.filter(rate => isPublishedRateEffective(rate, now));
+    const origin = assessCanonicalEndpoint(corridor.originEndpoint, zones, serviceType, now);
+    const destination = assessCanonicalEndpoint(corridor.destinationEndpoint, zones, serviceType, now);
+    const endpointBlockers = [...new Set([...origin.blockers, ...destination.blockers])];
+    const policyBlockers = policyEffective ? [] : [corridor.isEnabled ? "CORRIDOR_POLICY_OUTSIDE_EFFECTIVE_WINDOW" : "CORRIDOR_POLICY_DISABLED"];
+    const availabilityBlockers = availabilityEffective ? [] : [availability ? "ROUTE_AVAILABILITY_OUTSIDE_EFFECTIVE_WINDOW" : "ROUTE_AVAILABILITY_NOT_CONFIGURED"];
+    const tariffBlockers = effectiveRates.length ? [] : ["NO_EFFECTIVE_PLATFORM_TARIFF"];
+    const lgaResolutionRequired = origin.serviceabilityReady === null || destination.serviceabilityReady === null;
+    const routeConfigurationReady = policyBlockers.length === 0 && availabilityBlockers.length === 0 && endpointBlockers.length === 0;
+    return {
+      id: corridor.id,
+      serviceType: corridor.serviceType,
+      policyVersion: corridor.policyVersion,
+      isEnabled: corridor.isEnabled,
+      startsAt: corridor.startsAt,
+      endsAt: corridor.endsAt,
+      allowsLgaFallback: corridor.allowsLgaFallback,
+      origin: { ...origin, endpointId: corridor.originEndpointId, canonicalKey: corridor.originEndpoint.canonicalKey },
+      destination: { ...destination, endpointId: corridor.destinationEndpointId, canonicalKey: corridor.destinationEndpoint.canonicalKey },
+      policyEffective,
+      availability: availability ? {
+        id: availability.id,
+        isEnabled: availability.isEnabled,
+        startsAt: availability.startsAt,
+        endsAt: availability.endsAt,
+        effective: availabilityEffective,
+      } : null,
+      availabilityEffective,
+      tariffCoverage: {
+        totalRateRecords: corridorRates.length,
+        draftRateRecords: corridorRates.filter(rate => rate.status === "DRAFT").length,
+        retiredRateRecords: corridorRates.filter(rate => rate.status === "RETIRED").length,
+        effectiveRateRecords: effectiveRates.length,
+        categoriesWithEffectiveRates: [...new Set(effectiveRates.map(rate => rate.parcelCategory))].sort(),
+        effectiveWeightBands: [...new Set(effectiveRates.map(rate => `${rate.minWeightGrams}-${rate.maxWeightGrams ?? "OPEN"}`))].sort(),
+        currencyCodes: [...new Set(effectiveRates.map(rate => rate.currency))].sort(),
+        hasAnyEffectiveTariff: effectiveRates.length > 0,
+      },
+      routeConfigurationReady,
+      quoteTariffReady: effectiveRates.length > 0,
+      lgaResolutionRequired,
+      status: !routeConfigurationReady ? "BLOCKED" : lgaResolutionRequired ? "REQUIRES_LGA_RESOLUTION" : "CONFIGURED",
+      blockers: [...policyBlockers, ...availabilityBlockers, ...endpointBlockers, ...tariffBlockers],
+    };
+  });
+}
 function routePairKey(route) {
   return `${route.originServiceZoneId}:${route.destinationServiceZoneId}`;
 }
@@ -140,13 +245,22 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
     async listReadiness(serviceType = "PARCEL_DELIVERY") {
       const now = clock();
       const zones = await read.listReadiness({ serviceType, now });
-      const [globalPricingRules, parcelRouteRates, parcelRouteAvailability] = await Promise.all([
+      const [globalPricingRules, parcelRouteRates, parcelRouteAvailability, canonicalCorridors, canonicalRates, canonicalAvailability] = await Promise.all([
         read.listGlobalPricingRules({ serviceTypes: SERVICE_TYPES, now }),
         serviceType === "PARCEL_DELIVERY" && zones.length
           ? read.listParcelRouteRatesForZones({ zoneIds: zones.map(zone => zone.id) })
           : Promise.resolve([]),
         serviceType === "PARCEL_DELIVERY" && zones.length
           ? read.listParcelRouteAvailabilityForZones({ zoneIds: zones.map(zone => zone.id) })
+          : Promise.resolve([]),
+        serviceType === "PARCEL_DELIVERY"
+          ? read.listCanonicalCorridorsForReadiness({ serviceType })
+          : Promise.resolve([]),
+        serviceType === "PARCEL_DELIVERY"
+          ? read.listCanonicalCorridorsForReadiness({ serviceType }).then(items => read.listCanonicalPlatformRouteRates({ corridorIds: items.map(item => item.id) }))
+          : Promise.resolve([]),
+        serviceType === "PARCEL_DELIVERY"
+          ? read.listCanonicalCorridorsForReadiness({ serviceType }).then(items => read.listCanonicalPlatformRouteAvailability({ corridorIds: items.map(item => item.id) }))
           : Promise.resolve([]),
       ]);
       const assessed = zones.map(zone => {
@@ -249,9 +363,30 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
         zone.activationReadiness = activationReadinessByZoneId.get(zone.id);
         zone.zoneActivationReady = zone.activationReadiness.ready;
       }
+      const canonicalCorridorReadiness = serviceType === "PARCEL_DELIVERY"
+        ? assessCanonicalCorridors({
+          corridors: canonicalCorridors,
+          rates: canonicalRates,
+          availabilities: canonicalAvailability,
+          zones,
+          serviceType,
+          now,
+        })
+        : [];
+      const canonicalCorridorSummary = {
+        total: canonicalCorridorReadiness.length,
+        policyEffective: canonicalCorridorReadiness.filter(item => item.policyEffective).length,
+        availabilityEffective: canonicalCorridorReadiness.filter(item => item.availabilityEffective).length,
+        routeConfigurationReady: canonicalCorridorReadiness.filter(item => item.routeConfigurationReady).length,
+        quoteTariffReady: canonicalCorridorReadiness.filter(item => item.quoteTariffReady).length,
+        availableWithoutEffectiveTariff: canonicalCorridorReadiness.filter(item => item.routeConfigurationReady && !item.quoteTariffReady).length,
+        blocked: canonicalCorridorReadiness.filter(item => item.status === "BLOCKED").length,
+        requiresLgaResolution: canonicalCorridorReadiness.filter(item => item.status === "REQUIRES_LGA_RESOLUTION").length,
+      };
       return {
         serviceType, assessedAt: now,
-        canonicalGeographyMode: "NOT_REQUIRED",
+        canonicalGeographyMode: "CANONICAL_CORRIDOR",
+        canonicalCorridors: canonicalCorridorReadiness,
         summary: {
           totalZones: assessed.length,
           bookingReadyZones: assessed.filter(zone => zone.bookingReady).length,
@@ -262,6 +397,11 @@ export function createServiceZonesAdminService({ prismaClient, clock = () => new
           blockedLgas: assessed.reduce((sum, zone) => sum + zone.lgaServiceSummary.blockedLgas, 0),
           activeBoundaryOverlapCount: 0,
           ...(serviceType === "PARCEL_DELIVERY" ? {
+            canonicalCorridors: canonicalCorridorSummary,
+            canonicalConfiguredCorridors: canonicalCorridorSummary.total,
+            canonicalCorridorsWithEffectiveAvailability: canonicalCorridorSummary.availabilityEffective,
+            canonicalCorridorsWithEffectivePricing: canonicalCorridorSummary.quoteTariffReady,
+            canonicalAvailableCorridorsWithoutEffectivePricing: canonicalCorridorSummary.availableWithoutEffectiveTariff,
             totalConfiguredCorridors: new Set([...parcelRouteRates, ...parcelRouteAvailability].map(routePairKey)).size,
             corridorsWithEffectiveAvailability: new Set(parcelRouteAvailability.filter(rate => routeAvailabilityEffective(rate, now)).map(routePairKey)).size,
             corridorsWithEffectivePricing: new Set(parcelRouteRates.filter(rate => isRouteRateEffective(rate, now)).map(routePairKey)).size,
