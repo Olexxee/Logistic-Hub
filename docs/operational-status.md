@@ -1,10 +1,11 @@
 # Logistic Hub — Operational status
 
 **Current checkpoint:** 23 December 2026  
-**Backend main after GEO-14B documentation closeout:** `796d8ad84ac8b22a956a05f598c7e49905e30ad5`  
+**Backend main after GEO-14C merge:** `c69ec58f0bfd083ac63539573491621ac180716e`  
 **Backend GEO-14B code merge:** `16aed404136cd8d05f9586e3b4b627f08429a120`  
+**Backend GEO-14C code merge:** `c69ec58f0bfd083ac63539573491621ac180716e`  
 **Operational frontend GEO-14B code merge:** `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`  
-**Open implementation pull requests:** backend PR [#470](https://github.com/Olexxee/Logistic-Hub/pull/470) covers GEO-14C Passenger Ride canonical identity; no frontend implementation PR is open.
+**Open implementation pull requests:** 0 in both repositories. GEO-14C documentation closeout is tracked separately in backend PR #471.
 
 ## Current engineering position
 
@@ -30,23 +31,23 @@ GEO-14B validates customer-selected State/LGA pairs against the canonical admini
 
 **Important trust boundary:** customer-confirmed State/LGA identity is validated against the canonical directory; it is not independent polygon proof that the coordinates lie inside that LGA. GRID3 remains operational reference material, not legal/cadastral certification.
 
+### Completed and deployed — GEO-14C Passenger Ride canonical identity
+
+- Backend PR [#470](https://github.com/Olexxee/Logistic-Hub/pull/470) merged as `c69ec58f0bfd083ac63539573491621ac180716e`.
+- Backend regression suite on the implementation revision: 1,625 passed, 22 skipped, 0 failed. The final validation-error-path-only commit passed Prisma validation, OpenAPI validation, migration checks and PostgreSQL integrity checks; topology passed on the immediately preceding implementation revision.
+- Render deployment `dep-dclteu8u01pc73eghaag` reported `live` on the GEO-14C merge commit. Build succeeded; runtime logs recorded `server.listening`, `database.connected` to PostgreSQL host `db.prisma.io` / database `postgres`, and startup of the embedded outbox, driver-assignment expiry and integration-webhook workers.
+- Existing nullable RideBooking State/LGA columns were reused. No schema migration, production SQL write, historical backfill or booking modification was performed.
+- The backend API now supports customer-confirmed canonical State/LGA identity without mandatory polygon inference, preserves coordinate-only spatial fallback, and rechecks exact-LGA serviceability plus persisted zone identity at matching and fare acceptance.
+- The frontend Rides page remains a placeholder. No customer-facing Ride booking UI or authenticated end-to-end Ride booking acceptance was delivered or tested.
+
 ### Not yet verified operationally
 
 - CI and live deployment are not proof of an authenticated end-to-end customer booking. No synthetic production booking was created for this work.
 - No production database writes, data backfills, saved-address changes or booking modifications were performed; no schema changes or migrations were required.
 - Historical saved-address pairs have not been inventoried or repaired. Unrelated edits to legacy addresses remain allowed; changing their administrative identity triggers validation.
 - Legacy parcel bookings without complete canonical endpoint IDs retain spatial fallback during quote revalidation.
-- Passenger Ride backend canonical-identity migration is under review; the frontend Rides page is still a placeholder and no customer-facing Ride booking UI is available.
+- The frontend Rides page is still a placeholder; the backend Ride API is deployed, but no customer-facing Ride booking UI or authenticated end-to-end booking test exists.
 - Nationwide directory coverage does not activate any State/LGA service. Effective service availability, driver/partner coverage, hub capability, route availability and pricing remain independent.
-
-### Current implementation boundary — GEO-14C Passenger Ride
-
-- Backend implementation branch: `feat/geo-14c-passenger-ride-canonical-identity`.
-- Customer-confirmed State/LGA IDs bypass polygon inference after canonical parent-child validation; coordinates remain mandatory.
-- Exact Passenger Ride LGA availability and persisted service-zone identity are rechecked during draft creation, driver matching and passenger fare acceptance.
-- Coordinate-only backend requests retain the verified spatial-inference compatibility path.
-- The backend PR is not yet merged or deployed. CI and review results must be checked before merge.
-- The frontend `src/features/rides/pages/RidesPage.tsx` remains a placeholder; customer-facing Ride booking UI is a separate frontend deliverable.
 
 ### Remaining geography consumer work
 
