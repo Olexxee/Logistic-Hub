@@ -23,7 +23,7 @@
 - Render deployment `dep-dclt4c5bedkc73akcg10` reported `live` on the GEO-14B backend code commit.
 - Frontend PR [#188](https://github.com/Olexxee/logistic-frontend/pull/188) merged as `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`; frontend build passed.
 - Vercel production deployment `dpl_EzUaWS95FYqWpQKEn1YhgTih1AM4` reported `READY` for the GEO-14B frontend commit.
-- Backend documentation PR [#467](https://github.com/Olexxee/Logistic-Hub/pull/467) and frontend documentation PR [#187](https://github.com/Olexxee/logistic-frontend/pull/187) are merged. Frontend docs deployment `dpl_96MxriGmcFZrF5UFLxuBoknFAGsR` reported `READY`. The docs-only backend commit's Render deployment was still building at the time of this checkpoint; the GEO-14B code deployment itself is already live.
+- Backend documentation PR [#467](https://github.com/Olexxee/Logistic-Hub/pull/467) and frontend documentation PR [#187](https://github.com/Olexxee/logistic-frontend/pull/187) are merged. Frontend docs deployment `dpl_96MxriGmcFZrF5UFLxuBoknFAGsR` and backend docs deployment `dep-dclt503ncjis738kcsg0` both reported `READY/live`.
 
 GEO-14B validates customer-selected State/LGA pairs against the canonical administrative directory, retains coordinates for physical fulfilment, refreshes exact LGA serviceability during quote and dispatch, and preserves spatial inference as a compatibility path. See [GEO-14 canonical administrative identity](geo-14-canonical-administrative-identity.md).
 
