@@ -27,6 +27,18 @@ function assertRegionPair(stateId, lgaId) {
   }
 }
 
+async function assertCanonicalRegionPair(repo, tx, stateId, lgaId) {
+  assertRegionPair(stateId, lgaId);
+  if (!stateId && !lgaId) return;
+  const lga = await repo.findActiveLgaInState(tx, { stateId, lgaId });
+  if (!lga) {
+    throw new ValidationError(
+      "The selected LGA does not belong to the selected active Nigerian State.",
+      [{ field: "lgaId", message: "Select an active LGA belonging to the selected State." }],
+    );
+  }
+}
+
 function dbData(input) {
   const data = { ...input };
   if (data.latitude !== undefined) data.latitude = String(data.latitude);
@@ -44,8 +56,8 @@ export function createCustomerAddressesService({ prismaClient, repository }) {
     },
 
     async create({ userId, input }) {
-      assertRegionPair(input.stateId, input.lgaId);
       const result = await prismaClient.$transaction(async tx => {
+        await assertCanonicalRegionPair(repo, tx, input.stateId, input.lgaId);
         const existingCount = await tx.savedCustomerAddress.count({ where: { userId } });
         if (existingCount >= MAX_CUSTOMER_SAVED_ADDRESSES) {
           throw new ConflictError(`A customer can save at most ${MAX_CUSTOMER_SAVED_ADDRESSES} addresses.`, "CUSTOMER_ADDRESS_LIMIT_REACHED");
@@ -66,7 +78,16 @@ export function createCustomerAddressesService({ prismaClient, repository }) {
         const existing = await repo.findOwned(tx, userId, addressId);
         if (!existing) throw new NotFoundError("Saved address was not found.", "CUSTOMER_ADDRESS_NOT_FOUND");
         const data = dbData(input);
-        assertRegionPair(data.stateId === undefined ? existing.stateId : data.stateId, data.lgaId === undefined ? existing.lgaId : data.lgaId);
+        const changesAdministrativeIdentity =
+          Object.hasOwn(data, "stateId") || Object.hasOwn(data, "lgaId");
+        if (changesAdministrativeIdentity) {
+          await assertCanonicalRegionPair(
+            repo,
+            tx,
+            data.stateId === undefined ? existing.stateId : data.stateId,
+            data.lgaId === undefined ? existing.lgaId : data.lgaId,
+          );
+        }
         if (data.isPreferredPickup === true) await repo.clearPreferred(tx, userId, addressId);
         const updated = await repo.update(tx, userId, addressId, data);
         if (updated.count !== 1) throw new NotFoundError("Saved address was not found.", "CUSTOMER_ADDRESS_NOT_FOUND");
