@@ -226,12 +226,13 @@ test("sender State and LGA assertions must match coordinate-resolved geography",
   assert.equal(result.booking.pickupServiceZoneId, "pickup-zone");
 });
 
-test("sender State/LGA assertions are still checked against canonical coordinate identity", async () => {
+test("customer-selected State/LGA identity must exist as an active canonical pair", async () => {
   const repository = repositoryWithTransaction({
     findByIdempotencyKey: async () => null,
     findServiceableParcelZones: async () => [{ ...zone("resolved-zone"), state: { id: "state-a" }, lga: { id: "lga-a" }, availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] }],
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => administrativeSnapshot(),
-    findActiveLgaInState: async assertion => ({ id: assertion.lgaId, stateId: assertion.stateId }),
+    findActiveLgaInState: async assertion => assertion.stateId === "state-a" && assertion.lgaId === "lga-a"
+      ? ({ id: assertion.lgaId, stateId: assertion.stateId }) : null,
     findApplicablePricingRules: async () => [],
   });
   const service = createParcelBookingsService({ repository });
@@ -241,8 +242,8 @@ test("sender State/LGA assertions are still checked against canonical coordinate
     destinationAddress: "Test address", destination: { latitude: 6.5, longitude: 3.5 },
     recipientName: "Recipient", recipientPhone: "+2348000000000", parcelCategory: "documents", parcelSize: "small",
   });
-  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-state-mismatch", input: makeInput("state-forged", "lga-a") }), error => error.code === "SENDER_GEOGRAPHY_MISMATCH");
-  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-lga-mismatch", input: makeInput("state-a", "lga-other") }), error => error.code === "SENDER_GEOGRAPHY_MISMATCH");
+  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-state-mismatch", input: makeInput("state-forged", "lga-a") }), error => error.code === "VALIDATION_ERROR");
+  await assert.rejects(() => service.createDraft({ senderId: "sender-1", idempotencyKey: "booking-lga-mismatch", input: makeInput("state-a", "lga-other") }), error => error.code === "VALIDATION_ERROR");
 });
 
 test("legacy LGA-specific zone fields do not constrain State-level service-zone resolution", () => {
@@ -304,7 +305,8 @@ test("address assessment reuses verified administrative and active service-zone 
     assessmentOnly: true,
     endpointsCovered: true,
     assessedAt: "2026-11-24T12:00:00.000Z",
-    geographyMode: "VERIFIED",
+    geographyMode: "CANONICAL_DIRECTORY",
+    resolutionMethod: "CUSTOMER_CONFIRMED",
     crosswalkSha256: null,
     pickup: { stateId: "state-a", lgaId: "lga-a", serviceZoneId: "pickup-zone" },
     destination: { stateId: "state-b", lgaId: "lga-b", serviceZoneId: "destination-zone" },
@@ -329,7 +331,7 @@ test("address assessment uses explicit LGA service membership regardless of cust
   assert.equal(result.destination.serviceZoneId, "pickup-zone");
 });
 
-test("address assessment rejects State/LGA assertions that disagree with verified coordinate resolution", async () => {
+test("address assessment requires complete canonical State/LGA assertions when customer identity is supplied", async () => {
   const service = createParcelBookingsService({
     repository: {
       findServiceableParcelZones: async () => [
@@ -348,9 +350,11 @@ test("address assessment rejects State/LGA assertions that disagree with verifie
         destination: point(5.5, 6.5),
         pickupStateId: "state-b",
         pickupLgaId: "lga-b",
+        destinationStateId: "state-b",
+        destinationLgaId: "lga-b",
       },
     }),
-    error => error.code === "SENDER_GEOGRAPHY_MISMATCH",
+    error => error.code === "SERVICE_ZONE_NOT_FOUND",
   );
 });
 
