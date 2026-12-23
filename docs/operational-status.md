@@ -1,58 +1,62 @@
 # Logistic Hub — Operational status
 
 **Current checkpoint:** 23 December 2026  
-**Backend main:** `6ab71d121fcaf305529cb865532a79b54f5cf6ab`  
-**Operational frontend main:** `8af741803a63ca251111545a1546dd9bc7d49720`  
-**Open pull requests:** 0 in both repositories at the Phase 2G closeout check.
+**Backend GEO-14B code merge:** `16aed404136cd8d05f9586e3b4b627f08429a120`  
+**Operational frontend GEO-14B code merge:** `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`  
+**Open implementation pull requests:** 0 in both repositories. This documentation closeout is tracked separately in backend PR [#469](https://github.com/Olexxee/Logistic-Hub/pull/469).
 
 ## Current engineering position
 
-### Completed and deployed — canonical pricing administration/readiness (Phase 2G)
+### Completed and deployed — Phase 2G canonical pricing administration/readiness
 
 - Backend PR [#466](https://github.com/Olexxee/Logistic-Hub/pull/466) merged as `6ab71d121fcaf305529cb865532a79b54f5cf6ab`.
-- Operational frontend PR [#186](https://github.com/Olexxee/logistic-frontend/pull/186) merged; a follow-up correction was committed to frontend main as `8af741803a63ca251111545a1546dd9bc7d49720`.
-- Backend Render deployment `dep-dclsfi7f3r2c73ck1l00` reported `live` on the backend main commit.
-- Frontend Vercel production deployment `dpl_CYRzDBSEtmbXvDtNvJ2vvuG6QrDM` reported `READY` for the frontend main commit.
-- Backend CI reported 1,607 passed, 22 skipped and 0 failed; topology, Prisma validation/client generation, OpenAPI validation, disposable PostgreSQL migration checks and isolated 811-row Nigeria crosswalk dry-run checks passed.
-- Frontend topology checks, TypeScript typecheck and production build passed. The build emitted a non-blocking large-chunk warning.
-- No Prisma schema or migration changes were part of Phase 2G. No production pricing records, route availability records or service-availability records were created or backfilled by this phase.
+- Operational frontend PR [#186](https://github.com/Olexxee/logistic-frontend/pull/186) merged; follow-up main commit `8af741803a63ca251111545a1546dd9bc7d49720`.
+- Backend Render deployment `dep-dclsfi7f3r2c73ck1l00` reported `live` on the Phase 2G code commit.
+- Frontend Vercel production deployment `dpl_CYRzDBSEtmbXvDtNvJ2vvuG6QrDM` reported `READY`.
+- Backend CI reported 1,607 passed, 22 skipped and 0 failed; topology, Prisma validation/client generation, OpenAPI validation, disposable PostgreSQL migration checks and isolated Nigeria crosswalk dry-run checks passed.
+- Frontend topology checks, TypeScript typecheck and production build passed; a non-blocking large-chunk warning remains.
 
-The phase adds canonical State/LGA corridor tariff authoring, independent canonical route-availability administration and read-only readiness reporting. It deliberately keeps geographic activation, LGA service availability, corridor policy, route availability, commercial tariff coverage and dispatch capacity separate. See [Phase 2G implementation record](canonical-pricing-administration-readiness-phase-2g.md).
+### Completed and deployed — GEO-14B canonical administrative identity
+
+- Backend PR [#468](https://github.com/Olexxee/Logistic-Hub/pull/468) merged as `16aed404136cd8d05f9586e3b4b627f08429a120`.
+- Backend regression suite: 1,615 passed, 22 skipped, 0 failed. Prisma validation/client generation, migration checks and topology passed.
+- Render deployment `dep-dclt4c5bedkc73akcg10` reported `live` on the GEO-14B backend code commit. Runtime logs confirmed `database.connected` to PostgreSQL host `db.prisma.io`, database `postgres`; this confirms the running service is connected to Prisma Postgres, but does not by itself identify a specific Prisma project or branch.
+- Frontend PR [#188](https://github.com/Olexxee/logistic-frontend/pull/188) merged as `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`; frontend build passed.
+- Vercel production deployment `dpl_EzUaWS95FYqWpQKEn1YhgTih1AM4` reported `READY` for the GEO-14B frontend commit.
+- Backend documentation PR [#467](https://github.com/Olexxee/Logistic-Hub/pull/467) and frontend documentation PR [#187](https://github.com/Olexxee/logistic-frontend/pull/187) are merged. Frontend docs deployment `dpl_96MxriGmcFZrF5UFLxuBoknFAGsR` and backend docs deployment `dep-dclt503ncjis738kcsg0` both reported `READY/live`.
+
+GEO-14B validates customer-selected State/LGA pairs against the canonical administrative directory, retains coordinates for physical fulfilment, refreshes exact LGA serviceability during quote and dispatch, and preserves spatial inference as a compatibility path. See [GEO-14 canonical administrative identity](geo-14-canonical-administrative-identity.md).
+
+**Important trust boundary:** customer-confirmed State/LGA identity is validated against the canonical directory; it is not independent polygon proof that the coordinates lie inside that LGA. GRID3 remains operational reference material, not legal/cadastral certification.
 
 ### Not yet verified operationally
 
-- Successful CI and deployed builds do not prove that an Admin can complete the full workflow against production data.
-- Production database contents, current dataset scopes, boundary review evidence, active State/LGA service-zone records and Lagos/Ekiti activation blockers have not been re-inspected as part of this documentation update.
-- The prior Osun-specific boundary evidence is historical and scoped. It is not evidence that Lagos or Ekiti are mapped, scoped, geometrically valid or activatable.
-- No Lagos or Ekiti service region is declared activated by this checkpoint.
+- CI and live deployment are not proof of an authenticated end-to-end customer booking. No synthetic production booking was created for this work.
+- No production database writes, data backfills, saved-address changes or booking modifications were performed; no schema changes or migrations were required.
+- Historical saved-address pairs have not been inventoried or repaired. Unrelated edits to legacy addresses remain allowed; changing their administrative identity triggers validation.
+- Legacy parcel bookings without complete canonical endpoint IDs retain spatial fallback during quote revalidation.
+- Passenger Ride customer booking has not yet been migrated to the shared canonical-identity contract.
+- Nationwide directory coverage does not activate any State/LGA service. Effective service availability, driver/partner coverage, hub capability, route availability and pricing remain independent.
 
-### Next workstream — Lagos and Ekiti geography boundary activation
+### Next implementation boundary — finish geography consumer migration
 
-The next work is a read-only, evidence-led boundary activation audit for Lagos and Ekiti, followed by a separately reviewed implementation/activation plan. The audit must inspect the current production state before proposing writes.
+1. Migrate Passenger Ride booking assessment to the shared canonical State/LGA contract without making polygon inference mandatory.
+2. Inventory other consumers still relying on spatial fallback, then migrate them one at a time.
+3. Decide how to handle historical parcel bookings that lack complete canonical endpoint IDs before removing compatibility fallback.
+4. Inventory legacy saved-address State/LGA inconsistencies; do not silently backfill or repair them.
+5. Keep optional polygon inference for genuine coordinate-only workflows, spatial diagnostics and proximity use cases.
 
-The audit must establish, independently for each State and each target LGA:
-
-1. Source dataset identity, revision, file/feature provenance, hashes and current attestation/review status.
-2. Canonical State/LGA identity mappings, parent hierarchy, mapping method and evidence completeness.
-3. Operational-scope eligibility and whether the current scope model permits Lagos/Ekiti without widening an existing scope unintentionally.
-4. Geometry validity, CRS/precision, parent containment, overlap and unresolved boundary gaps or discrepancies.
-5. Existing service-zone polygons, State/LGA associations, effective service availability and conflicting/overlapping active zones.
-6. Activation readiness and independent blockers: service capability, route/pricing prerequisites where applicable, driver/partner coverage, hub points and dispatch capacity.
-
-Do not assume that Osun's provisional or reviewed-scoped process can be copied unchanged. Confirm current policy, migration state and evidence rules first. GRID3 remains an operational reference dataset, not legal/cadastral certification.
-
-**Safety boundary:** Begin with read-only inspection. Do not approve mappings, attest a dataset, enable an operational scope, edit polygons, activate zones, create availability, publish tariffs or modify production records until the exact proposed changes, target rows, invariants, rollback/compensation plan and authorization have been reviewed under REVIEWED_SCOPED.
+Do not infer nationwide operational availability from the administrative directory. Any future production data change must use a reviewed, scoped change set with exact target rows, invariants, transaction boundaries and rollback/compensation plan.
 
 ## Verification boundary
 
-This checkpoint consolidates repository, CI and deployment evidence from the Phase 2G closeout. It is not a fresh production database audit, authenticated browser acceptance, end-to-end booking test or legal boundary certification. Deployment status is recorded from the deployment checks available during that work; current runtime health and current database state must be checked again before operational activation.
+This checkpoint records repository, CI and deployment evidence. It is not a fresh production database audit, authenticated booking acceptance, legal boundary certification or proof that every State/LGA is serviceable. No live customer booking was created as a smoke test.
 
 ## Historical status records
 
-The 1 December 2026 audit below is retained as a historical snapshot. Its statements about main HEAD, topology rollout and Osun activation are not current status claims.
+The GEO-13 boundary-first Lagos/Ekiti plan is retained as historical evidence and is superseded by GEO-14's canonical administrative identity approach. The 1 December 2026 audit below is retained as a historical snapshot; its main HEAD and operational statements are not current status claims.
 
 ---
-
 
 ## Historical audit — 1 December 2026
 
