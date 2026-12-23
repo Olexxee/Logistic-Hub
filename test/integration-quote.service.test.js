@@ -411,7 +411,7 @@ test("canonical integration quote rejects an LGA supplied under the wrong State"
         destinationStateId: "state_a", destinationLgaId: "lga_b",
       },
     }),
-    error => error.code === "VALIDATION_ERROR" && /pickupLgaId must identify an LGA belonging to pickupStateId/.test(error.message),
+    error => error.code === "VALIDATION_ERROR" && /pickupLgaId must identify an LGA belonging to an active Nigerian pickupStateId/.test(error.message),
   );
 });
 
