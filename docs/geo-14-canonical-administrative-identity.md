@@ -1,7 +1,7 @@
 # GEO-14 — Canonical administrative identity without mandatory boundary inference
 
-**Status:** GEO-14A source audit complete. GEO-14B, GEO-14C and GEO-14D backend implementations merged and deployed. GEO-14E partner price comparison full-stack migration is under review. The customer-facing Ride frontend remains deferred.
-**Scope:** Customer parcel and Passenger Ride backend booking identity, saved addresses, quote revalidation and dispatch. The customer-facing Ride frontend remains deferred.
+**Status:** GEO-14A source audit complete. GEO-14B, GEO-14C, GEO-14D and GEO-14E backend implementations merged and deployed. GEO-14E customer frontend integration is also merged and deployed. The customer-facing Ride frontend remains deferred.
+**Scope:** Customer parcel and Passenger Ride booking identity, saved addresses, Integration Quote revalidation, partner price comparison and dispatch. The customer-facing Ride frontend remains deferred.
 **Decision:** Canonical State/LGA identity is validated against the administrative directory. Boundary polygons are optional spatial evidence and inference inputs, not a mandatory booking prerequisite.
 
 ## Why this change exists
@@ -139,7 +139,7 @@ Backend PR [#472](https://github.com/Olexxee/Logistic-Hub/pull/472) merged as `8
 
 See [Canonical Geography for Integration Quote Sessions — Phase 2E](canonical-integration-quote-geography-phase-2e.md) for the full integration contract and pricing behavior.
 
-## GEO-14E — Partner price comparison canonical corridors (implementation in review)
+## GEO-14E — Partner price comparison canonical corridors (merged and deployed)
 
 The customer-facing comparison page already collects pickup and destination State/LGA identifiers but previously dropped them from the request. The backend accepted coordinates only, and the comparison assessor used legacy ServiceZone-pair partner rates.
 
@@ -151,7 +151,7 @@ The GEO-14E implementation:
 - Renders canonical corridor endpoints in the public partner directory while retaining legacy ServiceZone-pair labels.
 - Filters disabled or out-of-window canonical corridors from public directory coverage.
 
-Backend and frontend branches are `feat/geo-14e-partner-comparison-canonical-corridors`. The implementation is not merged or deployed yet. Existing PartnerRate corridor support is reused; no schema migration or production data change is included.
+Backend PR [#474](https://github.com/Olexxee/Logistic-Hub/pull/474) merged as `11a7554102e8a9d0e5bb40392d26c3e3633ca221`; customer frontend PR [#189](https://github.com/Olexxee/logistic-frontend/pull/189) merged as `9736fa6b1a19558fa9841f60aefe71072d2e7250`. Render deployment `dep-dcltv6rncjis73bi7o4g` reported `live`; Vercel production deployment `dpl_CC8p8GNzuZ4k5xQhkXFo9ivCf4Sd` reported `READY`. Existing PartnerRate corridor support is reused; no schema migration or production data change was performed.
 
 ## Explicitly not completed
 
