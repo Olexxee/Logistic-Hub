@@ -172,14 +172,14 @@ test("canonical LGA corridor readiness separates policy, route availability and 
   const item = report.canonicalCorridors[0];
   assert.equal(item.status, "CONFIGURED");
   assert.equal(item.routeConfigurationReady, true);
-  assert.equal(item.quoteTariffReady, true);
+  assert.equal(item.platformTariffReady, true);
   assert.equal(item.origin.serviceabilityReady, true);
   assert.equal(item.destination.serviceabilityReady, true);
   assert.equal(report.summary.canonicalCorridors.routeConfigurationReady, 1);
-  assert.equal(report.summary.canonicalCorridors.quoteTariffReady, 1);
+  assert.equal(report.summary.canonicalCorridors.platformTariffReady, 1);
 });
 
-test("canonical route availability without an effective tariff remains a distinct commercial blocker", async () => {
+test("canonical route availability without an effective platform tariff remains a distinct platform tariff blocker", async () => {
   const zones = [zone("osun-zone", { lgaAssociations: [
     { lgaId: "lga-origin", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
     { lgaId: "lga-destination", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
@@ -192,9 +192,9 @@ test("canonical route availability without an effective tariff remains a distinc
   const report = await serviceFor(zones, [], [corridor], [], [availability]).listReadiness();
   const item = report.canonicalCorridors[0];
   assert.equal(item.routeConfigurationReady, true);
-  assert.equal(item.quoteTariffReady, false);
+  assert.equal(item.platformTariffReady, false);
   assert.ok(item.blockers.includes("NO_EFFECTIVE_PLATFORM_TARIFF"));
-  assert.equal(report.summary.canonicalCorridors.availableWithoutEffectiveTariff, 1);
+  assert.equal(report.summary.canonicalCorridors.availableWithoutEffectivePlatformTariff, 1);
 });
 
 test("canonical LGA corridors fail closed when an endpoint is not selected or serviceable", async () => {
