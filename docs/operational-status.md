@@ -1,12 +1,14 @@
 # Logistic Hub — Operational status
 
 **Current checkpoint:** 23 December 2026  
-**Backend main after GEO-14D merge:** `860916d3fdcb1b3436b6569d20afb50218b3117e`  
+**Backend main after GEO-14E merge:** `11a7554102e8a9d0e5bb40392d26c3e3633ca221`  
 **Backend GEO-14B code merge:** `16aed404136cd8d05f9586e3b4b627f08429a120`  
 **Backend GEO-14C code merge:** `c69ec58f0bfd083ac63539573491621ac180716e`  
 **Backend GEO-14D code merge:** `860916d3fdcb1b3436b6569d20afb50218b3117e`  
+**Backend GEO-14E code merge:** `11a7554102e8a9d0e5bb40392d26c3e3633ca221`  
 **Operational frontend GEO-14B code merge:** `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`  
-**Open implementation pull requests:** backend PR [#474](https://github.com/Olexxee/Logistic-Hub/pull/474) covers GEO-14E; frontend implementation is prepared on its matching branch and will be opened after the backend contract merges. No frontend PR is open.
+**Customer frontend GEO-14E code merge:** `9736fa6b1a19558fa9841f60aefe71072d2e7250`  
+**Open implementation pull requests:** 0 in both repositories. GEO-14E backend PR [#474](https://github.com/Olexxee/Logistic-Hub/pull/474) and frontend PR [#189](https://github.com/Olexxee/logistic-frontend/pull/189) are merged.
 
 ## Current engineering position
 
@@ -50,6 +52,18 @@ GEO-14B validates customer-selected State/LGA pairs against the canonical admini
 - Legacy coordinate-only integration quote requests retain the verified spatial-inference compatibility path.
 - No schema migration, production SQL write, quote/session backfill or existing quote/session modification was performed. No production quote or booking was created.
 
+### Completed and deployed — GEO-14E Partner price comparison
+
+- Backend PR [#474](https://github.com/Olexxee/Logistic-Hub/pull/474) merged as `11a7554102e8a9d0e5bb40392d26c3e3633ca221`.
+- Customer frontend PR [#189](https://github.com/Olexxee/logistic-frontend/pull/189) merged as `9736fa6b1a19558fa9841f60aefe71072d2e7250`.
+- Backend regression suite: 1,632 passed, 22 skipped, 0 failed. Topology passed. Prisma validation/client generation, OpenAPI validation, migration checks, isolated Nigeria crosswalk validation and PostgreSQL integrity checks passed.
+- Render deployment `dep-dcltv6rncjis73bi7o4g` reported `live` on the backend merge commit. Runtime logs confirmed application startup, PostgreSQL connection to Prisma Postgres (`db.prisma.io`, database `postgres`) and embedded worker startup.
+- Frontend typecheck and production build passed. Vercel production deployment `dpl_CC8p8GNzuZ4k5xQhkXFo9ivCf4Sd` reported `READY` on the frontend merge commit.
+- Canonical comparison requests now carry customer-selected pickup/destination State/LGA IDs from the UI through exact-LGA serviceability and directed `geographicCorridorId` partner-rate assessment. Coordinate-only legacy requests retain ServiceZone-pair pricing.
+- Public directory coverage renders canonical corridor endpoints and legacy ServiceZone pairs; disabled or out-of-window canonical corridors are excluded.
+- No schema migration, production SQL write, partner rate publication, agreement change or booking creation was performed. No production partner comparison was executed.
+- Vercel build logs reported 8 npm dependency vulnerabilities (6 moderate, 2 critical). No automated dependency upgrade was applied; this remains a separate security-audit item.
+
 ### Not yet verified operationally
 
 - CI and live deployment are not proof of an authenticated end-to-end customer booking. No synthetic production booking was created for this work.
@@ -58,16 +72,6 @@ GEO-14B validates customer-selected State/LGA pairs against the canonical admini
 - Legacy parcel bookings without complete canonical endpoint IDs retain spatial fallback during quote revalidation.
 - The frontend Rides page is still a placeholder; the backend Ride API is deployed, but no customer-facing Ride booking UI or authenticated end-to-end booking test exists.
 - Nationwide directory coverage does not activate any State/LGA service. Effective service availability, driver/partner coverage, hub capability, route availability and pricing remain independent.
-
-### Current implementation boundary — GEO-14E Partner price comparison
-
-- Backend implementation branch: `feat/geo-14e-partner-comparison-canonical-corridors`.
-- Frontend implementation branch: `feat/geo-14e-partner-comparison-canonical-corridors`.
-- The customer page already collects pickup and destination State/LGA IDs; its request now includes all four identifiers with the physical coordinates.
-- Backend comparison validation requires all four canonical IDs together or none. Canonical mode validates exact active LGA serviceability without boundary polygons.
-- When canonical IDs are supplied, partner-rate assessment uses the directed `geographicCorridorId`; coordinate-only legacy requests retain ServiceZone-pair rate matching.
-- Public partner directory coverage labels support both canonical corridor endpoints and legacy ServiceZone pairs, and exclude disabled/expired canonical corridors.
-- No schema migration, production SQL write, partner rate publication or booking creation is included. The implementation is not merged or deployed yet.
 
 ### Remaining geography consumer work
 
