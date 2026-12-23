@@ -101,6 +101,15 @@ test("requires a recognized input source", async () => {
   assert.equal(result.reason, "LOCATION_INPUT_SOURCE_INVALID");
 });
 
+test("accepts HUB_LOCATION as an explicit provenance source", async () => {
+  const result = await serviceWith(snapshot()).resolveCoordinates({
+    coordinates: { latitude: 5, longitude: 4 },
+    inputSource: "HUB_LOCATION",
+  });
+  assert.equal(result.status, "RESOLVED");
+  assert.equal(result.point.provenance.inputSource, "HUB_LOCATION");
+});
+
 test("fails closed when the verified boundary snapshot is unavailable", async () => {
   const result = await serviceWith(null).resolveCoordinates({
     coordinates: { latitude: 5, longitude: 4 },
