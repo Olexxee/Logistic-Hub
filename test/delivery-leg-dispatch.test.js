@@ -2182,44 +2182,6 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
   assert.equal(acceptedAssignment.agreedFareMinor, 30000n);
 });
 
-
-function resolvedHubDriverPayout() {
-  return {
-    status: "RESOLVED",
-    serviceZoneId: "zone_ikeja",
-    legType: "LOCAL_PICKUP",
-    totalDriverPayoutMinor: "3000",
-    currency: "NGN",
-    packages: [{
-      packageId: "package_1",
-      packageSequence: 1,
-      packageCategory: "GENERAL",
-      weightGrams: 500,
-      rule: {
-        id: "payout_rule_1", version: 1, serviceZoneId: "zone_ikeja",
-        legType: "LOCAL_PICKUP", parcelCategory: "GENERAL",
-        minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
-        driverPayoutMinor: "3000",
-        effectiveFrom: now.toISOString(), effectiveUntil: null,
-      },
-    }],
-  };
-}
-
-function hubDispatchExecutionSnapshot(payoutAssessment) {
-  return {
-    id: "hat-execution-snapshot",
-    deliveryLegId: "hat-leg-1",
-    version: 1,
-    executorType: "PLATFORM_DRIVER",
-    selectedDriverProfileId: "profile_1",
-    selectedVehicleId: "vehicle_1",
-    executionCostMinor: 3000n,
-    currency: "NGN",
-    assessmentSnapshot: { execution: { payoutAssessment } },
-  };
-}
-
 test("delegated HAT hub dispatch persists request-time authority and links every offer", async () => {
   const payoutAssessment = resolvedHubDriverPayout();
   const snapshot = hubDispatchExecutionSnapshot(payoutAssessment);
