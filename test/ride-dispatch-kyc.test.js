@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRideDispatchService } from "../src/modules/rides/ride-dispatch.service.js";
 
-function fixture({ pickupEnabled = true, destinationEnabled = true } = {}) {
+function fixture({ pickupEnabled = true, destinationEnabled = true, zoneId = "ride-zone", persistedZoneId = zoneId } = {}) {
   let driverQuery;
   let driverQueryCount = 0;
   let zoneQueryCount = 0;
@@ -14,11 +14,13 @@ function fixture({ pickupEnabled = true, destinationEnabled = true } = {}) {
     pickupLgaId: "lga-pickup",
     destinationStateId: "state-1",
     destinationLgaId: "lga-destination",
+    pickupServiceZoneId: persistedZoneId,
+    destinationServiceZoneId: persistedZoneId,
     vehicleType: "CAR",
     currency: "NGN",
   };
   const zone = {
-    id: "ride-zone",
+    id: zoneId,
     state: { id: "state-1" },
     coverageScope: "SELECTED_LGAS",
     lgaAssociations: [
@@ -98,6 +100,8 @@ test("passenger fare acceptance rechecks exact endpoint serviceability after dri
     pickupLgaId: "lga-pickup",
     destinationStateId: "state-1",
     destinationLgaId: "lga-destination",
+    pickupServiceZoneId: "ride-zone",
+    destinationServiceZoneId: "ride-zone",
     vehicleType: "CAR",
     currency: "NGN",
   };
@@ -157,4 +161,14 @@ test("ride matching maps serializable serviceability conflicts to a retryable co
     error => error.code === "RIDE_SERVICEABILITY_CONFLICT" && error.statusCode === 409,
   );
   assert.equal(isolationLevel, "Serializable");
+});
+
+test("passenger ride matching stops when the canonical LGA now resolves to a different persisted service zone", async () => {
+  const data = fixture({ zoneId: "replacement-zone", persistedZoneId: "original-zone" });
+  await assert.rejects(
+    data.service.requestMatching({ rideBookingId: "ride-1", user: { id: "passenger-1" } }),
+    error => error.code === "SERVICE_ZONE_RESOLUTION_MISMATCH",
+  );
+  assert.equal(data.getZoneQueryCount(), 1);
+  assert.equal(data.getDriverQueryCount(), 0);
 });
