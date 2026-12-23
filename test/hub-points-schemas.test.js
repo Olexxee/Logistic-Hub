@@ -4,7 +4,7 @@ import { listHubPointsQuerySchema, listOperationalHubPointsQuerySchema } from ".
 import { hubPublicServiceAdminSchema } from "../src/modules/hub-points/hub-points.admin.validators.js";
 
 test("hub point filters default to Nigeria and bound pagination", () => {
-  assert.deepEqual(listHubPointsQuerySchema.parse({}), { countryCode: "NG", limit: 20 });
+  assert.deepEqual(listHubPointsQuerySchema.parse({}), { countryCode: "NG", includeLocationLga: false, limit: 20 });
   assert.equal(listHubPointsQuerySchema.safeParse({ stateCode: "LA" }).success, false);
   assert.equal(listHubPointsQuerySchema.safeParse({ limit: "100" }).success, false);
   assert.equal(listHubPointsQuerySchema.safeParse({ lgaName: "Ikeja", limit: "10" }).success, true);
@@ -41,5 +41,38 @@ test("address-specific hub eligibility requires Nigeria coordinates", () => {
   }).success, true);
   assert.equal(listHubPointsQuerySchema.safeParse({
     mode: "SERVICEABLE", latitude: "6.5", longitude: "3.3", countryCode: "GH",
+  }).success, false);
+});
+
+
+test("hub location LGA enrichment is opt-in and canonical address identity is limited to SERVICEABLE mode", () => {
+  assert.equal(listHubPointsQuerySchema.parse({ includeLocationLga: "true" }).includeLocationLga, true);
+  assert.equal(listHubPointsQuerySchema.parse({ includeLocationLga: "false" }).includeLocationLga, false);
+  assert.equal(listOperationalHubPointsQuerySchema.parse({ includeLocationLga: "true" }).includeLocationLga, true);
+
+  const serviceable = {
+    mode: "SERVICEABLE",
+    latitude: "6.5",
+    longitude: "3.3",
+    countryCode: "NG",
+  };
+  assert.equal(listHubPointsQuerySchema.safeParse({
+    ...serviceable,
+    addressStateId: "state-lagos",
+    addressLgaId: "lga-ikeja",
+  }).success, true);
+  assert.equal(listHubPointsQuerySchema.safeParse({
+    ...serviceable,
+    addressStateId: "state-lagos",
+  }).success, false);
+  assert.equal(listHubPointsQuerySchema.safeParse({
+    ...serviceable,
+    addressLgaId: "lga-ikeja",
+  }).success, false);
+  assert.equal(listHubPointsQuerySchema.safeParse({
+    latitude: "6.5",
+    longitude: "3.3",
+    addressStateId: "state-lagos",
+    addressLgaId: "lga-ikeja",
   }).success, false);
 });
