@@ -141,7 +141,7 @@ See [Canonical Geography for Integration Quote Sessions — Phase 2E](canonical-
 
 ## Explicitly not completed
 
-- Passenger Ride frontend booking UI remains a placeholder; the GEO-14C backend implementation is under review.
+- Passenger Ride frontend booking UI remains a placeholder; the GEO-14C backend API is merged and deployed, but no authenticated end-to-end booking test has been performed.
 - All address consumers have not been proven to use the new shared contract.
 - Historical saved-address inconsistencies have not been inventoried or repaired.
 - Legacy parcel bookings without canonical endpoint IDs still use spatial fallback during quote revalidation.
