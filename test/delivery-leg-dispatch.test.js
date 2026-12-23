@@ -693,6 +693,8 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
   const booking = {
     id: "recovery-booking", senderId: "sender-1", publicReference: "LH-RECOVERY-1",
     status: "IN_TRANSIT", paymentStatus: "SUCCEEDED", currency: "NGN",
+    pickupStateId: "state-origin", pickupLgaId: "lga-origin",
+    destinationStateId: "state-final",
     integrationClientId: null, integrationDispatchAuthorizedAt: null,
     pickupStateId: "state-hub", pickupLgaId: "lga-hub",
     destinationStateId: "state-final", destinationLgaId: "lga-final",
@@ -834,6 +836,9 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
       findMany: async () => [selectedDriver],
       findFirst: async () => selectedDriver,
     },
+    lGA: { findFirst: async () => ({ id: "lga-final", stateId: "state-final" }) },
+    geographicEndpoint: { findUnique: async () => ({ id: "endpoint-final", scope: "LGA", stateId: "state-final", lgaId: "lga-final" }) },
+    serviceZoneLga: { findMany: async () => [{ serviceZoneId: "zone-final" }] },
     platformDriverPayoutRule: {
       findMany: async () => [activePayoutRule],
     },
