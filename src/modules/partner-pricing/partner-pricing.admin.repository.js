@@ -53,6 +53,14 @@ export function createPartnerPricingAdminRepository({ prismaClient }) {
           include: {
             originServiceZone: { select: { id: true, code: true, name: true, isActive: true, state: { select: { id: true, name: true } } } },
             destinationServiceZone: { select: { id: true, code: true, name: true, isActive: true, state: { select: { id: true, name: true } } } },
+            geographicCorridor: {
+              select: {
+                id: true, serviceType: true, isEnabled: true, startsAt: true, endsAt: true,
+                allowsLgaFallback: true, policyVersion: true,
+                originEndpoint: { select: { id: true, scope: true, canonicalKey: true, state: { select: { id: true, name: true } }, lga: { select: { id: true, name: true } } } },
+                destinationEndpoint: { select: { id: true, scope: true, canonicalKey: true, state: { select: { id: true, name: true } }, lga: { select: { id: true, name: true } } } },
+              },
+            },
           },
         },
       },
