@@ -85,6 +85,40 @@ export function createServiceZonesAdminRepository({ prismaClient }) {
         isEnabled: true, startsAt: true, endsAt: true,
       },
     }),
+    listCanonicalCorridorsForReadiness: ({ serviceType }) => prismaClient.geographicCorridor.findMany({
+      where: { serviceType },
+      include: {
+        originEndpoint: {
+          include: {
+            state: { select: { id: true, code: true, name: true, isActive: true, country: { select: { isActive: true } } } },
+            lga: { select: { id: true, code: true, name: true, stateId: true } },
+          },
+        },
+        destinationEndpoint: {
+          include: {
+            state: { select: { id: true, code: true, name: true, isActive: true, country: { select: { isActive: true } } } },
+            lga: { select: { id: true, code: true, name: true, stateId: true } },
+          },
+        },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    }),
+    listCanonicalPlatformRouteRates: ({ corridorIds }) => corridorIds.length
+      ? prismaClient.platformRouteRate.findMany({
+        where: { geographicCorridorId: { in: corridorIds }, serviceType: "PARCEL_DELIVERY" },
+        select: {
+          id: true, geographicCorridorId: true, parcelCategory: true, minWeightGrams: true,
+          maxWeightGrams: true, status: true, effectiveFrom: true, effectiveUntil: true,
+          publishedAt: true, currency: true,
+        },
+      })
+      : Promise.resolve([]),
+    listCanonicalPlatformRouteAvailability: ({ corridorIds }) => corridorIds.length
+      ? prismaClient.platformRouteAvailability.findMany({
+        where: { geographicCorridorId: { in: corridorIds }, serviceType: "PARCEL_DELIVERY" },
+        select: { id: true, geographicCorridorId: true, isEnabled: true, startsAt: true, endsAt: true },
+      })
+      : Promise.resolve([]),
     countZonesForState: ({ stateId }) => prismaClient.serviceZone.count({ where: { stateId } }),
     listActiveZonesForService: ({ excludeZoneId }) => prismaClient.serviceZone.findMany({
       where: { id: { not: excludeZoneId }, isActive: true },

@@ -50,3 +50,39 @@ test("active-zone lookup loads State identity and service availability only", as
   assert.equal(receivedArgs.include.lgaAssociations, undefined);
 });
 
+
+test("canonical readiness queries include endpoint geography and corridor-scoped commercial records", async () => {
+  const calls = [];
+  const prismaClient = {
+    geographicCorridor: { findMany: async args => { calls.push(["corridors", args]); return []; } },
+    platformRouteRate: { findMany: async args => { calls.push(["rates", args]); return []; } },
+    platformRouteAvailability: { findMany: async args => { calls.push(["availability", args]); return []; } },
+  };
+  const repository = createServiceZonesAdminRepository({ prismaClient });
+  await repository.listCanonicalCorridorsForReadiness({ serviceType: "PARCEL_DELIVERY" });
+  await repository.listCanonicalPlatformRouteRates({ corridorIds: ["corridor-1"] });
+  await repository.listCanonicalPlatformRouteAvailability({ corridorIds: ["corridor-1"] });
+  const corridorQuery = calls.find(([kind]) => kind === "corridors")[1];
+  const rateQuery = calls.find(([kind]) => kind === "rates")[1];
+  const availabilityQuery = calls.find(([kind]) => kind === "availability")[1];
+  assert.deepEqual(corridorQuery.where, { serviceType: "PARCEL_DELIVERY" });
+  assert.equal(corridorQuery.include.originEndpoint.include.state.select.country.select.isActive, true);
+  assert.equal(corridorQuery.include.originEndpoint.include.lga.select.stateId, true);
+  assert.deepEqual(rateQuery.where, { geographicCorridorId: { in: ["corridor-1"] }, serviceType: "PARCEL_DELIVERY" });
+  assert.deepEqual(availabilityQuery.where, { geographicCorridorId: { in: ["corridor-1"] }, serviceType: "PARCEL_DELIVERY" });
+});
+
+test("canonical readiness skips rate and availability queries when there are no corridor IDs", async () => {
+  let rateCalled = false;
+  let availabilityCalled = false;
+  const repository = createServiceZonesAdminRepository({
+    prismaClient: {
+      platformRouteRate: { findMany: async () => { rateCalled = true; return []; } },
+      platformRouteAvailability: { findMany: async () => { availabilityCalled = true; return []; } },
+    },
+  });
+  assert.deepEqual(await repository.listCanonicalPlatformRouteRates({ corridorIds: [] }), []);
+  assert.deepEqual(await repository.listCanonicalPlatformRouteAvailability({ corridorIds: [] }), []);
+  assert.equal(rateCalled, false);
+  assert.equal(availabilityCalled, false);
+});

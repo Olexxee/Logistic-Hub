@@ -51,6 +51,7 @@ function fixture({
     ...tx,
     serviceZone: { ...tx.serviceZone, findMany: async () => [zone], count: async () => stateZoneRecordCount },
     pricingRule: { findMany: async () => [] },
+    geographicCorridor: { findMany: async () => [] },
     platformRouteRate: { findMany: async () => [] },
     platformRouteAvailability: { findMany: async () => [] },
     $transaction: async (callback, options) => {

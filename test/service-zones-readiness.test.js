@@ -17,12 +17,13 @@ function zone(id, {
   };
 }
 
-function serviceFor(zones, globalPricingRules = []) {
+function serviceFor(zones, globalPricingRules = [], canonicalCorridors = [], canonicalRates = [], canonicalAvailability = []) {
   const prismaClient = {
     serviceZone: { findMany: async () => zones },
     pricingRule: { findMany: async () => globalPricingRules },
-    platformRouteRate: { findMany: async () => [] },
-    platformRouteAvailability: { findMany: async () => [] },
+    geographicCorridor: { findMany: async () => canonicalCorridors },
+    platformRouteRate: { findMany: async args => args.where.geographicCorridorId ? canonicalRates : [] },
+    platformRouteAvailability: { findMany: async args => args.where.geographicCorridorId ? canonicalAvailability : [] },
   };
   return createServiceZonesAdminService({ prismaClient, clock: () => now });
 }
@@ -126,4 +127,98 @@ test("LGA readiness is evaluated from explicit membership and per-LGA service av
   assert.equal(report.summary.totalSelectedLgas, 2);
   assert.equal(report.summary.serviceReadyLgas, 1);
   assert.equal(report.summary.blockedLgas, 1);
+});
+
+function canonicalEndpoint(scope, stateId, lgaId = null) {
+  return {
+    id: `${scope}-${lgaId ?? stateId}`,
+    scope,
+    stateId,
+    lgaId,
+    canonicalKey: scope === "LGA" ? `LGA:${lgaId}` : `STATE:${stateId}`,
+    state: { id: stateId, code: "NG-XX", name: "Test State", isActive: true, country: { isActive: true } },
+    lga: lgaId ? { id: lgaId, code: lgaId.toUpperCase(), name: lgaId, stateId } : null,
+  };
+}
+
+function canonicalCorridor({ id = "corridor-1", origin, destination, isEnabled = true } = {}) {
+  return {
+    id, serviceType: "PARCEL_DELIVERY", isEnabled, startsAt: null, endsAt: null,
+    allowsLgaFallback: false, policyVersion: 1,
+    originEndpointId: "origin-endpoint", destinationEndpointId: "destination-endpoint",
+    originEndpoint: origin, destinationEndpoint: destination,
+  };
+}
+
+test("canonical LGA corridor readiness separates policy, route availability and effective tariffs", async () => {
+  const lgaServices = ["lga-origin", "lga-destination"].map(lgaId => ({
+    lgaId,
+    lga: { id: lgaId, code: lgaId.toUpperCase(), name: lgaId },
+    serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true, startsAt: null, endsAt: null }],
+  }));
+  const zones = [zone("osun-zone", { lgaAssociations: lgaServices })];
+  const corridor = canonicalCorridor({
+    origin: canonicalEndpoint("LGA", "state-1", "lga-origin"),
+    destination: canonicalEndpoint("LGA", "state-1", "lga-destination"),
+  });
+  const availability = { id: "availability-1", geographicCorridorId: corridor.id, isEnabled: true, startsAt: null, endsAt: null };
+  const rate = {
+    id: "rate-1", geographicCorridorId: corridor.id, parcelCategory: "documents",
+    minWeightGrams: 1, maxWeightGrams: 1000, status: "ACTIVE",
+    effectiveFrom: new Date("2026-01-01T00:00:00.000Z"), effectiveUntil: null,
+    publishedAt: new Date("2026-01-01T00:00:00.000Z"), currency: "NGN",
+  };
+  const report = await serviceFor(zones, [], [corridor], [rate], [availability]).listReadiness();
+  const item = report.canonicalCorridors[0];
+  assert.equal(item.status, "CONFIGURED");
+  assert.equal(item.routeConfigurationReady, true);
+  assert.equal(item.platformTariffReady, true);
+  assert.equal(item.origin.serviceabilityReady, true);
+  assert.equal(item.destination.serviceabilityReady, true);
+  assert.equal(report.summary.canonicalCorridors.routeConfigurationReady, 1);
+  assert.equal(report.summary.canonicalCorridors.platformTariffReady, 1);
+});
+
+test("canonical route availability without an effective platform tariff remains a distinct platform tariff blocker", async () => {
+  const zones = [zone("osun-zone", { lgaAssociations: [
+    { lgaId: "lga-origin", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
+    { lgaId: "lga-destination", serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] },
+  ] })];
+  const corridor = canonicalCorridor({
+    origin: canonicalEndpoint("LGA", "state-1", "lga-origin"),
+    destination: canonicalEndpoint("LGA", "state-1", "lga-destination"),
+  });
+  const availability = { id: "availability-1", geographicCorridorId: corridor.id, isEnabled: true, startsAt: null, endsAt: null };
+  const report = await serviceFor(zones, [], [corridor], [], [availability]).listReadiness();
+  const item = report.canonicalCorridors[0];
+  assert.equal(item.routeConfigurationReady, true);
+  assert.equal(item.platformTariffReady, false);
+  assert.ok(item.blockers.includes("NO_EFFECTIVE_PLATFORM_TARIFF"));
+  assert.equal(report.summary.canonicalCorridors.availableWithoutEffectivePlatformTariff, 1);
+});
+
+test("canonical LGA corridors fail closed when an endpoint is not selected or serviceable", async () => {
+  const corridor = canonicalCorridor({
+    origin: canonicalEndpoint("LGA", "state-1", "unselected-lga"),
+    destination: canonicalEndpoint("LGA", "state-1", "other-unselected-lga"),
+  });
+  const report = await serviceFor([zone("osun-zone")], [], [corridor]).listReadiness();
+  const item = report.canonicalCorridors[0];
+  assert.equal(item.routeConfigurationReady, false);
+  assert.ok(item.blockers.includes("LGA_NOT_SELECTED_IN_SERVICE_REGION"));
+  assert.ok(item.blockers.includes("ROUTE_AVAILABILITY_NOT_CONFIGURED"));
+});
+
+test("State-scope canonical corridors defer LGA serviceability to booking-time resolution", async () => {
+  const corridor = canonicalCorridor({
+    origin: canonicalEndpoint("STATE", "state-1"),
+    destination: canonicalEndpoint("STATE", "state-2"),
+  });
+  const availability = { id: "availability-1", geographicCorridorId: corridor.id, isEnabled: true, startsAt: null, endsAt: null };
+  const report = await serviceFor([], [], [corridor], [], [availability]).listReadiness();
+  const item = report.canonicalCorridors[0];
+  assert.equal(item.routeConfigurationReady, true);
+  assert.equal(item.lgaResolutionRequired, true);
+  assert.equal(item.status, "REQUIRES_LGA_RESOLUTION");
+  assert.equal(item.origin.serviceabilityReady, null);
 });
