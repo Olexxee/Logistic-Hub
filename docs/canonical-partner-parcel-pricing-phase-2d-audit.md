@@ -1,8 +1,10 @@
 # Canonical Partner Parcel Pricing — Phase 2D Audit
 
-**Status:** Implementation delivered on the stacked feature branch; main-branch reconciliation and full validation are in progress.
+**Status:** Audit baseline and implementation complete; canonical partner pricing is reconciled onto current `main` through draft PR #465. CI validation passed 2026-12-23.
 **Implementation branch:** `feature/integration-canonical-geography-quotes` (includes PRs #457–#463). **Reconciliation branch:** `reconcile/canonical-pricing-on-main`.
 **Scope:** Partner end-to-end parcel rate cards and admin-issued partner-rate quotes. No production data changes, production migrations, or deployments have been performed.
+
+The findings in the following baseline sections describe the pre-Phase 2D implementation. The completed implementation and validation status are recorded at the end of this document.
 
 ## Current pricing authority
 
@@ -117,4 +119,4 @@ The Phase 2D implementation is present in the stacked feature branch and is bein
 - Hub-assisted LGA tariffs and independent LGA-scoped driver payout rules (Phase 2F, PR #463).
 - Additive migrations only; no legacy rate backfill or inferred mapping.
 
-The implementation is not considered production-ready until the reconciliation branch passes the full regression suite, Prisma schema validation, migration application against a disposable PostgreSQL database, migration-history checks, and end-to-end pricing/dispatch tests. Production migration remains a separate reviewed operation requiring an explicit scoped production audit.
+The reconciliation branch passed the full backend regression suite (1,601 passed, 22 skipped, zero failed), application topology (43 passed, zero unresolved relative imports), Prisma schema/client generation, OpenAPI validation, disposable PostgreSQL migration application, migration-history checks, all 811 Nigeria crosswalk dry-run checks, and API/PostgreSQL integrity tests. The PR remains draft pending final review. No production migration, data backfill or deployment has occurred. Production rollout remains a separate reviewed operation requiring a fresh `REVIEWED_SCOPED` read-only preflight, explicit approval and recorded safeguards.
