@@ -49,12 +49,23 @@ GEO-14B validates customer-selected State/LGA pairs against the canonical admini
 - The frontend Rides page is still a placeholder; the backend Ride API is deployed, but no customer-facing Ride booking UI or authenticated end-to-end booking test exists.
 - Nationwide directory coverage does not activate any State/LGA service. Effective service availability, driver/partner coverage, hub capability, route availability and pricing remain independent.
 
+### Current implementation boundary — GEO-14D Integration Quote
+
+- Implementation branch: `feat/geo-14d-integration-quote-canonical-resolution`.
+- Canonical integration quote sessions now resolve Parcel Delivery service zones directly from the supplied State/LGA pairs during both quote creation and option acceptance.
+- Canonical requests no longer read administrative boundary snapshots. Legacy requests that omit all four IDs retain the verified coordinate-inference compatibility path.
+- State/LGA parentage, active Nigerian State/country, exact LGA service availability and supplied zone hints are validated.
+- Regression coverage now exercises canonical quote creation and acceptance while the administrative boundary dataset is unavailable; legacy coordinate-only requests remain fail-closed.
+- This implementation is not merged or deployed yet. No schema migration, production SQL write, quote/session backfill or existing session modification is included.
+
 ### Remaining geography consumer work
 
-1. Inventory other consumers still relying on spatial fallback, then migrate them one at a time.
-2. Decide how to handle historical parcel bookings that lack complete canonical endpoint IDs before removing compatibility fallback.
-3. Inventory legacy saved-address State/LGA inconsistencies; do not silently backfill or repair them.
-4. Keep optional polygon inference for genuine coordinate-only workflows, spatial diagnostics and proximity use cases.
+1. Migrate customer partner price comparison to accept canonical State/LGA pairs and use canonical directed corridor rates.
+2. Decide whether address-specific hub discovery should accept canonical State/LGA identity instead of requiring polygon inference.
+3. Keep hub-coordinate LGA classification as a separate spatial-data concern; prefer explicit configured hub geography where available.
+4. Decide how to handle historical parcel bookings without complete canonical endpoint IDs before retiring compatibility fallback.
+5. Inventory legacy saved-address State/LGA inconsistencies; do not silently backfill or repair.
+6. Keep optional polygon inference for genuine coordinate-only workflows, spatial diagnostics and proximity use cases.
 
 Do not infer nationwide operational availability from the administrative directory. Any future production data change must use a reviewed, scoped change set with exact target rows, invariants, transaction boundaries and rollback/compensation plan.
 
