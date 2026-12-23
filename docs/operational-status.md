@@ -20,7 +20,7 @@
 
 - Backend PR [#468](https://github.com/Olexxee/Logistic-Hub/pull/468) merged as `16aed404136cd8d05f9586e3b4b627f08429a120`.
 - Backend regression suite: 1,615 passed, 22 skipped, 0 failed. Prisma validation/client generation, migration checks and topology passed.
-- Render deployment `dep-dclt4c5bedkc73akcg10` reported `live` on the GEO-14B backend code commit.
+- Render deployment `dep-dclt4c5bedkc73akcg10` reported `live` on the GEO-14B backend code commit. Runtime logs confirmed `database.connected` to PostgreSQL host `db.prisma.io`, database `postgres`; this confirms the running service is connected to Prisma Postgres, but does not by itself identify a specific Prisma project or branch.
 - Frontend PR [#188](https://github.com/Olexxee/logistic-frontend/pull/188) merged as `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`; frontend build passed.
 - Vercel production deployment `dpl_EzUaWS95FYqWpQKEn1YhgTih1AM4` reported `READY` for the GEO-14B frontend commit.
 - Backend documentation PR [#467](https://github.com/Olexxee/Logistic-Hub/pull/467) and frontend documentation PR [#187](https://github.com/Olexxee/logistic-frontend/pull/187) are merged. Frontend docs deployment `dpl_96MxriGmcFZrF5UFLxuBoknFAGsR` and backend docs deployment `dep-dclt503ncjis738kcsg0` both reported `READY/live`.
