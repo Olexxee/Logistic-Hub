@@ -110,7 +110,7 @@ Manual quotes use an active PartnerAgreement and an explicitly reasoned transpor
 
 ## Implementation status (2026-12-23)
 
-The Phase 2D implementation is present in the stacked feature branch and is being integrated into `main` through a separate reconciliation branch. Delivered scope includes:
+The Phase 2D implementation was initially delivered on the stacked feature branch and is now reconciled onto current `main` through PR #465. Delivered scope includes:
 
 - Canonical directed corridor locator support for platform route availability and platform route rates.
 - Canonical directed corridor locator support for partner parcel rates, retaining the legacy zone-pair locator for existing rows.
