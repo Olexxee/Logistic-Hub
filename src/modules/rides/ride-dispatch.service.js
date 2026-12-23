@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { driverServiceEligibilityWhere } from "../drivers/driver-dispatch-eligibility.js";
+import { createRideBookingsRepository } from "./ride-bookings.repository.js";
+import { assertRideBookingServiceability } from "./ride-booking-location-assessment.js";
 
 const ACTIVE_ASSIGNMENTS = ["AWAITING_PAYMENT", "ACCEPTED", "ARRIVED_AT_PICKUP", "PICKUP_CONFIRMED", "IN_PROGRESS", "ARRIVED_AT_DESTINATION"];
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -34,9 +36,17 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
         if (!ride) return null;
         if (ride.passengerId !== user.id) throw forbidden();
         if (ride.status !== "DRAFT") throw failure(409, "RIDE_STATE_CONFLICT", "Only a draft ride can request driver offers.");
-        if (!ride.pickupLgaId || !ride.destinationLgaId) {
-          throw failure(409, "BOOKING_ENDPOINT_LGA_REQUIRED", "Canonical pickup and destination LGAs are required before direct ride matching.");
+        if (!ride.pickupLgaId || !ride.destinationLgaId || !ride.pickupStateId || !ride.destinationStateId) {
+          throw failure(409, "BOOKING_ENDPOINT_LGA_REQUIRED", "Canonical pickup and destination State/LGA identities are required before direct ride matching.");
         }
+        await assertRideBookingServiceability({
+          db: createRideBookingsRepository({ prismaClient: tx }),
+          pickupStateId: ride.pickupStateId,
+          pickupLgaId: ride.pickupLgaId,
+          destinationStateId: ride.destinationStateId,
+          destinationLgaId: ride.destinationLgaId,
+          now,
+        });
         const drivers = await tx.driverProfile.findMany({
           where: {
             verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null, isOnline: true,
@@ -162,6 +172,14 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
           };
         }
         if (ride.status !== "MATCHING") throw failure(409, "RIDE_STATE_CONFLICT", "A fare can only be accepted while the ride is matching.");
+        await assertRideBookingServiceability({
+          db: createRideBookingsRepository({ prismaClient: tx }),
+          pickupStateId: ride.pickupStateId,
+          pickupLgaId: ride.pickupLgaId,
+          destinationStateId: ride.destinationStateId,
+          destinationLgaId: ride.destinationLgaId,
+          now,
+        });
         const offer = await tx.driverOffer.findUnique({ where: { id: offerId } });
         if (!offer || offer.rideBookingId !== ride.id || offer.status !== "OFFERED" || offer.proposedFareMinor == null || offer.expiresAt <= now) {
           throw failure(409, "OFFER_NO_LONGER_AVAILABLE", "The selected fare proposal is invalid or expired.");
