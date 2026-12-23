@@ -1,6 +1,6 @@
 # GEO-14 — Canonical administrative identity without mandatory boundary inference
 
-**Status:** GEO-14A source audit complete. GEO-14B implementation in progress; not merged or deployed.
+**Status:** GEO-14A source audit complete. GEO-14B implementation merged and deployed; remaining consumer migration is deferred.
 **Scope:** Customer parcel booking, saved addresses, quote revalidation and parcel dispatch.
 **Decision:** Canonical State/LGA identity is validated against the administrative directory. Boundary polygons are optional spatial evidence and inference inputs, not a mandatory booking prerequisite.
 
@@ -87,8 +87,9 @@ GRID3 remains operational reference material, not legal or cadastral certificati
 ## Implementation and verification record
 
 Backend implementation branch: `feat/geo-14b-canonical-location-integrity`.
-Backend PR: [#468](https://github.com/Olexxee/Logistic-Hub/pull/468).
-Frontend alignment PR: [#188](https://github.com/Olexxee/logistic-frontend/pull/188).
+Backend PR [#468](https://github.com/Olexxee/Logistic-Hub/pull/468) merged as `16aed404136cd8d05f9586e3b4b627f08429a120`.
+Frontend alignment PR [#188](https://github.com/Olexxee/logistic-frontend/pull/188) merged as `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`.
+Backend Render deployment `dep-dclt4c5bedkc73akcg10` reported `live`; frontend Vercel deployment `dpl_EzUaWS95FYqWpQKEn1YhgTih1AM4` reported `READY`.
 
 Implemented in the current PR branch:
 
@@ -100,9 +101,9 @@ Implemented in the current PR branch:
 - Legacy spatial inference retained only when neither endpoint supplies administrative IDs.
 - Frontend source comments and location error messages aligned with the new contract.
 
-Latest backend CI run: backend regression suite passed; topology passed; boundary evidence jobs passed or were intentionally skipped; Prisma/migration validation was still running at the time of this documentation update.
+Final backend CI: 1,615 passed, 22 skipped, 0 failed; Prisma validation/client generation, migration checks and application topology passed. Frontend build passed.
 
-No schema changes, migrations, production SQL writes, data backfills, booking modifications or deployments are part of this implementation. Merge and deployment status must be recorded only after final checks and release verification.
+No schema changes, migrations, production SQL writes, data backfills, booking modifications or saved-address modifications were part of this implementation. The code was deployed; no synthetic production booking or authenticated end-to-end booking test was performed. Merge and deployment status must be recorded only after final checks and release verification.
 
 ## Explicitly not completed
 
