@@ -343,9 +343,11 @@ test("canonical customer hub-assisted quote accepts when only resolver time adva
     bookingId: booking.id, quoteId: issued.quote.id, userId: booking.senderId,
   });
   assert.equal(accepted.booking.status, "AWAITING_PARTNER_ASSIGNMENT");
-  assert.equal(accepted.booking.pricingSnapshot.routeSnapshot.geographicResolution.corridor.id, "corridor-a-to-b");
+  // The public acceptance response intentionally returns a lean booking view.
+  // Verify the persisted commercial snapshot on the booking record instead.
+  assert.equal(bookingRecord.pricingSnapshot.routeSnapshot.geographicResolution.corridor.id, "corridor-a-to-b");
   assert.deepEqual(
-    accepted.booking.pricingSnapshot.routeSnapshot.legs.map(leg => leg.geographicEndpointId),
+    bookingRecord.pricingSnapshot.routeSnapshot.legs.map(leg => leg.geographicEndpointId),
     ["endpoint-lga-a", undefined, "endpoint-lga-b"],
   );
   assert.equal(calls.deliveryLegCreate.length, 3);
