@@ -11,7 +11,21 @@ The integration quote creation request may supply either:
 
 Partial canonical identity is rejected. Pickup and destination LGAs must differ. The shared corridor resolver validates that each LGA belongs to its supplied State, both endpoint States/country are active, each LGA has effective parcel service-zone membership, and a directed canonical corridor is eligible.
 
-Coordinates remain required for route planning and location-dependent execution. They are not used to infer or overwrite the supplied canonical State/LGA identity. Existing optional ServiceZone IDs remain compatibility hints to the coordinate resolver; the canonical assessor separately verifies that the resolved booking ServiceZones are current memberships of the supplied endpoint LGAs.
+Coordinates remain required for route planning and location-dependent execution. In canonical-ID mode, coordinates do not infer or overwrite State/LGA identity and are not used to resolve administrative service zones. The server resolves current Parcel Delivery service zones directly from exact canonical LGA membership and effective availability; optional ServiceZone IDs are hints that must match those resolved zones. Requests omitting all four canonical IDs retain the legacy coordinate-based resolver and its verified-boundary requirement.
+
+## GEO-14D resolver correction
+
+The original Phase 2E implementation persisted canonical endpoint IDs and used canonical corridors for pricing, but its default service-zone resolver still called the coordinate-based administrative resolver. That left canonical requests dependent on a verified boundary snapshot, contrary to the intended contract.
+
+The GEO-14D correction changes both quote creation and option acceptance:
+
+- When all four canonical endpoint IDs are present, service zones are resolved through `resolveParcelServiceZonesByAdministrativeIdentity`.
+- The resolver validates active Nigerian State/LGA parentage, exact LGA Parcel Delivery membership and effective service availability, and checks any supplied ServiceZone hints.
+- No administrative boundary snapshot or polygon inference is loaded in canonical-ID mode.
+- When all four IDs are omitted, the coordinate-only compatibility path remains unchanged and still requires a usable verified/provisional administrative snapshot.
+- Quote acceptance reuses the persisted State/LGA IDs and re-resolves the same way; it does not fall back to coordinates for a canonical session.
+
+Regression coverage proves canonical quote creation and acceptance succeed with the administrative boundary dataset unavailable, while legacy coordinate-only requests still fail closed without it.
 
 ## Pricing behavior
 
@@ -35,7 +49,7 @@ Coordinates remain required for route planning and location-dependent execution.
 
 ## Deliberate non-goals
 
-- No coordinate-to-LGA inference.
+- No coordinate-to-LGA inference for canonical-ID requests. Legacy coordinate-only compatibility requests still use the verified spatial resolver.
 - No automatic mapping from legacy ServiceZone records to canonical endpoints.
 - No fallback from canonical hub-assisted pricing to legacy ServiceZone tariffs or unscoped hub-pair pricing.
 - No change to integration billing agreement eligibility, idempotency, package measurement requirements, payment attestation or settlement behavior.

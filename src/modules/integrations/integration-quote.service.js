@@ -4,7 +4,11 @@ import { assessPlatformRouteTariffs } from "../platform-route-pricing/platform-r
 import { assessEndToEndPartnerRates } from "../partner-pricing/end-to-end-partner-rate-assessment.service.js";
 import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/http/app-error.js";
-import { assertParcelServiceableZoneIds, resolveParcelServiceZonesByCoordinates } from "../geography/parcel-service-zone-resolution.js";
+import {
+  assertParcelServiceableZoneIds,
+  resolveParcelServiceZonesByCoordinates,
+  resolveParcelServiceZonesByAdministrativeIdentity,
+} from "../geography/parcel-service-zone-resolution.js";
 
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
@@ -80,7 +84,36 @@ function comparableRouteSnapshot(snapshot) {
   return result;
 }
 
-export function createIntegrationQuoteService({ prismaClient, clock = () => new Date(), resolveServiceZones = resolveParcelServiceZonesByCoordinates }) {
+async function resolveIntegrationQuoteServiceZones(tx, input) {
+  const canonicalFields = [
+    input.pickupStateId, input.pickupLgaId,
+    input.destinationStateId, input.destinationLgaId,
+  ];
+  const suppliedCount = canonicalFields.filter(value => typeof value === "string" && value.trim()).length;
+  if (suppliedCount === 4) {
+    return resolveParcelServiceZonesByAdministrativeIdentity(tx, {
+      pickupStateId: input.pickupStateId,
+      pickupLgaId: input.pickupLgaId,
+      destinationStateId: input.destinationStateId,
+      destinationLgaId: input.destinationLgaId,
+      pickupZoneHint: input.pickupZoneHint,
+      destinationZoneHint: input.destinationZoneHint,
+      now: input.now,
+    });
+  }
+  if (suppliedCount !== 0) {
+    throw new ValidationError(
+      "Canonical geography must include pickup State/LGA and destination State/LGA IDs together.",
+    );
+  }
+  return resolveParcelServiceZonesByCoordinates(tx, input);
+}
+
+export function createIntegrationQuoteService({
+  prismaClient,
+  clock = () => new Date(),
+  resolveServiceZones = resolveIntegrationQuoteServiceZones,
+}) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
   async function replayOrConflict(tx, clientId, operation, key, payloadHash) {
@@ -108,19 +141,37 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
   }
 
   async function assertCanonicalEndpointIdentities(tx, input) {
-    if (!input.pickupStateId && !input.pickupLgaId && !input.destinationStateId && !input.destinationLgaId) return;
+    const fields = [
+      input.pickupStateId, input.pickupLgaId,
+      input.destinationStateId, input.destinationLgaId,
+    ];
+    const suppliedCount = fields.filter(value => typeof value === "string" && value.trim()).length;
+    if (suppliedCount === 0) return;
+    if (suppliedCount !== 4) {
+      throw new ValidationError(
+        "Canonical geography must include pickup State/LGA and destination State/LGA IDs together.",
+      );
+    }
     const [pickupLga, destinationLga] = await Promise.all([
       tx.lGA.findFirst({
-        where: { id: input.pickupLgaId, stateId: input.pickupStateId },
+        where: {
+          id: input.pickupLgaId,
+          stateId: input.pickupStateId,
+          state: { isActive: true, country: { isActive: true, code: "NG" } },
+        },
         select: { id: true, stateId: true },
       }),
       tx.lGA.findFirst({
-        where: { id: input.destinationLgaId, stateId: input.destinationStateId },
+        where: {
+          id: input.destinationLgaId,
+          stateId: input.destinationStateId,
+          state: { isActive: true, country: { isActive: true, code: "NG" } },
+        },
         select: { id: true, stateId: true },
       }),
     ]);
-    if (!pickupLga) throw new ValidationError("pickupLgaId must identify an LGA belonging to pickupStateId.");
-    if (!destinationLga) throw new ValidationError("destinationLgaId must identify an LGA belonging to destinationStateId.");
+    if (!pickupLga) throw new ValidationError("pickupLgaId must identify an LGA belonging to an active Nigerian pickupStateId.");
+    if (!destinationLga) throw new ValidationError("destinationLgaId must identify an LGA belonging to an active Nigerian destinationStateId.");
   }
 
   async function activeAgreement(tx, clientId, reference, now) {
@@ -405,6 +456,10 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           const resolvedZones = await resolveServiceZones(tx, {
             pickup: input.pickup,
             destination: input.destination,
+            pickupStateId: input.pickupStateId,
+            pickupLgaId: input.pickupLgaId,
+            destinationStateId: input.destinationStateId,
+            destinationLgaId: input.destinationLgaId,
             pickupZoneHint: input.pickupServiceZoneId,
             destinationZoneHint: input.destinationServiceZoneId,
             now,
@@ -576,7 +631,12 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
           const pickup = { latitude: Number(session.pickupLatitude), longitude: Number(session.pickupLongitude) };
           const destination = { latitude: Number(session.destinationLatitude), longitude: Number(session.destinationLongitude) };
           const resolvedZones = await resolveServiceZones(tx, {
-            pickup, destination,
+            pickup,
+            destination,
+            pickupStateId: session.pickupStateId ?? undefined,
+            pickupLgaId: session.pickupLgaId ?? undefined,
+            destinationStateId: session.destinationStateId ?? undefined,
+            destinationLgaId: session.destinationLgaId ?? undefined,
             pickupZoneHint: session.pickupServiceZoneId,
             destinationZoneHint: session.destinationServiceZoneId,
             now,
