@@ -14,9 +14,11 @@ const dimensions = {
 };
 
 const locatorFields = {
-  scope: z.enum(["LOCAL_ZONE", "HUB_PAIR", "HUB_HANDLING"]),
+  scope: z.enum(["LOCAL_ZONE", "LOCAL_LGA", "HUB_PAIR", "HUB_HANDLING"]),
   serviceType: z.literal("PARCEL_DELIVERY").default("PARCEL_DELIVERY"),
   serviceZoneId: id.optional(),
+  stateId: id.optional(),
+  lgaId: id.optional(),
   legType: z.enum(["LOCAL_PICKUP", "FINAL_MILE", "INTERSTATE_TRANSPORT"]).optional(),
   originHubPointId: id.optional(),
   destinationHubPointId: id.optional(),
@@ -29,24 +31,31 @@ function validLocator(value, ctx) {
   if (value.scope === "LOCAL_ZONE") {
     if (!value.serviceZoneId) fail("serviceZoneId", "A service zone is required for LOCAL_ZONE.");
     if (!["LOCAL_PICKUP", "FINAL_MILE"].includes(value.legType)) fail("legType", "LOCAL_ZONE requires LOCAL_PICKUP or FINAL_MILE.");
-    if (value.originHubPointId || value.destinationHubPointId || value.hubPointId || value.operationType) fail("scope", "LOCAL_ZONE cannot contain hub or handling locators.");
+    if (value.stateId || value.lgaId || value.originHubPointId || value.destinationHubPointId || value.hubPointId || value.operationType) fail("scope", "LOCAL_ZONE cannot contain canonical LGA, hub or handling locators.");
+  } else if (value.scope === "LOCAL_LGA") {
+    if (!value.stateId) fail("stateId", "A State is required for LOCAL_LGA.");
+    if (!value.lgaId) fail("lgaId", "An LGA is required for LOCAL_LGA.");
+    if (!["LOCAL_PICKUP", "FINAL_MILE"].includes(value.legType)) fail("legType", "LOCAL_LGA requires LOCAL_PICKUP or FINAL_MILE.");
+    if (value.serviceZoneId || value.originHubPointId || value.destinationHubPointId || value.hubPointId || value.operationType) fail("scope", "LOCAL_LGA cannot contain ServiceZone, hub or handling locators.");
   } else if (value.scope === "HUB_PAIR") {
     if (!value.originHubPointId) fail("originHubPointId", "An origin hub is required for HUB_PAIR.");
     if (!value.destinationHubPointId) fail("destinationHubPointId", "A destination hub is required for HUB_PAIR.");
     if (value.originHubPointId && value.originHubPointId === value.destinationHubPointId) fail("destinationHubPointId", "Hub-pair direction endpoints must differ.");
     if (value.legType !== "INTERSTATE_TRANSPORT") fail("legType", "HUB_PAIR requires INTERSTATE_TRANSPORT.");
-    if (value.serviceZoneId || value.hubPointId || value.operationType) fail("scope", "HUB_PAIR cannot contain local-zone or handling locators.");
+    if (value.serviceZoneId || value.stateId || value.lgaId || value.hubPointId || value.operationType) fail("scope", "HUB_PAIR cannot contain local-zone, canonical LGA or handling locators.");
   } else {
     if (!value.hubPointId) fail("hubPointId", "A handling hub is required for HUB_HANDLING.");
     if (!value.operationType) fail("operationType", "An explicit additional operation type is required for HUB_HANDLING.");
-    if (value.serviceZoneId || value.legType || value.originHubPointId || value.destinationHubPointId) fail("scope", "HUB_HANDLING cannot contain zone or hub-pair locators.");
+    if (value.serviceZoneId || value.stateId || value.lgaId || value.legType || value.originHubPointId || value.destinationHubPointId) fail("scope", "HUB_HANDLING cannot contain zone, canonical LGA or hub-pair locators.");
   }
 }
 
 export const tariffListSchema = z.object({
-  scope: z.enum(["LOCAL_ZONE", "HUB_PAIR", "HUB_HANDLING"]).optional(),
+  scope: z.enum(["LOCAL_ZONE", "LOCAL_LGA", "HUB_PAIR", "HUB_HANDLING"]).optional(),
   status: z.enum(["DRAFT", "ACTIVE", "RETIRED"]).optional(),
   serviceZoneId: id.optional(),
+  stateId: id.optional(),
+  lgaId: id.optional(),
   legType: z.enum(["LOCAL_PICKUP", "FINAL_MILE", "INTERSTATE_TRANSPORT"]).optional(),
   originHubPointId: id.optional(),
   destinationHubPointId: id.optional(),
@@ -81,8 +90,10 @@ export const tariffSchema = z.object({
   });
 
 export const availabilityListSchema = z.object({
-  scope: z.enum(["LOCAL_ZONE", "HUB_PAIR", "HUB_HANDLING"]).optional(),
+  scope: z.enum(["LOCAL_ZONE", "LOCAL_LGA", "HUB_PAIR", "HUB_HANDLING"]).optional(),
   serviceZoneId: id.optional(),
+  stateId: id.optional(),
+  lgaId: id.optional(),
   legType: z.enum(["LOCAL_PICKUP", "FINAL_MILE", "INTERSTATE_TRANSPORT"]).optional(),
   originHubPointId: id.optional(),
   destinationHubPointId: id.optional(),
