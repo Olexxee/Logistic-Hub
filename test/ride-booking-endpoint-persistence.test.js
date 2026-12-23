@@ -1,46 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRideBookingsService } from "../src/modules/rides/ride-bookings.service.js";
-import { NIGERIA_GEOGRAPHY_SOURCE } from "../seed/nigeria-geography.js";
 
 const polygon = (west, south, east, north) => ({
   type: "Polygon",
   coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
 });
 
-function snapshot() {
-  const dataset = {
-    id: "dataset-ride-persist",
-    sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
-    sourceVersion: "grid3-ride-persist",
-    verificationStatus: "VERIFIED",
-    verificationReportSha256: "d".repeat(64),
-    verificationCanonicalSnapshotDigest: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-    verifiedAt: new Date("2026-11-21T00:00:00.000Z"),
-  };
-  const key = `NIGERIA_ADMINISTRATIVE_DIVISIONS:${NIGERIA_GEOGRAPHY_SOURCE.version}`;
-  return {
-    dataset,
-    features: [
-      { id: "state-feature", datasetId: dataset.id, level: "STATE", sourceCode: "01", geometry: polygon(3, 4, 5, 6) },
-      { id: "lga-feature", datasetId: dataset.id, level: "LGA", sourceCode: "001", parentSourceCode: "01", geometry: polygon(3.5, 4.5, 4.5, 5.5) },
-    ],
-    stateMappings: [{
-      id: "state-map", datasetId: dataset.id, featureId: "state-feature",
-      stateId: "state-1", reviewStatus: "APPROVED", canonicalSnapshotKey: key,
-    }],
-    lgaMappings: [{
-      id: "lga-map", datasetId: dataset.id, featureId: "lga-feature",
-      stateId: "state-1", lgaId: "lga-1", reviewStatus: "APPROVED", canonicalSnapshotKey: key,
-    }],
-  };
-}
-
-test("new ride booking persists canonical pickup and destination State/LGA identities", async () => {
-  const administrativeSnapshot = snapshot();
+test("new ride booking persists customer-confirmed canonical endpoint identities without boundary reads", async () => {
   const zone = {
     id: "ride-zone-a",
-    boundaryGeoJson: polygon(3.6, 4.6, 4.4, 5.4),
     state: { id: "state-1" },
     coverageScope: "SELECTED_LGAS",
     lgaAssociations: [{
@@ -58,12 +27,13 @@ test("new ride booking persists canonical pickup and destination State/LGA ident
     minimumDriverFareMinor: 1000n,
   };
   let createdData;
+  let createdEvent;
   const tx = {
-    administrativeBoundaryDataset: { findFirst: async () => administrativeSnapshot.dataset },
-    administrativeBoundaryFeature: { findMany: async () => administrativeSnapshot.features },
-    administrativeBoundaryStateMapping: { findMany: async () => administrativeSnapshot.stateMappings },
-    administrativeBoundaryLgaMapping: { findMany: async () => administrativeSnapshot.lgaMappings },
-    state: { findMany: async () => [] },
+    lGA: {
+      findFirst: async ({ where }) => where.id === "lga-1" && where.stateId === "state-1"
+        ? { id: "lga-1", stateId: "state-1", name: "Test LGA" }
+        : null,
+    },
     serviceZone: { findMany: async () => [zone] },
     pricingRule: { findMany: async () => [rule] },
     rideBooking: {
@@ -72,24 +42,19 @@ test("new ride booking persists canonical pickup and destination State/LGA ident
         return { id: "ride-booking", ...data };
       },
     },
-    bookingEvent: { create: async () => ({ id: "booking-event" }) },
+    bookingEvent: {
+      create: async ({ data }) => {
+        createdEvent = data;
+        return { id: "booking-event" };
+      },
+    },
   };
   const prismaClient = {
     rideBooking: { findUnique: async () => null },
     $transaction: async callback => callback(tx),
   };
-  const geographicIntelligence = {
-    resolveCoordinatesBatch: async ({ locations }) => ({
-      status: "RESOLVED",
-      points: Object.fromEntries(locations.map(location => [location.key, {
-        administrative: { stateId: "state-1", lgaId: "lga-1" },
-        provenance: { stateFeatureId: "state-feature", lgaFeatureId: "lga-feature" },
-      }])),
-    }),
-  };
   const service = createRideBookingsService({
     prismaClient,
-    geographicIntelligence,
     clock: () => new Date("2026-12-15T12:00:00.000Z"),
   });
 
@@ -102,6 +67,10 @@ test("new ride booking persists canonical pickup and destination State/LGA ident
       pickupAddress: "Pickup",
       destinationAddress: "Destination",
       vehicleType: "CAR",
+      pickupStateId: "state-1",
+      pickupLgaId: "lga-1",
+      destinationStateId: "state-1",
+      destinationLgaId: "lga-1",
     },
   });
 
@@ -111,4 +80,8 @@ test("new ride booking persists canonical pickup and destination State/LGA ident
   assert.equal(createdData.destinationLgaId, "lga-1");
   assert.equal(result.ride.pickupLgaId, "lga-1");
   assert.equal(result.ride.destinationLgaId, "lga-1");
+  assert.equal(createdEvent.metadata.locationResolution.method, "CUSTOMER_CONFIRMED");
+  assert.equal(createdEvent.metadata.locationResolution.confidence, "AUTHORITATIVE");
+  assert.equal(createdEvent.metadata.locationResolution.datasetId, null);
+  assert.equal(createdEvent.metadata.locationResolution.pickup.resolutionMethod, "CUSTOMER_CONFIRMED");
 });
