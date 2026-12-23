@@ -323,7 +323,10 @@ test("canonical integration quote acceptance revalidates the saved corridor poli
       platformChargeMinor: 400n, driverPayoutMinor: 2800n, estimatedTransitMinutes: 90 },
   ];
   const { prismaClient, state, canonicalCorridor } = mockPrisma({
-    sameState: true, platformAvailability: { id: "canonical_availability", isEnabled: true }, platformRates,
+    sameState: true,
+    administrativeDatasetAvailable: false,
+    platformAvailability: { id: "canonical_availability", isEnabled: true },
+    platformRates,
   });
   const service = createIntegrationQuoteService({ prismaClient });
   const created = await service.createQuote({
