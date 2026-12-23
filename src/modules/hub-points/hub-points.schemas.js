@@ -4,6 +4,12 @@ const hubPointQueryFields = {
   countryCode: z.string().trim().regex(/^[A-Z]{2}$/).default("NG"),
   stateCode: z.string().trim().regex(/^NG-[A-Z]{2}$/).optional(),
   lgaName: z.string().trim().min(1).max(100).optional(),
+  includeLocationLga: z.preprocess(
+    value => value === "true" ? true : value === "false" ? false : value,
+    z.boolean().default(false),
+  ),
+  addressStateId: z.string().trim().min(1).max(128).optional(),
+  addressLgaId: z.string().trim().min(1).max(128).optional(),
   serviceZoneId: z.string().trim().min(1).max(128).optional(),
   q: z.string().trim().min(1).max(120).optional(),
   latitude: z.coerce.number().finite().min(-90).max(90).optional(),
@@ -38,6 +44,22 @@ export const listHubPointsQuerySchema = hubPointQueryObject.superRefine((query, 
       code: "custom",
       message: "Address-specific hub eligibility is currently supported only for Nigeria.",
       path: ["countryCode"],
+    });
+  }
+  const hasAddressStateId = query.addressStateId !== undefined;
+  const hasAddressLgaId = query.addressLgaId !== undefined;
+  if (hasAddressStateId !== hasAddressLgaId) {
+    context.addIssue({
+      code: "custom",
+      message: "Address State and LGA IDs must be supplied together.",
+      path: [hasAddressStateId ? "addressLgaId" : "addressStateId"],
+    });
+  }
+  if ((hasAddressStateId || hasAddressLgaId) && query.mode !== "SERVICEABLE") {
+    context.addIssue({
+      code: "custom",
+      message: "Canonical address identity is only valid for SERVICEABLE hub discovery.",
+      path: ["mode"],
     });
   }
   if (query.radiusMeters !== undefined && !(hasLatitude && hasLongitude)) {
@@ -77,6 +99,8 @@ export const listOperationalHubPointsQuerySchema = hubPointQueryObject.omit({
   longitude: true,
   radiusMeters: true,
   mode: true,
+  addressStateId: true,
+  addressLgaId: true,
 }).extend({
   cursor: z.string().trim().min(1).max(128).optional(),
 }).strict();
