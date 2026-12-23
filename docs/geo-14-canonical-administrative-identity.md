@@ -1,6 +1,6 @@
 # GEO-14 — Canonical administrative identity without mandatory boundary inference
 
-**Status:** GEO-14A source audit complete. GEO-14B and GEO-14C backend implementations merged and deployed. GEO-14D Integration Quote resolver correction is under review. The customer-facing Ride frontend remains deferred.
+**Status:** GEO-14A source audit complete. GEO-14B, GEO-14C and GEO-14D backend implementations merged and deployed. The customer-facing Ride frontend remains deferred.
 **Scope:** Customer parcel and Passenger Ride backend booking identity, saved addresses, quote revalidation and dispatch. The customer-facing Ride frontend remains deferred.
 **Decision:** Canonical State/LGA identity is validated against the administrative directory. Boundary polygons are optional spatial evidence and inference inputs, not a mandatory booking prerequisite.
 
@@ -123,7 +123,7 @@ The Passenger Ride backend consumer now uses the same customer-confirmed identit
 
 **Implementation boundary:** this is a backend API migration only. The operational frontend's Rides page remains a placeholder; a customer-facing Ride booking UI and authenticated end-to-end acceptance have not been delivered or verified. No synthetic production booking was created.
 
-## GEO-14D — Integration Quote canonical service-zone resolution (implementation in review)
+## GEO-14D — Integration Quote canonical service-zone resolution (merged and deployed)
 
 Phase 2E already accepted canonical endpoint IDs and priced canonical corridors, but its default service-zone resolver still used coordinate-based administrative inference. That left canonical integration quote sessions dependent on a verified boundary snapshot.
 
@@ -135,7 +135,7 @@ The GEO-14D correction:
 - Retains the coordinate-based resolver only when all four canonical IDs are omitted.
 - Adds regression coverage proving canonical quote creation and acceptance succeed when the administrative boundary dataset is unavailable, while legacy coordinate-only requests remain fail-closed.
 
-Implementation branch: `feat/geo-14d-integration-quote-canonical-resolution`. The work is not merged or deployed yet and requires no schema migration or production data change.
+Backend PR [#472](https://github.com/Olexxee/Logistic-Hub/pull/472) merged as `860916d3fdcb1b3436b6569d20afb50218b3117e`. Render deployment `dep-dcltlojl550s73d1amug` reported `live` on that commit. No schema migration or production data change was required.
 
 See [Canonical Geography for Integration Quote Sessions — Phase 2E](canonical-integration-quote-geography-phase-2e.md) for the full integration contract and pricing behavior.
 

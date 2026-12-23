@@ -1,11 +1,12 @@
 # Logistic Hub — Operational status
 
 **Current checkpoint:** 23 December 2026  
-**Backend main after GEO-14C merge:** `c69ec58f0bfd083ac63539573491621ac180716e`  
+**Backend main after GEO-14D merge:** `860916d3fdcb1b3436b6569d20afb50218b3117e`  
 **Backend GEO-14B code merge:** `16aed404136cd8d05f9586e3b4b627f08429a120`  
 **Backend GEO-14C code merge:** `c69ec58f0bfd083ac63539573491621ac180716e`  
+**Backend GEO-14D code merge:** `860916d3fdcb1b3436b6569d20afb50218b3117e`  
 **Operational frontend GEO-14B code merge:** `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`  
-**Open implementation pull requests:** backend PR [#472](https://github.com/Olexxee/Logistic-Hub/pull/472) covers GEO-14D Integration Quote resolver correction; frontend 0. GEO-14C documentation closeout merged in PR #471.
+**Open implementation pull requests:** 0 in both repositories. GEO-14C documentation closeout merged in PR #471; GEO-14D documentation closeout is tracked separately in backend PR #473.
 
 ## Current engineering position
 
@@ -40,6 +41,15 @@ GEO-14B validates customer-selected State/LGA pairs against the canonical admini
 - The backend API now supports customer-confirmed canonical State/LGA identity without mandatory polygon inference, preserves coordinate-only spatial fallback, and rechecks exact-LGA serviceability plus persisted zone identity at matching and fare acceptance.
 - The frontend Rides page remains a placeholder. No customer-facing Ride booking UI or authenticated end-to-end Ride booking acceptance was delivered or tested.
 
+### Completed and deployed — GEO-14D Integration Quote canonical resolver
+
+- Backend PR [#472](https://github.com/Olexxee/Logistic-Hub/pull/472) merged as `860916d3fdcb1b3436b6569d20afb50218b3117e`.
+- Backend regression suite: 1,625 passed, 22 skipped, 0 failed. Application topology, Prisma schema/client generation, OpenAPI validation, migration checks, isolated Nigeria crosswalk validation and PostgreSQL integrity tests passed.
+- Render deployment `dep-dcltlojl550s73d1amug` reported `live` on the GEO-14D merge commit. Runtime logs recorded `server.listening`, `database.connected` to Prisma Postgres (`db.prisma.io`, database `postgres`) and startup of embedded outbox, driver-assignment expiry and integration-webhook workers.
+- Canonical integration quote sessions now resolve Parcel Delivery service zones directly from exact State/LGA membership and effective availability at both quote creation and option acceptance. They do not load administrative boundary snapshots.
+- Legacy coordinate-only integration quote requests retain the verified spatial-inference compatibility path.
+- No schema migration, production SQL write, quote/session backfill or existing quote/session modification was performed. No production quote or booking was created.
+
 ### Not yet verified operationally
 
 - CI and live deployment are not proof of an authenticated end-to-end customer booking. No synthetic production booking was created for this work.
@@ -48,15 +58,6 @@ GEO-14B validates customer-selected State/LGA pairs against the canonical admini
 - Legacy parcel bookings without complete canonical endpoint IDs retain spatial fallback during quote revalidation.
 - The frontend Rides page is still a placeholder; the backend Ride API is deployed, but no customer-facing Ride booking UI or authenticated end-to-end booking test exists.
 - Nationwide directory coverage does not activate any State/LGA service. Effective service availability, driver/partner coverage, hub capability, route availability and pricing remain independent.
-
-### Current implementation boundary — GEO-14D Integration Quote
-
-- Implementation branch: `feat/geo-14d-integration-quote-canonical-resolution`.
-- Canonical integration quote sessions now resolve Parcel Delivery service zones directly from the supplied State/LGA pairs during both quote creation and option acceptance.
-- Canonical requests no longer read administrative boundary snapshots. Legacy requests that omit all four IDs retain the verified coordinate-inference compatibility path.
-- State/LGA parentage, active Nigerian State/country, exact LGA service availability and supplied zone hints are validated.
-- Regression coverage now exercises canonical quote creation and acceptance while the administrative boundary dataset is unavailable; legacy coordinate-only requests remain fail-closed.
-- This implementation is not merged or deployed yet. No schema migration, production SQL write, quote/session backfill or existing session modification is included.
 
 ### Remaining geography consumer work
 
