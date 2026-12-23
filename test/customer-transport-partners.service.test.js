@@ -133,6 +133,7 @@ test("public partner directory renders canonical GeographicCorridor coverage wit
   const result = await service.listDirectory({ page: 1, limit: 20 });
   assert.deepEqual(result.items[0].coverageCorridors, ["Ikeja, Lagos → Abeokuta, Ogun"]);
   const rateFilter = directoryQuery.where.partner.agreements.some.rateCards.some.rates.some;
+  assert.equal(rateFilter.OR[1].geographicCorridor.is.serviceType, "PARCEL_DELIVERY");
   assert.equal(rateFilter.OR[1].geographicCorridor.is.isEnabled, true);
   assert.ok(rateFilter.OR[1].geographicCorridor.is.startsAt.lte instanceof Date);
 });
