@@ -4,7 +4,7 @@
 **Backend main after GEO-14B documentation closeout:** `796d8ad84ac8b22a956a05f598c7e49905e30ad5`  
 **Backend GEO-14B code merge:** `16aed404136cd8d05f9586e3b4b627f08429a120`  
 **Operational frontend GEO-14B code merge:** `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`  
-**Open implementation pull requests:** GEO-14C backend implementation is being prepared on `feat/geo-14c-passenger-ride-canonical-identity`; no frontend implementation PR is open.
+**Open implementation pull requests:** backend PR [#470](https://github.com/Olexxee/Logistic-Hub/pull/470) covers GEO-14C Passenger Ride canonical identity; no frontend implementation PR is open.
 
 ## Current engineering position
 
@@ -51,9 +51,9 @@ GEO-14B validates customer-selected State/LGA pairs against the canonical admini
 ### Remaining geography consumer work
 
 1. Inventory other consumers still relying on spatial fallback, then migrate them one at a time.
-3. Decide how to handle historical parcel bookings that lack complete canonical endpoint IDs before removing compatibility fallback.
-4. Inventory legacy saved-address State/LGA inconsistencies; do not silently backfill or repair them.
-5. Keep optional polygon inference for genuine coordinate-only workflows, spatial diagnostics and proximity use cases.
+2. Decide how to handle historical parcel bookings that lack complete canonical endpoint IDs before removing compatibility fallback.
+3. Inventory legacy saved-address State/LGA inconsistencies; do not silently backfill or repair them.
+4. Keep optional polygon inference for genuine coordinate-only workflows, spatial diagnostics and proximity use cases.
 
 Do not infer nationwide operational availability from the administrative directory. Any future production data change must use a reviewed, scoped change set with exact target rows, invariants, transaction boundaries and rollback/compensation plan.
 
