@@ -2702,8 +2702,8 @@ paths:
       summary: Create an idempotent passenger ride draft
       description: >
         The ride is not dispatched and no payment is collected until a driver
-        fare is proposed and explicitly accepted by the passenger. The client
-        supplies canonical pickup and destination State/LGA IDs. Each LGA must
+        fare is proposed and explicitly accepted by the passenger. New clients should
+        supply canonical pickup and destination State/LGA IDs. Each LGA must
         belong to its selected active State. The server resolves the active
         Passenger Ride service zone from exact LGA membership and current
         service availability; boundary polygons are not required for this
