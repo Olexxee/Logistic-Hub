@@ -9,6 +9,20 @@ import {
 
 const now = new Date("2026-10-30T12:00:00.000Z");
 
+function activeLgaServiceZone(id, stateId, lgaId, enabled = true) {
+  return {
+    id,
+    stateId,
+    lgaId: null,
+    availability: [],
+    lgaAssociations: [{
+      stateId,
+      lgaId,
+      serviceAvailabilities: enabled ? [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }] : [],
+    }],
+  };
+}
+
 function driver(id, { latitude = 6.5244, longitude = 3.3792, radius = 5000, recordedAt = now, lastLocationAt = now } = {}) {
   return {
     id,
@@ -51,7 +65,9 @@ test("parcel matching creates offers only for fresh, nearby eligible drivers", a
     currency: "NGN",
     pickupServiceZoneId: "zone_pickup",
     destinationServiceZoneId: "zone_destination",
+    pickupStateId: "lagos",
     pickupLgaId: "lga_pickup",
+    destinationStateId: "lagos",
     destinationLgaId: "lga_destination",
     pickupLatitude: 6.5244,
     pickupLongitude: 3.3792,
@@ -63,7 +79,13 @@ test("parcel matching creates offers only for fresh, nearby eligible drivers", a
         updateMany: async () => ({ count: 1 }),
       },
       serviceZone: {
-        findMany: async (query) => { zoneQuery = query; return [{ id: "zone_pickup", stateId: "lagos" }, { id: "zone_destination", stateId: "lagos" }]; },
+        findMany: async (query) => {
+          zoneQuery = query;
+          return [
+            activeLgaServiceZone("zone_pickup", "lagos", "lga_pickup"),
+            activeLgaServiceZone("zone_destination", "lagos", "lga_destination"),
+          ];
+        },
       },
       driverProfile: {
         findMany: async (query) => {
@@ -96,15 +118,48 @@ test("parcel matching creates offers only for fresh, nearby eligible drivers", a
   assert.deepEqual(createdOffers.map((offer) => offer.driverProfileId), ["nearby"]);
   assert.equal(result.offersCreated, 1);
   assert.deepEqual(zoneQuery.where.id.in, ["zone_pickup", "zone_destination"]);
-  assert.deepEqual(zoneQuery.select, { id: true, stateId: true });
+  assert.deepEqual(zoneQuery.select, {
+    id: true,
+    stateId: true,
+    lgaId: true,
+    availability: {
+      where: {
+        serviceType: "PARCEL_DELIVERY",
+        isEnabled: true,
+        AND: [
+          { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+          { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+        ],
+      },
+      select: { serviceType: true, isEnabled: true },
+    },
+    lgaAssociations: {
+      where: { lgaId: { in: ["lga_pickup", "lga_destination"] } },
+      select: {
+        stateId: true,
+        lgaId: true,
+        serviceAvailabilities: {
+          where: {
+            serviceType: "PARCEL_DELIVERY",
+            isEnabled: true,
+            AND: [
+              { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+              { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+            ],
+          },
+          select: { serviceType: true, isEnabled: true },
+        },
+      },
+    },
+  });
   assert.deepEqual(driverQuery.where.kycTier.in, ["FULL", "TEST_LIMITED"]);
   assert.equal(driverQuery.where.suspendedAt, null);
   assert.equal("coverage" in driverQuery.where, false);
   assert.equal(driverQuery.where.AND.length, 1);
   assert.deepEqual(driverQuery.where.capabilities.some, { capability: "LOCAL_DISPATCH", status: "APPROVED" });
   assert.deepEqual(driverQuery.where.vehicles.some.serviceCapabilities.some, { capability: "LOCAL_DISPATCH", status: "APPROVED" });
-  assert.equal(zoneQuery.where.availability.some.serviceType, "PARCEL_DELIVERY");
-  assert.equal(zoneQuery.where.availability.some.isEnabled, true);
+  assert.equal(zoneQuery.where.isActive, true);
+  assert.equal(zoneQuery.where.state.isActive, true);
   assert.deepEqual(driverQuery.where.lastLocationAt, {
     gte: new Date(now.getTime() - 5 * 60_000),
     lte: now,
@@ -116,6 +171,40 @@ test("parcel matching creates offers only for fresh, nearby eligible drivers", a
   });
 });
 
+test("parcel matching fails closed when either endpoint LGA service is disabled", async () => {
+  const booking = {
+    id: "booking_lga_disabled",
+    senderId: "sender_lga_disabled",
+    status: "DRAFT",
+    currency: "NGN",
+    pickupServiceZoneId: "zone_pickup",
+    destinationServiceZoneId: "zone_destination",
+    pickupStateId: "lagos",
+    pickupLgaId: "lga_pickup",
+    destinationStateId: "lagos",
+    destinationLgaId: "lga_destination",
+    pickupLatitude: 6.5244,
+    pickupLongitude: 3.3792,
+  };
+  const prismaClient = {
+    $transaction: callback => callback({
+      parcelBooking: { findUnique: async () => booking },
+      serviceZone: {
+        findMany: async () => [
+          activeLgaServiceZone("zone_pickup", "lagos", "lga_pickup"),
+          activeLgaServiceZone("zone_destination", "lagos", "lga_destination", false),
+        ],
+      },
+      driverProfile: { findMany: async () => { throw new Error("Driver matching must not run when endpoint service is disabled."); } },
+    }),
+  };
+  const service = createDispatchService({ prismaClient, clock: () => now });
+  await assert.rejects(
+    service.requestParcelMatching({ bookingId: booking.id, user: { id: booking.senderId, role: "CUSTOMER" } }),
+    error => error.code === "LGA_SERVICE_UNAVAILABLE" && error.statusCode === 409,
+  );
+});
+
 test("cross-state parcel routes cannot enter direct local-driver matching", async () => {
   const booking = {
     id: "booking_cross_state",
@@ -124,7 +213,9 @@ test("cross-state parcel routes cannot enter direct local-driver matching", asyn
     currency: "NGN",
     pickupServiceZoneId: "lagos_zone",
     destinationServiceZoneId: "ogun_zone",
+    pickupStateId: "NG-LA",
     pickupLgaId: "lga-lagos",
+    destinationStateId: "NG-OG",
     destinationLgaId: "lga-ogun",
     pickupLatitude: 6.5244,
     pickupLongitude: 3.3792,
@@ -134,8 +225,8 @@ test("cross-state parcel routes cannot enter direct local-driver matching", asyn
       parcelBooking: { findUnique: async () => booking },
       serviceZone: {
         findMany: async () => [
-          { id: "lagos_zone", stateId: "NG-LA" },
-          { id: "ogun_zone", stateId: "NG-OG" },
+          activeLgaServiceZone("lagos_zone", "NG-LA", "lga-lagos"),
+          activeLgaServiceZone("ogun_zone", "NG-OG", "lga-ogun"),
         ],
       },
       driverProfile: { findMany: async () => { throw new Error("Driver matching must not run for cross-state routes."); } },
@@ -207,6 +298,10 @@ test("customer fare acceptance locks the agreed price and creates a temporary as
     status: "MATCHING",
     pickupServiceZoneId: "zone_pickup",
     destinationServiceZoneId: "zone_destination",
+    pickupStateId: "state_1",
+    pickupLgaId: "lga_pickup",
+    destinationStateId: "state_1",
+    destinationLgaId: "lga_destination",
     pickupLatitude: 6.5244,
     pickupLongitude: 3.3792,
     connectionFeeMinor: 300n,
@@ -238,7 +333,12 @@ test("customer fare acceptance locks the agreed price and creates a temporary as
     },
     vehicle: { findFirst: async () => ({ id: "vehicle_2" }) },
     driverCapabilityGrant: { findFirst: async () => ({ id: "grant_1" }) },
-    serviceZone: { findMany: async () => [{ id: "zone_pickup", stateId: "state_1" }, { id: "zone_destination", stateId: "state_1" }] },
+    serviceZone: {
+      findMany: async () => [
+        activeLgaServiceZone("zone_pickup", "state_1", "lga_pickup"),
+        activeLgaServiceZone("zone_destination", "state_1", "lga_destination"),
+      ],
+    },
     deliveryLeg: {
       create: async (args) => { writes.push(["deliveryLeg", args]); return { id: "delivery_leg_2" }; },
     },

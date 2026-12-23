@@ -94,7 +94,9 @@ function baseRepository(snapshot) {
       lga: { id: "canonical-lga" },
       availability: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
     }],
-    findActiveLgaInState: async () => ({ id: "canonical-lga", stateId: "canonical-state" }),
+    findActiveLgaInState: async ({ stateId, lgaId }) =>
+      stateId === "canonical-state" && lgaId === "canonical-lga"
+        ? ({ id: lgaId, stateId }) : null,
     findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => snapshot,
     findApplicablePricingRules: async () => [],
     createWithEvent: async (_data, options) => {
@@ -105,7 +107,7 @@ function baseRepository(snapshot) {
   return repository;
 }
 
-test("booking refuses selected State/LGA assertions until a verified boundary dataset exists", async () => {
+test("booking accepts validated customer State/LGA selections without a verified boundary dataset", async () => {
   const repository = baseRepository(null);
   const service = createParcelBookingsService({ repository });
   await assert.rejects(
@@ -114,7 +116,7 @@ test("booking refuses selected State/LGA assertions until a verified boundary da
       idempotencyKey: "admin-boundary-test-1",
       input: bookingInput(),
     }),
-    error => error.code === "ADMIN_BOUNDARY_VERIFICATION_REQUIRED",
+    error => error.message === "Reached createWithEvent",
   );
 });
 
@@ -131,7 +133,7 @@ test("booking validates coordinates against administrative polygons and matching
   );
 });
 
-test("booking rejects a selected LGA that differs from the verified coordinate result", async () => {
+test("booking rejects a selected LGA that does not belong to the selected canonical State", async () => {
   const repository = baseRepository(verifiedSnapshot());
   const service = createParcelBookingsService({ repository });
   const input = bookingInput();
@@ -142,7 +144,7 @@ test("booking rejects a selected LGA that differs from the verified coordinate r
       idempotencyKey: "admin-boundary-test-3",
       input,
     }),
-    error => error.code === "SENDER_GEOGRAPHY_MISMATCH",
+    error => error.code === "VALIDATION_ERROR",
   );
 });
 

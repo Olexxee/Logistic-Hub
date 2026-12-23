@@ -78,7 +78,8 @@ test("partner comparison uses the shared parcel assessment and verified Nigeria 
   assert.equal(result.destinationZone.id, "parcel-zone");
   assert.equal(result.pickupAdministrativeLocation.stateId, "state-1");
   assert.equal(data.calls.serviceZones.where.state.country.code, "NG");
-  assert.equal(data.calls.serviceZones.where.availability.some.serviceType, "PARCEL_DELIVERY");
+  assert.equal(data.calls.serviceZones.select.availability.where.serviceType, "PARCEL_DELIVERY");
+  assert.equal(data.calls.serviceZones.select.lgaAssociations.select.serviceAvailabilities.where.serviceType, "PARCEL_DELIVERY");
 });
 
 test("partner comparison fails closed when the resolved State conflicts with the service zone", async () => {

@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { resolveDeliveryRoute } from "../delivery-legs/delivery-route-planner.js";
 import { createMultiLegPlan } from "../delivery-legs/delivery-plan.service.js";
 import { ConflictError } from "../../shared/http/app-error.js";
-import { resolveParcelServiceZonesByCoordinates } from "../geography/parcel-service-zone-resolution.js";
+import {
+  resolveParcelServiceZonesByCoordinates,
+  resolveParcelServiceZonesByAdministrativeIdentity,
+} from "../geography/parcel-service-zone-resolution.js";
 import { assessPlatformRouteTariffs, rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
 import { assessEndToEndPartnerRates } from "../partner-pricing/end-to-end-partner-rate-assessment.service.js";
 import { resolveGeographicCorridor } from "../geographic-corridors/geographic-corridor-resolver.service.js";
@@ -167,7 +170,22 @@ async function persistLatestCustomerAssessment(tx, booking, userId, assessment, 
 export function createCustomerShipmentQuotesService({
   prismaClient,
   clock = () => new Date(),
-  resolveZones = resolveParcelServiceZonesByCoordinates,
+  resolveZones = async (tx, input) => {
+    const booking = input.booking;
+    if (booking?.pickupStateId && booking?.pickupLgaId &&
+        booking?.destinationStateId && booking?.destinationLgaId) {
+      return resolveParcelServiceZonesByAdministrativeIdentity(tx, {
+        pickupStateId: booking.pickupStateId,
+        pickupLgaId: booking.pickupLgaId,
+        destinationStateId: booking.destinationStateId,
+        destinationLgaId: booking.destinationLgaId,
+        pickupZoneHint: input.pickupZoneHint,
+        destinationZoneHint: input.destinationZoneHint,
+        now: input.now,
+      });
+    }
+    return resolveParcelServiceZonesByCoordinates(tx, input);
+  },
   resolveRoute = resolveDeliveryRoute,
   assessPartnerRates = assessEndToEndPartnerRates,
   createPlan = createMultiLegPlan,
@@ -193,6 +211,7 @@ export function createCustomerShipmentQuotesService({
         if (!packages.length) return conflict("PACKAGE_FACTS_REQUIRED", "Package facts are required before a delivery quote can be assessed.");
 
         const resolvedZones = await resolveZones(tx, {
+          booking,
           pickup: { latitude: Number(booking.pickupLatitude), longitude: Number(booking.pickupLongitude) },
           destination: { latitude: Number(booking.destinationLatitude), longitude: Number(booking.destinationLongitude) },
           pickupZoneHint: booking.pickupServiceZoneId,

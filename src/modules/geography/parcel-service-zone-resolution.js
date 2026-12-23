@@ -128,3 +128,83 @@ export async function resolveParcelServiceZonesByCoordinates(tx, {
     },
   };
 }
+
+/**
+ * Revalidates persisted canonical endpoint identities against the active
+ * administrative directory and current Parcel Delivery service configuration.
+ * This path deliberately does not load or evaluate boundary polygons.
+ */
+export async function resolveParcelServiceZonesByAdministrativeIdentity(tx, {
+  pickupStateId, pickupLgaId, destinationStateId, destinationLgaId,
+  pickupZoneHint, destinationZoneHint, now = new Date(),
+}) {
+  const endpoints = [
+    { stateId: pickupStateId, lgaId: pickupLgaId, zoneHint: pickupZoneHint, label: "pickup" },
+    { stateId: destinationStateId, lgaId: destinationLgaId, zoneHint: destinationZoneHint, label: "destination" },
+  ];
+  if (endpoints.some(endpoint => !endpoint.stateId || !endpoint.lgaId)) {
+    throw new ConflictError("Both canonical State/LGA endpoint pairs are required.", "BOOKING_ENDPOINT_GEOGRAPHY_INCOMPLETE");
+  }
+  const canonicalLgas = await Promise.all(endpoints.map(endpoint =>
+    tx.lGA.findFirst({
+      where: {
+        id: endpoint.lgaId,
+        stateId: endpoint.stateId,
+        state: { isActive: true, country: { isActive: true, code: "NG" } },
+      },
+      select: { id: true, stateId: true },
+    })
+  ));
+  if (canonicalLgas.some((lga, index) => !lga || lga.stateId !== endpoints[index].stateId)) {
+    throw new ConflictError("A persisted booking LGA no longer belongs to its active canonical State.", "BOOKING_ENDPOINT_GEOGRAPHY_INVALID");
+  }
+
+  const zones = await tx.serviceZone.findMany({
+    where: { isActive: true, state: { isActive: true, country: { isActive: true, code: "NG" } } },
+    select: {
+      id: true, code: true, name: true, stateId: true, lgaId: true, coverageScope: true,
+      availability: { where: activeParcelAvailability(now), select: { serviceType: true, isEnabled: true } },
+      state: { select: { id: true, code: true, name: true } },
+      lga: { select: { id: true } },
+      lgaAssociations: {
+        select: {
+          stateId: true, lgaId: true,
+          serviceAvailabilities: {
+            where: activeParcelAvailability(now),
+            select: { serviceType: true, isEnabled: true },
+          },
+        },
+      },
+    },
+  });
+  const resolved = endpoints.map(endpoint => {
+    const result = resolveServiceZoneForAdministrativeLocation(
+      zones,
+      { stateId: endpoint.stateId, lgaId: endpoint.lgaId },
+      null,
+      "PARCEL_DELIVERY",
+    );
+    if (result.status === "ambiguous") {
+      throw new ConflictError(`More than one active Parcel Delivery zone covers the ${endpoint.label} LGA.`, "STATE_SERVICE_ZONE_AMBIGUOUS");
+    }
+    if (result.status !== "resolved") {
+      throw new ConflictError(`The ${endpoint.label} LGA is no longer serviceable for Parcel Delivery.`, "SERVICE_ZONE_NOT_SERVICEABLE");
+    }
+    if (endpoint.zoneHint && endpoint.zoneHint !== result.zone.id) {
+      throw new ConflictError(`The ${endpoint.label} booking zone no longer matches its canonical LGA service configuration.`, "SERVICE_ZONE_RESOLUTION_MISMATCH");
+    }
+    return result.zone;
+  });
+
+  return {
+    pickupServiceZoneId: resolved[0].id,
+    destinationServiceZoneId: resolved[1].id,
+    administrativeLocationResolution: {
+      resolutionMethod: "PERSISTED_CANONICAL_IDENTITY",
+      confidence: "AUTHORITATIVE",
+      operationalMode: "CANONICAL_DIRECTORY",
+      pickup: { stateId: pickupStateId, lgaId: pickupLgaId },
+      destination: { stateId: destinationStateId, lgaId: destinationLgaId },
+    },
+  };
+}

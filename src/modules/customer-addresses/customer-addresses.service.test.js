@@ -5,7 +5,17 @@ import { ConflictError, NotFoundError, ValidationError } from "../../shared/http
 
 function fixture(initial = []) {
   const rows = initial.map(row => ({ ...row }));
+  const lgas = [
+    { id: "ikeja", stateId: "lagos" },
+    { id: "surulere", stateId: "lagos" },
+    { id: "abeokuta", stateId: "ogun" },
+  ];
   const tx = {
+    lGA: {
+      findFirst: async ({ where }) => lgas.find(lga =>
+        lga.id === where.id && lga.stateId === where.stateId
+      ) ?? null,
+    },
     savedCustomerAddress: {
       count: async ({ where }) => rows.filter(row => row.userId === where.userId).length,
       findMany: async ({ where }) => rows.filter(row => row.userId === where.userId),
@@ -98,4 +108,40 @@ test("saved addresses reject an incomplete State/LGA reference pair", async () =
     service.create({ userId: "customer-1", input: input({ lgaId: null }) }),
     error => error instanceof ValidationError,
   );
+});
+
+test("saved addresses reject an LGA that belongs to a different State", async () => {
+  const { service } = fixture();
+  await assert.rejects(
+    service.create({ userId: "customer-1", input: input({ stateId: "ogun", lgaId: "ikeja" }) }),
+    error => error instanceof ValidationError && error.details?.[0]?.field === "lgaId",
+  );
+});
+
+test("administrative identity updates validate the merged State/LGA pair", async () => {
+  const { service } = fixture();
+  const address = await service.create({ userId: "customer-1", input: input() });
+  await assert.rejects(
+    service.update({
+      userId: "customer-1",
+      addressId: address.id,
+      input: { stateId: "ogun" },
+    }),
+    error => error instanceof ValidationError,
+  );
+});
+
+test("non-geographic updates do not block legacy addresses with old invalid pairs", async () => {
+  const { service } = fixture([{
+    id: "legacy-address", userId: "customer-1", label: "Legacy",
+    formattedAddress: "Old address", latitude: "6.6", longitude: "3.35",
+    stateId: "ogun", lgaId: "ikeja", isPreferredPickup: false,
+    createdAt: new Date(), updatedAt: new Date(),
+  }]);
+  const updated = await service.update({
+    userId: "customer-1",
+    addressId: "legacy-address",
+    input: { label: "Legacy updated" },
+  });
+  assert.equal(updated.label, "Legacy updated");
 });

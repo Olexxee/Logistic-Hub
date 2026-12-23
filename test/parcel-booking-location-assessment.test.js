@@ -110,3 +110,90 @@ test("booking location assessment resolves canonical geography before loading se
   assert.equal(result.pickupZone.id, "selected-zone");
   assert.equal(result.destinationZone.id, "selected-zone");
 });
+
+
+test("customer-confirmed canonical State/LGA resolves booking without reading boundary snapshots", async () => {
+  let snapshotReads = 0;
+  const zone = {
+    id: "zone-canonical",
+    state: { id: "state-1" },
+    coverageScope: "SELECTED_LGAS",
+    lgaAssociations: [{
+      stateId: "state-1",
+      lgaId: "lga-1",
+      serviceAvailabilities: [{ serviceType: "PARCEL_DELIVERY", isEnabled: true }],
+    }],
+  };
+  const db = {
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => {
+      snapshotReads += 1;
+      throw new Error("Canonical customer selection must not depend on boundary snapshots.");
+    },
+    findServiceableParcelZones: async () => [zone],
+    findActiveLgaInState: async ({ stateId, lgaId }) =>
+      stateId === "state-1" && lgaId === "lga-1" ? { id: lgaId, stateId } : null,
+  };
+  const result = await assessParcelBookingLocations({
+    db,
+    now: new Date("2026-11-25T08:00:00.000Z"),
+    input: {
+      pickup: { longitude: 150, latitude: -40 },
+      destination: { longitude: -150, latitude: 40 },
+      pickupStateId: "state-1",
+      pickupLgaId: "lga-1",
+      destinationStateId: "state-1",
+      destinationLgaId: "lga-1",
+    },
+  });
+
+  assert.equal(snapshotReads, 0);
+  assert.equal(result.snapshot, null);
+  assert.equal(result.pickupZone.id, "zone-canonical");
+  assert.equal(result.pickupAdministrativeLocation.resolutionMethod, "CUSTOMER_CONFIRMED");
+  assert.equal(result.pickupAdministrativeLocation.confidence, "AUTHORITATIVE");
+  assert.equal(result.pickupAdministrativeLocation.stateId, "state-1");
+});
+
+test("customer-confirmed location rejects an LGA that does not belong to its selected State", async () => {
+  const db = {
+    findServiceableParcelZones: async () => [],
+    findActiveLgaInState: async ({ stateId, lgaId }) =>
+      stateId === "state-1" && lgaId === "lga-1" ? { id: lgaId, stateId } : null,
+  };
+  await assert.rejects(
+    assessParcelBookingLocations({
+      db,
+      now: new Date("2026-11-25T08:00:00.000Z"),
+      input: {
+        pickup: { longitude: 4, latitude: 5 },
+        destination: { longitude: 4.1, latitude: 5.1 },
+        pickupStateId: "state-1",
+        pickupLgaId: "lga-1",
+        destinationStateId: "state-2",
+        destinationLgaId: "lga-1",
+      },
+    }),
+    error => error.code === "VALIDATION_ERROR" || error.statusCode === 400,
+  );
+});
+
+test("partial canonical selections are rejected rather than silently spatially inferred", async () => {
+  const db = {
+    findVerifiedNigeriaAdministrativeBoundarySnapshot: async () => {
+      throw new Error("A partial identity must not silently fall back to polygon inference.");
+    },
+  };
+  await assert.rejects(
+    assessParcelBookingLocations({
+      db,
+      now: new Date("2026-11-25T08:00:00.000Z"),
+      input: {
+        pickup: { longitude: 4, latitude: 5 },
+        destination: { longitude: 4.1, latitude: 5.1 },
+        pickupStateId: "state-1",
+        pickupLgaId: "lga-1",
+      },
+    }),
+    error => error.statusCode === 400,
+  );
+});

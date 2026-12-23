@@ -19,7 +19,6 @@ export function createParcelLocationAssessmentRepository({ tx }) {
         where: {
           isActive: true,
           state: { isActive: true, country: { isActive: true, code: "NG" } },
-          availability: { some: activeParcelAvailability(now) },
         },
         select: {
           id: true,
@@ -29,7 +28,17 @@ export function createParcelLocationAssessmentRepository({ tx }) {
           lgaId: true,
           coverageScope: true,
           lga: { select: { id: true } },
-          lgaAssociations: { select: { stateId: true, lgaId: true } },
+          availability: { where: activeParcelAvailability(now), select: { serviceType: true, isEnabled: true } },
+          lgaAssociations: {
+            select: {
+              stateId: true,
+              lgaId: true,
+              serviceAvailabilities: {
+                where: activeParcelAvailability(now),
+                select: { serviceType: true, isEnabled: true },
+              },
+            },
+          },
           state: { select: { id: true, code: true, name: true, country: { select: { code: true } } } },
         },
       });
