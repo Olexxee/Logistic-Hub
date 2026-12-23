@@ -12,6 +12,21 @@ function failure(statusCode, code, message) {
   return error;
 }
 const forbidden = () => failure(403, "FORBIDDEN", "You do not have permission to perform this action.");
+
+async function runRideServiceabilityTransaction(prismaClient, callback) {
+  try {
+    return await prismaClient.$transaction(callback, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error.code === "P2034") {
+      throw failure(
+        409,
+        "RIDE_SERVICEABILITY_CONFLICT",
+        "Ride serviceability or driver availability changed concurrently. Retry the operation.",
+      );
+    }
+    throw error;
+  }
+}
 function serializeOffer(offer) {
   return {
     id: offer.id, status: offer.status,
@@ -31,7 +46,7 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
   return {
     async requestMatching({ rideBookingId, user }) {
       const now = clock();
-      return prismaClient.$transaction(async (tx) => {
+      return runRideServiceabilityTransaction(prismaClient, async (tx) => {
         const ride = await tx.rideBooking.findUnique({ where: { id: rideBookingId } });
         if (!ride) return null;
         if (ride.passengerId !== user.id) throw forbidden();
@@ -126,7 +141,7 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
       const proposed = BigInt(proposedFareMinor);
       const payloadHash = hash({ offerId, proposedFareMinor });
       const now = clock();
-      return prismaClient.$transaction(async (tx) => {
+      return runRideServiceabilityTransaction(prismaClient, async (tx) => {
         const existing = await tx.driverOffer.findUnique({ where: { fareProposalIdempotencyKey: idempotencyKey } });
         if (existing) {
           if (existing.driverProfileId !== (await tx.driverProfile.findUnique({ where: { userId }, select: { id: true } }))?.id ||
