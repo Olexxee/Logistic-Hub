@@ -87,3 +87,56 @@ test("passenger ride matching stops when either exact endpoint LGA is no longer 
   assert.equal(data.getZoneQueryCount(), 1);
   assert.equal(data.getDriverQueryCount(), 0);
 });
+
+test("passenger fare acceptance rechecks exact endpoint serviceability after driver offers exist", async () => {
+  let zoneChecks = 0;
+  const ride = {
+    id: "ride-1",
+    passengerId: "passenger-1",
+    status: "MATCHING",
+    pickupStateId: "state-1",
+    pickupLgaId: "lga-pickup",
+    destinationStateId: "state-1",
+    destinationLgaId: "lga-destination",
+    vehicleType: "CAR",
+    currency: "NGN",
+  };
+  const prismaClient = {
+    $transaction: callback => callback({
+      rideBooking: { findUnique: async () => ride },
+      serviceZone: {
+        findMany: async () => {
+          zoneChecks += 1;
+          return [{
+            id: "ride-zone",
+            state: { id: "state-1" },
+            coverageScope: "SELECTED_LGAS",
+            lgaAssociations: [
+              {
+                stateId: "state-1",
+                lgaId: "lga-pickup",
+                serviceAvailabilities: [{ serviceType: "PASSENGER_RIDE", isEnabled: true }],
+              },
+              {
+                stateId: "state-1",
+                lgaId: "lga-destination",
+                serviceAvailabilities: [{ serviceType: "PASSENGER_RIDE", isEnabled: false }],
+              },
+            ],
+          }];
+        },
+      },
+    }),
+  };
+  const service = createRideDispatchService({ prismaClient });
+  await assert.rejects(
+    service.acceptFare({
+      rideBookingId: "ride-1",
+      user: { id: "passenger-1" },
+      offerId: "offer-1",
+      idempotencyKey: "ride-fare-acceptance-1",
+    }),
+    error => error.code === "SERVICE_ZONE_NOT_FOUND",
+  );
+  assert.equal(zoneChecks, 1);
+});
