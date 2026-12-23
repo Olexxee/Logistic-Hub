@@ -4218,7 +4218,7 @@ paths:
       tags: [Admin]
       operationId: addPartnerRate
       summary: Add a route-specific transport rate to a draft rate card
-      description: Only active service zones and positive integer minor-unit charges are accepted.
+      description: Accepts either a complete legacy ServiceZone pair or a canonical PARCEL_DELIVERY geographic corridor locator. Corridor enablement is evaluated during quote resolution, not tariff authoring.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -4234,10 +4234,19 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, parcelCategory, transportChargeMinor]
+              oneOf:
+                - required: [originServiceZoneId, destinationServiceZoneId]
+                  not: { required: [geographicCorridorId] }
+                - required: [geographicCorridorId]
+                  not:
+                    anyOf:
+                      - required: [originServiceZoneId]
+                      - required: [destinationServiceZoneId]
+              required: [parcelCategory, transportChargeMinor]
               properties:
                 originServiceZoneId: { type: string, minLength: 1, maxLength: 128 }
                 destinationServiceZoneId: { type: string, minLength: 1, maxLength: 128 }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128, description: Canonical directed corridor ID; mutually exclusive with both legacy service-zone endpoints. }
                 serviceType: { $ref: '#/components/schemas/ServiceType', default: PARCEL_DELIVERY }
                 parcelCategory: { type: string, minLength: 2, maxLength: 80 }
                 minWeightGrams: { type: integer, minimum: 0, default: 0 }
@@ -4253,7 +4262,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Rate card is not a draft or a route zone is inactive. }
+        '409': { $ref: '#/components/responses/Conflict' }
   /admin/partner-rate-cards/{rateCardId}/publish:
     post:
       tags: [Admin]
@@ -8468,12 +8477,24 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [billingAgreementReference, externalReference, pickupServiceZoneId, destinationServiceZoneId, pickupAddress, pickup, destinationAddress, destination, recipientName, recipientPhone, packages]
+              required: [billingAgreementReference, externalReference, pickupAddress, pickup, destinationAddress, destination, recipientName, recipientPhone, packages]
+              oneOf:
+                - not:
+                    anyOf:
+                      - required: [pickupStateId]
+                      - required: [pickupLgaId]
+                      - required: [destinationStateId]
+                      - required: [destinationLgaId]
+                - required: [pickupStateId, pickupLgaId, destinationStateId, destinationLgaId]
               properties:
                 billingAgreementReference: { type: string, minLength: 2, maxLength: 80 }
                 externalReference: { type: string, minLength: 1, maxLength: 128 }
-                pickupServiceZoneId: { type: string }
-                destinationServiceZoneId: { type: string }
+                pickupServiceZoneId: { type: string, description: Optional legacy service-zone hint; coordinates still resolve execution zones. }
+                destinationServiceZoneId: { type: string, description: Optional legacy service-zone hint; coordinates still resolve execution zones. }
+                pickupStateId: { type: string, minLength: 1, description: Explicit canonical pickup State ID; must be supplied with all other canonical State/LGA IDs. }
+                pickupLgaId: { type: string, minLength: 1, description: Explicit canonical pickup LGA ID belonging to pickupStateId. }
+                destinationStateId: { type: string, minLength: 1, description: Explicit canonical destination State ID; must be supplied with all other canonical State/LGA IDs. }
+                destinationLgaId: { type: string, minLength: 1, description: Explicit canonical destination LGA ID belonging to destinationStateId. }
                 pickupAddress: { type: string, minLength: 3, maxLength: 500 }
                 destinationAddress: { type: string, minLength: 3, maxLength: 500 }
                 pickup:
@@ -8509,7 +8530,22 @@ paths:
                       heightMm: { type: integer, minimum: 1 }
                       declaredValueMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
       responses:
-        '201': { description: Quote session and available delivery options. Local-direct or hub-assisted routes without fixed local-driver pricing return REQUIRES_OPERATIONAL_PRICING and no selectable options. }
+        '201':
+          description: Quote session and available delivery options. When all four canonical State/LGA IDs are supplied, canonical directed corridor pricing is used for local-direct and end-to-end partner routes. Hub-assisted canonical routes use LGA-scoped local pickup/final-mile tariffs, exact hub-pair interstate tariffs, and independently configured driver payout rules. Missing or ineffective required tariffs/payout rules fail closed with REQUIRES_OPERATIONAL_PRICING and no selectable option. Omitting all four IDs preserves the legacy coordinate/zone pricing path.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [quoteSession, packages, options]
+                    properties:
+                      quoteSession: { type: object, additionalProperties: true }
+                      packages: { type: array, items: { type: object, additionalProperties: true } }
+                      options: { type: array, items: { type: object, additionalProperties: true } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Integration scope is missing. }
@@ -8545,7 +8581,7 @@ paths:
                   success: { const: true }
                   data:
                     type: object
-                    required: [id, externalReference, status, billingAgreementReference, billingModel, billingAgreementVersion, currency, expiresAt, assessment, selectedOptionId, packages, options, createdAt]
+                    required: [id, externalReference, status, billingAgreementReference, billingModel, billingAgreementVersion, currency, expiresAt, pickupStateId, pickupLgaId, destinationStateId, destinationLgaId, assessment, selectedOptionId, packages, options, createdAt]
                     properties:
                       id: { type: string }
                       externalReference: { type: string }
@@ -8555,6 +8591,10 @@ paths:
                       billingAgreementVersion: { type: integer }
                       currency: { type: string, minLength: 3, maxLength: 3 }
                       expiresAt: { type: string, format: date-time }
+                      pickupStateId: { type: [string, 'null'] }
+                      pickupLgaId: { type: [string, 'null'] }
+                      destinationStateId: { type: [string, 'null'] }
+                      destinationLgaId: { type: [string, 'null'] }
                       assessment:
                         type: object
                         additionalProperties: true
@@ -9633,9 +9673,11 @@ paths:
       x-implementation-status: implemented
       security: [{ bearerAuth: [] }]
       parameters:
-        - { in: query, name: scope, schema: { type: string, enum: [LOCAL_ZONE, HUB_PAIR, HUB_HANDLING] } }
+        - { in: query, name: scope, schema: { type: string, enum: [LOCAL_ZONE, LOCAL_LGA, HUB_PAIR, HUB_HANDLING] } }
         - { in: query, name: status, schema: { type: string, enum: [DRAFT, ACTIVE, RETIRED] } }
         - { in: query, name: serviceZoneId, schema: { type: string } }
+        - { in: query, name: stateId, schema: { type: string } }
+        - { in: query, name: lgaId, schema: { type: string } }
         - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] } }
         - { in: query, name: originHubPointId, schema: { type: string } }
         - { in: query, name: destinationHubPointId, schema: { type: string } }
@@ -9662,9 +9704,11 @@ paths:
               additionalProperties: false
               required: [scope, parcelCategory, minWeightGrams, maxWeightGrams, customerChargeMinor, reason]
               properties:
-                scope: { type: string, enum: [LOCAL_ZONE, HUB_PAIR, HUB_HANDLING] }
+                scope: { type: string, enum: [LOCAL_ZONE, LOCAL_LGA, HUB_PAIR, HUB_HANDLING] }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
-                serviceZoneId: { type: string }
+                serviceZoneId: { type: string, description: Required only for LOCAL_ZONE. }
+                stateId: { type: string, description: Required with lgaId only for LOCAL_LGA; creates or reuses the immutable LGA endpoint. }
+                lgaId: { type: string, description: Required with stateId only for LOCAL_LGA. }
                 legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] }
                 originHubPointId: { type: string }
                 destinationHubPointId: { type: string }
@@ -9749,8 +9793,10 @@ paths:
       x-implementation-status: implemented
       security: [{ bearerAuth: [] }]
       parameters:
-        - { in: query, name: scope, schema: { type: string, enum: [LOCAL_ZONE, HUB_PAIR, HUB_HANDLING] } }
+        - { in: query, name: scope, schema: { type: string, enum: [LOCAL_ZONE, LOCAL_LGA, HUB_PAIR, HUB_HANDLING] } }
         - { in: query, name: serviceZoneId, schema: { type: string } }
+        - { in: query, name: stateId, schema: { type: string } }
+        - { in: query, name: lgaId, schema: { type: string } }
         - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] } }
         - { in: query, name: originHubPointId, schema: { type: string } }
         - { in: query, name: destinationHubPointId, schema: { type: string } }
@@ -9777,9 +9823,11 @@ paths:
               additionalProperties: false
               required: [scope, isEnabled, reason]
               properties:
-                scope: { type: string, enum: [LOCAL_ZONE, HUB_PAIR, HUB_HANDLING] }
+                scope: { type: string, enum: [LOCAL_ZONE, LOCAL_LGA, HUB_PAIR, HUB_HANDLING] }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
-                serviceZoneId: { type: string }
+                serviceZoneId: { type: string, description: Required only for LOCAL_ZONE. }
+                stateId: { type: string, description: Required with lgaId only for LOCAL_LGA. }
+                lgaId: { type: string, description: Required with stateId only for LOCAL_LGA. }
                 legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] }
                 originHubPointId: { type: string }
                 destinationHubPointId: { type: string }
@@ -9812,6 +9860,9 @@ paths:
           name: destinationServiceZoneId
           schema: { type: string }
         - in: query
+          name: geographicCorridorId
+          schema: { type: string }
+        - in: query
           name: status
           schema: { type: string, enum: [DRAFT, ACTIVE, RETIRED] }
       responses:
@@ -9832,10 +9883,18 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, parcelCategory, customerTransportChargeMinor, driverPayoutMinor, reason]
+              anyOf:
+                - required: [originServiceZoneId, destinationServiceZoneId]
+                - required: [geographicCorridorId]
+              not:
+                anyOf:
+                  - required: [geographicCorridorId, originServiceZoneId]
+                  - required: [geographicCorridorId, destinationServiceZoneId]
+              required: [parcelCategory, customerTransportChargeMinor, driverPayoutMinor, reason]
               properties:
                 originServiceZoneId: { type: string }
                 destinationServiceZoneId: { type: string }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
                 parcelCategory: { type: string }
                 minWeightGrams: { type: integer, minimum: 0 }
@@ -9878,10 +9937,18 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, parcelCategory, minWeightGrams, maxWeightGrams, customerTransportChargeMinor, driverPayoutMinor, reason]
+              anyOf:
+                - required: [originServiceZoneId, destinationServiceZoneId]
+                - required: [geographicCorridorId]
+              not:
+                anyOf:
+                  - required: [geographicCorridorId, originServiceZoneId]
+                  - required: [geographicCorridorId, destinationServiceZoneId]
+              required: [parcelCategory, minWeightGrams, maxWeightGrams, customerTransportChargeMinor, driverPayoutMinor, reason]
               properties:
                 originServiceZoneId: { type: string }
                 destinationServiceZoneId: { type: string }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
                 parcelCategory: { type: string }
                 minWeightGrams: { type: integer, minimum: 1 }
@@ -9920,6 +9987,9 @@ paths:
           name: destinationServiceZoneId
           schema: { type: string, minLength: 1, maxLength: 128 }
         - in: query
+          name: geographicCorridorId
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - in: query
           name: serviceType
           schema: { type: string, const: PARCEL_DELIVERY }
       responses:
@@ -9940,17 +10010,19 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, originServiceZoneId, destinationServiceZoneId, serviceType, isEnabled, origin, destination]
+                          required: [id, serviceType, isEnabled]
                           properties:
                             id: { type: string }
-                            originServiceZoneId: { type: string }
-                            destinationServiceZoneId: { type: string }
+                            originServiceZoneId: { type: [string, 'null'] }
+                            destinationServiceZoneId: { type: [string, 'null'] }
+                            geographicCorridorId: { type: [string, 'null'] }
                             serviceType: { type: string, const: PARCEL_DELIVERY }
                             isEnabled: { type: boolean }
                             startsAt: { type: [string, 'null'], format: date-time }
                             endsAt: { type: [string, 'null'], format: date-time }
-                            origin: { $ref: '#/components/schemas/ServiceZoneSummary' }
-                            destination: { $ref: '#/components/schemas/ServiceZoneSummary' }
+                            origin: { anyOf: [{ $ref: '#/components/schemas/ServiceZoneSummary' }, { type: 'null' }] }
+                            destination: { anyOf: [{ $ref: '#/components/schemas/ServiceZoneSummary' }, { type: 'null' }] }
+                            corridor: { type: [object, 'null'] }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -9967,10 +10039,18 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [originServiceZoneId, destinationServiceZoneId, isEnabled, reason]
+              anyOf:
+                - required: [originServiceZoneId, destinationServiceZoneId]
+                - required: [geographicCorridorId]
+              not:
+                anyOf:
+                  - required: [geographicCorridorId, originServiceZoneId]
+                  - required: [geographicCorridorId, destinationServiceZoneId]
+              required: [isEnabled, reason]
               properties:
                 originServiceZoneId: { type: string }
                 destinationServiceZoneId: { type: string }
+                geographicCorridorId: { type: string, minLength: 1, maxLength: 128 }
                 serviceType: { type: string, const: PARCEL_DELIVERY }
                 isEnabled: { type: boolean }
                 startsAt: { type: string, format: date-time }
@@ -10051,6 +10131,8 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { in: query, name: serviceZoneId, schema: { type: string } }
+        - { in: query, name: stateId, schema: { type: string } }
+        - { in: query, name: lgaId, schema: { type: string } }
         - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE] } }
         - { in: query, name: parcelCategory, schema: { type: string } }
         - { in: query, name: currency, schema: { type: string, pattern: '^[A-Za-z]{3}$' } }
@@ -10073,9 +10155,19 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [serviceZoneId, legType, parcelCategory, minWeightGrams, driverPayoutMinor, reason]
+              oneOf:
+                - required: [serviceZoneId]
+                  not:
+                    anyOf:
+                      - required: [stateId]
+                      - required: [lgaId]
+                - required: [stateId, lgaId]
+                  not: { required: [serviceZoneId] }
+              required: [legType, parcelCategory, minWeightGrams, driverPayoutMinor, reason]
               properties:
                 serviceZoneId: { type: string, minLength: 1 }
+                stateId: { type: string, minLength: 1, description: Canonical LGA payout State; supplied together with lgaId. }
+                lgaId: { type: string, minLength: 1, description: Canonical LGA payout endpoint; supplied together with stateId. }
                 legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE] }
                 parcelCategory: { type: string, minLength: 1, maxLength: 80 }
                 minWeightGrams: { type: integer, minimum: 0 }
