@@ -8,6 +8,19 @@ export function createCustomerAddressesRepository({ prismaClient }) {
         orderBy: [{ isPreferredPickup: "desc" }, { createdAt: "asc" }, { id: "asc" }],
       });
     },
+    findActiveLgaInState(tx, { stateId, lgaId }) {
+      return tx.lGA.findFirst({
+        where: {
+          id: lgaId,
+          stateId,
+          state: {
+            isActive: true,
+            country: { isActive: true, code: "NG" },
+          },
+        },
+        select: { id: true, stateId: true },
+      });
+    },
     create(tx, userId, data) {
       return tx.savedCustomerAddress.create({ data: { ...data, userId } });
     },
