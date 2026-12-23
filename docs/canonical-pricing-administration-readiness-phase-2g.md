@@ -1,8 +1,11 @@
 # Canonical Pricing Administration and Readiness — Phase 2G
 
-**Status:** Implementation in review on branch `feat/phase-2g-canonical-pricing-readiness`.
+**Status:** Complete, merged and deployed (23 December 2026).
 **Depends on:** Canonical directed corridor resolver and pricing (Phases 2B–2F).
 **Change boundary:** Admin APIs/UI and read-only readiness aggregation. No Prisma schema or migration changes.
+**Backend PR:** [#466](https://github.com/Olexxee/Logistic-Hub/pull/466), merged commit `6ab71d121fcaf305529cb865532a79b54f5cf6ab`.
+**Frontend PR:** [#186](https://github.com/Olexxee/logistic-frontend/pull/186), merged; current frontend main includes follow-up commit `8af741803a63ca251111545a1546dd9bc7d49720`.
+**Deployment evidence:** Backend Render deployment `dep-dclsfi7f3r2c73ck1l00` reported `live`; frontend Vercel deployment `dpl_CYRzDBSEtmbXvDtNvJ2vvuG6QrDM` reported `READY`.
 
 ## Objective
 
@@ -77,6 +80,14 @@ A missing platform direct tariff, partner rate, hub-assisted operational tariff 
 - Legacy ServiceZone pair records remain visible in their compatibility interfaces.
 - Frontend typecheck, topology audit and production build.
 - Backend regression suite, repository query-shape tests and disposable PostgreSQL migration validation (no schema changes expected).
+
+## Completion and rollout evidence
+
+- Backend regression suite: 1,607 passed, 22 skipped, 0 failed.
+- Backend topology, Prisma schema validation/client generation, OpenAPI validation, disposable PostgreSQL migration checks and isolated 811-row Nigeria crosswalk dry-run checks passed.
+- Frontend topology checks, TypeScript typecheck and production build passed. The production build emitted a non-blocking chunk-size warning.
+- Both repositories had zero open PRs at the Phase 2G closeout check.
+- Deployment/build evidence is not equivalent to authenticated production workflow acceptance or proof of current production database state.
 
 ## Rollout boundary
 
