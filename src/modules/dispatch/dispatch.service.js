@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { env } from "../../config/env.js";
-import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, driverServiceEligibilityWhere, eligibleParcelDriverWhere, eligibleVehicleWhere, isDriverWithinPickupRadius } from "../drivers/driver-dispatch-eligibility.js";
+import { activeDriverCapabilityWhere, activeDriverDocumentWhere, driverServiceEligibilityWhere, eligibleParcelDriverWhere, eligibleVehicleWhere, isDriverWithinPickupRadius } from "../drivers/driver-dispatch-eligibility.js";
 export { distanceBetweenCoordinatesMeters, isDriverWithinPickupRadius } from "../drivers/driver-dispatch-eligibility.js";
 
 function payloadHash(value) {
@@ -23,6 +23,98 @@ function forbidden(message = "You do not have permission to perform this action.
   error.statusCode = 403;
   error.code = "FORBIDDEN";
   return error;
+}
+
+function activeParcelAvailabilityWhere(now) {
+  return {
+    serviceType: "PARCEL_DELIVERY",
+    isEnabled: true,
+    AND: [
+      { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+      { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+    ],
+  };
+}
+
+async function findActiveParcelEndpointZones(tx, booking, now) {
+  const endpoints = [
+    {
+      zoneId: booking.pickupServiceZoneId,
+      stateId: booking.pickupStateId,
+      lgaId: booking.pickupLgaId,
+      label: "pickup",
+    },
+    {
+      zoneId: booking.destinationServiceZoneId,
+      stateId: booking.destinationStateId,
+      lgaId: booking.destinationLgaId,
+      label: "destination",
+    },
+  ];
+  if (endpoints.some(endpoint => !endpoint.zoneId || !endpoint.lgaId)) {
+    throw conflict("BOOKING_ENDPOINT_LGA_REQUIRED", "Canonical pickup and destination LGAs are required before parcel dispatch.");
+  }
+
+  const zoneIds = [...new Set(endpoints.map(endpoint => endpoint.zoneId))];
+  const lgaIds = [...new Set(endpoints.map(endpoint => endpoint.lgaId))];
+  const zones = await tx.serviceZone.findMany({
+    where: {
+      id: { in: zoneIds },
+      isActive: true,
+      state: { isActive: true, country: { isActive: true } },
+    },
+    select: {
+      id: true,
+      stateId: true,
+      lgaId: true,
+      availability: {
+        where: activeParcelAvailabilityWhere(now),
+        select: { serviceType: true, isEnabled: true },
+      },
+      lgaAssociations: {
+        where: { lgaId: { in: lgaIds } },
+        select: {
+          stateId: true,
+          lgaId: true,
+          serviceAvailabilities: {
+            where: activeParcelAvailabilityWhere(now),
+            select: { serviceType: true, isEnabled: true },
+          },
+        },
+      },
+    },
+  });
+  if (zones.length !== zoneIds.length) {
+    throw conflict("SERVICE_ZONE_UNAVAILABLE", "Pickup and destination zones must both remain active for parcel delivery.");
+  }
+
+  for (const endpoint of endpoints) {
+    const zone = zones.find(candidate => candidate.id === endpoint.zoneId);
+    if (!zone || (endpoint.stateId && zone.stateId !== endpoint.stateId)) {
+      throw conflict("SERVICE_ZONE_RESOLUTION_MISMATCH", `The ${endpoint.label} service zone no longer matches the booking's canonical State.`);
+    }
+
+    const membership = (zone.lgaAssociations ?? []).find(candidate =>
+      candidate.stateId === zone.stateId && candidate.lgaId === endpoint.lgaId
+    );
+    const lgaServiceEnabled = membership
+      ? (membership.serviceAvailabilities ?? []).some(availability =>
+        availability.serviceType === "PARCEL_DELIVERY" && availability.isEnabled
+      )
+      : zone.lgaId === endpoint.lgaId
+        && (zone.availability ?? []).some(availability =>
+          availability.serviceType === "PARCEL_DELIVERY" && availability.isEnabled
+        );
+
+    if (!lgaServiceEnabled) {
+      throw conflict(
+        "LGA_SERVICE_UNAVAILABLE",
+        `Parcel Delivery is not currently enabled for the ${endpoint.label} LGA.`,
+      );
+    }
+  }
+
+  return zones;
 }
 
 function serializeOffer(offer) {
@@ -81,28 +173,7 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
           throw conflict("ROUTE_QUOTE_REQUIRED", "This booking must receive and accept a route-aware customer quote before legacy driver matching can begin.");
         }
 
-        const requestedZoneIds = [...new Set([booking.pickupServiceZoneId, booking.destinationServiceZoneId])];
-        const activeZones = await tx.serviceZone.findMany({
-          where: {
-            id: { in: requestedZoneIds },
-            isActive: true,
-            state: { isActive: true, country: { isActive: true } },
-            availability: {
-              some: {
-                serviceType: "PARCEL_DELIVERY",
-                isEnabled: true,
-                AND: [
-                  { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-                  { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
-                ],
-              },
-            },
-          },
-          select: { id: true, stateId: true },
-        });
-        if (activeZones.length !== requestedZoneIds.length) {
-          throw conflict("SERVICE_ZONE_UNAVAILABLE", "Pickup and destination zones must both be active for parcel delivery.");
-        }
+        const activeZones = await findActiveParcelEndpointZones(tx, booking, now);
         if (new Set(activeZones.map((zone) => zone.stateId)).size !== 1) {
           throw conflict("PARTNER_QUOTE_REQUIRED", "Cross-state parcel shipments require an accepted transport-partner quote; direct local-driver matching is not available for this route.");
         }
@@ -421,14 +492,7 @@ export function createDispatchService({ prismaClient, clock = () => new Date() }
         if (fare <= 0n || fare < minimum) {
           throw conflict("INVALID_FARE", "The selected driver fare is invalid or below the configured minimum.");
         }
-        const requestedZoneIds = [...new Set([booking.pickupServiceZoneId, booking.destinationServiceZoneId])];
-        const activeZones = await tx.serviceZone.findMany({
-          where: { id: { in: requestedZoneIds }, ...activeServiceZoneWhere(now) },
-          select: { id: true, stateId: true },
-        });
-        if (activeZones.length !== requestedZoneIds.length) {
-          throw conflict("SERVICE_ZONE_UNAVAILABLE", "Pickup and destination zones must remain active and available for parcel delivery.");
-        }
+        const activeZones = await findActiveParcelEndpointZones(tx, booking, now);
         if (new Set(activeZones.map((zone) => zone.stateId)).size !== 1) {
           throw conflict("PARTNER_QUOTE_REQUIRED", "Cross-state parcel shipments require an accepted transport-partner quote.");
         }
