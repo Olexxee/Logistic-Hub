@@ -43,7 +43,7 @@ GEO-14B validates customer-selected State/LGA pairs against the canonical admini
 
 - Backend implementation branch: `feat/geo-14c-passenger-ride-canonical-identity`.
 - Customer-confirmed State/LGA IDs bypass polygon inference after canonical parent-child validation; coordinates remain mandatory.
-- Exact Passenger Ride LGA availability is rechecked during draft creation, driver matching and passenger fare acceptance.
+- Exact Passenger Ride LGA availability and persisted service-zone identity are rechecked during draft creation, driver matching and passenger fare acceptance.
 - Coordinate-only backend requests retain the verified spatial-inference compatibility path.
 - The backend PR is not yet merged or deployed. CI and review results must be checked before merge.
 - The frontend `src/features/rides/pages/RidesPage.tsx` remains a placeholder; customer-facing Ride booking UI is a separate frontend deliverable.
