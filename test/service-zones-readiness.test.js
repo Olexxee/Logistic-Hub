@@ -54,6 +54,13 @@ test("service-zone resolution fails closed when duplicate selected-LGA membershi
   assert.deepEqual(result.zoneIds, ["osun-a", "osun-b"]);
 });
 
+test("State endpoint configuration readiness does not require State-level service availability", async () => {
+  const report = await serviceFor([zone("lagos-zone", { availability: false, boundaryGeoJson: null })]).listRoutePricingOptions();
+  assert.equal(report[0].boundary.status, "NOT_REQUIRED");
+  assert.equal(report[0].parcelAvailabilityEffective, false);
+  assert.equal(report[0].routeAvailabilityEligible, true);
+});
+
 test("readiness does not require a custom polygon or canonical boundary mapping", async () => {
   const report = await serviceFor([zone("state-zone", { boundaryGeoJson: null })]).listReadiness();
   assert.equal(report.zones[0].boundary.status, "NOT_REQUIRED");
