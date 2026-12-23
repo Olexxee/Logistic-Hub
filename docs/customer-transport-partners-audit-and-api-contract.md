@@ -1,6 +1,6 @@
 # Customer Transport Partners — audit and API contract
 
-**Status:** Audit complete; proposed implementation contract, not yet implemented.
+**Status:** Original public partner directory and price-comparison workflow implemented. GEO-14E backend/frontend migration is in review to carry canonical endpoint identity into serviceability and directed-corridor pricing.
 **Scope:** Customer-facing partner discovery and indicative route/package price comparison. This feature is informational and must not mutate or participate in parcel booking.
 
 ## 1. Executive decision
