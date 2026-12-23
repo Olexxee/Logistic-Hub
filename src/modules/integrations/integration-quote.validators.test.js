@@ -26,3 +26,33 @@ test("integration quote accepts supported package categories only", () => {
     }).success, false, packageCategory);
   }
 });
+
+
+test("integration quote accepts complete canonical State/LGA endpoint identities", () => {
+  const result = integrationQuoteCreateSchema.safeParse({
+    ...base,
+    pickupStateId: "state-a",
+    pickupLgaId: "lga-a",
+    destinationStateId: "state-b",
+    destinationLgaId: "lga-b",
+  });
+  assert.equal(result.success, true);
+});
+
+test("integration quote rejects partial canonical endpoint identity", () => {
+  for (const partial of [
+    { pickupStateId: "state-a" },
+    { pickupStateId: "state-a", pickupLgaId: "lga-a" },
+    { pickupStateId: "state-a", pickupLgaId: "lga-a", destinationStateId: "state-b" },
+  ]) {
+    assert.equal(integrationQuoteCreateSchema.safeParse({ ...base, ...partial }).success, false);
+  }
+});
+
+test("integration quote rejects identical pickup and destination LGAs in canonical mode", () => {
+  assert.equal(integrationQuoteCreateSchema.safeParse({
+    ...base,
+    pickupStateId: "state-a", pickupLgaId: "lga-a",
+    destinationStateId: "state-a", destinationLgaId: "lga-a",
+  }).success, false);
+});

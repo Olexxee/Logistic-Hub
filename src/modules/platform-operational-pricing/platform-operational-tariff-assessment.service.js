@@ -1,5 +1,6 @@
 import { isCanonicalPlatformRouteWeightBand } from "../platform-route-pricing/platform-route-weight-bands.js";
 import { packageCategoryLookupValues, resolveStoredPackageCategory } from "../../shared/domain/package-categories.js";
+import { resolveGeographicCorridor } from "../geographic-corridors/geographic-corridor-resolver.service.js";
 
 const positiveInteger = value => Number.isInteger(value) && value > 0;
 const activeAt = (record, at) => Boolean(record?.isEnabled
@@ -12,7 +13,7 @@ function inputError(message) {
   return error;
 }
 
-function validateInput({ tx, route, packages, currency, now }) {
+function validateInput({ tx, route, packages, currency, now, geographicRequest }) {
   if (!tx?.platformOperationalTariff?.findMany
     || !tx?.platformOperationalTariffAvailability?.findFirst) {
     throw inputError("A transaction client with operational tariff and availability queries is required.");
@@ -26,6 +27,15 @@ function validateInput({ tx, route, packages, currency, now }) {
   }
   if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) throw inputError("Currency must be a three-letter uppercase code.");
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw inputError("A valid assessment timestamp is required.");
+  if (geographicRequest) {
+    const fields = ["pickupStateId", "pickupLgaId", "destinationStateId", "destinationLgaId"];
+    if (fields.some(field => typeof geographicRequest[field] !== "string" || !geographicRequest[field].trim())) {
+      throw inputError("Canonical hub-assisted pricing requires all four explicit State/LGA endpoint identifiers.");
+    }
+    if (geographicRequest.pickupLgaId === geographicRequest.destinationLgaId) {
+      throw inputError("Pickup and destination LGAs must differ for canonical hub-assisted pricing.");
+    }
+  }
   const orderedLegs = [...route.legs].sort((a, b) => a.sequence - b.sequence);
   if (orderedLegs.some((leg, index) => leg.sequence !== index + 1)) {
     throw inputError("Hub-assisted route leg sequences must be contiguous and start at one.");
@@ -54,12 +64,27 @@ function validateInput({ tx, route, packages, currency, now }) {
   }
 }
 
-function locatorFor(leg) {
+function locatorFor(leg, canonicalLgaEndpoints = null) {
   if (leg.type === "LOCAL_PICKUP" || leg.type === "FINAL_MILE") {
+    if (canonicalLgaEndpoints) {
+      return {
+        scope: "LOCAL_LGA",
+        legType: leg.type,
+        serviceZoneId: null,
+        geographicEndpointId: leg.type === "LOCAL_PICKUP"
+          ? canonicalLgaEndpoints.origin.id
+          : canonicalLgaEndpoints.destination.id,
+        originHubPointId: null,
+        destinationHubPointId: null,
+        hubPointId: null,
+        operationType: null,
+      };
+    }
     return {
       scope: "LOCAL_ZONE",
       legType: leg.type,
       serviceZoneId: leg.type === "LOCAL_PICKUP" ? leg.originServiceZoneId : leg.destinationServiceZoneId,
+      geographicEndpointId: null,
       originHubPointId: null,
       destinationHubPointId: null,
       hubPointId: null,
@@ -70,6 +95,7 @@ function locatorFor(leg) {
     scope: "HUB_PAIR",
     legType: "INTERSTATE_TRANSPORT",
     serviceZoneId: null,
+    geographicEndpointId: null,
     originHubPointId: leg.originHubPointId,
     destinationHubPointId: leg.destinationHubPointId,
     hubPointId: null,
@@ -90,6 +116,7 @@ function snapshotTariff(tariff) {
     legType: tariff.legType,
     operationType: tariff.operationType ?? null,
     serviceZoneId: tariff.serviceZoneId ?? null,
+    geographicEndpointId: tariff.geographicEndpointId ?? null,
     originHubPointId: tariff.originHubPointId ?? null,
     destinationHubPointId: tariff.destinationHubPointId ?? null,
     hubPointId: tariff.hubPointId ?? null,
@@ -115,6 +142,8 @@ function result(status, reason, route, now, extra = {}) {
     routeSnapshot: {
       routeMode: route.routeMode,
       routePlanVersion: 1,
+      ...(route.geographicRequest ? { geographicRequest: route.geographicRequest } : {}),
+      ...(route.geographicResolution ? { geographicResolution: route.geographicResolution } : {}),
       origin: route.origin ?? null,
       destination: route.destination ?? null,
       originHub: route.originHub ?? null,
@@ -124,6 +153,7 @@ function result(status, reason, route, now, extra = {}) {
         type: leg.type,
         originServiceZoneId: leg.originServiceZoneId ?? null,
         destinationServiceZoneId: leg.destinationServiceZoneId ?? null,
+        ...(leg.geographicEndpointId ? { geographicEndpointId: leg.geographicEndpointId } : {}),
         originHubPointId: leg.originHubPointId ?? null,
         destinationHubPointId: leg.destinationHubPointId ?? null,
         origin: {
@@ -154,19 +184,20 @@ function result(status, reason, route, now, extra = {}) {
  * It is intentionally read-only: callers own quote persistence and lifecycle.
  */
 export async function assessPlatformOperationalTariffs({
-  tx, route, packages, currency, now, handlingOperations = [],
+  tx, route, packages, currency, now, handlingOperations = [], geographicRequest = null,
 }) {
-  validateInput({ tx, route, packages, currency, now });
+  validateInput({ tx, route, packages, currency, now, geographicRequest });
+  let assessmentRoute = geographicRequest ? { ...route, geographicRequest } : route;
   if (packages.some(pkg => !positiveInteger(pkg.weightGrams))) {
     return result("REQUIRES_MEASUREMENT",
       "Every package requires a positive weight in whole grams before an operational tariff can be matched.",
-      route, now, { currency, packageCount: packages.length });
+      assessmentRoute, now, { currency, packageCount: packages.length });
   }
 
   if (packages.some(pkg => pkg.weightGrams > 30000)) {
     return result("REQUIRES_MANUAL_ASSESSMENT",
       "Packages above the canonical 30 kg tariff ceiling require manual freight assessment.",
-      route, now, { currency, packageCount: packages.length });
+      assessmentRoute, now, { currency, packageCount: packages.length });
   }
 
   if (!Array.isArray(handlingOperations)) throw inputError("handlingOperations must be an array.");
@@ -177,30 +208,75 @@ export async function assessPlatformOperationalTariffs({
     || !operation.completedByUserId || !operation.completedAt)) {
     return result("REQUIRES_OPERATIONAL_REVIEW",
       "Additional handling is billable only after operational authorization, customer authorization and completion by identified actors.",
-      route, now, { currency, packageCount: packages.length, handling: { status: "NOT_COMPLETED_AND_AUTHORIZED", items: [] } });
+      assessmentRoute, now, { currency, packageCount: packages.length, handling: { status: "NOT_COMPLETED_AND_AUTHORIZED", items: [] } });
   }
   if (chargeableOperations.length) {
     return result("REQUIRES_OPERATIONAL_REVIEW",
       "HubAdditionalOperation is attached to a delivery leg, not to the package(s) processed. Package attribution is required before a weight-banded handling tariff can be charged.",
-      route, now, {
+      assessmentRoute, now, {
         currency, packageCount: packages.length,
         handling: { status: "PACKAGE_ATTRIBUTION_REQUIRED", items: [] },
       });
   }
 
   const orderedLegs = [...route.legs].sort((a, b) => a.sequence - b.sequence);
+  let canonicalLgaEndpoints = null;
+  if (geographicRequest) {
+    const geographicResolution = await resolveGeographicCorridor({
+      tx, serviceType: "PARCEL_DELIVERY",
+      originStateId: geographicRequest.pickupStateId,
+      originLgaId: geographicRequest.pickupLgaId,
+      destinationStateId: geographicRequest.destinationStateId,
+      destinationLgaId: geographicRequest.destinationLgaId,
+      now,
+    });
+    assessmentRoute = { ...assessmentRoute, geographicResolution };
+    if (geographicResolution.status !== "RESOLVED") {
+      return result("NO_COVERAGE",
+        `Canonical directed corridor or endpoint serviceability is unavailable (${geographicResolution.status}). No legacy zone/hub pricing fallback is permitted.`,
+        assessmentRoute, now, { currency, packageCount: packages.length });
+    }
+    const originServiceZoneId = orderedLegs[0].originServiceZoneId;
+    const destinationServiceZoneId = orderedLegs.at(-1).destinationServiceZoneId;
+    if (!geographicResolution.endpointServiceAvailability.originServiceZoneIds.includes(originServiceZoneId)
+      || !geographicResolution.endpointServiceAvailability.destinationServiceZoneIds.includes(destinationServiceZoneId)) {
+      return result("NO_COVERAGE",
+        "Coordinate-resolved local ServiceZones do not match the effective LGA service memberships supplied by the canonical endpoints.",
+        assessmentRoute, now, { currency, packageCount: packages.length });
+    }
+    const [origin, destination] = await Promise.all([
+      tx.geographicEndpoint.findUnique({ where: { canonicalKey: `LGA:${geographicRequest.pickupLgaId}` } }),
+      tx.geographicEndpoint.findUnique({ where: { canonicalKey: `LGA:${geographicRequest.destinationLgaId}` } }),
+    ]);
+    if (!origin || origin.scope !== "LGA" || origin.stateId !== geographicRequest.pickupStateId || origin.lgaId !== geographicRequest.pickupLgaId
+      || !destination || destination.scope !== "LGA" || destination.stateId !== geographicRequest.destinationStateId || destination.lgaId !== geographicRequest.destinationLgaId) {
+      return result("NO_COVERAGE",
+        "Canonical LGA endpoint identities are not configured for both local execution legs. No ServiceZone tariff fallback is permitted.",
+        assessmentRoute, now, { currency, packageCount: packages.length });
+    }
+    canonicalLgaEndpoints = { origin, destination };
+    assessmentRoute = {
+      ...assessmentRoute,
+      legs: orderedLegs.map(leg => ({
+        ...leg,
+        geographicEndpointId: leg.type === "LOCAL_PICKUP" ? origin.id
+          : leg.type === "FINAL_MILE" ? destination.id : null,
+      })),
+    };
+  }
   const assessedLegs = [];
   let customerChargeMinor = 0n;
   let platformChargeMinor = 0n;
 
   for (const leg of orderedLegs) {
-    const locator = locatorFor(leg);
+    const locator = locatorFor(leg, canonicalLgaEndpoints);
     const exactLocator = {
       scope: locator.scope,
       serviceType: "PARCEL_DELIVERY",
       legType: locator.legType,
       operationType: null,
       serviceZoneId: locator.serviceZoneId,
+      geographicEndpointId: locator.geographicEndpointId,
       originHubPointId: locator.originHubPointId,
       destinationHubPointId: locator.destinationHubPointId,
       hubPointId: null,
@@ -217,7 +293,7 @@ export async function assessPlatformOperationalTariffs({
     });
     if (!activeAt(availability, now)) {
       return result("NO_COVERAGE", `No enabled, effective availability exists for route leg ${leg.sequence} (${leg.type}). No other pricing scope is substituted.`,
-        route, now, { currency, packageCount: packages.length });
+        assessmentRoute, now, { currency, packageCount: packages.length });
     }
 
     const tariffs = await tx.platformOperationalTariff.findMany({
@@ -248,7 +324,7 @@ export async function assessPlatformOperationalTariffs({
           ambiguous
             ? `More than one active operational tariff matches package ${pkg.id ?? index + 1} on route leg ${leg.sequence}.`
             : `No active operational tariff matches package ${pkg.id ?? index + 1} on route leg ${leg.sequence} (${leg.type}).`,
-          route, now, { currency, packageCount: packages.length });
+          assessmentRoute, now, { currency, packageCount: packages.length });
       }
       const tariff = matches[0];
       const charge = tariff.customerChargeMinor;
@@ -271,13 +347,14 @@ export async function assessPlatformOperationalTariffs({
       type: leg.type,
       originServiceZoneId: leg.originServiceZoneId ?? null,
       destinationServiceZoneId: leg.destinationServiceZoneId ?? null,
+      geographicEndpointId: locator.geographicEndpointId ?? null,
       originHubPointId: leg.originHubPointId ?? null,
       destinationHubPointId: leg.destinationHubPointId ?? null,
       packages: packageAssessments,
     });
   }
 
-  return result("QUOTED", null, route, now, {
+  return result("QUOTED", null, assessmentRoute, now, {
     currency,
     packageCount: packages.length,
     legs: assessedLegs,

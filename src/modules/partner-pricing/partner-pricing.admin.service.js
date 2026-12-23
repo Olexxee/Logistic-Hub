@@ -315,10 +315,20 @@ export function createPartnerPricingAdminService({ prismaClient, clock = () => n
         const card = await tx.partnerRateCard.findUnique({ where: { id: rateCardId } });
         if (!card) return { notFound: true };
         if (card.status !== "DRAFT") return { blocker: "RATE_CARD_NOT_DRAFT" };
-        const zones = await tx.serviceZone.findMany({ where: { id: { in: [input.originServiceZoneId, input.destinationServiceZoneId] }, isActive: true }, select: { id: true } });
-        if (new Set(zones.map(zone => zone.id)).size !== 2) return { blocker: "SERVICE_ZONE_INACTIVE" };
+        if (input.geographicCorridorId) {
+          const corridor = await tx.geographicCorridor.findUnique({
+            where: { id: input.geographicCorridorId },
+            select: { id: true, serviceType: true },
+          });
+          if (!corridor || corridor.serviceType !== "PARCEL_DELIVERY" || input.serviceType !== "PARCEL_DELIVERY") {
+            return { blocker: "CANONICAL_CORRIDOR_INVALID" };
+          }
+        } else {
+          const zones = await tx.serviceZone.findMany({ where: { id: { in: [input.originServiceZoneId, input.destinationServiceZoneId] }, isActive: true }, select: { id: true } });
+          if (new Set(zones.map(zone => zone.id)).size !== 2) return { blocker: "SERVICE_ZONE_INACTIVE" };
+        }
         const rate = await tx.partnerRate.create({ data: { rateCardId, ...input, transportChargeMinor: BigInt(input.transportChargeMinor) } });
-        await audit(tx, { actorUserId, entityType: "PARTNER_RATE_CARD", entityId: rateCardId, action: "PARTNER_RATE_ADDED", after: { rateId: rate.id, originServiceZoneId: rate.originServiceZoneId, destinationServiceZoneId: rate.destinationServiceZoneId, transportChargeMinor: rate.transportChargeMinor.toString() } });
+        await audit(tx, { actorUserId, entityType: "PARTNER_RATE_CARD", entityId: rateCardId, action: "PARTNER_RATE_ADDED", after: { rateId: rate.id, geographicCorridorId: rate.geographicCorridorId, originServiceZoneId: rate.originServiceZoneId, destinationServiceZoneId: rate.destinationServiceZoneId, transportChargeMinor: rate.transportChargeMinor.toString() } });
         return { rate };
       });
     },

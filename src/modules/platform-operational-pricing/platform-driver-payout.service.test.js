@@ -24,6 +24,13 @@ function setup(overrides = {}) {
   const audit = [];
   const tx = {
     serviceZone: { findUnique: async () => ({ id: "zone-1" }), ...overrides.serviceZone },
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }), ...overrides.lGA },
+    geographicEndpoint: {
+      upsert: async ({ create }) => ({ id: "endpoint-lga-1", ...create }),
+      findUnique: async () => ({ id: "endpoint-lga-1", scope: "LGA", stateId: "state-1", lgaId: "lga-1" }),
+      ...overrides.geographicEndpoint,
+    },
+    serviceZoneLga: { findMany: async () => [{ serviceZoneId: "zone-1" }], ...overrides.serviceZoneLga },
     platformDriverPayoutRule: {
       findFirst: async () => null,
       create: async ({ data }) => ({ ...draft, ...data }),
@@ -135,4 +142,48 @@ test("retirement only permits active rules and records audit", async () => {
   const retired = await serviceFor(tx).retire("payout-1", "admin-1", "Superseded payout");
   assert.equal(retired.status, "RETIRED");
   assert.equal(audit[0].action, "PLATFORM_DRIVER_PAYOUT_RULE_RETIRED");
+});
+
+
+test("creates canonical LGA payout rule without a ServiceZone locator", async () => {
+  const { tx, audit } = setup();
+  const created = await serviceFor(tx).create({
+    stateId: "state-1", lgaId: "lga-1",
+    legType: "LOCAL_PICKUP", parcelCategory: "other",
+    minWeightGrams: 0, maxWeightGrams: 1000, currency: "NGN",
+    driverPayoutMinor: "25000", effectiveFrom: now, reason: "Approved LGA payout",
+  }, "admin-1");
+  assert.equal(created.serviceZoneId, null);
+  assert.equal(created.geographicEndpointId, "endpoint-lga-1");
+  assert.equal(audit[0].action, "PLATFORM_DRIVER_PAYOUT_RULE_CREATED");
+});
+
+test("publishes canonical LGA payout only when its LGA has effective parcel serviceability", async () => {
+  const canonicalDraft = {
+    ...draft, serviceZoneId: null, geographicEndpointId: "endpoint-lga-1",
+  };
+  const { tx, audit } = setup({
+    platformDriverPayoutRule: {
+      findUnique: async () => canonicalDraft,
+      update: async ({ data }) => ({ ...canonicalDraft, ...data }),
+    },
+  });
+  const published = await serviceFor(tx).publish("payout-1", "admin-1", "Canonical payout approved");
+  assert.equal(published.status, "ACTIVE");
+  assert.equal(published.geographicEndpointId, "endpoint-lga-1");
+  assert.equal(audit[0].action, "PLATFORM_DRIVER_PAYOUT_RULE_PUBLISHED");
+});
+
+test("canonical LGA payout cannot publish when parcel serviceability is absent", async () => {
+  const canonicalDraft = {
+    ...draft, serviceZoneId: null, geographicEndpointId: "endpoint-lga-1",
+  };
+  const { tx } = setup({
+    platformDriverPayoutRule: { findUnique: async () => canonicalDraft },
+    serviceZoneLga: { findMany: async () => [] },
+  });
+  await assert.rejects(
+    serviceFor(tx).publish("payout-1", "admin-1", "Canonical payout approved"),
+    error => error.code === "PLATFORM_DRIVER_PAYOUT_LOCATION_UNAVAILABLE",
+  );
 });

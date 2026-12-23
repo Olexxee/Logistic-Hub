@@ -300,8 +300,19 @@ test("customer and integration END_TO_END quotes produce the same contracted pri
     transportChargeMinor: item.transportChargeMinor,
     estimatedTransitMinutes: item.estimatedTransitMinutes,
   }));
-  assert.deepEqual(customerSnapshot, integrationOption.packageRateSnapshot);
+  const integrationSnapshot = integrationOption.packageRateSnapshot.map(item => ({
+    packageRef: item.packageRef,
+    externalPackageRef: item.externalPackageRef,
+    rateId: item.rateId,
+    transportChargeMinor: item.transportChargeMinor,
+    estimatedTransitMinutes: item.estimatedTransitMinutes,
+  }));
+  assert.deepEqual(customerSnapshot, integrationSnapshot);
   assert.deepEqual(customerSnapshot.map(item => item.rateId), ["card-b-rate-1", "card-b-rate-2"]);
+  assert.equal(integrationOption.packageRateSnapshot[0].rateVersion, 1);
+  assert.equal(integrationOption.packageRateSnapshot[0].rateCardVersion, 2);
+  assert.equal(integrationOption.packageRateSnapshot[0].pricingRuleId, "pricing-rule-a");
+  assert.equal(integrationOption.packageRateSnapshot[0].pricingRuleVersion, 3);
 });
 
 test("customer and integration END_TO_END quotes both fail closed when no single card covers every package", async () => {

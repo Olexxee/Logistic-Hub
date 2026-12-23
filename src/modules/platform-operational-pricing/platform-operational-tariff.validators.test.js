@@ -68,3 +68,29 @@ test("operational tariffs reject unsupported package categories", () => {
   assert.equal(tariffSchema.safeParse({...base, parcelCategory}).success, false, parcelCategory);
  }
 });
+
+
+test("LOCAL_LGA tariff and availability require a canonical State/LGA pair and a local leg", () => {
+  const valid = {
+    ...base, scope: "LOCAL_LGA", serviceZoneId: undefined,
+    stateId: "state-1", lgaId: "lga-1", legType: "FINAL_MILE",
+  };
+  assert.equal(tariffSchema.safeParse(valid).success, true);
+  assert.equal(tariffSchema.safeParse({ ...valid, lgaId: undefined }).success, false);
+  assert.equal(tariffSchema.safeParse({ ...valid, legType: "INTERSTATE_TRANSPORT" }).success, false);
+  assert.equal(tariffSchema.safeParse({ ...valid, serviceZoneId: "zone-1" }).success, false);
+  assert.equal(tariffSchema.safeParse({ ...valid, originHubPointId: "hub-1" }).success, false);
+  assert.equal(availabilitySchema.safeParse({
+    scope: "LOCAL_LGA", stateId: "state-1", lgaId: "lga-1",
+    legType: "LOCAL_PICKUP", isEnabled: true, reason: "Enable LGA tariff",
+  }).success, true);
+  assert.equal(availabilitySchema.safeParse({
+    scope: "LOCAL_LGA", stateId: "state-1", lgaId: "lga-1",
+    legType: "INTERSTATE_TRANSPORT", isEnabled: true, reason: "Invalid leg",
+  }).success, false);
+});
+
+test("LOCAL_LGA list filters require canonical IDs when supplied", () => {
+  assert.equal(tariffListSchema.safeParse({ scope: "LOCAL_LGA", stateId: "state-1", lgaId: "lga-1" }).success, true);
+  assert.equal(availabilityListSchema.safeParse({ scope: "LOCAL_LGA", lgaId: "lga-1" }).success, true);
+});

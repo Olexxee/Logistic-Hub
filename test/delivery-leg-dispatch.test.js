@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { createDeliveryLegDispatchService } from "../src/modules/delivery-legs/delivery-leg-dispatch.service.js";
+import { createDeliveryLegDispatchService, payoutPolicyMatchesSnapshot } from "../src/modules/delivery-legs/delivery-leg-dispatch.service.js";
 import { createDeliveryLegDispatchRepository } from "../src/modules/delivery-legs/delivery-leg-dispatch.repository.js";
 import { createExecutionReadinessService } from "../src/modules/execution-readiness/execution-readiness.service.js";
 
@@ -66,35 +66,6 @@ test("matching creates offers only for fresh eligible drivers on a ready local l
   assert.equal(createdOffers[0].driverProfileId, "near_driver");
   assert.equal(createdOffers[0].deliveryLegId, leg.id);
   assert.equal(event.eventType, "DELIVERY_LEG_MATCHING_REQUESTED");
-});
-
-test("local pickup and final-mile candidate geography uses only the operated endpoint LGA", async () => {
-  const repository = createDeliveryLegDispatchRepository({ prismaClient: {} });
-  const queries = [];
-  const tx = {
-    driverProfile: {
-      findMany: async query => {
-        queries.push(query);
-        return [];
-      },
-    },
-  };
-  const booking = { pickupLgaId: "lga-pickup", destinationLgaId: "lga-destination" };
-
-  await repository.findEligibleDrivers(tx, { ...leg, type: "LOCAL_PICKUP", parcelBooking: booking }, now);
-  await repository.findEligibleDrivers(tx, { ...leg, type: "FINAL_MILE", parcelBooking: booking }, now);
-
-  assert.equal(queries.length, 2);
-  for (const query of queries) {
-    assert.equal("coverage" in query.where, false);
-    assert.equal(query.where.AND.length, 1);
-  }
-  assert.deepEqual(queries[0].where.AND[0].AND[1], {
-    lgaCoverage: { some: { serviceType: "PARCEL_DELIVERY", lgaId: "lga-pickup", isEnabled: true } },
-  });
-  assert.deepEqual(queries[1].where.AND[0].AND[1], {
-    lgaCoverage: { some: { serviceType: "PARCEL_DELIVERY", lgaId: "lga-destination", isEnabled: true } },
-  });
 });
 
 test("interstate transport legs cannot be dispatched to local drivers", async () => {
@@ -723,8 +694,9 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
     id: "recovery-booking", senderId: "sender-1", publicReference: "LH-RECOVERY-1",
     status: "IN_TRANSIT", paymentStatus: "SUCCEEDED", currency: "NGN",
     integrationClientId: null, integrationDispatchAuthorizedAt: null,
+    pickupStateId: "state-hub", pickupLgaId: "lga-hub",
+    destinationStateId: "state-final", destinationLgaId: "lga-final",
     destinationLatitude: 6.525, destinationLongitude: 3.38,
-    destinationLgaId: "lga-final",
     parcelPackages: packageFacts, quotes: [quote],
   };
   const recoveryLeg = {
@@ -789,6 +761,8 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
         payoutAssessment: {
           status: "RESOLVED",
           serviceZoneId: "zone-final",
+          geographicEndpointId: "endpoint-lga-final",
+          stateId: "state-final", lgaId: "lga-final",
           legType: "FINAL_MILE",
           totalDriverPayoutMinor: "30000",
           currency: "NGN",
@@ -800,7 +774,9 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
             rule: {
               id: "final-mile-payout-rule",
               version: 2,
-              serviceZoneId: "zone-final",
+              serviceZoneId: null,
+              geographicEndpointId: "endpoint-lga-final",
+              stateId: "state-final", lgaId: "lga-final",
               legType: "FINAL_MILE",
               parcelCategory: "GENERAL",
               minWeightGrams: 0,
@@ -827,13 +803,19 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
   };
   const activePayoutRule = {
     id: "final-mile-payout-rule", version: 2,
-    serviceZoneId: "zone-final", legType: "FINAL_MILE",
+    serviceZoneId: null, geographicEndpointId: "endpoint-lga-final",
+    legType: "FINAL_MILE",
     parcelCategory: "GENERAL", minWeightGrams: 0, maxWeightGrams: 1000,
     currency: "NGN", driverPayoutMinor: 30000n,
     effectiveFrom: new Date("2026-10-01T00:00:00.000Z"),
     effectiveUntil: null, status: "ACTIVE",
   };
   const tx = {
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }) },
+    geographicEndpoint: { findUnique: async () => ({
+      id: "endpoint-lga-final", scope: "LGA", stateId: "state-final", lgaId: "lga-final",
+    }) },
+    serviceZoneLga: { findMany: async () => [{ serviceZoneId: "zone-final" }] },
     hubPoint: { findUnique: async () => ({ id: "hub-recovery", status: "ACTIVE" }) },
     hubPointOperator: { findUnique: async () => ({ isActive: true, canDispatch: true }) },
     deliveryLeg: {
@@ -914,6 +896,11 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
   let acceptedAssignment;
   const acceptTx = {
     $queryRaw: async () => [],
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }) },
+    geographicEndpoint: { findUnique: async () => ({
+      id: "endpoint-lga-final", scope: "LGA", stateId: "state-final", lgaId: "lga-final",
+    }) },
+    serviceZoneLga: { findMany: async () => [{ serviceZoneId: "zone-final" }] },
     driverProfile: {
       findUnique: async () => ({
         id: selectedDriver.id, verificationStatus: "VERIFIED", kycTier: "FULL",
@@ -1241,4 +1228,67 @@ test("hub dispatch cannot claim active offers that were created without its prov
     }),
     error => error.code === "HUB_DISPATCH_ALREADY_REQUESTED" && error.statusCode === 409,
   );
+});
+
+
+test("payout snapshot comparison pins canonical LGA endpoint identity even when payout amount is unchanged", () => {
+  const pinned = {
+    status: "RESOLVED", serviceZoneId: "zone-a",
+    geographicEndpointId: "endpoint-lga-a", stateId: "state-a", lgaId: "lga-a",
+    legType: "LOCAL_PICKUP", currency: "NGN", totalDriverPayoutMinor: "3000",
+    packages: [{
+      packageId: "package-a", packageSequence: 1, packageCategory: "OTHER", weightGrams: 500,
+      rule: {
+        id: "rule-a", version: 1, serviceZoneId: null,
+        geographicEndpointId: "endpoint-lga-a", stateId: "state-a", lgaId: "lga-a",
+        legType: "LOCAL_PICKUP", parcelCategory: "OTHER", minWeightGrams: 0,
+        maxWeightGrams: 1000, currency: "NGN", driverPayoutMinor: "3000",
+        effectiveFrom: now.toISOString(), effectiveUntil: null,
+      },
+    }],
+  };
+  const current = {
+    ...pinned,
+    geographicEndpointId: "endpoint-lga-b",
+    stateId: "state-b", lgaId: "lga-b",
+    packages: [{
+      ...pinned.packages[0],
+      rule: {
+        ...pinned.packages[0].rule,
+        geographicEndpointId: "endpoint-lga-b", stateId: "state-b", lgaId: "lga-b",
+      },
+    }],
+  };
+  assert.equal(payoutPolicyMatchesSnapshot(current, pinned), false);
+  assert.equal(payoutPolicyMatchesSnapshot(pinned, pinned), true);
+});
+
+
+test("local pickup and final-mile candidate geography uses only the operated endpoint LGA", async () => {
+  const repository = createDeliveryLegDispatchRepository({ prismaClient: {} });
+  const queries = [];
+  const tx = {
+    driverProfile: {
+      findMany: async query => {
+        queries.push(query);
+        return [];
+      },
+    },
+  };
+  const booking = { pickupLgaId: "lga-pickup", destinationLgaId: "lga-destination" };
+
+  await repository.findEligibleDrivers(tx, { ...leg, type: "LOCAL_PICKUP", parcelBooking: booking }, now);
+  await repository.findEligibleDrivers(tx, { ...leg, type: "FINAL_MILE", parcelBooking: booking }, now);
+
+  assert.equal(queries.length, 2);
+  for (const query of queries) {
+    assert.equal("coverage" in query.where, false);
+    assert.equal(query.where.AND.length, 1);
+  }
+  assert.deepEqual(queries[0].where.AND[0].AND[1], {
+    lgaCoverage: { some: { serviceType: "PARCEL_DELIVERY", lgaId: "lga-pickup", isEnabled: true } },
+  });
+  assert.deepEqual(queries[1].where.AND[0].AND[1], {
+    lgaCoverage: { some: { serviceType: "PARCEL_DELIVERY", lgaId: "lga-destination", isEnabled: true } },
+  });
 });

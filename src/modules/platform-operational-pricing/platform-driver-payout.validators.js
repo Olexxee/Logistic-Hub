@@ -12,6 +12,8 @@ const weight = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
 export const driverPayoutListSchema = z.object({
   serviceZoneId: id.optional(),
+  stateId: id.optional(),
+  lgaId: id.optional(),
   legType: z.enum(["LOCAL_PICKUP", "FINAL_MILE"]).optional(),
   parcelCategory: z.string().trim().min(1).max(80).optional(),
   currency: currency.optional(),
@@ -19,7 +21,9 @@ export const driverPayoutListSchema = z.object({
 }).strict();
 
 export const driverPayoutRuleSchema = z.object({
-  serviceZoneId: id,
+  serviceZoneId: id.optional(),
+  stateId: id.optional(),
+  lgaId: id.optional(),
   legType: z.enum(["LOCAL_PICKUP", "FINAL_MILE"]),
   parcelCategory: category,
   minWeightGrams: weight,
@@ -30,6 +34,16 @@ export const driverPayoutRuleSchema = z.object({
   effectiveUntil: z.coerce.date().nullable().optional(),
   reason,
 }).strict().superRefine((value, ctx) => {
+  const hasZone = Boolean(value.serviceZoneId);
+  const hasState = Boolean(value.stateId);
+  const hasLga = Boolean(value.lgaId);
+  if (hasZone === (hasState || hasLga) || hasState !== hasLga) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["serviceZoneId"],
+      message: "Supply either serviceZoneId for a legacy rule or both stateId and lgaId for a canonical LGA rule; do not mix locators.",
+    });
+  }
   if (value.maxWeightGrams != null && value.maxWeightGrams <= value.minWeightGrams) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["maxWeightGrams"], message: "maxWeightGrams must be greater than minWeightGrams." });
   }
