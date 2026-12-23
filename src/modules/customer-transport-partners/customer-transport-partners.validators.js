@@ -21,9 +21,31 @@ export const directoryQuerySchema = z.object({
 export const comparePricesSchema = z.object({
   pickup: z.object({ latitude: coordinate.min(-90).max(90), longitude: coordinate.min(-180).max(180) }).strict(),
   destination: z.object({ latitude: coordinate.min(-90).max(90), longitude: coordinate.min(-180).max(180) }).strict(),
+  pickupStateId: z.string().trim().min(1).max(128).optional(),
+  pickupLgaId: z.string().trim().min(1).max(128).optional(),
+  destinationStateId: z.string().trim().min(1).max(128).optional(),
+  destinationLgaId: z.string().trim().min(1).max(128).optional(),
   packages: z.array(packageInput).min(1).max(10),
   currency: z.string().regex(/^[A-Z]{3}$/).default("NGN"),
-}).strict();
+}).strict().superRefine((value, context) => {
+  const fields = [
+    "pickupStateId",
+    "pickupLgaId",
+    "destinationStateId",
+    "destinationLgaId",
+  ];
+  const supplied = fields.filter(field => value[field] !== undefined);
+  if (supplied.length === 0 || supplied.length === fields.length) return;
+  for (const field of fields) {
+    if (value[field] === undefined) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: "All four canonical endpoint State/LGA IDs must be supplied together.",
+      });
+    }
+  }
+});
 
 export const publicProfileInputSchema = z.object({
   displayName: z.string().trim().min(2).max(160),
