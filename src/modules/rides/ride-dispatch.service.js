@@ -60,6 +60,8 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
           pickupLgaId: ride.pickupLgaId,
           destinationStateId: ride.destinationStateId,
           destinationLgaId: ride.destinationLgaId,
+          expectedPickupServiceZoneId: ride.pickupServiceZoneId,
+          expectedDestinationServiceZoneId: ride.destinationServiceZoneId,
           now,
         });
         const drivers = await tx.driverProfile.findMany({
@@ -193,6 +195,8 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
           pickupLgaId: ride.pickupLgaId,
           destinationStateId: ride.destinationStateId,
           destinationLgaId: ride.destinationLgaId,
+          expectedPickupServiceZoneId: ride.pickupServiceZoneId,
+          expectedDestinationServiceZoneId: ride.destinationServiceZoneId,
           now,
         });
         const offer = await tx.driverOffer.findUnique({ where: { id: offerId } });
