@@ -253,3 +253,42 @@ Regression:
 - `src/modules/parcels/customer-shipment-quotes.service.js`.
 - `src/modules/integrations/integration-quote.service.js`.
 - `docs/sfw-04d-pricing-contract-and-workflow.md`.
+
+
+## GEO-14E — canonical endpoint identity and directed corridor pricing
+
+The original comparison request collected coordinates only. The customer-facing page now also collects canonical pickup and destination State/LGA identifiers, so the comparison contract must preserve those values instead of dropping them.
+
+### Updated request contract
+
+Coordinates remain mandatory for physical pickup, distance and route planning. New clients supply all four canonical IDs together:
+
+```json
+{
+  "pickup": { "latitude": 6.6, "longitude": 3.3 },
+  "destination": { "latitude": 7.1, "longitude": 3.3 },
+  "pickupStateId": "state-lagos",
+  "pickupLgaId": "lga-ikeja",
+  "destinationStateId": "state-ogun",
+  "destinationLgaId": "lga-abeokuta",
+  "currency": "NGN",
+  "packages": [{ "packageCategory": "DOCUMENT", "weightGrams": 250 }]
+}
+```
+
+- The backend rejects partial canonical identity.
+- Each LGA is validated against its active Nigerian State.
+- Exact-LGA Parcel Delivery service-zone membership and effective availability are resolved without administrative boundary polygons.
+- Optional client ServiceZone IDs are not accepted as authoritative input.
+- If all four IDs are omitted, the legacy coordinate-based resolver remains available and still requires a verified administrative boundary snapshot.
+
+### Partner rate selection
+
+- With customer-confirmed State/LGA IDs, the comparison service passes the resolved endpoint identities to `assessEndToEndPartnerRates`. Partner rates are selected by the directed `geographicCorridorId`, with canonical endpoint serviceability checked against the resolved ServiceZones.
+- Coordinate-only legacy requests omit canonical IDs from partner-rate assessment and continue using the existing origin/destination ServiceZone-pair rates. This avoids silently switching legacy clients to corridor rate cards they did not request.
+- The public partner directory renders coverage from canonical GeographicCorridor endpoints when present and retains legacy ServiceZone-pair labels for older rate cards.
+
+### Implementation boundary
+
+GEO-14E is a comparison/read-path migration only. It does not create or publish partner rates, change partner agreements, create bookings, or modify production data. Existing PartnerRate support for either a canonical `geographicCorridorId` or a legacy ServiceZone pair is reused; no schema migration is required.
+
