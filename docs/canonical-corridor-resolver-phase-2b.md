@@ -1,6 +1,6 @@
 # Canonical corridor resolver — Phase 2B
 
-**Status:** implementation candidate in `feature/canonical-corridor-resolver`.  
+**Status:** Implemented on `reconcile/canonical-pricing-on-main` (PR #465); CI validation passed 2026-12-23.  
 **Scope:** shared geographic resolution service, endpoint serviceability checks, corridor policy versioning and focused tests.  
 **Explicitly out of scope:** pricing adapters, tariff schema, quote lifecycle integration, readiness aggregation, frontend controls, production migration or data changes.
 
@@ -118,7 +118,7 @@ Focused tests cover:
 - same-State fallback rejection;
 - invalid timestamp rejection.
 
-Before merge, run the complete backend regression suite, Prisma schema validation, migration application against disposable PostgreSQL, and the repository's PostgreSQL constraint checks. Expand the matrix if CI reveals missing integration coverage.
+Validation on PR #465 passed: backend regression suite, application topology, Prisma schema/client generation, OpenAPI validation, disposable PostgreSQL migration application, migration-history checks, and PostgreSQL/API integrity tests. The shared resolver is integrated into direct platform pricing, partner pricing, integration quotes and hub-assisted pricing in later phases.
 
 ## 8. Safety and rollout
 
@@ -126,4 +126,4 @@ Before merge, run the complete backend regression suite, Prisma schema validatio
 - No legacy zone route is used as fallback.
 - No tariff, rate card, payout, booking, quote, payment, payable, ledger or settlement record is read or mutated by this module.
 - The migration has not been applied to production.
-- The resolver must be integrated into quote flows only in a later, separately tested phase, using their existing transaction and idempotency boundaries.
+- The resolver is integrated by later pricing phases through their existing transaction and idempotency boundaries.
