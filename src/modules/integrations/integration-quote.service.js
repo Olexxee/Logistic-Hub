@@ -227,22 +227,20 @@ export function createIntegrationQuoteService({ prismaClient, clock = () => new 
     }
 
     if (route.routeMode === "HUB_ASSISTED") {
-      if (input.pickupStateId || input.pickupLgaId || input.destinationStateId || input.destinationLgaId) {
-        return {
-          status: "REQUIRES_OPERATIONAL_PRICING",
-          options: [],
-          assessment: {
-            status: "REQUIRES_OPERATIONAL_PRICING",
-            packageCount: packages.length,
-            routeMode: route.routeMode,
-            reason: "Canonical State/LGA corridor pricing is not yet implemented for hub-assisted routes. No legacy zone/hub tariff fallback is permitted for a canonical geography request.",
-            routeSnapshot,
-            assessedAt: now.toISOString(),
-          },
-        };
-      }
+      const hasCanonicalGeography = Boolean(
+        input.pickupStateId && input.pickupLgaId
+        && input.destinationStateId && input.destinationLgaId,
+      );
       const operationalAssessment = await assessPlatformOperationalTariffs({
         tx, route, packages, currency: agreement.currency, now,
+        ...(hasCanonicalGeography ? {
+          geographicRequest: {
+            pickupStateId: input.pickupStateId,
+            pickupLgaId: input.pickupLgaId,
+            destinationStateId: input.destinationStateId,
+            destinationLgaId: input.destinationLgaId,
+          },
+        } : {}),
       });
       if (operationalAssessment.status !== "QUOTED") {
         const status = operationalAssessment.status === "NO_COVERAGE"

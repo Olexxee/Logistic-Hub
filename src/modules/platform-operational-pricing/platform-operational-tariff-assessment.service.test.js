@@ -17,6 +17,7 @@ function tariff(scope, legType, locator, id, charge) {
   return {
     id, version: 1, scope, legType, operationType: null, status: "ACTIVE",
     serviceZoneId: locator.serviceZoneId ?? null,
+    geographicEndpointId: locator.geographicEndpointId ?? null,
     originHubPointId: locator.originHubPointId ?? null,
     destinationHubPointId: locator.destinationHubPointId ?? null,
     hubPointId: null, parcelCategory: "other",
@@ -75,6 +76,85 @@ test("assesses each resolved local and directed hub-pair leg without choosing to
   assert.equal(result.totals.totalCustomerChargeMinor, "6300");
   assert.deepEqual(result.legs.map(leg => leg.packages[0].tariff.id), ["pickup", "linehaul", "final"]);
   assert.equal(result.executionReadiness.status, "NOT_ASSESSED");
+});
+
+function canonicalOperationalClient({ disabledCorridor = false, omitOriginLocalTariff = false } = {}) {
+  const originEndpoint = { id: "endpoint-lga-a", scope: "LGA", stateId: "state-a", lgaId: "lga-a", canonicalKey: "LGA:lga-a" };
+  const destinationEndpoint = { id: "endpoint-lga-b", scope: "LGA", stateId: "state-b", lgaId: "lga-b", canonicalKey: "LGA:lga-b" };
+  const corridor = {
+    id: "corridor-a-to-b", serviceType: "PARCEL_DELIVERY", isEnabled: !disabledCorridor,
+    startsAt: null, endsAt: null, allowsLgaFallback: false, policyVersion: 5,
+    originEndpoint, destinationEndpoint,
+  };
+  const tariffs = [
+    ...(!omitOriginLocalTariff ? [tariff("LOCAL_LGA", "LOCAL_PICKUP", { geographicEndpointId: originEndpoint.id }, "pickup-lga", 1000)] : [
+      tariff("LOCAL_ZONE", "LOCAL_PICKUP", { serviceZoneId: "zone-a" }, "legacy-pickup", 1000),
+    ]),
+    tariff("HUB_PAIR", "INTERSTATE_TRANSPORT", { originHubPointId: "hub-a", destinationHubPointId: "hub-b" }, "linehaul", 2000),
+    tariff("LOCAL_LGA", "FINAL_MILE", { geographicEndpointId: destinationEndpoint.id }, "final-lga", 3000),
+  ];
+  const tx = {
+    state: { findUnique: async ({ where }) => ({ id: where.id, isActive: true, country: { isActive: true } }) },
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }) },
+    serviceZoneLga: { findMany: async ({ where }) => [{
+      serviceZoneId: where.lgaId === "lga-a" ? "zone-a" : "zone-b",
+      lgaId: where.lgaId, stateId: where.stateId,
+    }] },
+    geographicEndpoint: { findUnique: async ({ where }) => where.canonicalKey === "LGA:lga-a" ? originEndpoint : destinationEndpoint },
+    geographicCorridor: { findUnique: async () => corridor },
+    platformOperationalTariffAvailability: {
+      findFirst: async ({ where }) => ({ id: `availability-${where.scope}-${where.legType}`, isEnabled: true, startsAt: null, endsAt: null }),
+    },
+    platformOperationalTariff: {
+      findMany: async ({ where }) => tariffs.filter(item =>
+        item.scope === where.scope && item.legType === where.legType
+        && item.serviceZoneId === where.serviceZoneId
+        && item.geographicEndpointId === where.geographicEndpointId
+        && item.originHubPointId === where.originHubPointId
+        && item.destinationHubPointId === where.destinationHubPointId
+        && item.parcelCategory === "other" && item.currency === where.currency && item.status === "ACTIVE"),
+    },
+  };
+  return { tx, corridor };
+}
+
+const canonicalRequest = {
+  pickupStateId: "state-a", pickupLgaId: "lga-a",
+  destinationStateId: "state-b", destinationLgaId: "lga-b",
+};
+
+test("canonical hub-assisted pricing uses pickup LGA, exact hub pair and destination LGA tariffs", async () => {
+  const { tx } = canonicalOperationalClient();
+  const result = await assessPlatformOperationalTariffs({
+    tx, route, packages, currency: "NGN", now, geographicRequest: canonicalRequest,
+  });
+  assert.equal(result.status, "QUOTED");
+  assert.equal(result.routeSnapshot.geographicResolution.corridor.id, "corridor-a-to-b");
+  assert.equal(result.routeSnapshot.geographicResolution.corridor.policyVersion, 5);
+  assert.deepEqual(result.legs.map(leg => leg.packages[0].tariff.id), ["pickup-lga", "linehaul", "final-lga"]);
+  assert.equal(result.legs[0].packages[0].tariff.scope, "LOCAL_LGA");
+  assert.equal(result.legs[0].packages[0].tariff.geographicEndpointId, "endpoint-lga-a");
+  assert.equal(result.legs[2].packages[0].tariff.geographicEndpointId, "endpoint-lga-b");
+});
+
+test("canonical hub-assisted pricing does not fall back to a legacy LOCAL_ZONE tariff", async () => {
+  const { tx } = canonicalOperationalClient({ omitOriginLocalTariff: true });
+  const result = await assessPlatformOperationalTariffs({
+    tx, route, packages, currency: "NGN", now, geographicRequest: canonicalRequest,
+  });
+  assert.equal(result.status, "NO_COVERAGE");
+  assert.match(result.reason, /No active operational tariff matches package/);
+  assert.equal(result.routeSnapshot.geographicRequest.pickupLgaId, "lga-a");
+});
+
+test("disabled canonical corridor blocks hub-assisted quote before local or hub tariffs are used", async () => {
+  const { tx } = canonicalOperationalClient({ disabledCorridor: true });
+  const result = await assessPlatformOperationalTariffs({
+    tx, route, packages, currency: "NGN", now, geographicRequest: canonicalRequest,
+  });
+  assert.equal(result.status, "NO_COVERAGE");
+  assert.match(result.reason, /CORRIDOR_DISABLED/);
+  assert.equal(result.legs.length, 0);
 });
 
 test("fails closed when exact-scope availability is absent", async () => {

@@ -64,8 +64,16 @@ function customerOperationalLegBreakdown(legs) {
 
 function operationalAssessmentSignature(assessment) {
   if (!assessment) return null;
+  const routeSnapshot = assessment.routeSnapshot && typeof assessment.routeSnapshot === "object"
+    ? { ...assessment.routeSnapshot }
+    : assessment.routeSnapshot;
+  if (routeSnapshot?.geographicResolution && typeof routeSnapshot.geographicResolution === "object") {
+    routeSnapshot.geographicResolution = Object.fromEntries(
+      Object.entries(routeSnapshot.geographicResolution).filter(([key]) => key !== "resolvedAt"),
+    );
+  }
   return {
-    routeSnapshot: assessment.routeSnapshot,
+    routeSnapshot,
     currency: assessment.currency,
     legs: assessment.legs,
     handling: assessment.handling,
@@ -213,8 +221,31 @@ export function createCustomerShipmentQuotesService({
         let candidate;
         let candidates = [];
         if (route.routeMode === "HUB_ASSISTED") {
+          const canonicalFields = [
+            booking.pickupStateId, booking.pickupLgaId,
+            booking.destinationStateId, booking.destinationLgaId,
+          ];
+          const canonicalFieldCount = canonicalFields.filter(value => typeof value === "string" && value.trim()).length;
+          if (canonicalFieldCount > 0 && canonicalFieldCount !== 4) {
+            const unavailableAssessment = {
+              status: "BOOKING_ENDPOINT_GEOGRAPHY_INCOMPLETE",
+              routeMode: route.routeMode, packageCount: packages.length,
+              reason: "Canonical hub-assisted pricing requires all four persisted State/LGA endpoint identifiers; legacy tariff fallback is prohibited.",
+              assessedAt: now.toISOString(),
+            };
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, unavailableAssessment, now, assessmentGroupId);
+            if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+            return { assessment: unavailableAssessment, quote: null };
+          }
+          const geographicRequest = canonicalFieldCount === 4 ? {
+            pickupStateId: booking.pickupStateId,
+            pickupLgaId: booking.pickupLgaId,
+            destinationStateId: booking.destinationStateId,
+            destinationLgaId: booking.destinationLgaId,
+          } : null;
           const operational = await assessPlatformOperationalTariffs({
             tx, route, packages, currency: booking.currency, now, handlingOperations: [],
+            ...(geographicRequest ? { geographicRequest } : {}),
           });
           if (operational.status !== "QUOTED") {
             const unavailableAssessment = {
@@ -590,9 +621,19 @@ export function createCustomerShipmentQuotesService({
         // Canonical geographic resolution is revalidated separately from the
         // physical route plan. The latter must remain byte-for-byte equivalent.
         const storedRouteSnapshot = quote.inputSnapshot?.routeSnapshot;
-        const comparableStoredRouteSnapshot = canonicalPlatformQuote && storedRouteSnapshot
-          ? Object.fromEntries(Object.entries(storedRouteSnapshot).filter(([key]) => key !== "geographicResolution"))
+        const canonicalOperationalQuote = source === "PLATFORM_OPERATIONAL_TARIFF";
+        let comparableStoredRouteSnapshot = (canonicalPlatformQuote || canonicalOperationalQuote) && storedRouteSnapshot
+          ? Object.fromEntries(Object.entries(storedRouteSnapshot).filter(([key]) => key !== "geographicResolution" && key !== "geographicRequest"))
           : storedRouteSnapshot;
+        if (canonicalOperationalQuote && Array.isArray(comparableStoredRouteSnapshot?.legs)) {
+          comparableStoredRouteSnapshot = {
+            ...comparableStoredRouteSnapshot,
+            legs: comparableStoredRouteSnapshot.legs.map(leg => {
+              const { geographicEndpointId, ...physicalLeg } = leg;
+              return physicalLeg;
+            }),
+          };
+        }
         // Admin operational-trip pricing snapshots a synthetic LOCAL_DIRECT leg,
         // while customer route pricing stores the resolver's empty LOCAL_DIRECT plan.
         let currentRouteSnapshot = source === "ADMIN_OPERATIONAL_TRIP"
@@ -620,8 +661,10 @@ export function createCustomerShipmentQuotesService({
           if (route.routeMode !== "HUB_ASSISTED") {
             return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route is no longer hub-assisted. Request a fresh quote.");
           }
+          const storedGeographicRequest = quote.inputSnapshot?.routeSnapshot?.geographicRequest ?? null;
           operationalTariffAssessment = await assessPlatformOperationalTariffs({
             tx, route, packages, currency: booking.currency, now, handlingOperations: [],
+            ...(storedGeographicRequest ? { geographicRequest: storedGeographicRequest } : {}),
           });
           if (operationalTariffAssessment.status !== "QUOTED"
             || !sameSnapshot(operationalAssessmentSignature(quote.inputSnapshot.operationalTariffAssessment),
@@ -632,6 +675,7 @@ export function createCustomerShipmentQuotesService({
             return conflict("OPERATIONAL_TARIFF_CHANGED", "One or more operational tariffs or availability records changed after this quote was issued. Request a fresh quote.");
           }
           packageRateSnapshot = operationalTariffAssessment.legs;
+          currentRouteSnapshot = operationalTariffAssessment.routeSnapshot;
         } else if (quote.inputSnapshot?.source === "ADMIN_OPERATIONAL_TRIP") {
           if (!Array.isArray(quote.inputSnapshot.operationalLegs) || quote.inputSnapshot.operationalLegs.length === 0) {
             return conflict("OPERATIONAL_TRIP_SNAPSHOT_INVALID", "The operational quote has no execution-leg snapshot and cannot be accepted.");

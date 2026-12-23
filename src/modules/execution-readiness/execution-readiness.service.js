@@ -426,7 +426,7 @@ export function createExecutionReadinessService({ prismaClient, repository, cloc
         let execution = null;
         if (LOCAL_DRIVER_LEG_TYPES.has(leg.type) && packages.length) {
           const payout = await assessPlatformDriverPayout({
-            tx, leg, packages, currency, now,
+            tx, leg, booking: leg.parcelBooking, packages, currency, now,
           });
           if (payout.status !== "RESOLVED") {
             blockers.push(blocker(payout.status, payout.reason));

@@ -52,3 +52,15 @@ test("driver payout rules reject unsupported package categories", () => {
   assert.equal(driverPayoutRuleSchema.safeParse({...valid, parcelCategory}).success, false, parcelCategory);
  }
 });
+
+
+test("accepts canonical LGA payout locator and rejects mixed or partial locators", () => {
+  const canonical = {
+    ...valid, serviceZoneId: undefined, stateId: "state-1", lgaId: "lga-1",
+  };
+  assert.equal(driverPayoutRuleSchema.safeParse(canonical).success, true);
+  assert.equal(driverPayoutRuleSchema.safeParse({ ...canonical, serviceZoneId: "zone-1" }).success, false);
+  assert.equal(driverPayoutRuleSchema.safeParse({ ...canonical, lgaId: undefined }).success, false);
+  assert.equal(driverPayoutRuleSchema.safeParse({ ...valid, serviceZoneId: undefined }).success, false);
+  assert.equal(driverPayoutListSchema.safeParse({ stateId: "state-1", lgaId: "lga-1" }).success, true);
+});

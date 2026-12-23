@@ -21,6 +21,13 @@ function transactionClient(overrides = {}) {
       findUnique: async () => ({ id: "zone-1" }),
       ...overrides.serviceZone,
     },
+    lGA: { findFirst: async ({ where }) => ({ id: where.id, stateId: where.stateId }), ...overrides.lGA },
+    geographicEndpoint: {
+      upsert: async ({ create }) => ({ id: "endpoint-lga-1", ...create }),
+      findUnique: async () => ({ id: "endpoint-lga-1", scope: "LGA", stateId: "state-1", lgaId: "lga-1" }),
+      ...overrides.geographicEndpoint,
+    },
+    serviceZoneLga: { findMany: async () => [{ serviceZoneId: "zone-1" }], ...overrides.serviceZoneLga },
     hubPoint: { findMany: async () => [], ...overrides.hubPoint },
     platformOperationalTariff: {
       findFirst: async () => null,
@@ -118,4 +125,56 @@ test("retirement is restricted to active tariffs and is audited", async () => {
   const retired = await service.retire("tariff-1", "admin-1", "Retire superseded tariff");
   assert.equal(retired.status, "RETIRED");
   assert.equal(auditEvents[0].action, "PLATFORM_OPERATIONAL_TARIFF_RETIRED");
+});
+
+
+test("creates a LOCAL_LGA tariff against an immutable canonical LGA endpoint", async () => {
+  const { tx, auditEvents } = transactionClient();
+  const service = createPlatformOperationalTariffService({
+    prismaClient: { $transaction: callback => callback(tx) },
+    clock: () => fixedNow,
+  });
+  const created = await service.create({
+    scope: "LOCAL_LGA", serviceType: "PARCEL_DELIVERY", legType: "LOCAL_PICKUP",
+    stateId: "state-1", lgaId: "lga-1",
+    parcelCategory: "other", minWeightGrams: 1, maxWeightGrams: 1000,
+    currency: "NGN", customerChargeMinor: "150000", platformChargeMinor: "0",
+    effectiveFrom: fixedNow, reason: "Approved LGA local tariff",
+  }, "admin-1");
+  assert.equal(created.scope, "LOCAL_LGA");
+  assert.equal(created.serviceZoneId, null);
+  assert.equal(created.geographicEndpointId, "endpoint-lga-1");
+  assert.equal(auditEvents[0].action, "PLATFORM_OPERATIONAL_TARIFF_CREATED");
+});
+
+test("enabling LOCAL_LGA availability requires effective LGA parcel service membership", async () => {
+  const { tx, auditEvents } = transactionClient();
+  const service = createPlatformOperationalTariffService({
+    prismaClient: { $transaction: callback => callback(tx) },
+    clock: () => fixedNow,
+  });
+  const result = await service.setAvailability({
+    scope: "LOCAL_LGA", serviceType: "PARCEL_DELIVERY", legType: "FINAL_MILE",
+    stateId: "state-1", lgaId: "lga-1", isEnabled: true,
+    startsAt: null, endsAt: null, reason: "Enable LGA local availability",
+  }, "admin-1");
+  assert.equal(result.scope, "LOCAL_LGA");
+  assert.equal(result.geographicEndpointId, "endpoint-lga-1");
+  assert.equal(auditEvents[0].action, "PLATFORM_OPERATIONAL_TARIFF_AVAILABILITY_UPDATED");
+});
+
+test("LOCAL_LGA availability cannot be enabled without an effective LGA service membership", async () => {
+  const { tx } = transactionClient({ serviceZoneLga: { findMany: async () => [] } });
+  const service = createPlatformOperationalTariffService({
+    prismaClient: { $transaction: callback => callback(tx) },
+    clock: () => fixedNow,
+  });
+  await assert.rejects(
+    service.setAvailability({
+      scope: "LOCAL_LGA", serviceType: "PARCEL_DELIVERY", legType: "LOCAL_PICKUP",
+      stateId: "state-1", lgaId: "lga-1", isEnabled: true,
+      reason: "Enable unavailable LGA",
+    }, "admin-1"),
+    error => error.code === "OPERATIONAL_TARIFF_LOCATION_UNAVAILABLE",
+  );
 });

@@ -16,9 +16,12 @@ function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-function payoutPolicyMatchesSnapshot(current, pinned) {
+export function payoutPolicyMatchesSnapshot(current, pinned) {
   if (!current || !pinned || current.status !== "RESOLVED" || pinned.status !== "RESOLVED"
     || current.serviceZoneId !== pinned.serviceZoneId
+    || (current.geographicEndpointId ?? null) !== (pinned.geographicEndpointId ?? null)
+    || (current.stateId ?? null) !== (pinned.stateId ?? null)
+    || (current.lgaId ?? null) !== (pinned.lgaId ?? null)
     || current.legType !== pinned.legType
     || current.currency !== pinned.currency
     || current.totalDriverPayoutMinor !== pinned.totalDriverPayoutMinor
@@ -35,7 +38,10 @@ function payoutPolicyMatchesSnapshot(current, pinned) {
       && item.weightGrams === saved?.weightGrams
       && rule.id === savedRule.id
       && rule.version === savedRule.version
-      && rule.serviceZoneId === savedRule.serviceZoneId
+      && (rule.serviceZoneId ?? null) === (savedRule.serviceZoneId ?? null)
+      && (rule.geographicEndpointId ?? null) === (savedRule.geographicEndpointId ?? null)
+      && (rule.stateId ?? null) === (savedRule.stateId ?? null)
+      && (rule.lgaId ?? null) === (savedRule.lgaId ?? null)
       && rule.legType === savedRule.legType
       && rule.parcelCategory === savedRule.parcelCategory
       && rule.minWeightGrams === savedRule.minWeightGrams
