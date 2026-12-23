@@ -182,7 +182,8 @@ test("address-specific hub discovery resolves the parcel zone before ranking eli
   });
 
   assert.equal(transactionOptions.isolationLevel, "Serializable");
-  assert.equal(zoneQuery.where.availability.some.serviceType, "PARCEL_DELIVERY");
+  assert.equal(zoneQuery.select.availability.where.serviceType, "PARCEL_DELIVERY");
+  assert.equal(zoneQuery.select.lgaAssociations.select.serviceAvailabilities.where.serviceType, "PARCEL_DELIVERY");
   assert.match(rankedQuery.sql, /sz\.id =/);
   assert.ok(rankedQuery.values.includes("resolved-parcel-zone"));
   assert.deepEqual(result, { data: [], nextCursor: null });
