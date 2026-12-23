@@ -180,7 +180,7 @@ test("customer quote revalidates persisted canonical endpoint identities without
   assert.equal(result.assessment.status, "QUOTED");
   assert.equal(calls.boundarySnapshotReads, 0);
   assert.equal(calls.quoteCreate.length, 1);
-  assert.equal(calls.quoteCreate[0].inputSnapshot.geographicResolution, undefined);
+  assert.equal(calls.quoteCreate[0].inputSnapshot.routeSnapshot.geographicResolution.status, "RESOLVED");
 });
 
 test("accepts a LOCAL_DIRECT platform quote and pins customer charges and internal driver payout", async () => {
