@@ -354,7 +354,7 @@ test("canonical SERVICEABLE hub discovery resolves the customer address without 
   });
   assert.equal(transactionOptions.isolationLevel, "Serializable");
   assert.equal(serviceZoneQuery.where.id, undefined);
-  assert.equal(serviceZoneQuery.where.lgaAssociations.some.lgaId, "lga-1");
+  assert.equal(serviceZoneQuery.select.lgaAssociations.select.serviceAvailabilities.where.serviceType, "PARCEL_DELIVERY");
   assert.equal(geographicResolutionCalls, 0);
   assert.deepEqual(result, { data: [], nextCursor: null });
 });
