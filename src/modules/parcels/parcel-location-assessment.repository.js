@@ -19,7 +19,6 @@ export function createParcelLocationAssessmentRepository({ tx }) {
         where: {
           isActive: true,
           state: { isActive: true, country: { isActive: true, code: "NG" } },
-          availability: { some: activeParcelAvailability(now) },
         },
         select: {
           id: true,
