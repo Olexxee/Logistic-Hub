@@ -1,10 +1,63 @@
 # Logistic Hub — Operational status
 
-**Audit date:** 1 December 2026  
-**Repository:** Olexxee/Logistic-Hub  
-**Default branch:** main  
-**Audited main HEAD:** 8ad7426db5191e0fdda8774c6fae2ab9e8f80125  
-**Open pull requests:** 0 at the time of this repository query.
+**Current checkpoint:** 23 December 2026  
+**Backend main:** `6ab71d121fcaf305529cb865532a79b54f5cf6ab`  
+**Operational frontend main:** `8af741803a63ca251111545a1546dd9bc7d49720`  
+**Open pull requests:** 0 in both repositories at the Phase 2G closeout check.
+
+## Current engineering position
+
+### Completed and deployed — canonical pricing administration/readiness (Phase 2G)
+
+- Backend PR [#466](https://github.com/Olexxee/Logistic-Hub/pull/466) merged as `6ab71d121fcaf305529cb865532a79b54f5cf6ab`.
+- Operational frontend PR [#186](https://github.com/Olexxee/logistic-frontend/pull/186) merged; a follow-up correction was committed to frontend main as `8af741803a63ca251111545a1546dd9bc7d49720`.
+- Backend Render deployment `dep-dclsfi7f3r2c73ck1l00` reported `live` on the backend main commit.
+- Frontend Vercel production deployment `dpl_CYRzDBSEtmbXvDtNvJ2vvuG6QrDM` reported `READY` for the frontend main commit.
+- Backend CI reported 1,607 passed, 22 skipped and 0 failed; topology, Prisma validation/client generation, OpenAPI validation, disposable PostgreSQL migration checks and isolated 811-row Nigeria crosswalk dry-run checks passed.
+- Frontend topology checks, TypeScript typecheck and production build passed. The build emitted a non-blocking large-chunk warning.
+- No Prisma schema or migration changes were part of Phase 2G. No production pricing records, route availability records or service-availability records were created or backfilled by this phase.
+
+The phase adds canonical State/LGA corridor tariff authoring, independent canonical route-availability administration and read-only readiness reporting. It deliberately keeps geographic activation, LGA service availability, corridor policy, route availability, commercial tariff coverage and dispatch capacity separate. See [Phase 2G implementation record](canonical-pricing-administration-readiness-phase-2g.md).
+
+### Not yet verified operationally
+
+- Successful CI and deployed builds do not prove that an Admin can complete the full workflow against production data.
+- Production database contents, current dataset scopes, boundary review evidence, active State/LGA service-zone records and Lagos/Ekiti activation blockers have not been re-inspected as part of this documentation update.
+- The prior Osun-specific boundary evidence is historical and scoped. It is not evidence that Lagos or Ekiti are mapped, scoped, geometrically valid or activatable.
+- No Lagos or Ekiti service region is declared activated by this checkpoint.
+
+### Next workstream — Lagos and Ekiti geography boundary activation
+
+The next work is a read-only, evidence-led boundary activation audit for Lagos and Ekiti, followed by a separately reviewed implementation/activation plan. The audit must inspect the current production state before proposing writes.
+
+The audit must establish, independently for each State and each target LGA:
+
+1. Source dataset identity, revision, file/feature provenance, hashes and current attestation/review status.
+2. Canonical State/LGA identity mappings, parent hierarchy, mapping method and evidence completeness.
+3. Operational-scope eligibility and whether the current scope model permits Lagos/Ekiti without widening an existing scope unintentionally.
+4. Geometry validity, CRS/precision, parent containment, overlap and unresolved boundary gaps or discrepancies.
+5. Existing service-zone polygons, State/LGA associations, effective service availability and conflicting/overlapping active zones.
+6. Activation readiness and independent blockers: service capability, route/pricing prerequisites where applicable, driver/partner coverage, hub points and dispatch capacity.
+
+Do not assume that Osun's provisional or reviewed-scoped process can be copied unchanged. Confirm current policy, migration state and evidence rules first. GRID3 remains an operational reference dataset, not legal/cadastral certification.
+
+**Safety boundary:** Begin with read-only inspection. Do not approve mappings, attest a dataset, enable an operational scope, edit polygons, activate zones, create availability, publish tariffs or modify production records until the exact proposed changes, target rows, invariants, rollback/compensation plan and authorization have been reviewed under REVIEWED_SCOPED.
+
+## Verification boundary
+
+This checkpoint consolidates repository, CI and deployment evidence from the Phase 2G closeout. It is not a fresh production database audit, authenticated browser acceptance, end-to-end booking test or legal boundary certification. Deployment status is recorded from the deployment checks available during that work; current runtime health and current database state must be checked again before operational activation.
+
+## Historical status records
+
+The 1 December 2026 audit below is retained as a historical snapshot. Its statements about main HEAD, topology rollout and Osun activation are not current status claims.
+
+---
+
+
+## Historical audit — 1 December 2026
+
+**Audited main HEAD:** `8ad7426db5191e0fdda8774c6fae2ab9e8f80125`  
+**Open pull requests:** 0 at the time of that repository query.
 
 ## Verification boundaries
 
