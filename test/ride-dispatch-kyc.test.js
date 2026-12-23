@@ -140,3 +140,21 @@ test("passenger fare acceptance rechecks exact endpoint serviceability after dri
   );
   assert.equal(zoneChecks, 1);
 });
+
+test("ride matching maps serializable serviceability conflicts to a retryable conflict", async () => {
+  let isolationLevel;
+  const prismaClient = {
+    $transaction: async (_callback, options) => {
+      isolationLevel = options?.isolationLevel;
+      const error = new Error("serialization conflict");
+      error.code = "P2034";
+      throw error;
+    },
+  };
+  const service = createRideDispatchService({ prismaClient });
+  await assert.rejects(
+    service.requestMatching({ rideBookingId: "ride-1", user: { id: "passenger-1" } }),
+    error => error.code === "RIDE_SERVICEABILITY_CONFLICT" && error.statusCode === 409,
+  );
+  assert.equal(isolationLevel, "Serializable");
+});
