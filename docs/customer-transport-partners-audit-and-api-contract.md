@@ -1,6 +1,6 @@
 # Customer Transport Partners — audit and API contract
 
-**Status:** Original public partner directory and price-comparison workflow implemented. GEO-14E backend/frontend migration is in review to carry canonical endpoint identity into serviceability and directed-corridor pricing.
+**Status:** Original public partner directory and price-comparison workflow implemented. GEO-14E backend PR #474 and customer frontend PR #189 are merged and deployed; canonical endpoint identity now flows into exact-LGA serviceability and directed-corridor pricing.
 **Scope:** Customer-facing partner discovery and indicative route/package price comparison. This feature is informational and must not mutate or participate in parcel booking.
 
 ## 1. Executive decision
@@ -287,6 +287,14 @@ Coordinates remain mandatory for physical pickup, distance and route planning. N
 - With customer-confirmed State/LGA IDs, the comparison service passes the resolved endpoint identities to `assessEndToEndPartnerRates`. Partner rates are selected by the directed `geographicCorridorId`, with canonical endpoint serviceability checked against the resolved ServiceZones.
 - Coordinate-only legacy requests omit canonical IDs from partner-rate assessment and continue using the existing origin/destination ServiceZone-pair rates. This avoids silently switching legacy clients to corridor rate cards they did not request.
 - The public partner directory renders coverage from canonical GeographicCorridor endpoints when present and retains legacy ServiceZone-pair labels for older rate cards.
+
+### GEO-14E implementation closeout
+
+- Backend PR [#474](https://github.com/Olexxee/Logistic-Hub/pull/474) and customer frontend PR [#189](https://github.com/Olexxee/logistic-frontend/pull/189) are merged.
+- Canonical State/LGA IDs are sent by the comparison UI, validated by the backend and used to resolve exact-LGA Parcel Delivery serviceability without administrative boundary polygons.
+- Canonical requests use directed GeographicCorridor partner rates; coordinate-only compatibility requests retain legacy ServiceZone-pair rate matching.
+- The public directory now renders both canonical corridor endpoints and legacy ServiceZone-pair coverage.
+- No partner rates were created or published; no booking was created and no production comparison request was executed.
 
 ### Implementation boundary
 
