@@ -12,6 +12,7 @@ async function requestAs(role, path, method = "GET") {
     lGA: { findMany: async () => [] },
     serviceZone: { findMany: async () => [] },
     pricingRule: { findMany: async () => [] },
+    geographicCorridor: { findMany: async () => [] },
   };
   const options = {
     prismaClient,
