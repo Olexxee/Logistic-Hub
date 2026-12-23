@@ -1,6 +1,6 @@
 # Canonical Geography for Integration Quote Sessions — Phase 2E
 
-**Status:** Implemented on a stacked feature branch; pending full CI review.
+**Status:** Implemented and reconciled onto current `main` through PR #465; all CI validation passed 2026-12-23.
 **Depends on:** Canonical corridor persistence/resolver, platform direct parcel pricing and partner parcel pricing (PRs #454, #457–#460).
 
 ## Contract
@@ -17,7 +17,7 @@ Coordinates remain required for route planning and location-dependent execution.
 
 - `LOCAL_DIRECT`: canonical requests use the shared corridor resolver and canonical `PlatformRouteAvailability` / `PlatformRouteRate` records only. The resolved coordinate ServiceZone pair must belong to the canonical endpoint LGAs.
 - `END_TO_END`: canonical requests use the shared resolver and canonical `PartnerRate` records. `PricingRule` remains the separate platform connection-fee authority, retaining origin-ServiceZone-specific then global selection.
-- `HUB_ASSISTED`: canonical requests fail closed with `REQUIRES_OPERATIONAL_PRICING` until the separate hub-assisted local-LGA tariff adapter exists. They do not silently fall back to legacy zone/hub tariffs.
+- `HUB_ASSISTED`: canonical requests use LGA-scoped local pickup/final-mile tariffs and exact directed hub-pair interstate tariffs. Missing or ineffective required tariffs fail closed with `REQUIRES_OPERATIONAL_PRICING`; canonical requests never fall back to legacy `LOCAL_ZONE` tariffs.
 - Legacy requests that omit all four canonical IDs retain the previous coordinate/ServiceZone pricing path.
 
 ## Persistence and acceptance
