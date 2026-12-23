@@ -34,7 +34,6 @@ export function createRideBookingsRepository({ prismaClient }) {
         },
         select: {
           id: true,
-          boundaryGeoJson: true,
           state: { select: { id: true, code: true, name: true } },
           lgaId: true,
           coverageScope: true,
