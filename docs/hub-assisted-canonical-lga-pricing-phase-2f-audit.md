@@ -1,9 +1,11 @@
 # Hub-Assisted Canonical LGA Pricing and Driver Payout — Phase 2F Audit
 
-**Status:** Audit and implementation contract; no code/schema/production changes in this document.
+**Status:** Historical audit baseline and implementation contract. Phase 2F implementation is delivered in `docs/hub-assisted-canonical-lga-pricing-phase-2f.md` and reconciled onto current `main` through PR #465. No production migration or data changes have been performed.
 **Depends on:** Canonical corridor persistence and resolver, platform direct parcel pricing, partner parcel pricing, and canonical integration quote geography (PRs #454, #457–#461).
 
-## 1. Current behavior and the remaining gap
+The findings in Sections 1–3 document the pre-Phase 2F baseline and the gap that motivated the implementation. The delivered behavior is described in the companion Phase 2F implementation document.
+
+## 1. Pre-implementation behavior and the gap
 
 ### Customer-facing hub-assisted pricing
 
@@ -14,7 +16,7 @@ The existing `PlatformOperationalTariffScope` supports:
 
 `assessPlatformOperationalTariffs` resolves local legs with a `serviceZoneId` locator and interstate legs with a hub-pair locator. It requires an exact availability record and an exact tariff locator; it does not substitute another scope.
 
-The canonical integration quote adapter currently fails closed for `HUB_ASSISTED` requests that supply State/LGA identities. It does not fall back to legacy `LOCAL_ZONE` or hub tariffs. This is deliberate until the local-LGA adapter exists.
+At the time of this audit, the canonical integration quote adapter failed closed for `HUB_ASSISTED` requests because the local-LGA tariff adapter did not yet exist. Phase 2F subsequently implemented that adapter; see the companion implementation document.
 
 ### Internal local-driver payout
 
