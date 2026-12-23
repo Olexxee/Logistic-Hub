@@ -1,6 +1,6 @@
 # GEO-14 — Canonical administrative identity without mandatory boundary inference
 
-**Status:** GEO-14A source audit complete. GEO-14B implementation merged and deployed. GEO-14C Passenger Ride implementation is in review; it is not yet merged or deployed.
+**Status:** GEO-14A source audit complete. GEO-14B and GEO-14C backend implementations merged and deployed. The customer-facing Ride frontend remains deferred.
 **Scope:** Customer parcel and Passenger Ride backend booking identity, saved addresses, quote revalidation and dispatch. The customer-facing Ride frontend remains deferred.
 **Decision:** Canonical State/LGA identity is validated against the administrative directory. Boundary polygons are optional spatial evidence and inference inputs, not a mandatory booking prerequisite.
 
@@ -105,7 +105,7 @@ Final backend CI: 1,615 passed, 22 skipped, 0 failed; Prisma validation/client g
 
 No schema changes, migrations, production SQL writes, data backfills, booking modifications or saved-address modifications were part of this implementation. The code was deployed; no synthetic production booking or authenticated end-to-end booking test was performed. Merge and deployment status must be recorded only after final checks and release verification.
 
-## GEO-14C — Passenger Ride canonical identity (implementation in review)
+## GEO-14C — Passenger Ride canonical identity (merged and deployed)
 
 The Passenger Ride backend consumer is being migrated to the same customer-confirmed identity contract.
 
@@ -118,9 +118,10 @@ The Passenger Ride backend consumer is being migrated to the same customer-confi
 - Booking event metadata records the resolution method and confidence. Customer-confirmed resolution has no polygon dataset provenance and must not be represented as spatially verified.
 - Driver matching and passenger fare acceptance recheck current exact-LGA Passenger Ride availability and confirm the resolved service-zone IDs still match the persisted ride snapshot, within serializable transactions. Driver LGA coverage remains a separate capacity condition and cannot substitute for service activation.
 - The existing nullable State/LGA foreign-key columns on `ride_bookings` are reused; this slice requires no schema migration or historical backfill.
-- OpenAPI request documentation and regression tests are updated in the implementation branch.
+- OpenAPI request documentation and regression tests are merged in backend PR [#470](https://github.com/Olexxee/Logistic-Hub/pull/470). The existing nullable State/LGA columns were reused; no migration was required.
+- Render deployment `dep-dclteu8u01pc73eghaag` reported `live` on merge commit `c69ec58f0bfd083ac63539573491621ac180716e`; runtime logs confirmed the app started and connected to Prisma Postgres.
 
-**Implementation boundary:** this is a backend API migration only. The operational frontend's Rides page remains a placeholder; a customer-facing Ride booking UI and authenticated end-to-end acceptance have not been delivered by this slice. The implementation is not merged or deployed until its PR checks pass and release verification is recorded.
+**Implementation boundary:** this is a backend API migration only. The operational frontend's Rides page remains a placeholder; a customer-facing Ride booking UI and authenticated end-to-end acceptance have not been delivered or verified. No synthetic production booking was created.
 
 ## Explicitly not completed
 
