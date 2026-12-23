@@ -16,7 +16,33 @@ function publicProfileView(profile) {
   };
 }
 
-export function createCustomerTransportPartnersService({ prismaClient, clock = () => new Date() }) {
+function activePublicRateWhere(now) {
+  return {
+    isActive: true,
+    serviceType: "PARCEL_DELIVERY",
+    OR: [
+      { geographicCorridorId: null },
+      {
+        geographicCorridor: {
+          is: {
+            serviceType: "PARCEL_DELIVERY",
+            isEnabled: true,
+            startsAt: { lte: now },
+            OR: [{ endsAt: null }, { endsAt: { gt: now } }],
+          },
+        },
+      },
+    ],
+  };
+}
+
+export function createCustomerTransportPartnersService({
+  prismaClient,
+  clock = () => new Date(),
+  locationAssessor = assessPartnerComparisonLocations,
+  routeResolver = resolveDeliveryRoute,
+  partnerRateAssessor = assessEndToEndPartnerRates,
+}) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
 
   return {
@@ -36,7 +62,7 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
                 some: {
                   status: "ACTIVE",
                   ...effectiveAt(now),
-                  rates: { some: { isActive: true, serviceType: "PARCEL_DELIVERY" } },
+                  rates: { some: activePublicRateWhere(now) },
                 },
               },
             },
@@ -56,10 +82,20 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
                       where: { status: "ACTIVE", ...effectiveAt(now) },
                       select: {
                         rates: {
-                          where: { isActive: true, serviceType: "PARCEL_DELIVERY" },
+                          where: activePublicRateWhere(now),
                           select: {
                             originServiceZone: { select: { name: true, state: { select: { name: true } } } },
                             destinationServiceZone: { select: { name: true, state: { select: { name: true } } } },
+                            geographicCorridor: {
+                              select: {
+                                originEndpoint: {
+                                  select: { state: { select: { name: true } }, lga: { select: { name: true } } },
+                                },
+                                destinationEndpoint: {
+                                  select: { state: { select: { name: true } }, lga: { select: { name: true } } },
+                                },
+                              },
+                            },
                           },
                         },
                       },
@@ -77,9 +113,24 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
         for (const agreement of profile.partner.agreements) {
           for (const card of agreement.rateCards) {
             for (const rate of card.rates) {
-              const origin = rate.originServiceZone;
-              const destination = rate.destinationServiceZone;
-              const label = `${origin.name}, ${origin.state.name} → ${destination.name}, ${destination.state.name}`;
+              const originEndpoint = rate.geographicCorridor?.originEndpoint;
+              const destinationEndpoint = rate.geographicCorridor?.destinationEndpoint;
+              const origin = originEndpoint
+                ? (originEndpoint.lga?.name
+                  ? `${originEndpoint.lga.name}, ${originEndpoint.state.name}`
+                  : originEndpoint.state.name)
+                : rate.originServiceZone
+                  ? `${rate.originServiceZone.name}, ${rate.originServiceZone.state.name}`
+                  : null;
+              const destination = destinationEndpoint
+                ? (destinationEndpoint.lga?.name
+                  ? `${destinationEndpoint.lga.name}, ${destinationEndpoint.state.name}`
+                  : destinationEndpoint.state.name)
+                : rate.destinationServiceZone
+                  ? `${rate.destinationServiceZone.name}, ${rate.destinationServiceZone.state.name}`
+                  : null;
+              if (!origin || !destination) continue;
+              const label = `${origin} → ${destination}`;
               corridors.set(label, label);
             }
           }
@@ -92,7 +143,7 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
     async comparePrices(input) {
       const now = clock();
       return prismaClient.$transaction(async tx => {
-        const locations = await assessPartnerComparisonLocations({ tx, input, now });
+        const locations = await locationAssessor({ tx, input, now });
         const zones = {
           pickupServiceZoneId: locations.pickupZone.id,
           destinationServiceZoneId: locations.destinationZone.id,
@@ -102,7 +153,7 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
           packageSequence: index + 1,
           ...pkg,
         }));
-        const route = await resolveDeliveryRoute({
+        const route = await routeResolver({
           tx,
           booking: {
             ...zones,
@@ -122,10 +173,16 @@ export function createCustomerTransportPartnersService({ prismaClient, clock = (
             assessedAt: now,
           };
         }
-        const assessment = await assessEndToEndPartnerRates({
+        const assessment = await partnerRateAssessor({
           tx,
           originServiceZoneId: zones.pickupServiceZoneId,
           destinationServiceZoneId: zones.destinationServiceZoneId,
+          ...(input.pickupStateId ? {
+            originStateId: locations.pickupAdministrativeLocation.stateId,
+            originLgaId: locations.pickupAdministrativeLocation.lgaId,
+            destinationStateId: locations.destinationAdministrativeLocation.stateId,
+            destinationLgaId: locations.destinationAdministrativeLocation.lgaId,
+          } : {}),
           packages,
           currency: input.currency,
           now,

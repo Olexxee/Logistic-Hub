@@ -10895,9 +10895,21 @@ paths:
               type: object
               additionalProperties: false
               required: [pickup, destination, packages]
+              description: >
+                New clients should provide all four canonical State/LGA endpoint
+                IDs together with coordinates. Each LGA is validated against its
+                active State and serviceability is resolved by exact LGA
+                membership. If all four IDs are omitted, legacy coordinate-based
+                spatial inference remains available and requires a verified
+                administrative boundary snapshot. Partial canonical identity is
+                rejected.
               properties:
                 pickup: { $ref: '#/components/schemas/Coordinates' }
                 destination: { $ref: '#/components/schemas/Coordinates' }
+                pickupStateId: { type: string, minLength: 1, maxLength: 128 }
+                pickupLgaId: { type: string, minLength: 1, maxLength: 128 }
+                destinationStateId: { type: string, minLength: 1, maxLength: 128 }
+                destinationLgaId: { type: string, minLength: 1, maxLength: 128 }
                 currency: { type: string, default: NGN, minLength: 3, maxLength: 3 }
                 packages:
                   type: array
@@ -10915,7 +10927,7 @@ paths:
                       heightMm: { type: integer, minimum: 1 }
       responses:
         '200': { description: 'Read-only comparison result. No booking, shipment or quote is created.' }
-        '400': { description: Invalid package or coordinate input. }
+        '400': { description: 'Invalid package, coordinate or partial canonical State/LGA identity input.' }
         '409': { description: Route is not serviceable or cannot be resolved safely. }
   /partner-public-listing/{partnerId}/request:
     parameters:

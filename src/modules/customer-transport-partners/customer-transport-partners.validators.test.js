@@ -40,3 +40,33 @@ test("public listing requires explicit partner consent and a useful description"
   assert.equal(publicProfileInputSchema.safeParse({ ...base, description: "Short" }).success, false);
   assert.equal(publicProfileInputSchema.safeParse({ ...base, websiteUrl: "http://example.com" }).success, false);
 });
+
+test("price comparison accepts all four canonical endpoint State/LGA identifiers", () => {
+  const parsed = comparePricesSchema.parse({
+    ...validComparison,
+    pickupStateId: "state-lagos",
+    pickupLgaId: "lga-ikeja",
+    destinationStateId: "state-fct",
+    destinationLgaId: "lga-amac",
+  });
+  assert.equal(parsed.pickupStateId, "state-lagos");
+  assert.equal(parsed.destinationLgaId, "lga-amac");
+});
+
+test("price comparison rejects partial canonical endpoint identity", () => {
+  assert.equal(comparePricesSchema.safeParse({
+    ...validComparison,
+    pickupStateId: "state-lagos",
+    pickupLgaId: "lga-ikeja",
+  }).success, false);
+  assert.equal(comparePricesSchema.safeParse({
+    ...validComparison,
+    pickupStateId: "state-lagos",
+    pickupLgaId: "lga-ikeja",
+    destinationStateId: "state-fct",
+  }).success, false);
+});
+
+test("price comparison retains coordinate-only compatibility when all canonical IDs are omitted", () => {
+  assert.equal(comparePricesSchema.safeParse(validComparison).success, true);
+});

@@ -1,6 +1,6 @@
 # GEO-14 — Canonical administrative identity without mandatory boundary inference
 
-**Status:** GEO-14A source audit complete. GEO-14B, GEO-14C and GEO-14D backend implementations merged and deployed. The customer-facing Ride frontend remains deferred.
+**Status:** GEO-14A source audit complete. GEO-14B, GEO-14C and GEO-14D backend implementations merged and deployed. GEO-14E partner price comparison full-stack migration is under review. The customer-facing Ride frontend remains deferred.
 **Scope:** Customer parcel and Passenger Ride backend booking identity, saved addresses, quote revalidation and dispatch. The customer-facing Ride frontend remains deferred.
 **Decision:** Canonical State/LGA identity is validated against the administrative directory. Boundary polygons are optional spatial evidence and inference inputs, not a mandatory booking prerequisite.
 
@@ -138,6 +138,20 @@ The GEO-14D correction:
 Backend PR [#472](https://github.com/Olexxee/Logistic-Hub/pull/472) merged as `860916d3fdcb1b3436b6569d20afb50218b3117e`. Render deployment `dep-dcltlojl550s73d1amug` reported `live` on that commit. No schema migration or production data change was required.
 
 See [Canonical Geography for Integration Quote Sessions — Phase 2E](canonical-integration-quote-geography-phase-2e.md) for the full integration contract and pricing behavior.
+
+## GEO-14E — Partner price comparison canonical corridors (implementation in review)
+
+The customer-facing comparison page already collects pickup and destination State/LGA identifiers but previously dropped them from the request. The backend accepted coordinates only, and the comparison assessor used legacy ServiceZone-pair partner rates.
+
+The GEO-14E implementation:
+- Sends all four selected State/LGA IDs from the frontend with the required physical coordinates.
+- Validates the identifiers as an all-or-none set and resolves exact active LGA Parcel Delivery serviceability without administrative boundary polygons.
+- Passes customer-confirmed endpoint IDs to the partner rate assessor so new requests use directed `geographicCorridorId` rate cards.
+- Preserves coordinate-only compatibility for legacy callers; those callers continue using legacy ServiceZone-pair rate cards.
+- Renders canonical corridor endpoints in the public partner directory while retaining legacy ServiceZone-pair labels.
+- Filters disabled or out-of-window canonical corridors from public directory coverage.
+
+Backend and frontend branches are `feat/geo-14e-partner-comparison-canonical-corridors`. The implementation is not merged or deployed yet. Existing PartnerRate corridor support is reused; no schema migration or production data change is included.
 
 ## Explicitly not completed
 

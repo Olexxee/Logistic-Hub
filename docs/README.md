@@ -63,7 +63,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Scoped provisional administrative geography](geo-10-scoped-provisional-administrative-geography.md)
 - [Pending Nigeria crosswalk import](geo-11-pending-nigeria-crosswalk-import.md)
 - [Reviewed scoped boundary resolution and service-zone activation](geo-12-reviewed-scoped-boundary-resolution.md)
-- [Canonical administrative identity without mandatory boundary inference — GEO-14](geo-14-canonical-administrative-identity.md) — GEO-14A audit, GEO-14B parcel, GEO-14C Passenger Ride and GEO-14D Integration Quote resolver; separates customer-confirmed State/LGA identity, physical coordinates, serviceability, quote revalidation and dispatch freshness.
+- [Canonical administrative identity without mandatory boundary inference — GEO-14](geo-14-canonical-administrative-identity.md) — GEO-14A audit, GEO-14B parcel, GEO-14C Passenger Ride, GEO-14D Integration Quote and GEO-14E Partner Price Comparison; separates customer-confirmed State/LGA identity, physical coordinates, serviceability, quote revalidation and dispatch freshness.
 - [Canonical Geography for Integration Quote Sessions — Phase 2E](canonical-integration-quote-geography-phase-2e.md) — canonical State/LGA quote identity, corridor pricing and the GEO-14D boundary-independent service-zone resolver.
 - [Lagos and Ekiti boundary activation readiness — GEO-13](geo-13-lagos-ekiti-boundary-activation-readiness.md) — retained historical boundary-first audit plan; its mandatory polygon-inference direction is superseded by GEO-14.
 - [Nigeria reference geography](nigeria-geography-reference-data.md)
@@ -92,6 +92,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Driver dispatch](driver-dispatch-drv-05a.md)
 - [Driver assignment execution](driver-assignment-execution-drv-05b.md)
 - [Hub custody recovery](driver-hub-custody-recovery-drv-05c-d.md)
+- [Customer transport partners audit and API contract](customer-transport-partners-audit-and-api-contract.md) — public partner directory, comparison pricing, canonical endpoint identity and directed corridor-rate integration.
 - [Partner and custody execution topology](engineering/partner-custody-execution-topology.md) — partner assignment, physical custody handovers, hub intake, recovery and paid-cancellation execution boundaries.
 - [Hub-assisted execution readiness](hub-assisted-execution-readiness-design.md)
 - [HAT dispatch automation policy](hat-dispatch-automation-policy.md)

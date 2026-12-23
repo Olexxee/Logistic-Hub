@@ -9,9 +9,11 @@ function assessment(status, reason, options = []) {
 /**
  * Shared contracted END_TO_END partner-rate assessment.
  *
- * Callers must supply coordinate-resolved service-zone IDs and normalized
- * package facts. This function is read-only; quote/session persistence and
- * caller-specific response contracts remain with the caller.
+ * Callers must supply server-resolved service-zone IDs and normalized
+ * package facts. When customer-confirmed canonical endpoint IDs are available,
+ * callers also supply all four State/LGA IDs so partner rates are selected by
+ * directed GeographicCorridor; coordinate-only compatibility callers retain
+ * legacy service-zone-pair matching. This function is read-only.
  */
 export async function assessEndToEndPartnerRates({
   tx,
