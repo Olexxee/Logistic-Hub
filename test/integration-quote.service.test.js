@@ -46,14 +46,20 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     { id: "lga_mapping_b", datasetId: administrativeDataset.id, featureId: "lga_feature_b", stateId: sameState ? "state_a" : "state_b", lgaId: "lga_b",
       reviewStatus: "APPROVED", canonicalSnapshotKey },
   ];
+  const canonicalCorridor = {
+    id: "corridor_lga_a_to_b", serviceType: "PARCEL_DELIVERY", isEnabled: true,
+    startsAt: null, endsAt: null, allowsLgaFallback: false, policyVersion: 1,
+    originEndpoint: { id: "endpoint_lga_a", scope: "LGA", stateId: "state_a", lgaId: "lga_a" },
+    destinationEndpoint: { id: "endpoint_lga_b", scope: "LGA", stateId: sameState ? "state_a" : "state_b", lgaId: "lga_b" },
+  };
   const rateCard = {
     id: "card_1", version: 3, agreementId: "partner_agreement_1", status: "ACTIVE", currency: "NGN",
     agreement: { id: "partner_agreement_1", partner: { id: "partner_1", displayName: "Contracted carrier" } },
   };
   const rates = [
-    { id: "rate_box", rateCardId: "card_1", parcelCategory: "electronics", minWeightGrams: 0, maxWeightGrams: 10000,
+    { id: "rate_box", rateCardId: "card_1", version: 1, parcelCategory: "electronics", minWeightGrams: 0, maxWeightGrams: 10000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 2500n, estimatedTransitMinutes: 180, rateCard },
-    { id: "rate_carton", rateCardId: "card_1", parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
+    { id: "rate_carton", rateCardId: "card_1", version: 1, parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 4000n, estimatedTransitMinutes: 240, rateCard },
   ];
   const alternateRateCard = {
@@ -61,9 +67,9 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     agreement: { id: "partner_agreement_2", partner: { id: "partner_2", displayName: "Alternate carrier" } },
   };
   rates.push(
-    { id: "rate_box_alt", rateCardId: "card_2", parcelCategory: "electronics", minWeightGrams: 0, maxWeightGrams: 10000,
+    { id: "rate_box_alt", rateCardId: "card_2", version: 1, parcelCategory: "electronics", minWeightGrams: 0, maxWeightGrams: 10000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 3000n, estimatedTransitMinutes: 150, rateCard: alternateRateCard },
-    { id: "rate_carton_alt", rateCardId: "card_2", parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
+    { id: "rate_carton_alt", rateCardId: "card_2", version: 1, parcelCategory: "documents", minWeightGrams: 0, maxWeightGrams: 20000,
       maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, transportChargeMinor: 4500n, estimatedTransitMinutes: 200, rateCard: alternateRateCard },
   );
   const serviceZones = [
@@ -84,7 +90,24 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
       create: async ({ data }) => { state.idempotency.push(data); return data; },
     },
     integrationBillingAgreement: { findFirst: async () => agreement },
-    state: { findMany: async () => [] },
+    state: {
+      findMany: async () => [],
+      findUnique: async ({ where }) => ({ id: where.id, isActive: true, country: { isActive: true } }),
+    },
+    lGA: { findFirst: async ({ where }) => {
+      const endpoint = where.id === "lga_a" ? canonicalCorridor.originEndpoint
+        : where.id === "lga_b" ? canonicalCorridor.destinationEndpoint : null;
+      return endpoint?.stateId === where.stateId ? { id: endpoint.lgaId, stateId: endpoint.stateId } : null;
+    } },
+    serviceZoneLga: { findMany: async ({ where }) => serviceZones.flatMap(zone =>
+      zone.lgaAssociations.filter(item => item.lgaId === where.lgaId && item.stateId === where.stateId)
+        .map(item => ({ serviceZoneId: zone.id, lgaId: item.lgaId, stateId: item.stateId }))) },
+    geographicEndpoint: { findUnique: async ({ where }) => {
+      if (where.canonicalKey === "LGA:lga_a") return canonicalCorridor.originEndpoint;
+      if (where.canonicalKey === "LGA:lga_b") return canonicalCorridor.destinationEndpoint;
+      return null;
+    } },
+    geographicCorridor: { findUnique: async () => canonicalCorridor },
     administrativeBoundaryDataset: { findFirst: async ({ where }) => administrativeDatasetAvailable
       && administrativeDataset.sourceKey === where.sourceKey
       && administrativeDataset.verificationStatus === where.verificationStatus
@@ -113,13 +136,14 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
         tariff.scope === where.scope
         && tariff.legType === where.legType
         && tariff.serviceZoneId === where.serviceZoneId
+        && (tariff.geographicEndpointId ?? null) === (where.geographicEndpointId ?? null)
         && tariff.originHubPointId === where.originHubPointId
         && tariff.destinationHubPointId === where.destinationHubPointId
         && tariff.currency === where.currency
         && where.parcelCategory.in.includes(tariff.parcelCategory)
         && tariff.status === "ACTIVE"),
     },
-    pricingRule: { findMany: async () => [{ id: "pricing_1", serviceZoneId: "zone_a", currency: "NGN", fixedConnectionFeeMinor: 500n }] },
+    pricingRule: { findMany: async () => [{ id: "pricing_1", version: 4, serviceZoneId: "zone_a", currency: "NGN", fixedConnectionFeeMinor: 500n }] },
     partnerRate: { findMany: async () => rates },
     integrationQuoteSession: {
       create: async ({ data }) => {
@@ -167,7 +191,7 @@ function mockPrisma({ billingModel = "PLATFORM_COLLECTED", hubs = [], sameState 
     integrationExternalReference: { create: async ({ data }) => { state.externalRefs.push(data); return data; } },
   };
   const prismaClient = { ...tx, $transaction: work => work(tx) };
-  return { prismaClient, state, agreement, hubs, operationalTariffs, availability, parcelServiceability, rates, serviceZones };
+  return { prismaClient, state, agreement, hubs, operationalTariffs, availability, parcelServiceability, rates, serviceZones, canonicalCorridor };
 }
 
 const client = { id: "client_1", code: "market_iq", scopes: ["quotes:write", "quotes:read"] };
@@ -206,9 +230,9 @@ test("quote session prices every package against one contracted rate card", asyn
 
 test("hub-assisted routes require fixed local pickup and final-mile pricing before quote options are offered", async () => {
   const hubs = [
-    { id: "origin_hub", name: "Origin Hub", serviceZoneId: "zone_a", latitude: 6.51, longitude: 3.31,
+    { id: "origin_hub", name: "Origin Hub", status: "ACTIVE", serviceZoneId: "zone_a", latitude: 6.51, longitude: 3.31,
       acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
-    { id: "destination_hub", name: "Destination Hub", serviceZoneId: "zone_b", latitude: 7.41, longitude: 3.91,
+    { id: "destination_hub", name: "Destination Hub", status: "ACTIVE", serviceZoneId: "zone_b", latitude: 7.41, longitude: 3.91,
       acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
   ];
   const { prismaClient, state } = mockPrisma({ hubs });
@@ -253,6 +277,75 @@ test("local direct routes use one active platform tariff per package and keep dr
   assert.equal(state.options[0].packageRateSnapshot.length, 2);
 });
 
+test("canonical local-direct integration quotes persist and expose the directed LGA corridor snapshot", async () => {
+  const platformRates = [
+    { id: "canonical_platform_box", geographicCorridorId: "corridor_lga_a_to_b", version: 2,
+      parcelCategory: "electronics", minWeightGrams: 1, maxWeightGrams: 1000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 2500n,
+      platformChargeMinor: 300n, driverPayoutMinor: 1800n, estimatedTransitMinutes: 60 },
+    { id: "canonical_platform_docs", geographicCorridorId: "corridor_lga_a_to_b", version: 1,
+      parcelCategory: "documents", minWeightGrams: 1001, maxWeightGrams: 3000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 4000n,
+      platformChargeMinor: 400n, driverPayoutMinor: 2800n, estimatedTransitMinutes: 90 },
+  ];
+  const { prismaClient, state } = mockPrisma({
+    sameState: true, platformAvailability: { id: "canonical_availability", isEnabled: true }, platformRates,
+  });
+  const service = createIntegrationQuoteService({ prismaClient });
+  const result = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-local-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-local-1",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_a", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(result.body.quoteSession.status, "QUOTED");
+  assert.equal(result.body.options.length, 1);
+  assert.equal(result.body.options[0].routeMode, "LOCAL_DIRECT");
+  assert.equal(result.body.options[0].route.geographicRequest.pickupLgaId, "lga_a");
+  assert.equal(result.body.options[0].route.geographicResolution.corridor.id, "corridor_lga_a_to_b");
+  assert.equal(result.body.options[0].route.geographicResolution.matchMode, "EXACT_LGA");
+  assert.equal(state.sessions[0].pickupStateId, "state_a");
+  assert.equal(state.sessions[0].pickupLgaId, "lga_a");
+  assert.equal(state.sessions[0].destinationLgaId, "lga_b");
+});
+
+test("canonical integration quote acceptance revalidates the saved corridor policy version", async () => {
+  const platformRates = [
+    { id: "canonical_platform_box", geographicCorridorId: "corridor_lga_a_to_b", version: 2,
+      parcelCategory: "electronics", minWeightGrams: 1, maxWeightGrams: 1000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 2500n,
+      platformChargeMinor: 300n, driverPayoutMinor: 1800n, estimatedTransitMinutes: 60 },
+    { id: "canonical_platform_docs", geographicCorridorId: "corridor_lga_a_to_b", version: 1,
+      parcelCategory: "documents", minWeightGrams: 1001, maxWeightGrams: 3000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 4000n,
+      platformChargeMinor: 400n, driverPayoutMinor: 2800n, estimatedTransitMinutes: 90 },
+  ];
+  const { prismaClient, state, canonicalCorridor } = mockPrisma({
+    sameState: true, platformAvailability: { id: "canonical_availability", isEnabled: true }, platformRates,
+  });
+  const service = createIntegrationQuoteService({ prismaClient });
+  const created = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-local-002",
+    input: {
+      ...baseInput, externalReference: "order-canonical-local-2",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_a", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(created.body.quoteSession.status, "QUOTED");
+  canonicalCorridor.policyVersion = 2;
+  await assert.rejects(
+    service.acceptOption({
+      client, quoteSessionId: created.body.quoteSession.id,
+      optionId: created.body.options[0].id, idempotencyKey: "quote-canonical-accept-002",
+    }),
+    error => error.code === "INTEGRATION_QUOTE_ROUTE_CHANGED",
+  );
+  assert.equal(state.sessions[0].status, "QUOTED");
+});
+
 test("local direct route without explicit corridor approval remains unavailable", async () => {
   const { prismaClient, state } = mockPrisma({ sameState: true });
   const service = createIntegrationQuoteService({ prismaClient });
@@ -263,6 +356,169 @@ test("local direct route without explicit corridor approval remains unavailable"
   assert.equal(result.body.quoteSession.status, "REQUIRES_OPERATIONAL_PRICING");
   assert.equal(result.body.options.length, 0);
   assert.equal(state.options.length, 0);
+});
+
+test("disabled canonical corridor persists as NO_COVERAGE while preserving the detailed resolver status", async () => {
+  const { prismaClient, state, canonicalCorridor } = mockPrisma({
+    sameState: true, platformAvailability: { id: "canonical_availability", isEnabled: true },
+    platformRates: [
+      { id: "canonical_platform_box", geographicCorridorId: "corridor_lga_a_to_b", version: 1,
+        parcelCategory: "electronics", minWeightGrams: 1, maxWeightGrams: 1000,
+        maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 2500n,
+        platformChargeMinor: 300n, driverPayoutMinor: 1800n, estimatedTransitMinutes: 60 },
+    ],
+  });
+  canonicalCorridor.isEnabled = false;
+  const service = createIntegrationQuoteService({ prismaClient });
+  const result = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-disabled-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-disabled-1",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_a", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(result.body.quoteSession.status, "NO_COVERAGE");
+  assert.equal(result.body.quoteSession.assessment.status, "CORRIDOR_DISABLED");
+  assert.equal(state.sessions[0].status, "NO_COVERAGE");
+  assert.equal(result.body.options.length, 0);
+});
+
+test("canonical integration quote rejects an LGA supplied under the wrong State", async () => {
+  const platformRates = [
+    { id: "canonical_platform_box", geographicCorridorId: "corridor_lga_a_to_b", version: 2,
+      parcelCategory: "electronics", minWeightGrams: 1, maxWeightGrams: 1000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 2500n,
+      platformChargeMinor: 300n, driverPayoutMinor: 1800n, estimatedTransitMinutes: 60 },
+    { id: "canonical_platform_docs", geographicCorridorId: "corridor_lga_a_to_b", version: 1,
+      parcelCategory: "documents", minWeightGrams: 1001, maxWeightGrams: 3000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null, customerTransportChargeMinor: 4000n,
+      platformChargeMinor: 400n, driverPayoutMinor: 2800n, estimatedTransitMinutes: 90 },
+  ];
+  const { prismaClient } = mockPrisma({
+    sameState: true, platformAvailability: { id: "canonical_availability", isEnabled: true }, platformRates,
+  });
+  const service = createIntegrationQuoteService({ prismaClient });
+  await assert.rejects(
+    service.createQuote({
+      client, idempotencyKey: "quote-canonical-wrong-state-001",
+      input: {
+        ...baseInput, externalReference: "order-canonical-wrong-state-1",
+        pickupStateId: "state_b", pickupLgaId: "lga_a",
+        destinationStateId: "state_a", destinationLgaId: "lga_b",
+      },
+    }),
+    error => error.code === "VALIDATION_ERROR" && /pickupLgaId must identify an LGA belonging to pickupStateId/.test(error.message),
+  );
+});
+
+test("canonical end-to-end integration quotes use the canonical partner corridor and preserve rate-card pricing", async () => {
+  const { prismaClient, state, rates } = mockPrisma();
+  rates.splice(0, rates.length, ...rates.map(rate => ({
+    ...rate, geographicCorridorId: "corridor_lga_a_to_b",
+    originServiceZoneId: null, destinationServiceZoneId: null,
+  })));
+  const service = createIntegrationQuoteService({ prismaClient });
+  const result = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-partner-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-partner-1",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_b", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(result.body.quoteSession.status, "QUOTED");
+  assert.equal(result.body.options[0].routeMode, "END_TO_END");
+  assert.equal(result.body.options[0].route.geographicResolution.corridor.id, "corridor_lga_a_to_b");
+  assert.equal(result.body.options[0].route.geographicResolution.matchMode, "EXACT_LGA");
+  assert.equal(state.sessions[0].destinationStateId, "state_b");
+});
+
+test("canonical partner quote acceptance detects rate-card version changes", async () => {
+  const { prismaClient, state, rates } = mockPrisma();
+  rates.splice(0, rates.length, ...rates.map(rate => ({
+    ...rate, geographicCorridorId: "corridor_lga_a_to_b",
+    originServiceZoneId: null, destinationServiceZoneId: null,
+  })));
+  const service = createIntegrationQuoteService({ prismaClient });
+  const created = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-partner-version-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-partner-version-1",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_b", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(created.body.quoteSession.status, "QUOTED");
+  assert.equal(state.options[0].packageRateSnapshot[0].rateCardVersion, 3);
+  assert.equal(state.options[0].packageRateSnapshot[0].pricingRuleVersion, 4);
+  assert.equal(state.options[0].packageRateSnapshot[0].rateVersion, 1);
+  rates[0].rateCard.version = 4;
+  await assert.rejects(
+    service.acceptOption({
+      client, quoteSessionId: created.body.quoteSession.id,
+      optionId: created.body.options[0].id, idempotencyKey: "quote-canonical-partner-version-accept-001",
+    }),
+    error => error.code === "PARTNER_RATE_CHANGED",
+  );
+  assert.equal(state.sessions[0].status, "QUOTED");
+});
+
+test("canonical hub-assisted integration quotes use LGA local tariffs and the exact hub pair", async () => {
+  const hubs = [
+    { id: "origin_hub", name: "Origin Hub", serviceZoneId: "zone_a", latitude: 6.51, longitude: 3.31,
+      acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
+    { id: "destination_hub", name: "Destination Hub", serviceZoneId: "zone_b", latitude: 7.41, longitude: 3.91,
+      acceptedParcelTypes: ["electronics", "documents"], capacityConfig: { maxParcels: 10 } },
+  ];
+  const operationalTariffs = [
+    ...[
+      ["LOCAL_LGA", "LOCAL_PICKUP", "endpoint_lga_a", "electronics", 1000n],
+      ["LOCAL_LGA", "LOCAL_PICKUP", "endpoint_lga_a", "documents", 1200n],
+      ["HUB_PAIR", "INTERSTATE_TRANSPORT", null, "electronics", 2000n],
+      ["HUB_PAIR", "INTERSTATE_TRANSPORT", null, "documents", 2500n],
+      ["LOCAL_LGA", "FINAL_MILE", "endpoint_lga_b", "electronics", 3000n],
+      ["LOCAL_LGA", "FINAL_MILE", "endpoint_lga_b", "documents", 3500n],
+    ].map(([scope, legType, geographicEndpointId, parcelCategory, customerChargeMinor], index) => ({
+      id: `canonical-operational-${index + 1}`, scope, serviceType: "PARCEL_DELIVERY", legType,
+      operationType: null, serviceZoneId: null, geographicEndpointId,
+      originHubPointId: scope === "HUB_PAIR" ? "origin_hub" : null,
+      destinationHubPointId: scope === "HUB_PAIR" ? "destination_hub" : null,
+      hubPointId: null, parcelCategory,
+      minWeightGrams: parcelCategory === "electronics" ? 1 : 1001,
+      maxWeightGrams: parcelCategory === "electronics" ? 1000 : 3000,
+      maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
+      currency: "NGN", customerChargeMinor, platformChargeMinor: 100n,
+      version: 1, status: "ACTIVE", effectiveFrom: new Date("2026-01-01T00:00:00.000Z"), effectiveUntil: null,
+    })),
+  ];
+  const { prismaClient, state, canonicalCorridor } = mockPrisma({ hubs, operationalAvailability: true, operationalTariffs });
+  const service = createIntegrationQuoteService({ prismaClient });
+  const result = await service.createQuote({
+    client, idempotencyKey: "quote-canonical-hub-001",
+    input: {
+      ...baseInput, externalReference: "order-canonical-hub-1",
+      pickupStateId: "state_a", pickupLgaId: "lga_a",
+      destinationStateId: "state_b", destinationLgaId: "lga_b",
+    },
+  });
+  assert.equal(result.body.quoteSession.status, "QUOTED");
+  assert.equal(result.body.options.length, 1);
+  assert.equal(result.body.options[0].routeMode, "HUB_ASSISTED");
+  assert.equal(result.body.options[0].route.geographicResolution.corridor.id, "corridor_lga_a_to_b");
+  assert.deepEqual(result.body.options[0].route.legs.map(leg => leg.geographicEndpointId), [
+    "endpoint_lga_a", undefined, "endpoint_lga_b",
+  ]);
+  assert.equal(state.options.length, 1);
+  canonicalCorridor.policyVersion = 2;
+  await assert.rejects(
+    service.acceptOption({
+      client, quoteSessionId: result.body.quoteSession.id,
+      optionId: result.body.options[0].id, idempotencyKey: "quote-canonical-hub-accept-001",
+    }),
+    error => error.code === "INTEGRATION_QUOTE_ROUTE_CHANGED",
+  );
+  assert.equal(state.sessions[0].status, "QUOTED");
 });
 
 test("missing declared weight creates a measurement-required session without price options", async () => {
