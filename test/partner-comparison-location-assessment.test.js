@@ -8,7 +8,7 @@ const polygon = (west, south, east, north) => ({
   coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
 });
 
-function fixture({ zoneStateId = "state-1" } = {}) {
+function fixture({ zoneStateId = "state-1", administrativeDatasetAvailable = true } = {}) {
   const dataset = {
     id: "dataset-partner",
     sourceVersion: "grid3-partner",
@@ -36,7 +36,7 @@ function fixture({ zoneStateId = "state-1" } = {}) {
       },
     },
     administrativeBoundaryDataset: {
-      findFirst: async args => { calls.dataset = args; return dataset; },
+      findFirst: async args => { calls.dataset = args; return administrativeDatasetAvailable ? dataset : null; },
     },
     administrativeBoundaryFeature: {
       findMany: async () => [
@@ -55,6 +55,11 @@ function fixture({ zoneStateId = "state-1" } = {}) {
         id: "lga-map", datasetId: dataset.id, featureId: "lga-feature",
         stateId: "state-1", lgaId: "lga-1", reviewStatus: "APPROVED", canonicalSnapshotKey: key,
       }],
+    },
+    lGA: {
+      findFirst: async ({ where }) => where.id === "lga-1" && where.stateId === "state-1"
+        ? { id: "lga-1", stateId: "state-1", name: "Test LGA" }
+        : null,
     },
     state: { findMany: async () => [] },
   };
@@ -91,4 +96,23 @@ test("partner comparison fails closed when the resolved State conflicts with the
     }),
     error => error.code === "SERVICE_ZONE_NOT_FOUND",
   );
+});
+
+test("partner comparison uses customer-confirmed State/LGA identity without a boundary snapshot", async () => {
+  const data = fixture({ administrativeDatasetAvailable: false });
+  const result = await assessPartnerComparisonLocations({
+    ...data,
+    input: {
+      ...data.input,
+      pickupStateId: "state-1",
+      pickupLgaId: "lga-1",
+      destinationStateId: "state-1",
+      destinationLgaId: "lga-1",
+    },
+    now: new Date("2026-11-26T12:00:00.000Z"),
+  });
+  assert.equal(result.pickupZone.id, "parcel-zone");
+  assert.equal(result.destinationZone.id, "parcel-zone");
+  assert.equal(result.pickupAdministrativeLocation.resolutionMethod, "CUSTOMER_CONFIRMED");
+  assert.equal(data.calls.dataset, undefined);
 });
