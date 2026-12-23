@@ -34,10 +34,10 @@ Each canonical corridor reports separate dimensions:
 - Explicit platform route availability and its effective window.
 - Endpoint State/country geography status.
 - For LGA endpoints: explicit service-region membership, ambiguity, and effective per-LGA service availability.
-- Effective published platform tariff record count, category presence, weight-band presence and currency codes.
+- Effective published platform direct tariff record count, category presence, weight-band presence and currency codes. The `platformTariffReady` signal is explicitly platform-direct-only.
 - A conservative status: `BLOCKED`, `REQUIRES_LGA_RESOLUTION`, or `CONFIGURED`.
 
-The report intentionally does **not** infer complete commercial coverage from one active tariff. It reports categories and bands present; it does not claim every category/weight combination is covered.
+The report intentionally does **not** infer complete commercial coverage from one active platform tariff. It reports categories and bands present; it does not claim every category/weight combination is covered. This signal is not overall quote readiness: partner rate-card pricing and hub-assisted operational tariffs remain separate authorities and are not treated as covered by a PlatformRouteRate.
 
 State-scope corridor endpoints defer exact LGA serviceability to booking-time resolution. The readiness report does not invent a State-wide serviceability result from one selected LGA.
 
@@ -56,7 +56,7 @@ The following remain independent:
 6. Effective platform/partner/operational tariff coverage.
 7. Driver and partner dispatch capacity.
 
-A missing tariff or driver coverage must be visible as a quote/dispatch readiness issue; it must not silently prevent State-region activation or LGA service configuration.
+A missing platform direct tariff, partner rate, hub-assisted operational tariff or driver coverage must be visible in its own commercial/dispatch assessment; it must not silently prevent State-region activation or LGA service configuration.
 
 ## Compatibility and safety
 
@@ -70,7 +70,7 @@ A missing tariff or driver coverage must be visible as a quote/dispatch readines
 ## Validation targets
 
 - Canonical LGA-to-LGA route with effective endpoint serviceability, route availability and tariff.
-- Route availability enabled but no effective tariff (configuration ready; quote tariff missing).
+- Route availability enabled but no effective platform direct tariff (route configuration ready; platform tariff coverage missing).
 - Missing LGA membership or disabled LGA service (fail-closed endpoint blocker).
 - Disabled/expired corridor policy and missing/expired availability.
 - State-scope corridor defers exact LGA serviceability.
