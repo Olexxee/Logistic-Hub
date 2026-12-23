@@ -760,7 +760,7 @@ test("a delegated hub operator can request a fixed-payout driver offer for an ap
       execution: {
         payoutAssessment: {
           status: "RESOLVED",
-          serviceZoneId: null,
+          serviceZoneId: "zone-final",
           geographicEndpointId: "endpoint-lga-final",
           stateId: "state-final", lgaId: "lga-final",
           legType: "FINAL_MILE",
