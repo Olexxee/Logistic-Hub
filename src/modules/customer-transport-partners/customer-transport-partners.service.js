@@ -25,6 +25,7 @@ function activePublicRateWhere(now) {
       {
         geographicCorridor: {
           is: {
+            serviceType: "PARCEL_DELIVERY",
             isEnabled: true,
             startsAt: { lte: now },
             OR: [{ endsAt: null }, { endsAt: { gt: now } }],
