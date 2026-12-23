@@ -63,7 +63,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Scoped provisional administrative geography](geo-10-scoped-provisional-administrative-geography.md)
 - [Pending Nigeria crosswalk import](geo-11-pending-nigeria-crosswalk-import.md)
 - [Reviewed scoped boundary resolution and service-zone activation](geo-12-reviewed-scoped-boundary-resolution.md)
-- [Canonical administrative identity without mandatory boundary inference — GEO-14](geo-14-canonical-administrative-identity.md) — separates customer-confirmed State/LGA identity, physical coordinates, serviceability, quote revalidation and dispatch freshness; GEO-14C Passenger Ride backend migration is under review.
+- [Canonical administrative identity without mandatory boundary inference — GEO-14](geo-14-canonical-administrative-identity.md) — separates customer-confirmed State/LGA identity, physical coordinates, serviceability, quote revalidation and dispatch freshness; GEO-14C Passenger Ride backend migration is merged and deployed.
 - [Lagos and Ekiti boundary activation readiness — GEO-13](geo-13-lagos-ekiti-boundary-activation-readiness.md) — retained historical boundary-first audit plan; its mandatory polygon-inference direction is superseded by GEO-14.
 - [Nigeria reference geography](nigeria-geography-reference-data.md)
 - [Boundary diagnostics runbook](nigeria-boundary-diagnostics-runbook.md)
