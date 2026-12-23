@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { driverServiceEligibilityWhere } from "../drivers/driver-dispatch-eligibility.js";
+import { createRideBookingsRepository } from "./ride-bookings.repository.js";
+import { assertRideBookingServiceability } from "./ride-booking-location-assessment.js";
 
 const ACTIVE_ASSIGNMENTS = ["AWAITING_PAYMENT", "ACCEPTED", "ARRIVED_AT_PICKUP", "PICKUP_CONFIRMED", "IN_PROGRESS", "ARRIVED_AT_DESTINATION"];
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -10,6 +12,21 @@ function failure(statusCode, code, message) {
   return error;
 }
 const forbidden = () => failure(403, "FORBIDDEN", "You do not have permission to perform this action.");
+
+async function runRideServiceabilityTransaction(prismaClient, callback) {
+  try {
+    return await prismaClient.$transaction(callback, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error.code === "P2034") {
+      throw failure(
+        409,
+        "RIDE_SERVICEABILITY_CONFLICT",
+        "Ride serviceability or driver availability changed concurrently. Retry the operation.",
+      );
+    }
+    throw error;
+  }
+}
 function serializeOffer(offer) {
   return {
     id: offer.id, status: offer.status,
@@ -29,14 +46,24 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
   return {
     async requestMatching({ rideBookingId, user }) {
       const now = clock();
-      return prismaClient.$transaction(async (tx) => {
+      return runRideServiceabilityTransaction(prismaClient, async (tx) => {
         const ride = await tx.rideBooking.findUnique({ where: { id: rideBookingId } });
         if (!ride) return null;
         if (ride.passengerId !== user.id) throw forbidden();
         if (ride.status !== "DRAFT") throw failure(409, "RIDE_STATE_CONFLICT", "Only a draft ride can request driver offers.");
-        if (!ride.pickupLgaId || !ride.destinationLgaId) {
-          throw failure(409, "BOOKING_ENDPOINT_LGA_REQUIRED", "Canonical pickup and destination LGAs are required before direct ride matching.");
+        if (!ride.pickupLgaId || !ride.destinationLgaId || !ride.pickupStateId || !ride.destinationStateId) {
+          throw failure(409, "BOOKING_ENDPOINT_LGA_REQUIRED", "Canonical pickup and destination State/LGA identities are required before direct ride matching.");
         }
+        await assertRideBookingServiceability({
+          db: createRideBookingsRepository({ prismaClient: tx }),
+          pickupStateId: ride.pickupStateId,
+          pickupLgaId: ride.pickupLgaId,
+          destinationStateId: ride.destinationStateId,
+          destinationLgaId: ride.destinationLgaId,
+          expectedPickupServiceZoneId: ride.pickupServiceZoneId,
+          expectedDestinationServiceZoneId: ride.destinationServiceZoneId,
+          now,
+        });
         const drivers = await tx.driverProfile.findMany({
           where: {
             verificationStatus: "VERIFIED", kycTier: "FULL", suspendedAt: null, isOnline: true,
@@ -146,7 +173,7 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
     async acceptFare({ rideBookingId, user, offerId, idempotencyKey }) {
       const payloadHash = hash({ rideBookingId, offerId });
       const now = clock();
-      return prismaClient.$transaction(async (tx) => {
+      return runRideServiceabilityTransaction(prismaClient, async (tx) => {
         const ride = await tx.rideBooking.findUnique({ where: { id: rideBookingId } });
         if (!ride) return null;
         if (ride.passengerId !== user.id) throw forbidden();
@@ -162,6 +189,16 @@ export function createRideDispatchService({ prismaClient, clock = () => new Date
           };
         }
         if (ride.status !== "MATCHING") throw failure(409, "RIDE_STATE_CONFLICT", "A fare can only be accepted while the ride is matching.");
+        await assertRideBookingServiceability({
+          db: createRideBookingsRepository({ prismaClient: tx }),
+          pickupStateId: ride.pickupStateId,
+          pickupLgaId: ride.pickupLgaId,
+          destinationStateId: ride.destinationStateId,
+          destinationLgaId: ride.destinationLgaId,
+          expectedPickupServiceZoneId: ride.pickupServiceZoneId,
+          expectedDestinationServiceZoneId: ride.destinationServiceZoneId,
+          now,
+        });
         const offer = await tx.driverOffer.findUnique({ where: { id: offerId } });
         if (!offer || offer.rideBookingId !== ride.id || offer.status !== "OFFERED" || offer.proposedFareMinor == null || offer.expiresAt <= now) {
           throw failure(409, "OFFER_NO_LONGER_AVAILABLE", "The selected fare proposal is invalid or expired.");

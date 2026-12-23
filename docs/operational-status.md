@@ -1,9 +1,10 @@
 # Logistic Hub — Operational status
 
 **Current checkpoint:** 23 December 2026  
+**Backend main after GEO-14B documentation closeout:** `796d8ad84ac8b22a956a05f598c7e49905e30ad5`  
 **Backend GEO-14B code merge:** `16aed404136cd8d05f9586e3b4b627f08429a120`  
 **Operational frontend GEO-14B code merge:** `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`  
-**Open implementation pull requests:** 0 in both repositories. This documentation closeout is tracked separately in backend PR [#469](https://github.com/Olexxee/Logistic-Hub/pull/469).
+**Open implementation pull requests:** backend PR [#470](https://github.com/Olexxee/Logistic-Hub/pull/470) covers GEO-14C Passenger Ride canonical identity; no frontend implementation PR is open.
 
 ## Current engineering position
 
@@ -35,16 +36,24 @@ GEO-14B validates customer-selected State/LGA pairs against the canonical admini
 - No production database writes, data backfills, saved-address changes or booking modifications were performed; no schema changes or migrations were required.
 - Historical saved-address pairs have not been inventoried or repaired. Unrelated edits to legacy addresses remain allowed; changing their administrative identity triggers validation.
 - Legacy parcel bookings without complete canonical endpoint IDs retain spatial fallback during quote revalidation.
-- Passenger Ride customer booking has not yet been migrated to the shared canonical-identity contract.
+- Passenger Ride backend canonical-identity migration is under review; the frontend Rides page is still a placeholder and no customer-facing Ride booking UI is available.
 - Nationwide directory coverage does not activate any State/LGA service. Effective service availability, driver/partner coverage, hub capability, route availability and pricing remain independent.
 
-### Next implementation boundary — finish geography consumer migration
+### Current implementation boundary — GEO-14C Passenger Ride
 
-1. Migrate Passenger Ride booking assessment to the shared canonical State/LGA contract without making polygon inference mandatory.
-2. Inventory other consumers still relying on spatial fallback, then migrate them one at a time.
-3. Decide how to handle historical parcel bookings that lack complete canonical endpoint IDs before removing compatibility fallback.
-4. Inventory legacy saved-address State/LGA inconsistencies; do not silently backfill or repair them.
-5. Keep optional polygon inference for genuine coordinate-only workflows, spatial diagnostics and proximity use cases.
+- Backend implementation branch: `feat/geo-14c-passenger-ride-canonical-identity`.
+- Customer-confirmed State/LGA IDs bypass polygon inference after canonical parent-child validation; coordinates remain mandatory.
+- Exact Passenger Ride LGA availability and persisted service-zone identity are rechecked during draft creation, driver matching and passenger fare acceptance.
+- Coordinate-only backend requests retain the verified spatial-inference compatibility path.
+- The backend PR is not yet merged or deployed. CI and review results must be checked before merge.
+- The frontend `src/features/rides/pages/RidesPage.tsx` remains a placeholder; customer-facing Ride booking UI is a separate frontend deliverable.
+
+### Remaining geography consumer work
+
+1. Inventory other consumers still relying on spatial fallback, then migrate them one at a time.
+2. Decide how to handle historical parcel bookings that lack complete canonical endpoint IDs before removing compatibility fallback.
+3. Inventory legacy saved-address State/LGA inconsistencies; do not silently backfill or repair them.
+4. Keep optional polygon inference for genuine coordinate-only workflows, spatial diagnostics and proximity use cases.
 
 Do not infer nationwide operational availability from the administrative directory. Any future production data change must use a reviewed, scoped change set with exact target rows, invariants, transaction boundaries and rollback/compensation plan.
 

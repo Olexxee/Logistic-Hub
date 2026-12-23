@@ -16,6 +16,16 @@ export function createRideBookingsRepository({ prismaClient }) {
     findByIdempotencyKey(key) {
       return prismaClient.rideBooking.findUnique({ where: { idempotencyKey: key } });
     },
+    findActiveLgaInState({ stateId, lgaId }) {
+      return prismaClient.lGA.findFirst({
+        where: {
+          id: lgaId,
+          stateId,
+          state: { isActive: true, country: { isActive: true, code: "NG" } },
+        },
+        select: { id: true, stateId: true, name: true },
+      });
+    },
     findServiceableRideZones(now) {
       return prismaClient.serviceZone.findMany({
         where: {
@@ -24,7 +34,6 @@ export function createRideBookingsRepository({ prismaClient }) {
         },
         select: {
           id: true,
-          boundaryGeoJson: true,
           state: { select: { id: true, code: true, name: true } },
           lgaId: true,
           coverageScope: true,

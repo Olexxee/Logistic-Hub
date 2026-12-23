@@ -16,9 +16,34 @@ test("ride booking schema accepts valid route and vehicle details", () => {
   assert.equal(createRideBookingSchema.safeParse(valid).success, true);
 });
 
-test("ride booking schema accepts coordinate-only locations without client zone IDs", () => {
+test("ride booking schema accepts coordinate-only legacy locations", () => {
   const { pickupServiceZoneId, destinationServiceZoneId, ...coordinateOnly } = valid;
   assert.equal(createRideBookingSchema.safeParse(coordinateOnly).success, true);
+});
+
+test("ride booking schema accepts complete canonical State/LGA identity for both endpoints", () => {
+  const result = createRideBookingSchema.safeParse({
+    ...valid,
+    pickupStateId: "state-lagos",
+    pickupLgaId: "lga-ikeja",
+    destinationStateId: "state-lagos",
+    destinationLgaId: "lga-ikeja",
+  });
+  assert.equal(result.success, true);
+});
+
+test("ride booking schema rejects partial canonical identity instead of allowing spatial fallback", () => {
+  assert.equal(createRideBookingSchema.safeParse({
+    ...valid,
+    pickupStateId: "state-lagos",
+    pickupLgaId: "lga-ikeja",
+  }).success, false);
+  assert.equal(createRideBookingSchema.safeParse({
+    ...valid,
+    pickupStateId: "state-lagos",
+    pickupLgaId: "lga-ikeja",
+    destinationStateId: "state-lagos",
+  }).success, false);
 });
 
 test("ride booking schema rejects out-of-range coordinates and unknown fields", () => {
