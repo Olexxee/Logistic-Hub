@@ -1,6 +1,6 @@
 # Phase 2C — Platform direct parcel pricing on canonical corridors
 
-**Status:** implementation candidate in `feature/canonical-platform-parcel-pricing`, stacked on Phase 2B.  
+**Status:** Implemented on `reconcile/canonical-pricing-on-main` (PR #465); CI validation passed 2026-12-23.  
 **Scope:** canonical locator support for platform direct parcel availability and tariffs, quote assessment, customer quote creation/acceptance, admin controls and migration.  
 **Out of scope:** partner rate cards, hub-assisted tariffs, driver payout rules, ride pricing, integration quote endpoint migration, frontend controls, production migration or tariff/data changes.
 
@@ -94,7 +94,7 @@ Covered in this phase:
 - quote acceptance revalidates corridor policy version and rejects stale quotes;
 - existing legacy zone pricing tests remain intact.
 
-CI must additionally validate Prisma schema/client generation, apply all committed migrations to disposable PostgreSQL, run PostgreSQL constraint tests and execute the full backend regression suite.
+PR #465 validation passed Prisma schema/client generation, OpenAPI validation, disposable PostgreSQL migration application, migration-history checks, PostgreSQL/API integrity tests, the full backend regression suite and application topology.
 
 ## 7. Rollout safeguards
 
