@@ -1,7 +1,7 @@
 # GEO-14 — Canonical administrative identity without mandatory boundary inference
 
 **Status:** GEO-14A source audit complete. GEO-14B implementation merged and deployed. GEO-14C Passenger Ride implementation is in review; it is not yet merged or deployed.
-**Scope:** Customer parcel booking, saved addresses, quote revalidation and parcel dispatch.
+**Scope:** Customer parcel and Passenger Ride backend booking identity, saved addresses, quote revalidation and dispatch. The customer-facing Ride frontend remains deferred.
 **Decision:** Canonical State/LGA identity is validated against the administrative directory. Boundary polygons are optional spatial evidence and inference inputs, not a mandatory booking prerequisite.
 
 ## Why this change exists
