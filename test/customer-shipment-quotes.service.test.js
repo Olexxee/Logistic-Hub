@@ -37,7 +37,7 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
       { id: "lga-2", stateId: "state-1", code: "LGA-2", name: "Test LGA 2" },
     ],
   };
-  const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [], legCreate: [], bookingEvents: [], pricingAvailabilityWhere: null, pricingRateWhere: null };
+  const calls = { quoteCreate: [], quoteUpdate: [], bookingUpdate: [], legCreate: [], bookingEvents: [], pricingAvailabilityWhere: null, pricingRateWhere: null, boundarySnapshotReads: 0 };
   let storedQuote = initialQuote;
   let corridorPolicyVersion = 5;
   const tx = {
@@ -76,12 +76,15 @@ function createHarness({ bookingRecord = booking(), availability = true, parcelS
           destinationEndpoint: { id: "endpoint-lga-2", scope: "LGA", stateId: "state-1", lgaId: "lga-2" } }
         : null;
     } },
-    administrativeBoundaryDataset: { findFirst: async () => ({
+    administrativeBoundaryDataset: { findFirst: async () => {
+      calls.boundarySnapshotReads += 1;
+      return ({
       id: "verified-dataset", sourceKey: "GRID3_NGA_OPERATIONAL_ADMIN_BOUNDARIES",
       sourceVersion: "2026.06", verificationStatus: "VERIFIED",
       verifiedAt: new Date("2026-11-01T00:00:00.000Z"), verificationReportSha256: "a".repeat(64),
       verificationCanonicalSnapshotDigest: nigeriaCanonicalGeographySnapshotDigest({ canonicalStates: [canonicalState] }),
-    }) },
+    });
+    } },
     administrativeBoundaryFeature: { findMany: async ({ where }) => [
       { id: "state-feature", datasetId: where.datasetId, level: "STATE", sourceCode: "STATE-1",
         geometry: { type: "Polygon", coordinates: [[[4, 7], [5, 7], [5, 8], [4, 8], [4, 7]]] } },
@@ -161,6 +164,23 @@ test("creates a customer-visible platform route quote while keeping driver payou
   assert.equal(calls.quoteCreate[0].inputSnapshot.driverPayoutMinor, "700");
   assert.equal(calls.quoteCreate[0].inputSnapshot.packageRateSnapshot[0].rateVersion, 3);
   assert.equal(calls.bookingUpdate.length, 2);
+});
+
+
+test("customer quote revalidates persisted canonical endpoint identities without boundary inference", async () => {
+  const record = booking({
+    pickupStateId: "state-1",
+    pickupLgaId: "lga-1",
+    destinationStateId: "state-1",
+    destinationLgaId: "lga-2",
+  });
+  const { service, calls } = createHarness({ bookingRecord: record, rates: [platformRate] });
+  const result = await service.createQuote({ bookingId: "booking-1", userId: "sender-1" });
+
+  assert.equal(result.assessment.status, "QUOTED");
+  assert.equal(calls.boundarySnapshotReads, 0);
+  assert.equal(calls.quoteCreate.length, 1);
+  assert.equal(calls.quoteCreate[0].inputSnapshot.geographicResolution, undefined);
 });
 
 test("accepts a LOCAL_DIRECT platform quote and pins customer charges and internal driver payout", async () => {
