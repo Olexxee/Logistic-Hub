@@ -1,6 +1,6 @@
 # GEO-14 — Canonical administrative identity without mandatory boundary inference
 
-**Status:** GEO-14A source audit complete. GEO-14B implementation merged and deployed; remaining consumer migration is deferred.
+**Status:** GEO-14A source audit complete. GEO-14B implementation merged and deployed. GEO-14C Passenger Ride implementation is in review; it is not yet merged or deployed.
 **Scope:** Customer parcel booking, saved addresses, quote revalidation and parcel dispatch.
 **Decision:** Canonical State/LGA identity is validated against the administrative directory. Boundary polygons are optional spatial evidence and inference inputs, not a mandatory booking prerequisite.
 
@@ -105,9 +105,26 @@ Final backend CI: 1,615 passed, 22 skipped, 0 failed; Prisma validation/client g
 
 No schema changes, migrations, production SQL writes, data backfills, booking modifications or saved-address modifications were part of this implementation. The code was deployed; no synthetic production booking or authenticated end-to-end booking test was performed. Merge and deployment status must be recorded only after final checks and release verification.
 
+## GEO-14C — Passenger Ride canonical identity (implementation in review)
+
+The Passenger Ride backend consumer is being migrated to the same customer-confirmed identity contract.
+
+- `POST /ride-bookings` accepts pickup and destination State/LGA identifiers.
+- If any administrative identifier is supplied, all four identifiers are required. Partial assertions are rejected rather than silently switching to polygon inference.
+- Each LGA is validated against its selected active Nigerian State through the canonical directory.
+- Exact-LGA `PASSENGER_RIDE` availability and active service-zone membership are resolved independently of boundary polygons.
+- Coordinates remain mandatory for physical pickup and destination positioning.
+- Coordinate-only requests retain the existing verified spatial-inference compatibility path; this is not the preferred new-client contract.
+- Booking event metadata records the resolution method and confidence. Customer-confirmed resolution has no polygon dataset provenance and must not be represented as spatially verified.
+- Driver matching and passenger fare acceptance recheck current exact-LGA Passenger Ride availability. Driver LGA coverage remains a separate capacity condition and cannot substitute for service activation.
+- The existing nullable State/LGA foreign-key columns on `ride_bookings` are reused; this slice requires no schema migration or historical backfill.
+- OpenAPI request documentation and regression tests are updated in the implementation branch.
+
+**Implementation boundary:** this is a backend API migration only. The operational frontend's Rides page remains a placeholder; a customer-facing Ride booking UI and authenticated end-to-end acceptance have not been delivered by this slice. The implementation is not merged or deployed until its PR checks pass and release verification is recorded.
+
 ## Explicitly not completed
 
-- Passenger Ride customer booking has not been migrated to this contract.
+- Passenger Ride frontend booking UI remains a placeholder; the GEO-14C backend implementation is under review.
 - All address consumers have not been proven to use the new shared contract.
 - Historical saved-address inconsistencies have not been inventoried or repaired.
 - Legacy parcel bookings without canonical endpoint IDs still use spatial fallback during quote revalidation.
