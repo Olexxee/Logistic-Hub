@@ -1,8 +1,8 @@
 # Logistic Hub — Operational status
 
 **Current checkpoint:** 23 December 2026  
-**Backend main:** `196de6ef1618de07d2dbcc6bc0491d28812da0a4` (docs closeout commit; GEO-14B code merge `16aed404136cd8d05f9586e3b4b627f08429a120))  
-**Operational frontend main:** `e09685b27efeb9f47b069225741482b41e5719b0` (docs closeout commit; GEO-14B frontend merge `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`)  
+**Backend GEO-14B code merge:** `16aed404136cd8d05f9586e3b4b627f08429a120`  
+**Operational frontend GEO-14B code merge:** `79c566cc6dc2cfec26c985f3ca6cce8849cb6dbf`  
 **Open implementation pull requests:** 0 in both repositories. This documentation closeout is tracked separately in backend PR [#469](https://github.com/Olexxee/Logistic-Hub/pull/469).
 
 ## Current engineering position
