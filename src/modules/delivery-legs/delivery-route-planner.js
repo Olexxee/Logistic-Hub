@@ -205,10 +205,18 @@ async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones,
       || !eligibleHub(destinationHub, packages)))) throw invalidPinnedDropOffRoute();
 
   const expectedCoordinates = sameState
-    ? [[originHub.latitude, first.origin], [booking.destinationLatitude, first.destination]]
-    : [[originHub.latitude, first.origin], [destinationHub.latitude, first.destination], [destinationHub.latitude, second.origin], [booking.destinationLatitude, second.destination]];
-  if (expectedCoordinates.some(([value, point]) => value != null
-    && Math.abs(Number(value) - Number(point.latitude)) > 0.000001)) throw invalidPinnedDropOffRoute();
+    ? [
+      [originHub.latitude, first.origin.latitude], [originHub.longitude, first.origin.longitude],
+      [booking.destinationLatitude, first.destination.latitude], [booking.destinationLongitude, first.destination.longitude],
+    ]
+    : [
+      [originHub.latitude, first.origin.latitude], [originHub.longitude, first.origin.longitude],
+      [destinationHub.latitude, first.destination.latitude], [destinationHub.longitude, first.destination.longitude],
+      [destinationHub.latitude, second.origin.latitude], [destinationHub.longitude, second.origin.longitude],
+      [booking.destinationLatitude, second.destination.latitude], [booking.destinationLongitude, second.destination.longitude],
+    ];
+  if (expectedCoordinates.some(([expected, actual]) => expected == null || actual == null
+    || Math.abs(Number(expected) - Number(actual)) > 0.000001)) throw invalidPinnedDropOffRoute();
   const routeLegs = legs.map(leg => ({
     sequence: leg.sequence, type: leg.type, status: "PLANNED",
     originServiceZoneId: leg.originServiceZoneId,
