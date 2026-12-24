@@ -62,6 +62,57 @@ test("sender can initiate a pending handover to an assigned driver", async () =>
   assert.equal(calls.audits[0].action, "CUSTODY_HANDOVER_INITIATED");
 });
 
+test("sender cannot hand a parcel to a hub unless it is the booking's selected origin hub", async () => {
+  const { db } = tx({
+    deliveryLeg: { findUnique: async () => ({
+      ...leg,
+      parcelBooking: { ...booking, senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: null },
+    }) },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  await assert.rejects(service.createHandover({
+    parcelBookingId: "booking-1", deliveryLegId: "leg-1",
+    fromPartyType: "SENDER", fromPartyId: "sender-1",
+    toPartyType: "HUB", toPartyId: "hub-1",
+    conditionAtRelease: "Parcel sealed",
+  }, "sender-1"), error => error.code === "SENDER_HUB_DROPOFF_ROUTE_MISMATCH");
+});
+
+test("sender cannot deposit a parcel at a destination hub instead of the selected origin hub", async () => {
+  const { db } = tx({
+    deliveryLeg: { findUnique: async () => ({
+      ...leg,
+      parcelBooking: { ...booking, senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-2" },
+    }) },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  await assert.rejects(service.createHandover({
+    parcelBookingId: "booking-1", deliveryLegId: "leg-1",
+    fromPartyType: "SENDER", fromPartyId: "sender-1",
+    toPartyType: "HUB", toPartyId: "hub-2",
+    conditionAtRelease: "Parcel sealed",
+  }, "sender-1"), error => error.code === "SENDER_HUB_DROPOFF_ROUTE_MISMATCH");
+});
+
+test("sender can initiate hub intake only at the exact selected origin hub", async () => {
+  const { db, calls } = tx({
+    deliveryLeg: { findUnique: async () => ({
+      ...leg,
+      parcelBooking: { ...booking, senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-1" },
+    }) },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  const result = await service.createHandover({
+    parcelBookingId: "booking-1", deliveryLegId: "leg-1",
+    fromPartyType: "SENDER", fromPartyId: "sender-1",
+    toPartyType: "HUB", toPartyId: "hub-1",
+    conditionAtRelease: "Parcel sealed",
+  }, "sender-1");
+  assert.equal(result.handover.status, "PENDING_CONFIRMATION");
+  assert.equal(result.handover.toPartyType, "HUB");
+  assert.equal(calls.audits[0].action, "CUSTODY_HANDOVER_INITIATED");
+});
+
 test("unassigned driver cannot be used as a custody party", async () => {
   const { db } = tx({ driverProfile: { findUnique: async () => ({ id: "driver-2", userId: "driver-user-2" }) } });
   const service = createCustodyService({ prismaClient: db, clock: () => now });
