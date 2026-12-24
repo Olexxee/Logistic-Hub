@@ -35,6 +35,15 @@ function packageCategories(packages) {
   return [...new Set(categories)];
 }
 
+function endpointZoneMatchesLocation(zone, location) {
+  if (!zone || !location || (zone.state?.id ?? zone.stateId) !== location.stateId) return false;
+  const membership = (zone.lgaAssociations ?? []).some(item =>
+    item.stateId === location.stateId && item.lgaId === location.lgaId);
+  if (membership) return true;
+  const legacyLgaId = zone.lga?.id ?? zone.lgaId;
+  return Boolean(legacyLgaId && legacyLgaId === location.lgaId);
+}
+
 function assertHubEligible({ hub, role, endpointZone, endpointLocation, categories, now }) {
   if (!hub || hub.status !== "ACTIVE") {
     throw new ConflictError("The selected hub is not currently available for parcel handoff.", "PARCEL_HANDOFF_HUB_UNAVAILABLE");
@@ -59,7 +68,8 @@ function assertHubEligible({ hub, role, endpointZone, endpointLocation, categori
 
   const zoneId = endpointZone?.id;
   const stateId = endpointLocation?.stateId;
-  if (!zoneId || !stateId || hub.serviceZoneId !== zoneId
+  if (!zoneId || !stateId || !endpointZoneMatchesLocation(endpointZone, endpointLocation)
+    || hub.serviceZoneId !== zoneId
     || hub.serviceZone?.id !== zoneId || hub.serviceZone?.stateId !== stateId) {
     throw new ConflictError("The selected hub does not serve the booking endpoint's active State/LGA service zone.", "PARCEL_HANDOFF_SERVICE_ZONE_MISMATCH");
   }
