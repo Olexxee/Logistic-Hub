@@ -38,7 +38,7 @@ function txFor({ sameState = false, hubs = [destinationHub] } = {}) {
     },
     hubPoint: {
       findFirst: async () => originHub,
-      findMany: async () => hubs,
+      findMany: async () => [originHub, ...hubs],
     },
   };
 }
@@ -102,4 +102,39 @@ test("quote acceptance rejects a changed selected origin hub instead of substitu
     }),
     error => error.code === "DELIVERY_ROUTE_SNAPSHOT_INVALID",
   );
+});
+
+test("quote acceptance preserves the exact selected origin and destination hub pair", async () => {
+  const snapshot = {
+    routeMode: "HUB_DROP_OFF_HUB_ASSISTED",
+    senderHandoffMode: "HUB_DROP_OFF",
+    senderHubPointId: "hub-origin",
+    legs: [
+      {
+        sequence: 1, type: "INTERSTATE_TRANSPORT",
+        originServiceZoneId: "zone-origin", destinationServiceZoneId: "zone-destination",
+        originHubPointId: "hub-origin", destinationHubPointId: "hub-destination",
+        origin: { latitude: 6.6, longitude: 3.4 },
+        destination: { latitude: 7.4, longitude: 4.2 },
+      },
+      {
+        sequence: 2, type: "FINAL_MILE",
+        originServiceZoneId: "zone-destination", destinationServiceZoneId: "zone-destination",
+        originHubPointId: "hub-destination", destinationHubPointId: null,
+        origin: { latitude: 7.4, longitude: 4.2 },
+        destination: { latitude: 7.5, longitude: 4.3 },
+      },
+    ],
+  };
+  const route = await resolveDeliveryRoute({
+    tx: txFor(),
+    booking: booking(),
+    routeModeOverride: snapshot.routeMode,
+    routeSnapshot: snapshot,
+  });
+  assert.equal(route.routeMode, snapshot.routeMode);
+  assert.equal(route.senderHubPointId, "hub-origin");
+  assert.equal(route.originHub.id, "hub-origin");
+  assert.equal(route.destinationHub.id, "hub-destination");
+  assert.deepEqual(route.legs.map(leg => leg.type), ["INTERSTATE_TRANSPORT", "FINAL_MILE"]);
 });
