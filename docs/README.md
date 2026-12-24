@@ -78,6 +78,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Quote, pricing and route-prerequisite topology](engineering/quote-pricing-route-topology.md) — pricing authorities, route modes, quote snapshots, tariff prerequisites and integration quote flow.
 - [Shipment quote lifecycle](customer-shipment-quote-lifecycle.md)
 - [Quote acceptance and stale-state policy](sfw-05-quote-acceptance-stale-state.md)
+- [Customer parcel handoff contract audit — CX-03D](customer-parcel-handoff-contract-audit-cx-03d.md) — source-verified current booking, hub, route, quote and dispatch capabilities; target sender/recipient handoff contract, hub eligibility, route topology, pricing integrity and test matrix.
 - [Parcel booking geography consistency](engineering/parcel-booking-geography-consistency.md)
 - [Operational basics](operational-basics.md)
 
@@ -144,14 +145,3 @@ For every implementation phase:
 - Add dated audit records only when they preserve reproducible evidence or a meaningful decision.
 - Mark superseded documents and link their replacement.
 - Remove a document only after confirming it has no unique policy, evidence, migration, source provenance or decision value and no inbound links.
-- Keep source datasets, manifests, adjudication registers and legal/source attribution records outside documentation cleanup.
-
-## README inventory
-
-Across the three Logistic Hub repositories, the README inventory contains six files: the backend root README, this documentation index, two Nigeria reference-data READMEs, the operational frontend root README and the Customer frontend root README. Each has a distinct landing-page, navigation or source-provenance purpose; none is currently a deletion candidate. The two data/reference README files must remain beside their datasets. This index removes the need to duplicate the full documentation catalogue in the backend root README; it does not authorize bulk deletion of detailed records or dated evidence.
-
-
-## Engineering audits
-- [Booking-to-delivery lifecycle source audit](engineering/booking-delivery-lifecycle-source-audit.md) — source-backed transitions, transaction boundaries, event evidence and unresolved lifecycle risks.
-- [Route-layer database write audit](engineering/route-database-write-audit.md) — original 14-usage-group inventory, risk classification and refactor sequencing; CI now enforces zero route/controller writes.
-- [ParcelBooking aggregate ownership audit](engineering/parcel-booking-aggregate-ownership-audit.md) — 10 non-repository write call sites across eight modules, transaction/event classification and recommended persistence boundary.
