@@ -113,6 +113,46 @@ test("sender can initiate hub intake only at the exact selected origin hub", asy
   assert.equal(calls.audits[0].action, "CUSTODY_HANDOVER_INITIATED");
 });
 
+test("hub confirmation rechecks sender handoff selection before creating intake", async () => {
+  const pendingHandover = {
+    id: "handover-sender-hub",
+    parcelBookingId: "booking-1",
+    deliveryLegId: "leg-1",
+    initiatedByUserId: "sender-1",
+    fromPartyType: "SENDER",
+    fromPartyId: "sender-1",
+    toPartyType: "HUB",
+    toPartyId: "hub-1",
+    status: "PENDING_CONFIRMATION",
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"),
+    parcelBooking: { ...booking, senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: null },
+    deliveryLeg: { ...leg, originHubPointId: "hub-1" },
+  };
+  const { db } = tx({
+    custodyHandover: {
+      findUnique: async () => pendingHandover,
+      findFirst: async () => null,
+      create: async ({ data }) => ({ id: "new-handover", ...data }),
+      update: async ({ where, data }) => ({ id: where.id, ...pendingHandover, ...data }),
+    },
+    hubPointOperator: {
+      findUnique: async () => ({ isActive: true, role: "OPERATOR" }),
+      findMany: async () => [],
+      findFirst: async () => null,
+      upsert: async ({ create }) => ({ id: "hub-operator-1", ...create }),
+      update: async () => ({}),
+      count: async () => 0,
+    },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  await assert.rejects(service.confirmHandover({
+    handoverId: pendingHandover.id,
+    userId: "hub-operator-user",
+    weightGrams: 100,
+    conditionAtReceipt: "Parcel sealed",
+  }), error => error.code === "SENDER_HUB_DROPOFF_ROUTE_MISMATCH");
+});
+
 test("unassigned driver cannot be used as a custody party", async () => {
   const { db } = tx({ driverProfile: { findUnique: async () => ({ id: "driver-2", userId: "driver-user-2" }) } });
   const service = createCustodyService({ prismaClient: db, clock: () => now });
