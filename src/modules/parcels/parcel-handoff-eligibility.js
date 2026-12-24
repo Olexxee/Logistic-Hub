@@ -66,6 +66,10 @@ function assertHubEligible({ hub, role, endpointZone, endpointLocation, categori
     throw new ConflictError("The selected hub operator is not verified for customer handoff.", "PARCEL_HANDOFF_OPERATOR_UNVERIFIED");
   }
 
+  if (!hub.serviceZone?.isActive || !hub.serviceZone?.availability?.length) {
+    throw new ConflictError("The selected hub's Parcel Delivery service zone is not currently active and available.", "PARCEL_HANDOFF_SERVICE_ZONE_UNAVAILABLE");
+  }
+
   const zoneId = endpointZone?.id;
   const stateId = endpointLocation?.stateId;
   if (!zoneId || !stateId || !endpointZoneMatchesLocation(endpointZone, endpointLocation)
@@ -139,7 +143,21 @@ export async function validateParcelHandoffHubEligibility({
     where: { id: { in: ids } },
     include: {
       publicServices: { where: { serviceType: "PARCEL_DELIVERY" }, take: 1 },
-      serviceZone: { select: { id: true, stateId: true } },
+      serviceZone: {
+        select: {
+          id: true, stateId: true, isActive: true,
+          availability: {
+            where: {
+              serviceType: "PARCEL_DELIVERY", isEnabled: true,
+              AND: [
+                { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+                { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+              ],
+            },
+            select: { id: true },
+          },
+        },
+      },
       partner: { select: { status: true, verificationStatus: true } },
     },
   });
