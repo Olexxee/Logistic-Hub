@@ -164,9 +164,10 @@ export async function getExistingDeliveryRoutePlan({ tx, bookingId }) {
       ?? legs.find((leg) => leg.sequence === 1)?.originHubPoint
       ?? legs.find((leg) => leg.originHubPoint)?.originHubPoint
       ?? null,
-    destinationHub: legs.find((leg) => leg.type === "FINAL_MILE" && leg.originHubPoint)?.originHubPoint
-      ?? legs.find((leg) => leg.destinationHubPoint)?.destinationHubPoint
-      ?? null,
+    destinationHub: hubDropOffDirect ? null
+      : legs.find((leg) => leg.type === "FINAL_MILE" && leg.originHubPoint)?.originHubPoint
+        ?? legs.find((leg) => leg.destinationHubPoint)?.destinationHubPoint
+        ?? null,
     legs: legs.map((leg) => ({
       id: leg.id,
       sequence: leg.sequence,
