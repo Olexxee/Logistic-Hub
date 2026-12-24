@@ -36,7 +36,7 @@ export function routeSnapshotFor(booking, route) {
       origin: { latitude: Number(leg.originLatitude), longitude: Number(leg.originLongitude) },
       destination: { latitude: Number(leg.destinationLatitude), longitude: Number(leg.destinationLongitude) },
     })),
-    routePlanVersion: 1,
+    routePlanVersion: ["HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode) ? 2 : 1,
   };
 }
 
