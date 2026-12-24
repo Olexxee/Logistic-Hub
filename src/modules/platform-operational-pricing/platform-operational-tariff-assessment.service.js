@@ -165,7 +165,7 @@ function result(status, reason, route, now, extra = {}) {
     routeSnapshot: {
       routeMode: route.routeMode,
       ...(route.senderHandoffMode ? { senderHandoffMode: route.senderHandoffMode, senderHubPointId: route.senderHubPointId } : {}),
-      routePlanVersion: 1,
+      routePlanVersion: ["HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode) ? 2 : 1,
       ...(route.geographicRequest ? { geographicRequest: route.geographicRequest } : {}),
       ...(route.geographicResolution ? { geographicResolution: route.geographicResolution } : {}),
       origin: route.origin ?? null,
