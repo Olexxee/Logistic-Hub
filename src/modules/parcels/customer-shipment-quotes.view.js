@@ -12,6 +12,8 @@ export function customerQuoteView(quote) {
       LOCAL_DIRECT: "Direct delivery",
       END_TO_END: "Partner-assisted delivery",
       HUB_ASSISTED: "Hub-assisted delivery",
+      HUB_DROP_OFF_DIRECT: "Sender hub drop-off",
+      HUB_DROP_OFF_HUB_ASSISTED: "Hub-to-hub delivery",
     })[quote.inputSnapshot?.routeSnapshot?.routeMode] ?? "Delivery option",
     status: quote.status,
     currency: quote.currency,
