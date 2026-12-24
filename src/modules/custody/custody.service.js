@@ -485,6 +485,12 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
         if (packageDecisions?.length && handover.toPartyType !== "HUB") {
           throw conflict("HUB_INTAKE_PACKAGE_DECISIONS_NOT_ALLOWED", "Package acceptance decisions are only valid when the receiving party is a hub.");
         }
+        if (handover.fromPartyType === "SENDER" && handover.toPartyType === "HUB"
+          && (handover.parcelBooking.senderHandoffMode !== "HUB_DROP_OFF"
+            || handover.parcelBooking.senderHubPointId !== handover.toPartyId
+            || handover.deliveryLeg?.originHubPointId !== handover.toPartyId)) {
+          throw fail(409, "SENDER_HUB_DROPOFF_ROUTE_MISMATCH", "Sender hub intake must match the booking\u2019s selected origin hub and planned route.");
+        }
         if (handover.toPartyType === "HUB") {
           if (!Number.isInteger(weightGrams) || weightGrams <= 0) {
             throw fail(409, "HUB_INTAKE_WEIGHT_REQUIRED", "A positive measured parcel weight in grams is required before a hub can confirm intake.");
