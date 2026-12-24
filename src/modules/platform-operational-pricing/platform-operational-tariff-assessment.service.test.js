@@ -249,6 +249,8 @@ test("hub-assisted assessment rejects categories outside the shared package regi
 test("prices same-State sender hub drop-off as one hub-origin final-mile leg", async () => {
   const directRoute = {
     routeMode: "HUB_DROP_OFF_DIRECT",
+    senderHandoffMode: "HUB_DROP_OFF",
+    senderHubPointId: "hub-origin",
     originHub: { id: "hub-origin", name: "Origin Hub" },
     destinationHub: null,
     legs: [{
@@ -273,6 +275,8 @@ test("prices same-State sender hub drop-off as one hub-origin final-mile leg", a
 test("prices cross-State sender hub drop-off with only origin-hub linehaul and destination final mile", async () => {
   const dropOffRoute = {
     routeMode: "HUB_DROP_OFF_HUB_ASSISTED",
+    senderHandoffMode: "HUB_DROP_OFF",
+    senderHubPointId: "hub-a",
     originHub: { id: "hub-a", name: "Origin Hub" },
     destinationHub: { id: "hub-b", name: "Destination Hub" },
     legs: [
