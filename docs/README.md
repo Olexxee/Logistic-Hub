@@ -80,6 +80,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Quote acceptance and stale-state policy](sfw-05-quote-acceptance-stale-state.md)
 - [Customer parcel handoff contract audit — CX-03D](customer-parcel-handoff-contract-audit-cx-03d.md) — source-verified handoff contract, staged backend implementation, route/quote integrity, dispatch and future recipient collection authorization.
 - [CX-03D-C route topology and custody readiness](customer-parcel-handoff-route-custody-readiness-cx-03d-c.md) — source-verified dispatch/custody constraints, standard sender hub-intake requirements, phased route integration and recipient-collection boundary.
+- [CX-03D-C2 sender hub-drop-off route and pricing contract](customer-parcel-hub-dropoff-route-pricing-contract-cx-03d-c2.md) — exact same-State and cross-State hub-origin topologies, quote/tariff invariants, custody/dispatch requirements and acceptance tests.
 - [Parcel booking geography consistency](engineering/parcel-booking-geography-consistency.md)
 - [Operational basics](operational-basics.md)
 
