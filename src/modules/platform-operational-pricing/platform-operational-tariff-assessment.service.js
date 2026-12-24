@@ -38,6 +38,11 @@ function validateInput({ tx, route, packages, currency, now, geographicRequest }
     }
   }
   const orderedLegs = [...route.legs].sort((a, b) => a.sequence - b.sequence);
+  if (route.routeMode !== "HUB_ASSISTED"
+    && (route.senderHandoffMode !== "HUB_DROP_OFF" || !route.senderHubPointId
+      || orderedLegs[0]?.originHubPointId !== route.senderHubPointId)) {
+    throw inputError("Sender hub-drop-off tariff assessment must begin at the exact selected sender hub.");
+  }
   if (orderedLegs.some((leg, index) => leg.sequence !== index + 1)) {
     throw inputError("Operational route leg sequences must be contiguous and start at one.");
   }
