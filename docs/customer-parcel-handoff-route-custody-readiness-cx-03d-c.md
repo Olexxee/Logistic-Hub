@@ -137,3 +137,21 @@ At minimum:
 This document is a source-backed design gate, not a code implementation. It does not authorize a production migration or activate any hub or service area.
 
 The next code PR should be limited to **CX-03D-C1: standard sender hub intake contract**, after the precise existing hub-intake and custody state transitions are mapped in tests and service code. Do not combine this with quote API exposure, route planner rewrites, recipient collection or frontend controls. After C1 is merged and verified, proceed to C2, then C3. Keep the address-to-address path intact throughout.
+
+
+## 7. CX-03D-C1 implementation — sender hub intake route binding
+
+**Implementation status:** Code and focused tests added; pending CI review.
+**Scope:** Custody guard hardening only. The public booking API and route planner remain unchanged.
+
+The existing custody flow already supports a sender-initiated handover to a hub and, after hub confirmation, creates a measured hub intake record with capacity checks, package attribution, custody interval evidence and audit events. C1 therefore reuses this lifecycle rather than creating a second intake subsystem.
+
+The implementation now requires a sender-to-hub handover to satisfy all three conditions:
+
+1. The booking's persisted `senderHandoffMode` is `HUB_DROP_OFF`.
+2. The receiving hub exactly matches the booking's persisted `senderHubPointId`.
+3. The receiving hub is the delivery leg's `originHubPointId`, never merely its destination hub.
+
+The same invariant is checked again when the hub confirms receipt, before an intake record is created. The custody repository now loads the booking's handoff fields in its leg context. Tests cover missing handoff selection, attempting to deposit at a destination hub, and the valid selected-origin-hub path.
+
+This closes a custody authorization gap but does **not** yet make sender hub drop-off customer-bookable: the public draft API does not accept the handoff selection and quote/route planning does not yet create the required selected-hub-origin leg. Those remain C2 scope. No new endpoint, schema migration, production data mutation or frontend control is included in C1.
