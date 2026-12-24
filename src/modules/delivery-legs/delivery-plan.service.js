@@ -142,16 +142,29 @@ export async function getExistingDeliveryRoutePlan({ tx, bookingId }) {
   if (legs.length === 0) return { routeMode: "LOCAL_DIRECT", originHub: null, destinationHub: null, legs: [] };
   const hubAssisted = legs.some((leg) => leg.type === "LOCAL_PICKUP")
     && legs.some((leg) => leg.type === "FINAL_MILE");
+  const hubDropOffDirect = legs.length === 1
+    && legs[0].type === "FINAL_MILE"
+    && Boolean(legs[0].originHubPointId)
+    && !legs[0].destinationHubPointId;
+  const hubDropOffAssisted = legs.length === 2
+    && legs[0].type === "INTERSTATE_TRANSPORT"
+    && legs[1].type === "FINAL_MILE"
+    && Boolean(legs[0].originHubPointId)
+    && Boolean(legs[0].destinationHubPointId)
+    && legs[1].originHubPointId === legs[0].destinationHubPointId;
   const localDirect = legs.length === 1
     && legs[0].type === "LOCAL_PICKUP"
     && !legs[0].originHubPointId
     && !legs[0].destinationHubPointId;
   return {
-    routeMode: localDirect ? "LOCAL_DIRECT" : hubAssisted ? "HUB_ASSISTED" : "END_TO_END",
+    routeMode: hubDropOffDirect ? "HUB_DROP_OFF_DIRECT"
+      : hubDropOffAssisted ? "HUB_DROP_OFF_HUB_ASSISTED"
+        : localDirect ? "LOCAL_DIRECT" : hubAssisted ? "HUB_ASSISTED" : "END_TO_END",
     originHub: legs.find((leg) => leg.type === "LOCAL_PICKUP")?.destinationHubPoint
+      ?? legs.find((leg) => leg.sequence === 1)?.originHubPoint
       ?? legs.find((leg) => leg.originHubPoint)?.originHubPoint
       ?? null,
-    destinationHub: legs.find((leg) => leg.type === "FINAL_MILE")?.originHubPoint
+    destinationHub: legs.find((leg) => leg.type === "FINAL_MILE" && leg.originHubPoint)?.originHubPoint
       ?? legs.find((leg) => leg.destinationHubPoint)?.destinationHubPoint
       ?? null,
     legs: legs.map((leg) => ({
