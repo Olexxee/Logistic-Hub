@@ -301,7 +301,20 @@ This audit confirms that CX-03D is a backend domain change, not a frontend-only 
 
 ## 12. Proposed accountless recipient collection authorization
 
-**Status:** Proposed design for product review; not yet an implemented or approved API contract.
+**Status:** Future design proposal; not implemented or approved for the current release.
+
+### 12.0 Current-release treatment: placeholder only
+
+The current customer parcel-booking work must treat recipient collection authorization as a **non-functional placeholder**. The OTP mechanism below is documented for future planning only; it is not part of the current implementation scope.
+
+For the current release:
+- Do not generate, send, verify, store or consume collection OTPs.
+- Do not add collection-challenge tables, endpoints, SMS workflows or custody authorization logic for this proposal.
+- Do not present hub collection as an available, bookable or operationally supported customer option unless the complete backend handoff and custody contract has separately been implemented and merged.
+- If the design needs to show the future capability, label it clearly as **Coming soon** or **Not available in this release**. The placeholder must be visibly disabled or informational; it must not look like a selectable action or imply that a parcel can be released.
+- Keep the existing supported address-to-address flow intact. Do not bypass current custody authorization or invent a manual recipient-release path.
+
+The placeholder is a product-scope boundary, not a partially implemented security control. The future OTP design in this section must be re-reviewed against the actual notification provider, custody model and threat assumptions before implementation.
 
 ### 12.1 Decision
 
