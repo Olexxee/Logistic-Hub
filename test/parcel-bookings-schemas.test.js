@@ -125,3 +125,19 @@ test("address assessment accepts coordinates with paired administrative assertio
     serviceable: true,
   }).success, false);
 });
+
+test("sender handoff schema requires an exact hub selection only for hub drop-off", () => {
+  assert.equal(createParcelBookingSchema.safeParse(validBooking).success, true);
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...validBooking, senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-origin",
+  }).success, true);
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...validBooking, senderHandoffMode: "HUB_DROP_OFF",
+  }).success, false);
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...validBooking, senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: "hub-origin",
+  }).success, false);
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...validBooking, senderHandoffMode: "UNKNOWN", senderHubPointId: "hub-origin",
+  }).success, false);
+});
