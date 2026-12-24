@@ -151,7 +151,8 @@ async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones,
     || (sameState ? legs.length !== 1 : legs.length !== 2)) throw invalidPinnedDropOffRoute();
 
   const [first, second] = legs;
-  const originHubId = sameState ? first?.originHubPointId : first?.originHubPointId;
+  if (!first || (!sameState && !second)) throw invalidPinnedDropOffRoute();
+  const originHubId = first.originHubPointId;
   const destinationHubId = sameState ? null : first?.destinationHubPointId;
   const validLegs = sameState
     ? first.sequence === 1 && first.type === "FINAL_MILE"
