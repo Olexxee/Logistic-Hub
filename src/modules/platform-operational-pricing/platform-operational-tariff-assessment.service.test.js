@@ -317,3 +317,29 @@ test("rejects sender hub drop-off routes that fabricate a sender pickup leg", as
     error => error.code === "INVALID_OPERATIONAL_TARIFF_ASSESSMENT_INPUT",
   );
 });
+
+test("same-State cross-LGA hub drop-off uses the destination LGA final-mile tariff", async () => {
+  const { tx } = canonicalOperationalClient();
+  const directRoute = {
+    routeMode: "HUB_DROP_OFF_DIRECT",
+    senderHandoffMode: "HUB_DROP_OFF",
+    senderHubPointId: "hub-origin",
+    legs: [{
+      sequence: 1, type: "FINAL_MILE",
+      originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+      originHubPointId: "hub-origin", destinationHubPointId: null,
+      originLatitude: 7.4, originLongitude: 4.2,
+      destinationLatitude: 7.5, destinationLongitude: 4.3,
+    }],
+  };
+  const result = await assessPlatformOperationalTariffs({
+    tx, route: directRoute, packages, currency: "NGN", now,
+    geographicRequest: canonicalRequest,
+  });
+  assert.equal(result.status, "QUOTED");
+  assert.deepEqual(result.legs.map(leg => leg.type), ["FINAL_MILE"]);
+  assert.equal(result.legs[0].geographicEndpointId, "endpoint-lga-b");
+  assert.equal(result.legs[0].packages[0].tariff.id, "final-lga");
+  assert.equal(result.routeSnapshot.senderHubPointId, "hub-origin");
+  assert.equal(result.routeSnapshot.routePlanVersion, 2);
+});
