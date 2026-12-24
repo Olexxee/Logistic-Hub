@@ -297,3 +297,103 @@ Do not bundle a broad schema migration, route planner rewrite, pricing change an
 ## 11. Audit closeout
 
 This audit confirms that CX-03D is a backend domain change, not a frontend-only feature. The immediate next implementation task is CX-03D-A: finalize the booking contract and additive Prisma migration design, including backward-compatible defaults and referential integrity for optional selected hub references.
+
+
+## 12. Proposed accountless recipient collection authorization
+
+**Status:** Proposed design for product review; not yet an implemented or approved API contract.
+
+### 12.1 Decision
+
+Do not require a recipient to register, sign in, install the app, complete KYC or create a platform identity merely to collect a parcel. Treat the recipient as a booking-scoped contact, not as a platform user.
+
+For the initial release, use a phone-bound, one-time passcode (OTP) at the point of physical collection. This is a possession check for the phone number supplied by the sender; it is not legal identity verification or KYC.
+
+This design deliberately avoids introducing a general recipient account, recipient profile, public tracking portal or multi-factor identity framework before there is a demonstrated product need.
+
+### 12.2 Collection flow
+
+1. At booking, the sender supplies the recipient's display name and mobile number. Store a normalized phone number and the recipient details as a booking-scoped contact snapshot. Do not create a User row or require the recipient to consent to an account.
+2. The selected destination hub receives the parcel and records the existing hub intake/custody event. Collection is not available before the parcel is physically received and marked ready for release.
+3. The recipient appears at the hub. An authenticated hub operator initiates a collection challenge from the specific booking/leg/hub context.
+4. The system generates a cryptographically secure six-digit code and sends it only to the booking's verified delivery destination phone. The sender-facing API and tracking projection must never return the code.
+5. The recipient presents the code to the operator. The operator submits it through an authenticated hub operation.
+6. The backend validates the challenge and, in one database transaction, consumes it and records the recipient custody handover. The challenge cannot authorize any other parcel, leg, hub, recipient phone or action.
+
+The hub operator must already be authorized for the selected hub. A valid OTP does not grant hub staff additional booking or operational permissions.
+
+### 12.3 Challenge security policy
+
+Initial policy values for review:
+
+| Control | Proposed value |
+|---|---|
+| Code | Cryptographically random six-digit numeric OTP |
+| Lifetime | 5 minutes from issuance |
+| Failed verification attempts | 5 per challenge, then invalidate |
+| Resend cooldown | 60 seconds |
+| Resend limit | 3 sends per hour per booking/recipient |
+| Storage | HMAC/hash with server-side secret; never store or log plaintext |
+| Consumption | Atomic, one-time, transactional |
+| Scope | Booking + delivery leg + selected hub + recipient phone snapshot + collection action |
+| Visibility | Never exposed to sender, public tracking, logs or analytics |
+
+Rate limits must also apply across repeated challenge creation, not only within one challenge, to prevent attackers from bypassing attempt limits by repeatedly requesting new codes. Responses should not reveal whether a phone number is registered to any platform user.
+
+Use the existing notification/SMS provider integration where it supports reliable transactional delivery. Provider failure must leave the parcel in custody and collection unauthorized. Do not introduce manual OTP bypass as a normal fallback. A separately authorized, reason-coded support exception may be considered later, with dual control and immutable audit, but is not required for the initial release.
+
+### 12.4 Recipient phone changes and recovery
+
+- Before hub intake, a sender-initiated phone correction may be allowed under booking ownership and lifecycle rules. It must invalidate all outstanding challenges and update the recipient contact snapshot atomically.
+- After hub intake or once a collection challenge has been issued, do not allow a sender to silently change the recipient phone. Require a controlled support process with reason, actor, old/new contact audit and revocation of all outstanding challenges.
+- If the recipient cannot access the registered phone or SMS delivery fails, do not release the parcel based solely on the sender's assurance or a name match. Keep the parcel in custody pending a separately approved recovery procedure.
+
+### 12.5 What the mechanism proves—and does not prove
+
+A successful OTP demonstrates current access to the phone number recorded for the recipient. It does not establish the collector's legal identity, prove that the SIM has not been transferred, or defeat social engineering and SIM-swap attacks.
+
+For the initial release, the proportionate control is:
+- registered recipient name and phone on the booking;
+- authenticated hub operator;
+- parcel-specific OTP sent to the registered phone;
+- existing custody-party and handover rules;
+- immutable audit of the collection event.
+
+Do not label this process KYC, identity verification or proof of legal identity. Higher-risk parcel categories or values may later require stronger verification, but that must be an explicit policy decision rather than a blanket requirement for every recipient.
+
+### 12.6 Minimal data model direction
+
+Keep the recipient contact as a booking-scoped snapshot. Do not add a required `recipientUserId` or create a recipient account.
+
+Add a separate, short-lived collection challenge record linked to the booking, delivery leg and selected destination hub. It should contain only the recipient phone snapshot/reference, code hash, expiry, attempt/send counters, status, issuer and timestamps. Store no plaintext code. Keep the challenge separate from the durable custody handover record: a challenge proves authorization, while the handover records the actual transfer of custody.
+
+The handover must be created only after successful verification, and the challenge consumption plus handover write must be atomic. Idempotency must prevent a retry from creating duplicate custody transfers.
+
+A future recipient account/profile may optionally be linked to the booking, but account creation must not be a prerequisite for this flow. A future stronger verification channel should be additive and must not weaken the initial phone-bound authorization.
+
+### 12.7 Required tests
+
+- OTP is delivered only to the recipient phone snapshot, never to the sender.
+- Correct OTP succeeds only for the exact booking, leg, hub and collection action.
+- Wrong, expired, consumed, revoked and over-attempt OTPs fail.
+- Repeated requests cannot evade aggregate rate limits.
+- Concurrent successful submissions produce at most one custody handover.
+- Hub operator without selected-hub authority cannot initiate or complete collection.
+- Collection before hub intake/ready-for-release is rejected.
+- Sender phone edits before intake invalidate outstanding challenges.
+- Sender cannot silently change recipient phone after intake or challenge issuance.
+- SMS provider failure does not authorize collection.
+- OTP values never appear in API responses, application logs, tracking projections or analytics.
+- No recipient platform account is required.
+- Existing authenticated-recipient custody behavior remains compatible for other supported workflows.
+
+### 12.8 Deliberate non-goals
+
+- No recipient account creation or onboarding.
+- No recipient KYC or mandatory government ID check.
+- No public recipient portal or QR-based collection system.
+- No biometric, authenticator-app or multi-channel verification.
+- No automatic fallback to sender authorization.
+- No live hub capacity reservation.
+- No generic support override until a separate audited recovery policy is approved.
+
