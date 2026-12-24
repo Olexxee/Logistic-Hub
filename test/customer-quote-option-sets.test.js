@@ -122,6 +122,8 @@ test("persists every eligible partner rate-card option in one assessment group",
   assert.ok(created[0].assessmentGroupId);
   assert.equal(result.options[0].routeMode, "END_TO_END");
   assert.equal(result.options[1].totalCustomerChargeMinor, "1500");
+  assert.equal(result.options[0].partnerDisplayName, "Carrier A");
+  assert.equal(result.options[1].partnerDisplayName, "Carrier B");
   assert.equal("partnerName" in result.options[0], false);
   assert.equal("inputSnapshot" in result.options[0], false);
   assert.deepEqual(quoteUpdates[0].where, { parcelBookingId: booking.id, status: "OFFERED" });
