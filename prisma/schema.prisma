@@ -168,6 +168,16 @@ enum BookingStatus {
   FAILED
 }
 
+enum ParcelSenderHandoffMode {
+  ADDRESS_PICKUP
+  HUB_DROP_OFF
+}
+
+enum ParcelRecipientHandoffMode {
+  DOORSTEP_DELIVERY
+  HUB_COLLECTION
+}
+
 enum RideStatus {
   DRAFT
   MATCHING
@@ -1292,6 +1302,8 @@ model HubPoint {
   serviceZone ServiceZone @relation(fields: [serviceZoneId], references: [id], onDelete: Restrict)
   originDeliveryLegs DeliveryLeg[] @relation("DeliveryLegOriginHub")
   destinationDeliveryLegs DeliveryLeg[] @relation("DeliveryLegDestinationHub")
+  senderHandoffBookings ParcelBooking[] @relation("ParcelBookingSenderHandoffHub")
+  recipientHandoffBookings ParcelBooking[] @relation("ParcelBookingRecipientHandoffHub")
   operators HubPointOperator[]
   application HubApplication?
   custodyHandovers CustodyHandover[]
@@ -1424,6 +1436,10 @@ model ParcelBooking {
   pickupLgaId                   String?
   destinationStateId            String?
   destinationLgaId              String?
+  senderHandoffMode             ParcelSenderHandoffMode @default(ADDRESS_PICKUP)
+  senderHubPointId              String?
+  recipientHandoffMode          ParcelRecipientHandoffMode @default(DOORSTEP_DELIVERY)
+  recipientHubPointId           String?
   status                        BookingStatus @default(DRAFT)
   paymentStatus                 PaymentStatus @default(INITIALIZED)
   currency                      String        @default("NGN")
@@ -1464,6 +1480,8 @@ model ParcelBooking {
   destinationServiceZone ServiceZone       @relation("ParcelDestinationZone", fields: [destinationServiceZoneId], references: [id], onDelete: Restrict)
   pickupLga              LGA?              @relation("ParcelPickupLga", fields: [pickupLgaId, pickupStateId], references: [id, stateId], onDelete: Restrict, map: "parcel_bookings_pickup_lga_state_fkey")
   destinationLga         LGA?              @relation("ParcelDestinationLga", fields: [destinationLgaId, destinationStateId], references: [id, stateId], onDelete: Restrict, map: "parcel_bookings_destination_lga_state_fkey")
+  senderHandoffHub       HubPoint?         @relation("ParcelBookingSenderHandoffHub", fields: [senderHubPointId], references: [id], onDelete: Restrict)
+  recipientHandoffHub    HubPoint?         @relation("ParcelBookingRecipientHandoffHub", fields: [recipientHubPointId], references: [id], onDelete: Restrict)
   offers                 DriverOffer[]
   assignments            DriverAssignment[]
   assignmentRecoveries    DriverAssignmentRecovery[]
@@ -1495,6 +1513,8 @@ model ParcelBooking {
   @@index([destinationServiceZoneId, status, createdAt])
   @@index([pickupStateId, pickupLgaId], map: "parcel_bookings_pickup_state_lga_idx")
   @@index([destinationStateId, destinationLgaId], map: "parcel_bookings_destination_state_lga_idx")
+  @@index([senderHubPointId])
+  @@index([recipientHubPointId])
   @@index([status, paymentStatus, createdAt])
   @@map("parcel_bookings")
 }
