@@ -6,6 +6,7 @@ const now = new Date("2026-10-30T12:00:00.000Z");
 const booking = {
   id: "booking-1", senderId: "sender-1", paymentStatus: "SUCCEEDED",
   status: "IN_TRANSIT", recipientName: "Recipient", recipientPhone: "08000000000",
+  senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-1",
 };
 const leg = {
   id: "leg-1", parcelBookingId: "booking-1", sequence: 1, type: "LOCAL_PICKUP",
@@ -311,6 +312,7 @@ test("hub intake requires all dimensions when a partial measurement is submitted
     initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
     toPartyType: "HUB", toPartyId: "hub-1", status: "PENDING_CONFIRMATION",
     expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
+    deliveryLeg: { ...leg },
     conditionAtRelease: "Sealed",
   };
   const { db, calls } = setup({
@@ -331,6 +333,7 @@ test("hub intake rejects parcels when the active parcel-count capacity is full",
     initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
     toPartyType: "HUB", toPartyId: "hub-1", status: "PENDING_CONFIRMATION",
     expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
+    deliveryLeg: { ...leg },
     conditionAtRelease: "Sealed",
   };
   const { db, calls } = setup({
@@ -352,6 +355,7 @@ test("hub intake enforces configured aggregate volume capacity", async () => {
     initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
     toPartyType: "HUB", toPartyId: "hub-1", status: "PENDING_CONFIRMATION",
     expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
+    deliveryLeg: { ...leg },
     conditionAtRelease: "Sealed",
   };
   const { db } = setup({
@@ -433,6 +437,7 @@ test("hub intake prevents duplicate active inventory records for the same parcel
     initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
     toPartyType: "HUB", toPartyId: "hub-1", status: "PENDING_CONFIRMATION",
     expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
+    deliveryLeg: { ...leg },
     conditionAtRelease: "Sealed",
   };
   const { db } = setup({
