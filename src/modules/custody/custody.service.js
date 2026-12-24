@@ -358,6 +358,12 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
         const heldDriverAssignment = driverPartyId ? leg.assignments.find(item => item.driverProfileId === driverPartyId && item.executionHoldAt) : null;
         if (heldDriverAssignment) throw fail(409, "ASSIGNMENT_EXECUTION_HELD", "A safety-held assignment cannot initiate or receive an ordinary custody handover. Admin operations must resolve the hold.");
         if (leg.parcelBooking.paymentStatus !== "SUCCEEDED") return { blocker: "BOOKING_NOT_PAID" };
+        if (input.fromPartyType === "SENDER" && input.toPartyType === "HUB"
+          && (leg.parcelBooking.senderHandoffMode !== "HUB_DROP_OFF"
+            || leg.parcelBooking.senderHubPointId !== input.toPartyId
+            || leg.originHubPointId !== input.toPartyId)) {
+          return { blocker: "SENDER_HUB_DROPOFF_ROUTE_MISMATCH" };
+        }
         if (["COMPLETED", "FAILED", "CANCELLED"].includes(leg.status)) return { blocker: "LEG_TERMINAL" };
         if (input.fromPartyType === "TRANSPORT_PARTNER"
           && !leg.partnerAssignments.some(item => item.partnerId === input.fromPartyId && item.status === "IN_TRANSIT")) {
