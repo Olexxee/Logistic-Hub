@@ -245,3 +245,105 @@ test("hub-assisted assessment rejects categories outside the shared package regi
     error => error.code === "INVALID_OPERATIONAL_TARIFF_ASSESSMENT_INPUT",
   );
 });
+
+test("prices same-State sender hub drop-off as one hub-origin final-mile leg", async () => {
+  const directRoute = {
+    routeMode: "HUB_DROP_OFF_DIRECT",
+    senderHandoffMode: "HUB_DROP_OFF",
+    senderHubPointId: "hub-origin",
+    originHub: { id: "hub-origin", name: "Origin Hub" },
+    destinationHub: null,
+    legs: [{
+      sequence: 1, type: "FINAL_MILE",
+      originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+      originHubPointId: "hub-origin", destinationHubPointId: null,
+      originLatitude: 7.4, originLongitude: 4.2,
+      destinationLatitude: 7.5, destinationLongitude: 4.3,
+    }],
+  };
+  const result = await assessPlatformOperationalTariffs({
+    tx: client(), route: directRoute, packages, currency: "NGN", now,
+  });
+  assert.equal(result.status, "QUOTED");
+  assert.deepEqual(result.legs.map(leg => leg.type), ["FINAL_MILE"]);
+  assert.equal(result.legs[0].originHubPointId, "hub-origin");
+  assert.equal(result.legs[0].packages[0].tariff.id, "final");
+  assert.equal(result.totals.customerChargeMinor, "3000");
+  assert.equal(result.totals.totalCustomerChargeMinor, "3100");
+});
+
+test("prices cross-State sender hub drop-off with only origin-hub linehaul and destination final mile", async () => {
+  const dropOffRoute = {
+    routeMode: "HUB_DROP_OFF_HUB_ASSISTED",
+    senderHandoffMode: "HUB_DROP_OFF",
+    senderHubPointId: "hub-a",
+    originHub: { id: "hub-a", name: "Origin Hub" },
+    destinationHub: { id: "hub-b", name: "Destination Hub" },
+    legs: [
+      {
+        sequence: 1, type: "INTERSTATE_TRANSPORT",
+        originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+        originHubPointId: "hub-a", destinationHubPointId: "hub-b",
+        originLatitude: 7.4, originLongitude: 4.2,
+        destinationLatitude: 7.5, destinationLongitude: 4.3,
+      },
+      {
+        sequence: 2, type: "FINAL_MILE",
+        originServiceZoneId: "zone-b", destinationServiceZoneId: "zone-b",
+        originHubPointId: "hub-b", destinationHubPointId: null,
+        originLatitude: 7.5, originLongitude: 4.3,
+        destinationLatitude: 7.6, destinationLongitude: 4.4,
+      },
+    ],
+  };
+  const result = await assessPlatformOperationalTariffs({
+    tx: client(), route: dropOffRoute, packages, currency: "NGN", now,
+  });
+  assert.equal(result.status, "QUOTED");
+  assert.deepEqual(result.legs.map(leg => leg.type), ["INTERSTATE_TRANSPORT", "FINAL_MILE"]);
+  assert.equal(result.legs[0].packages[0].tariff.id, "linehaul");
+  assert.equal(result.legs[1].packages[0].tariff.id, "final");
+  assert.equal(result.totals.customerChargeMinor, "5000");
+  assert.equal(result.totals.totalCustomerChargeMinor, "5200");
+});
+
+test("rejects sender hub drop-off routes that fabricate a sender pickup leg", async () => {
+  const malformed = {
+    routeMode: "HUB_DROP_OFF_HUB_ASSISTED",
+    legs: [
+      { sequence: 1, type: "LOCAL_PICKUP", originServiceZoneId: "zone-a", destinationHubPointId: "hub-a" },
+      { sequence: 2, type: "INTERSTATE_TRANSPORT", originHubPointId: "hub-a", destinationHubPointId: "hub-b" },
+      { sequence: 3, type: "FINAL_MILE", destinationServiceZoneId: "zone-b", originHubPointId: "hub-b" },
+    ],
+  };
+  await assert.rejects(
+    assessPlatformOperationalTariffs({ tx: client(), route: malformed, packages, currency: "NGN", now }),
+    error => error.code === "INVALID_OPERATIONAL_TARIFF_ASSESSMENT_INPUT",
+  );
+});
+
+test("same-State cross-LGA hub drop-off uses the destination LGA final-mile tariff", async () => {
+  const { tx } = canonicalOperationalClient();
+  const directRoute = {
+    routeMode: "HUB_DROP_OFF_DIRECT",
+    senderHandoffMode: "HUB_DROP_OFF",
+    senderHubPointId: "hub-origin",
+    legs: [{
+      sequence: 1, type: "FINAL_MILE",
+      originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+      originHubPointId: "hub-origin", destinationHubPointId: null,
+      originLatitude: 7.4, originLongitude: 4.2,
+      destinationLatitude: 7.5, destinationLongitude: 4.3,
+    }],
+  };
+  const result = await assessPlatformOperationalTariffs({
+    tx, route: directRoute, packages, currency: "NGN", now,
+    geographicRequest: canonicalRequest,
+  });
+  assert.equal(result.status, "QUOTED");
+  assert.deepEqual(result.legs.map(leg => leg.type), ["FINAL_MILE"]);
+  assert.equal(result.legs[0].geographicEndpointId, "endpoint-lga-b");
+  assert.equal(result.legs[0].packages[0].tariff.id, "final-lga");
+  assert.equal(result.routeSnapshot.senderHubPointId, "hub-origin");
+  assert.equal(result.routeSnapshot.routePlanVersion, 2);
+});

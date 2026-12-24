@@ -3,6 +3,7 @@ import { createParcelBookingsRepository } from "./parcel-bookings.repository.js"
 import { ConflictError, ForbiddenError } from "../../shared/http/app-error.js";
 import { assessParcelBookingLocations } from "./parcel-booking-location-assessment.js";
 import { createBookingEndpointIdentity } from "../geography/booking-endpoint-identity.js";
+import { validateParcelHandoffHubEligibility } from "./parcel-handoff-eligibility.js";
 
 function requestHash(input) { return createHash("sha256").update(JSON.stringify(input)).digest("hex"); }
 function publicReference() { return `LH-PCL-${randomBytes(6).toString("hex").toUpperCase()}`; }
@@ -45,6 +46,8 @@ function serializeBooking(booking) {
     currency: booking.currency,
     pickupServiceZoneId: booking.pickupServiceZoneId,
     destinationServiceZoneId: booking.destinationServiceZoneId,
+    senderHandoffMode: booking.senderHandoffMode ?? "ADDRESS_PICKUP",
+    senderHubPointId: booking.senderHubPointId ?? null,
     pickupStateId: booking.pickupStateId ?? null,
     pickupLgaId: booking.pickupLgaId ?? null,
     destinationStateId: booking.destinationStateId ?? null,
@@ -107,17 +110,17 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         ? booking.pricingSnapshot : {};
       const routeSnapshot = snapshot.routeSnapshot && typeof snapshot.routeSnapshot === "object"
         ? snapshot.routeSnapshot : {};
-      const routeMode = ["LOCAL_DIRECT", "END_TO_END", "HUB_ASSISTED"].includes(routeSnapshot.routeMode)
+      const routeMode = ["LOCAL_DIRECT", "END_TO_END", "HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(routeSnapshot.routeMode)
         ? routeSnapshot.routeMode : null;
       const reportedReadiness = snapshot.executionReadiness?.status ?? snapshot.executionReadiness;
-      const executionReadiness = routeMode === "HUB_ASSISTED"
+      const executionReadiness = ["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(routeMode)
         ? (["NOT_ASSESSED", "ELIGIBLE", "BLOCKED", "UNKNOWN"].includes(reportedReadiness)
           ? reportedReadiness : "UNKNOWN")
         : routeMode ? "NOT_REPORTED" : "UNKNOWN";
-      const operationalPlanStatus = routeMode === "HUB_ASSISTED"
+      const operationalPlanStatus = ["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(routeMode)
         && snapshot.source === "PLATFORM_OPERATIONAL_TARIFF"
         ? "PRICED_AWAITING_EXECUTION_REVIEW"
-        : routeMode === "HUB_ASSISTED" ? "UNKNOWN" : "NOT_APPLICABLE";
+        : ["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(routeMode) ? "UNKNOWN" : "NOT_APPLICABLE";
       const customerHub = hub => hub && typeof hub === "object" && hub.id && hub.name
         ? { id: hub.id, name: hub.name } : null;
 
@@ -314,6 +317,21 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               pickup: pickupAdministrativeLocation,
               destination: destinationAdministrativeLocation,
             });
+            const senderHandoffMode = input.senderHandoffMode ?? "ADDRESS_PICKUP";
+            const senderHubPointId = input.senderHubPointId ?? null;
+            if (senderHandoffMode === "HUB_DROP_OFF") {
+              await validateParcelHandoffHubEligibility({
+                tx,
+                senderHandoffMode,
+                senderHubPointId,
+                pickupZone,
+                destinationZone,
+                pickupAdministrativeLocation,
+                destinationAdministrativeLocation,
+                packages,
+                now: transactionNow,
+              });
+            }
             const pickupServiceZoneId = pickupZone.id;
             const destinationServiceZoneId = destinationZone.id;
             const pricingRules = await transactionDb.findApplicablePricingRules(pickupServiceZoneId, transactionNow);
@@ -329,6 +347,8 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               senderId,
               pickupServiceZoneId,
               destinationServiceZoneId,
+              senderHandoffMode,
+              senderHubPointId,
               ...endpointIdentity,
               status: "DRAFT",
               paymentStatus: "INITIALIZED",

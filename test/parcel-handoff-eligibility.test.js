@@ -35,7 +35,7 @@ function makeHub(id, serviceZoneId, stateId, overrides = {}) {
       unavailableUntil: null,
     }],
     serviceZoneId,
-    serviceZone: { id: serviceZoneId, stateId },
+    serviceZone: { id: serviceZoneId, stateId, isActive: true, availability: [{ id: "availability-1" }] },
     ...overrides,
   };
 }
@@ -234,5 +234,20 @@ test("rejects a service zone that does not explicitly cover the selected endpoin
       now,
     }),
     error => error.code === "PARCEL_HANDOFF_SERVICE_ZONE_MISMATCH",
+  );
+});
+
+test("rejects a hub whose Parcel Delivery service zone has no effective availability", async () => {
+  const hub = makeHub("hub-origin", "zone-origin", "state-origin", {
+    serviceZone: { id: "zone-origin", stateId: "state-origin", isActive: true, availability: [] },
+  });
+  const { tx } = transactionWith([hub]);
+  await assert.rejects(
+    () => validateParcelHandoffHubEligibility({
+      tx, senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: hub.id,
+      pickupZone, destinationZone, pickupAdministrativeLocation,
+      destinationAdministrativeLocation, packages, now,
+    }),
+    error => error.code === "PARCEL_HANDOFF_SERVICE_ZONE_UNAVAILABLE",
   );
 });

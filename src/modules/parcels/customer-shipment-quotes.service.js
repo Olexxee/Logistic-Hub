@@ -12,6 +12,7 @@ import { resolveGeographicCorridor } from "../geographic-corridors/geographic-co
 import { assessPlatformOperationalTariffs } from "../platform-operational-pricing/platform-operational-tariff-assessment.service.js";
 import { buildOperationalTripRouteSnapshot, validateOperationalTripQuote } from "../partner-pricing/operational-trip-pricing.service.js";
 import { customerQuoteView } from "./customer-shipment-quotes.view.js";
+import { validateParcelHandoffHubEligibility } from "./parcel-handoff-eligibility.js";
 
 function conflict(code, message) {
   return { conflict: { code, message } };
@@ -20,6 +21,7 @@ function conflict(code, message) {
 export function routeSnapshotFor(booking, route) {
   return {
     routeMode: route.routeMode,
+    ...(route.senderHandoffMode ? { senderHandoffMode: route.senderHandoffMode, senderHubPointId: route.senderHubPointId } : {}),
     origin: route.origin,
     destination: route.destination,
     originHub: route.originHub,
@@ -34,7 +36,7 @@ export function routeSnapshotFor(booking, route) {
       origin: { latitude: Number(leg.originLatitude), longitude: Number(leg.originLongitude) },
       destination: { latitude: Number(leg.destinationLatitude), longitude: Number(leg.destinationLongitude) },
     })),
-    routePlanVersion: 1,
+    routePlanVersion: ["HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode) ? 2 : 1,
   };
 }
 
@@ -152,6 +154,49 @@ function customerDeliveryPlanView(plan) {
   };
 }
 
+async function validateSenderHandoffSelection(tx, booking, packages, now) {
+  if ((booking.senderHandoffMode ?? "ADDRESS_PICKUP") !== "HUB_DROP_OFF") return null;
+  if (!booking.senderHubPointId || !booking.pickupStateId || !booking.pickupLgaId
+    || !booking.destinationStateId || !booking.destinationLgaId) {
+    throw new ConflictError("Sender hub drop-off requires a selected hub and complete canonical State/LGA endpoints.", "SENDER_HUB_DROPOFF_GEOGRAPHY_REQUIRED");
+  }
+  const [zones, lgas] = await Promise.all([
+    tx.serviceZone.findMany({
+      where: { id: { in: [booking.pickupServiceZoneId, booking.destinationServiceZoneId] } },
+      select: {
+        id: true, stateId: true, state: { select: { id: true } },
+        lga: { select: { id: true } },
+        lgaAssociations: { select: { stateId: true, lgaId: true } },
+      },
+    }),
+    tx.lGA.findMany({
+      where: { id: { in: [booking.pickupLgaId, booking.destinationLgaId] } },
+      select: { id: true, stateId: true },
+    }),
+  ]);
+  const pickupZone = zones.find(zone => zone.id === booking.pickupServiceZoneId);
+  const destinationZone = zones.find(zone => zone.id === booking.destinationServiceZoneId);
+  const pickupAdministrativeLocation = lgas.find(lga => lga.id === booking.pickupLgaId);
+  const destinationAdministrativeLocation = lgas.find(lga => lga.id === booking.destinationLgaId);
+  if (!pickupZone || !destinationZone || !pickupAdministrativeLocation || !destinationAdministrativeLocation
+    || pickupAdministrativeLocation.stateId !== booking.pickupStateId
+    || destinationAdministrativeLocation.stateId !== booking.destinationStateId) {
+    throw new ConflictError("The booking's canonical endpoint or service-zone records are no longer valid.", "SENDER_HUB_DROPOFF_GEOGRAPHY_INVALID");
+  }
+  return validateParcelHandoffHubEligibility({
+    tx,
+    senderHandoffMode: "HUB_DROP_OFF",
+    senderHubPointId: booking.senderHubPointId,
+    recipientHandoffMode: "DOORSTEP_DELIVERY",
+    pickupZone,
+    destinationZone,
+    pickupAdministrativeLocation,
+    destinationAdministrativeLocation,
+    packages,
+    now,
+  });
+}
+
 async function persistLatestCustomerAssessment(tx, booking, userId, assessment, now, assessmentGroupId) {
   const latestQuoteAssessment = customerQuoteAssessmentView({ ...assessment, assessmentGroupId });
   const currentSnapshot = booking.pricingSnapshot && typeof booking.pricingSnapshot === "object" && !Array.isArray(booking.pricingSnapshot)
@@ -234,12 +279,13 @@ export function createCustomerShipmentQuotesService({
           data: { status: "SUPERSEDED" },
         });
 
+        await validateSenderHandoffSelection(tx, booking, packages, now);
         const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
         let assessment;
         let candidate;
         let candidates = [];
-        if (route.routeMode === "HUB_ASSISTED") {
+        if (["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode)) {
           const canonicalFields = [
             booking.pickupStateId, booking.pickupLgaId,
             booking.destinationStateId, booking.destinationLgaId,
@@ -256,7 +302,20 @@ export function createCustomerShipmentQuotesService({
             if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
             return { assessment: unavailableAssessment, quote: null };
           }
-          const geographicRequest = canonicalFieldCount === 4 ? {
+          if (route.routeMode === "HUB_DROP_OFF_HUB_ASSISTED" && canonicalFieldCount !== 4) {
+            const unavailableAssessment = {
+              status: "BOOKING_ENDPOINT_GEOGRAPHY_INCOMPLETE", routeMode: route.routeMode,
+              packageCount: packages.length,
+              reason: "Cross-State sender hub drop-off requires complete canonical State/LGA endpoints for directed corridor pricing.",
+              assessedAt: now.toISOString(),
+            };
+            const persisted = await persistLatestCustomerAssessment(tx, booking, userId, unavailableAssessment, now, assessmentGroupId);
+            if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
+            return { assessment: unavailableAssessment, quote: null };
+          }
+          const sameLgaLocalDropOff = route.routeMode === "HUB_DROP_OFF_DIRECT"
+            && booking.pickupLgaId === booking.destinationLgaId;
+          const geographicRequest = sameLgaLocalDropOff ? null : canonicalFieldCount === 4 ? {
             pickupStateId: booking.pickupStateId,
             pickupLgaId: booking.pickupLgaId,
             destinationStateId: booking.destinationStateId,
@@ -633,7 +692,13 @@ export function createCustomerShipmentQuotesService({
           destinationZoneHint: booking.destinationServiceZoneId,
           now,
         });
-        const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
+        await validateSenderHandoffSelection(tx, booking, packages, now);
+        const acceptedRouteMode = quote.inputSnapshot?.routeSnapshot?.routeMode;
+        const route = await resolveRoute({
+          tx,
+          booking: { ...booking, ...resolvedZones, packages },
+          ...(booking.senderHandoffMode === "HUB_DROP_OFF" ? { routeModeOverride: acceptedRouteMode, routeSnapshot: quote.inputSnapshot?.routeSnapshot } : {}),
+        });
         const routeSnapshot = routeSnapshotFor(booking, route);
         const source = quote.inputSnapshot?.source;
         const canonicalPlatformQuote = source === "PLATFORM_ROUTE_RATE_CANONICAL_CORRIDOR";
@@ -677,8 +742,8 @@ export function createCustomerShipmentQuotesService({
         let packageRateSnapshot;
         let operationalTariffAssessment = null;
         if (quote.inputSnapshot?.source === "PLATFORM_OPERATIONAL_TARIFF") {
-          if (route.routeMode !== "HUB_ASSISTED") {
-            return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route is no longer hub-assisted. Request a fresh quote.");
+          if (!["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode)) {
+            return conflict("QUOTE_ROUTE_CHANGED", "The resolved platform-operational route is no longer supported. Request a fresh quote.");
           }
           const storedGeographicRequest = quote.inputSnapshot?.routeSnapshot?.geographicRequest ?? null;
           operationalTariffAssessment = await assessPlatformOperationalTariffs({

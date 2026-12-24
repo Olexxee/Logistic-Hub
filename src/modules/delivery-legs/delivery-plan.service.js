@@ -33,7 +33,7 @@ function legData({
     plannedAt: now,
     ...(status === "ASSIGNED" ? { assignedAt: now } : {}),
     metadata: operationalLeg ? {
-      quoteId, routePlanVersion: 1, pricingSource: "ADMIN_OPERATIONAL_TRIP",
+      quoteId, routePlanVersion: quote.inputSnapshot?.routeSnapshot?.routePlanVersion ?? 1, pricingSource: "ADMIN_OPERATIONAL_TRIP",
       executionType: operationalLeg.executionType,
       driverPayoutMinor: operationalLeg.driverPayoutMinor ?? null,
       payeeName: operationalLeg.payeeName ?? null,
@@ -42,7 +42,7 @@ function legData({
       executionCostMinor: operationalLeg.executionCostMinor ?? null,
       customerChargeMinor: operationalLeg.customerChargeMinor,
     } : {
-      quoteId, routePlanVersion: 1, driverPayoutMinor,
+      quoteId, routePlanVersion: quote.inputSnapshot?.routeSnapshot?.routePlanVersion ?? 1, driverPayoutMinor,
       pricingSource: quotePricingSource(quote, driverPayoutMinor),
       ...(isPlatformOperationalQuote(quote) ? {
         requiresOperationalReview: true,
@@ -64,7 +64,7 @@ export async function createMultiLegPlan({ tx, booking, quote, actorUserId, now 
   const plan = await resolveDeliveryRoute({
     tx,
     booking,
-    routeModeOverride: ["END_TO_END", "LOCAL_DIRECT", "HUB_ASSISTED"].includes(quoteRoute?.routeMode) ? quoteRoute.routeMode : undefined,
+    routeModeOverride: ["END_TO_END", "LOCAL_DIRECT", "HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(quoteRoute?.routeMode) ? quoteRoute.routeMode : undefined,
     routeSnapshot: quoteRoute,
     now,
   });
@@ -142,18 +142,32 @@ export async function getExistingDeliveryRoutePlan({ tx, bookingId }) {
   if (legs.length === 0) return { routeMode: "LOCAL_DIRECT", originHub: null, destinationHub: null, legs: [] };
   const hubAssisted = legs.some((leg) => leg.type === "LOCAL_PICKUP")
     && legs.some((leg) => leg.type === "FINAL_MILE");
+  const hubDropOffDirect = legs.length === 1
+    && legs[0].type === "FINAL_MILE"
+    && Boolean(legs[0].originHubPointId)
+    && !legs[0].destinationHubPointId;
+  const hubDropOffAssisted = legs.length === 2
+    && legs[0].type === "INTERSTATE_TRANSPORT"
+    && legs[1].type === "FINAL_MILE"
+    && Boolean(legs[0].originHubPointId)
+    && Boolean(legs[0].destinationHubPointId)
+    && legs[1].originHubPointId === legs[0].destinationHubPointId;
   const localDirect = legs.length === 1
     && legs[0].type === "LOCAL_PICKUP"
     && !legs[0].originHubPointId
     && !legs[0].destinationHubPointId;
   return {
-    routeMode: localDirect ? "LOCAL_DIRECT" : hubAssisted ? "HUB_ASSISTED" : "END_TO_END",
+    routeMode: hubDropOffDirect ? "HUB_DROP_OFF_DIRECT"
+      : hubDropOffAssisted ? "HUB_DROP_OFF_HUB_ASSISTED"
+        : localDirect ? "LOCAL_DIRECT" : hubAssisted ? "HUB_ASSISTED" : "END_TO_END",
     originHub: legs.find((leg) => leg.type === "LOCAL_PICKUP")?.destinationHubPoint
+      ?? legs.find((leg) => leg.sequence === 1)?.originHubPoint
       ?? legs.find((leg) => leg.originHubPoint)?.originHubPoint
       ?? null,
-    destinationHub: legs.find((leg) => leg.type === "FINAL_MILE")?.originHubPoint
-      ?? legs.find((leg) => leg.destinationHubPoint)?.destinationHubPoint
-      ?? null,
+    destinationHub: hubDropOffDirect ? null
+      : legs.find((leg) => leg.type === "FINAL_MILE" && leg.originHubPoint)?.originHubPoint
+        ?? legs.find((leg) => leg.destinationHubPoint)?.destinationHubPoint
+        ?? null,
     legs: legs.map((leg) => ({
       id: leg.id,
       sequence: leg.sequence,
