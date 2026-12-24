@@ -178,7 +178,6 @@ async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones,
     where: {
       id: { in: ids },
       status: "ACTIVE",
-      operatorVerificationStatus: "VERIFIED",
       serviceZone: {
         isActive: true,
         state: { isActive: true, country: { isActive: true } },
@@ -193,7 +192,7 @@ async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones,
     },
     select: {
       id: true, name: true, serviceZoneId: true, latitude: true, longitude: true,
-      acceptedParcelTypes: true, capacityConfig: true,
+      operatorVerificationStatus: true, acceptedParcelTypes: true, capacityConfig: true,
     },
   });
   if (hubs.length !== ids.length) throw invalidPinnedDropOffRoute();
@@ -201,7 +200,8 @@ async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones,
   const destinationHub = destinationHubId ? hubs.find(hub => hub.id === destinationHubId) : null;
   const packages = packageFacts(booking);
   if (!originHub || originHub.serviceZoneId !== booking.pickupServiceZoneId
-    || (destinationHub && (destinationHub.serviceZoneId !== booking.destinationServiceZoneId
+    || (destinationHub && (destinationHub.operatorVerificationStatus !== "VERIFIED"
+      || destinationHub.serviceZoneId !== booking.destinationServiceZoneId
       || !eligibleHub(destinationHub, packages)))) throw invalidPinnedDropOffRoute();
 
   const expectedCoordinates = sameState
@@ -280,7 +280,6 @@ export async function resolveDeliveryRoute({ tx, booking, routeModeOverride, rou
       where: {
         id: booking.senderHubPointId,
         status: "ACTIVE",
-        operatorVerificationStatus: "VERIFIED",
         serviceZoneId: booking.pickupServiceZoneId,
         serviceZone: {
           isActive: true,
