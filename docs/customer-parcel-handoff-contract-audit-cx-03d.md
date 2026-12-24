@@ -1,6 +1,6 @@
 # Customer parcel handoff contract audit — CX-03D
 
-**Status:** Source audit and target-contract proposal; no application code, schema, migration, or production-data changes in this phase.
+**Status:** Source audit merged. CX-03D-A schema foundation implemented in a separate PR; hub selection remains unavailable until eligibility and route/quote enforcement are implemented. No production migration has been applied.
 **Audited branch:** `main`
 **Audit date:** 2026-12-24
 **Scope:** Booking-bound sender handoff and recipient handoff choices, hub eligibility, quote integrity, route topology, dispatch actionability and custody.
@@ -232,7 +232,7 @@ Existing bookings without new handoff fields must continue to render and behave 
 
 Backend-first, in reviewable increments:
 
-1. **CX-03D-A — Contract and model design:** settle enum values, defaults, hub references, migration compatibility, endpoint schemas and error codes. No customer UI selection yet.
+1. **CX-03D-A — Contract and model foundation:** add persisted sender/recipient handoff modes with address-to-address compatibility defaults, nullable selected-hub references, restrictive foreign keys and mode/reference integrity checks. The API does not yet accept customer-selected hub values; that remains disabled until the eligibility and quote safeguards are ready.
 2. **CX-03D-B — Hub eligibility service:** implement transactional role-specific validation for drop-off and collection; cover public service capability, time availability, package categories, partner/operator verification and geography.
 3. **CX-03D-C — Route topology:** make route planning handoff-aware for all four combinations and same-State/cross-State routes. Pin the exact topology in route snapshots.
 4. **CX-03D-D — Quote and acceptance:** include handoff intent/hub IDs in quote snapshots, revalidate hub/route/tariff facts at acceptance and create exactly the quoted plan.
@@ -296,7 +296,9 @@ Do not bundle a broad schema migration, route planner rewrite, pricing change an
 
 ## 11. Audit closeout
 
-This audit confirms that CX-03D is a backend domain change, not a frontend-only feature. The immediate next implementation task is CX-03D-A: finalize the booking contract and additive Prisma migration design, including backward-compatible defaults and referential integrity for optional selected hub references.
+This audit confirms that CX-03D is a backend domain change, not a frontend-only feature. CX-03D-A has established the additive persistence foundation. Its migration is pending CI review and has not been applied to any database. Customer-selected hub fields remain unavailable at the API boundary until CX-03D-B implements and tests transactional hub eligibility.
+
+
 
 
 ## 12. Proposed accountless recipient collection authorization
