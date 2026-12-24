@@ -78,7 +78,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Quote, pricing and route-prerequisite topology](engineering/quote-pricing-route-topology.md) — pricing authorities, route modes, quote snapshots, tariff prerequisites and integration quote flow.
 - [Shipment quote lifecycle](customer-shipment-quote-lifecycle.md)
 - [Quote acceptance and stale-state policy](sfw-05-quote-acceptance-stale-state.md)
-- [Customer parcel handoff contract audit — CX-03D](customer-parcel-handoff-contract-audit-cx-03d.md) — source-verified current booking, hub, route, quote and dispatch capabilities; target sender/recipient handoff contract, hub eligibility, route topology, pricing integrity and test matrix.
+- [Customer parcel handoff contract audit — CX-03D](customer-parcel-handoff-contract-audit-cx-03d.md) — source-verified handoff contract, staged backend implementation, route/quote integrity, dispatch and future recipient collection authorization.
 - [Parcel booking geography consistency](engineering/parcel-booking-geography-consistency.md)
 - [Operational basics](operational-basics.md)
 
