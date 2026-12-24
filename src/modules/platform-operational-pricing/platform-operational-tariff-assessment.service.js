@@ -164,6 +164,7 @@ function result(status, reason, route, now, extra = {}) {
     routeMode: route.routeMode,
     routeSnapshot: {
       routeMode: route.routeMode,
+      ...(route.senderHandoffMode ? { senderHandoffMode: route.senderHandoffMode, senderHubPointId: route.senderHubPointId } : {}),
       routePlanVersion: 1,
       ...(route.geographicRequest ? { geographicRequest: route.geographicRequest } : {}),
       ...(route.geographicResolution ? { geographicResolution: route.geographicResolution } : {}),
