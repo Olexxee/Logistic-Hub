@@ -280,6 +280,7 @@ test("handover decisions lock and reload the handover before confirming custody"
     initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
     toPartyType: "HUB", toPartyId: "hub-1", status: "PENDING_CONFIRMATION",
     expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
+    deliveryLeg: { ...leg },
     conditionAtRelease: "Sealed",
   };
   const order = [];
