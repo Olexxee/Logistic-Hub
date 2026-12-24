@@ -21,6 +21,7 @@ function conflict(code, message) {
 export function routeSnapshotFor(booking, route) {
   return {
     routeMode: route.routeMode,
+    ...(route.senderHandoffMode ? { senderHandoffMode: route.senderHandoffMode, senderHubPointId: route.senderHubPointId } : {}),
     origin: route.origin,
     destination: route.destination,
     originHub: route.originHub,
