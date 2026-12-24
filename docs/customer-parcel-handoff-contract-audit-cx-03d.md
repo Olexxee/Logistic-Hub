@@ -106,6 +106,25 @@ Local driver assignment is limited to `LOCAL_PICKUP` and `FINAL_MILE`. A hub-ass
 
 The existing `POST /api/v1/delivery-legs/:legId/request-matching` acts on an existing leg. It is not a generic pre-booking pickup endpoint and must not create a duplicate parcel booking.
 
+
+### 2.6 Existing custody and hub-intake operations
+
+Files:
+- `src/modules/custody/custody.routes.js`
+- `src/modules/custody/custody.service.js`
+- `src/modules/custody/custody.repository.js`
+
+The backend already has durable custody handovers and hub-intake operations. Authenticated custody routes include:
+- `POST /api/v1/custody/handovers` and `POST /api/v1/custody/handovers/:handoverId/decision`;
+- hub-operator `POST /api/v1/hub-operations/handovers` and its decision endpoint;
+- hub intake and handover read endpoints for hub operations.
+
+These operations are party- and leg-bound. A hub can only act as a custody party when it is an active origin/destination hub on the delivery leg, and an acting hub operator must have active membership. Driver and transport-partner parties must be tied to the leg's active assignment. This means the route must create the correct hub-bound leg endpoints before custody operations can be used.
+
+Recipient identity is a material product constraint: the current custody service validates a `RECIPIENT` party against an active user account with a verified phone matching the booking recipient phone. The customer booking draft currently accepts recipient name/phone but does not require or persist a recipient user ID. Therefore, recipient hub collection cannot be treated as a simple public hub pickup code flow. CX-03D must decide whether collection requires recipient account onboarding/phone verification or a separate secure one-time collection authorization model. Do not bypass the current custody-party checks or expose a recipient's private account details to the sender.
+
+Hub intake/release records and custody handovers are distinct persisted events. The implementation must connect customer-selected hub handoffs to those existing custody transitions and ensure the selected hub is an origin/destination hub on the relevant leg. A public capability flag is not a substitute for the custody workflow.
+
 ## 3. Required target booking contract
 
 The booking must persist both intent and selected hub references. Candidate shape for review:
