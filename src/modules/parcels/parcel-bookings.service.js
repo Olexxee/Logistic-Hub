@@ -48,8 +48,6 @@ function serializeBooking(booking) {
     destinationServiceZoneId: booking.destinationServiceZoneId,
     senderHandoffMode: booking.senderHandoffMode ?? "ADDRESS_PICKUP",
     senderHubPointId: booking.senderHubPointId ?? null,
-    senderHandoffMode: booking.senderHandoffMode ?? "ADDRESS_PICKUP",
-    senderHubPointId: booking.senderHubPointId ?? null,
     pickupStateId: booking.pickupStateId ?? null,
     pickupLgaId: booking.pickupLgaId ?? null,
     destinationStateId: booking.destinationStateId ?? null,
