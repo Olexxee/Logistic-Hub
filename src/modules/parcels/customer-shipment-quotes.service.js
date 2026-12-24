@@ -279,13 +279,7 @@ export function createCustomerShipmentQuotesService({
         });
 
         await validateSenderHandoffSelection(tx, booking, packages, now);
-        await validateSenderHandoffSelection(tx, booking, packages, now);
-        const acceptedRouteMode = quote.inputSnapshot?.routeSnapshot?.routeMode;
-        const route = await resolveRoute({
-          tx,
-          booking: { ...booking, ...resolvedZones, packages },
-          ...(booking.senderHandoffMode === "HUB_DROP_OFF" ? { routeModeOverride: acceptedRouteMode, routeSnapshot: quote.inputSnapshot?.routeSnapshot } : {}),
-        });
+        const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
         let assessment;
         let candidate;
@@ -695,7 +689,13 @@ export function createCustomerShipmentQuotesService({
           destinationZoneHint: booking.destinationServiceZoneId,
           now,
         });
-        const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
+        await validateSenderHandoffSelection(tx, booking, packages, now);
+        const acceptedRouteMode = quote.inputSnapshot?.routeSnapshot?.routeMode;
+        const route = await resolveRoute({
+          tx,
+          booking: { ...booking, ...resolvedZones, packages },
+          ...(booking.senderHandoffMode === "HUB_DROP_OFF" ? { routeModeOverride: acceptedRouteMode, routeSnapshot: quote.inputSnapshot?.routeSnapshot } : {}),
+        });
         const routeSnapshot = routeSnapshotFor(booking, route);
         const source = quote.inputSnapshot?.source;
         const canonicalPlatformQuote = source === "PLATFORM_ROUTE_RATE_CANONICAL_CORRIDOR";
