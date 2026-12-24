@@ -79,6 +79,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 - [Shipment quote lifecycle](customer-shipment-quote-lifecycle.md)
 - [Quote acceptance and stale-state policy](sfw-05-quote-acceptance-stale-state.md)
 - [Customer parcel handoff contract audit — CX-03D](customer-parcel-handoff-contract-audit-cx-03d.md) — source-verified handoff contract, staged backend implementation, route/quote integrity, dispatch and future recipient collection authorization.
+- [CX-03D-C route topology and custody readiness](customer-parcel-handoff-route-custody-readiness-cx-03d-c.md) — source-verified dispatch/custody constraints, standard sender hub-intake requirements, phased route integration and recipient-collection boundary.
 - [Parcel booking geography consistency](engineering/parcel-booking-geography-consistency.md)
 - [Operational basics](operational-basics.md)
 
