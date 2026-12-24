@@ -5,6 +5,9 @@ export function customerQuoteView(quote) {
     version: quote.version,
     assessmentGroupId: quote.assessmentGroupId ?? null,
     routeMode: quote.inputSnapshot?.routeSnapshot?.routeMode ?? null,
+    ...(quote.inputSnapshot?.source === "PARTNER_RATE_CARD" && typeof quote.inputSnapshot?.partnerName === "string"
+      ? { partnerDisplayName: quote.inputSnapshot.partnerName }
+      : {}),
     optionTitle: ({
       LOCAL_DIRECT: "Direct delivery",
       END_TO_END: "Partner-assisted delivery",
