@@ -64,7 +64,7 @@ export async function createMultiLegPlan({ tx, booking, quote, actorUserId, now 
   const plan = await resolveDeliveryRoute({
     tx,
     booking,
-    routeModeOverride: ["END_TO_END", "LOCAL_DIRECT", "HUB_ASSISTED"].includes(quoteRoute?.routeMode) ? quoteRoute.routeMode : undefined,
+    routeModeOverride: ["END_TO_END", "LOCAL_DIRECT", "HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(quoteRoute?.routeMode) ? quoteRoute.routeMode : undefined,
     routeSnapshot: quoteRoute,
     now,
   });
