@@ -358,6 +358,12 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
         const heldDriverAssignment = driverPartyId ? leg.assignments.find(item => item.driverProfileId === driverPartyId && item.executionHoldAt) : null;
         if (heldDriverAssignment) throw fail(409, "ASSIGNMENT_EXECUTION_HELD", "A safety-held assignment cannot initiate or receive an ordinary custody handover. Admin operations must resolve the hold.");
         if (leg.parcelBooking.paymentStatus !== "SUCCEEDED") return { blocker: "BOOKING_NOT_PAID" };
+        if (input.fromPartyType === "SENDER" && input.toPartyType === "HUB"
+          && (leg.parcelBooking.senderHandoffMode !== "HUB_DROP_OFF"
+            || leg.parcelBooking.senderHubPointId !== input.toPartyId
+            || leg.originHubPointId !== input.toPartyId)) {
+          return { blocker: "SENDER_HUB_DROPOFF_ROUTE_MISMATCH" };
+        }
         if (["COMPLETED", "FAILED", "CANCELLED"].includes(leg.status)) return { blocker: "LEG_TERMINAL" };
         if (input.fromPartyType === "TRANSPORT_PARTNER"
           && !leg.partnerAssignments.some(item => item.partnerId === input.fromPartyId && item.status === "IN_TRANSIT")) {
@@ -478,6 +484,12 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
         let createdIntakeRecord = null;
         if (packageDecisions?.length && handover.toPartyType !== "HUB") {
           throw conflict("HUB_INTAKE_PACKAGE_DECISIONS_NOT_ALLOWED", "Package acceptance decisions are only valid when the receiving party is a hub.");
+        }
+        if (handover.fromPartyType === "SENDER" && handover.toPartyType === "HUB"
+          && (handover.parcelBooking.senderHandoffMode !== "HUB_DROP_OFF"
+            || handover.parcelBooking.senderHubPointId !== handover.toPartyId
+            || handover.deliveryLeg?.originHubPointId !== handover.toPartyId)) {
+          throw fail(409, "SENDER_HUB_DROPOFF_ROUTE_MISMATCH", "Sender hub intake must match the booking\u2019s selected origin hub and planned route.");
         }
         if (handover.toPartyType === "HUB") {
           if (!Number.isInteger(weightGrams) || weightGrams <= 0) {

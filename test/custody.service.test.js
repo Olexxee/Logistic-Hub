@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createCustodyService } from "../src/modules/custody/custody.service.js";
 
 const now = new Date("2026-10-30T12:00:00.000Z");
-const booking = { id: "booking-1", senderId: "sender-1", paymentStatus: "SUCCEEDED", status: "IN_TRANSIT", recipientName: "Recipient", recipientPhone: "08000000000" };
+const booking = { id: "booking-1", senderId: "sender-1", paymentStatus: "SUCCEEDED", status: "IN_TRANSIT", recipientName: "Recipient", recipientPhone: "08000000000", senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-1" };
 const leg = {
   id: "leg-1", parcelBookingId: "booking-1", status: "IN_TRANSIT",
   originHubPointId: "hub-1", destinationHubPointId: "hub-2",
@@ -60,6 +60,99 @@ test("sender can initiate a pending handover to an assigned driver", async () =>
   assert.equal(result.handover.status, "PENDING_CONFIRMATION");
   assert.equal(result.handover.initiatedByUserId, "sender-1");
   assert.equal(calls.audits[0].action, "CUSTODY_HANDOVER_INITIATED");
+});
+
+test("sender cannot hand a parcel to a hub unless it is the booking's selected origin hub", async () => {
+  const { db } = tx({
+    deliveryLeg: { findUnique: async () => ({
+      ...leg,
+      parcelBooking: { ...booking, senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: null },
+    }) },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  const result = await service.createHandover({
+    parcelBookingId: "booking-1", deliveryLegId: "leg-1",
+    fromPartyType: "SENDER", fromPartyId: "sender-1",
+    toPartyType: "HUB", toPartyId: "hub-1",
+    conditionAtRelease: "Parcel sealed",
+  }, "sender-1");
+  assert.equal(result.blocker, "SENDER_HUB_DROPOFF_ROUTE_MISMATCH");
+});
+
+test("sender cannot deposit a parcel at a destination hub instead of the selected origin hub", async () => {
+  const { db } = tx({
+    deliveryLeg: { findUnique: async () => ({
+      ...leg,
+      parcelBooking: { ...booking, senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-2" },
+    }) },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  const result = await service.createHandover({
+    parcelBookingId: "booking-1", deliveryLegId: "leg-1",
+    fromPartyType: "SENDER", fromPartyId: "sender-1",
+    toPartyType: "HUB", toPartyId: "hub-2",
+    conditionAtRelease: "Parcel sealed",
+  }, "sender-1");
+  assert.equal(result.blocker, "SENDER_HUB_DROPOFF_ROUTE_MISMATCH");
+});
+
+test("sender can initiate hub intake only at the exact selected origin hub", async () => {
+  const { db, calls } = tx({
+    deliveryLeg: { findUnique: async () => ({
+      ...leg,
+      parcelBooking: { ...booking, senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-1" },
+    }) },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  const result = await service.createHandover({
+    parcelBookingId: "booking-1", deliveryLegId: "leg-1",
+    fromPartyType: "SENDER", fromPartyId: "sender-1",
+    toPartyType: "HUB", toPartyId: "hub-1",
+    conditionAtRelease: "Parcel sealed",
+  }, "sender-1");
+  assert.equal(result.handover.status, "PENDING_CONFIRMATION");
+  assert.equal(result.handover.toPartyType, "HUB");
+  assert.equal(calls.audits[0].action, "CUSTODY_HANDOVER_INITIATED");
+});
+
+test("hub confirmation rechecks sender handoff selection before creating intake", async () => {
+  const pendingHandover = {
+    id: "handover-sender-hub",
+    parcelBookingId: "booking-1",
+    deliveryLegId: "leg-1",
+    initiatedByUserId: "sender-1",
+    fromPartyType: "SENDER",
+    fromPartyId: "sender-1",
+    toPartyType: "HUB",
+    toPartyId: "hub-1",
+    status: "PENDING_CONFIRMATION",
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"),
+    parcelBooking: { ...booking, senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: null },
+    deliveryLeg: { ...leg, originHubPointId: "hub-1" },
+  };
+  const { db } = tx({
+    custodyHandover: {
+      findUnique: async () => pendingHandover,
+      findFirst: async () => null,
+      create: async ({ data }) => ({ id: "new-handover", ...data }),
+      update: async ({ where, data }) => ({ id: where.id, ...pendingHandover, ...data }),
+    },
+    hubPointOperator: {
+      findUnique: async () => ({ isActive: true, role: "OPERATOR" }),
+      findMany: async () => [],
+      findFirst: async () => null,
+      upsert: async ({ create }) => ({ id: "hub-operator-1", ...create }),
+      update: async () => ({}),
+      count: async () => 0,
+    },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  await assert.rejects(service.confirmHandover({
+    handoverId: pendingHandover.id,
+    userId: "hub-operator-user",
+    weightGrams: 100,
+    conditionAtReceipt: "Parcel sealed",
+  }), error => error.code === "SENDER_HUB_DROPOFF_ROUTE_MISMATCH");
 });
 
 test("unassigned driver cannot be used as a custody party", async () => {
@@ -251,7 +344,8 @@ test("hub intake records immutable accepted and rejected package attribution", a
     initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
     toPartyType: "HUB", toPartyId: "hub-2", status: "PENDING_CONFIRMATION",
     expiresAt: new Date("2026-10-31T12:00:00.000Z"),
-    parcelBooking: booking,
+    parcelBooking: { ...booking, senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-2" },
+    deliveryLeg: { ...leg, originHubPointId: "hub-2" },
     conditionAtRelease: "Sealed",
   };
   const calls = { attributions: [], audits: [], custodyEvents: [] };
@@ -326,7 +420,8 @@ test("hub intake refuses package-bearing bookings without explicit package decis
     id: "handover-package-required", parcelBookingId: "booking-1", deliveryLegId: "leg-1",
     initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
     toPartyType: "HUB", toPartyId: "hub-2", status: "PENDING_CONFIRMATION",
-    expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: { ...booking, senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-2" },
+    deliveryLeg: { ...leg, originHubPointId: "hub-2" },
   };
   const { db } = tx({
     custodyHandover: { findUnique: async () => handover },
@@ -346,7 +441,8 @@ test("hub intake rejects package attribution that does not exactly match the boo
     id: "handover-package-mismatch", parcelBookingId: "booking-1", deliveryLegId: "leg-1",
     initiatedByUserId: "sender-1", fromPartyType: "SENDER", fromPartyId: "sender-1",
     toPartyType: "HUB", toPartyId: "hub-2", status: "PENDING_CONFIRMATION",
-    expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: booking,
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"), parcelBooking: { ...booking, senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-2" },
+    deliveryLeg: { ...leg, originHubPointId: "hub-2" },
   };
   const { db } = tx({
     custodyHandover: { findUnique: async () => handover },
