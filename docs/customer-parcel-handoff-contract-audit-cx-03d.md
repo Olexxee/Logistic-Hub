@@ -412,3 +412,45 @@ A future recipient account/profile may optionally be linked to the booking, but 
 - No live hub capacity reservation.
 - No generic support override until a separate audited recovery policy is approved.
 
+## CX-03D-B — Transaction-scoped hub eligibility foundation
+
+**Implementation branch:** `feat/cx-03d-b-hub-handoff-eligibility`
+
+The backend now contains an internal eligibility helper at
+`src/modules/parcels/parcel-handoff-eligibility.js`. It requires a transaction-scoped
+Prisma client and the exact pickup/destination service zones plus canonical
+State/LGA identities resolved by `assessParcelBookingLocations` inside that
+same transaction.
+
+For a selected sender drop-off or recipient collection hub, the helper checks:
+
+- the hub exists and is `ACTIVE`;
+- a discoverable `PARCEL_DELIVERY` public-service record exists;
+- the role-specific action is enabled (`acceptsDropOff` or `supportsCollection`);
+- the hub is not inside its configured temporary-unavailability window;
+- partner-owned hubs have an active, verified transport partner; independent
+  hubs have a verified operator;
+- the hub belongs to the exact resolved endpoint service zone and State, and
+  that zone explicitly covers the endpoint LGA;
+- every package category is accepted by the hub.
+
+The helper returns only the hub ID and display name. It does not return internal
+partner or verification metadata. It deliberately does not inspect or reserve
+live capacity; static capacity configuration is not a reservation.
+
+### Deliberate integration boundary
+
+This helper is not yet wired to the public parcel-booking API. The API continues
+to accept address-to-address bookings only. Exposing hub selection before the
+route planner, quote snapshot/acceptance and dispatch/custody flows honor the
+selected modes would create drafts that cannot be executed correctly. CX-03D-C
+must integrate the handoff choices with route topology before the API accepts
+them. Recipient OTP remains a future, non-functional placeholder.
+
+### Verification added
+
+`test/parcel-handoff-eligibility.test.js` covers paired mode/reference rules,
+the address-to-address default, both role actions, temporary unavailability,
+operator/partner verification, exact State/LGA service-zone membership,
+package-category acceptance, and missing hubs. No production data or database
+migration was changed in CX-03D-B.
