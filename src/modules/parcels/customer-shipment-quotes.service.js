@@ -313,7 +313,9 @@ export function createCustomerShipmentQuotesService({
             if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
             return { assessment: unavailableAssessment, quote: null };
           }
-          const geographicRequest = route.routeMode === "HUB_DROP_OFF_DIRECT" ? null : canonicalFieldCount === 4 ? {
+          const sameLgaLocalDropOff = route.routeMode === "HUB_DROP_OFF_DIRECT"
+            && booking.pickupLgaId === booking.destinationLgaId;
+          const geographicRequest = sameLgaLocalDropOff ? null : canonicalFieldCount === 4 ? {
             pickupStateId: booking.pickupStateId,
             pickupLgaId: booking.pickupLgaId,
             destinationStateId: booking.destinationStateId,
