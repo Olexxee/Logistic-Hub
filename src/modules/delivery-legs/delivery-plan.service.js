@@ -33,7 +33,7 @@ function legData({
     plannedAt: now,
     ...(status === "ASSIGNED" ? { assignedAt: now } : {}),
     metadata: operationalLeg ? {
-      quoteId, routePlanVersion: 1, pricingSource: "ADMIN_OPERATIONAL_TRIP",
+      quoteId, routePlanVersion: quote.inputSnapshot?.routeSnapshot?.routePlanVersion ?? 1, pricingSource: "ADMIN_OPERATIONAL_TRIP",
       executionType: operationalLeg.executionType,
       driverPayoutMinor: operationalLeg.driverPayoutMinor ?? null,
       payeeName: operationalLeg.payeeName ?? null,
@@ -42,7 +42,7 @@ function legData({
       executionCostMinor: operationalLeg.executionCostMinor ?? null,
       customerChargeMinor: operationalLeg.customerChargeMinor,
     } : {
-      quoteId, routePlanVersion: 1, driverPayoutMinor,
+      quoteId, routePlanVersion: quote.inputSnapshot?.routeSnapshot?.routePlanVersion ?? 1, driverPayoutMinor,
       pricingSource: quotePricingSource(quote, driverPayoutMinor),
       ...(isPlatformOperationalQuote(quote) ? {
         requiresOperationalReview: true,
