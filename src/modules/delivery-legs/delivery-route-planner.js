@@ -146,7 +146,8 @@ async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones,
   const sameState = zones.find(zone => zone.id === booking.pickupServiceZoneId)?.stateId
     === zones.find(zone => zone.id === booking.destinationServiceZoneId)?.stateId;
   const expectedMode = sameState ? "HUB_DROP_OFF_DIRECT" : "HUB_DROP_OFF_HUB_ASSISTED";
-  if (mode !== expectedMode || !Array.isArray(legs)
+  if (mode !== expectedMode || routeSnapshot.senderHandoffMode !== "HUB_DROP_OFF"
+    || routeSnapshot.senderHubPointId !== expectedOriginHubId || !Array.isArray(legs)
     || (sameState ? legs.length !== 1 : legs.length !== 2)) throw invalidPinnedDropOffRoute();
 
   const [first, second] = legs;
