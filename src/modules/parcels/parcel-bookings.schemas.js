@@ -29,7 +29,7 @@ const packageSchema = z.object({
 });
 
 export const createParcelBookingSchema = z.object({
-  senderHandoffMode: z.enum(["ADDRESS_PICKUP", "HUB_DROP_OFF"]).default("ADDRESS_PICKUP"),
+  senderHandoffMode: z.enum(["ADDRESS_PICKUP", "HUB_DROP_OFF"]).optional(),
   senderHubPointId: z.string().trim().min(1).max(128).optional(),
   pickupServiceZoneId: z.string().trim().min(1).max(128).optional(),
   destinationServiceZoneId: z.string().trim().min(1).max(128).optional(),
