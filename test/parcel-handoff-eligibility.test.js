@@ -3,8 +3,18 @@ import assert from "node:assert/strict";
 import { validateParcelHandoffHubEligibility } from "../src/modules/parcels/parcel-handoff-eligibility.js";
 
 const now = new Date("2026-12-24T12:00:00.000Z");
-const pickupZone = { id: "zone-origin", state: { id: "state-origin" } };
-const destinationZone = { id: "zone-destination", state: { id: "state-destination" } };
+const pickupZone = {
+  id: "zone-origin",
+  state: { id: "state-origin" },
+  coverageScope: "SELECTED_LGAS",
+  lgaAssociations: [{ stateId: "state-origin", lgaId: "lga-origin" }],
+};
+const destinationZone = {
+  id: "zone-destination",
+  state: { id: "state-destination" },
+  coverageScope: "SELECTED_LGAS",
+  lgaAssociations: [{ stateId: "state-destination", lgaId: "lga-destination" }],
+};
 const pickupAdministrativeLocation = { stateId: "state-origin", lgaId: "lga-origin" };
 const destinationAdministrativeLocation = { stateId: "state-destination", lgaId: "lga-destination" };
 const packages = [{ packageCategory: "documents" }, { packageCategory: "electronics" }];
@@ -205,5 +215,24 @@ test("does not treat discovery as authority when the selected hub is missing or 
       destinationAdministrativeLocation, packages, now,
     }),
     error => error.code === "PARCEL_HANDOFF_HUB_UNAVAILABLE",
+  );
+});
+
+test("rejects a service zone that does not explicitly cover the selected endpoint LGA", async () => {
+  const hub = makeHub("hub-origin", "zone-origin", "state-origin");
+  const { tx } = transactionWith([hub]);
+  await assert.rejects(
+    () => validateParcelHandoffHubEligibility({
+      tx,
+      senderHandoffMode: "HUB_DROP_OFF",
+      senderHubPointId: hub.id,
+      pickupZone: { id: "zone-origin", state: { id: "state-origin" }, coverageScope: "SELECTED_LGAS", lgaAssociations: [] },
+      destinationZone,
+      pickupAdministrativeLocation,
+      destinationAdministrativeLocation,
+      packages,
+      now,
+    }),
+    error => error.code === "PARCEL_HANDOFF_SERVICE_ZONE_MISMATCH",
   );
 });
