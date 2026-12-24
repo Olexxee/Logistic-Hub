@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { resolveDeliveryRoute } from "./delivery-route-planner.js";
+
+const booking = overrides => ({
+  id: "booking-1",
+  senderHandoffMode: "HUB_DROP_OFF",
+  senderHubPointId: "hub-origin",
+  pickupServiceZoneId: "zone-origin",
+  destinationServiceZoneId: "zone-destination",
+  pickupLatitude: 6.5,
+  pickupLongitude: 3.3,
+  destinationLatitude: 7.5,
+  destinationLongitude: 4.3,
+  packages: [{ packageCategory: "documents", weightGrams: 500 }],
+  ...overrides,
+});
+
+const originHub = {
+  id: "hub-origin", name: "Origin Hub", serviceZoneId: "zone-origin",
+  latitude: 6.6, longitude: 3.4, status: "ACTIVE",
+};
+const destinationHub = {
+  id: "hub-destination", name: "Destination Hub", serviceZoneId: "zone-destination",
+  latitude: 7.4, longitude: 4.2, status: "ACTIVE",
+  operatorVerificationStatus: "VERIFIED",
+  acceptedParcelTypes: ["documents"],
+  capacityConfig: { maxParcels: 10 },
+};
+
+function txFor({ sameState = false, hubs = [destinationHub] } = {}) {
+  return {
+    serviceZone: {
+      findMany: async () => [
+        { id: "zone-origin", code: "ORG", name: "Origin", stateId: "state-origin" },
+        { id: "zone-destination", code: "DST", name: "Destination", stateId: sameState ? "state-origin" : "state-destination" },
+      ],
+    },
+    hubPoint: {
+      findFirst: async () => originHub,
+      findMany: async () => hubs,
+    },
+  };
+}
+
+test("same-State sender hub drop-off creates one hub-origin FINAL_MILE leg and no pickup leg", async () => {
+  const route = await resolveDeliveryRoute({
+    tx: txFor({ sameState: true }),
+    booking: booking(),
+  });
+  assert.equal(route.routeMode, "HUB_DROP_OFF_DIRECT");
+  assert.equal(route.originHub.id, "hub-origin");
+  assert.equal(route.destinationHub, null);
+  assert.equal(route.legs.length, 1);
+  assert.equal(route.legs[0].type, "FINAL_MILE");
+  assert.equal(route.legs[0].originHubPointId, "hub-origin");
+  assert.equal(route.legs[0].destinationHubPointId, null);
+});
+
+test("cross-State sender hub drop-off starts at the selected hub and uses a destination hub", async () => {
+  const route = await resolveDeliveryRoute({
+    tx: txFor(),
+    booking: booking(),
+  });
+  assert.equal(route.routeMode, "HUB_DROP_OFF_HUB_ASSISTED");
+  assert.equal(route.originHub.id, "hub-origin");
+  assert.equal(route.destinationHub.id, "hub-destination");
+  assert.deepEqual(route.legs.map(leg => leg.type), ["INTERSTATE_TRANSPORT", "FINAL_MILE"]);
+  assert.equal(route.legs[0].originHubPointId, "hub-origin");
+  assert.equal(route.legs[0].destinationHubPointId, "hub-destination");
+  assert.equal(route.legs[1].originHubPointId, "hub-destination");
+  assert.equal(route.legs[1].destinationHubPointId, null);
+});
+
+test("quote acceptance rejects a changed selected origin hub instead of substituting it", async () => {
+  const tx = txFor();
+  const snapshot = {
+    routeMode: "HUB_DROP_OFF_HUB_ASSISTED",
+    legs: [
+      {
+        sequence: 1, type: "INTERSTATE_TRANSPORT",
+        originServiceZoneId: "zone-origin", destinationServiceZoneId: "zone-destination",
+        originHubPointId: "different-origin", destinationHubPointId: "hub-destination",
+        origin: { latitude: 6.6, longitude: 3.4 },
+        destination: { latitude: 7.4, longitude: 4.2 },
+      },
+      {
+        sequence: 2, type: "FINAL_MILE",
+        originServiceZoneId: "zone-destination", destinationServiceZoneId: "zone-destination",
+        originHubPointId: "hub-destination", destinationHubPointId: null,
+        origin: { latitude: 7.4, longitude: 4.2 },
+        destination: { latitude: 7.5, longitude: 4.3 },
+      },
+    ],
+  };
+  await assert.rejects(
+    resolveDeliveryRoute({
+      tx,
+      booking: booking(),
+      routeModeOverride: snapshot.routeMode,
+      routeSnapshot: snapshot,
+    }),
+    error => error.code === "DELIVERY_ROUTE_SNAPSHOT_INVALID",
+  );
+});
