@@ -205,8 +205,6 @@ async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones,
       || destinationHub.serviceZoneId !== booking.destinationServiceZoneId
       || !eligibleHub(destinationHub, packages)))) throw invalidPinnedDropOffRoute();
 
-  const coordinates = legs.flatMap(leg => [leg.origin?.latitude, leg.origin?.longitude, leg.destination?.latitude, leg.destination?.longitude]);
-  if (!coordinates.every(Number.isFinite)) throw invalidPinnedDropOffRoute();
   const expectedCoordinates = sameState
     ? [
       [originHub.latitude, first.origin.latitude], [originHub.longitude, first.origin.longitude],
