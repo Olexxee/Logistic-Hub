@@ -204,6 +204,8 @@ async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones,
       || destinationHub.serviceZoneId !== booking.destinationServiceZoneId
       || !eligibleHub(destinationHub, packages)))) throw invalidPinnedDropOffRoute();
 
+  const coordinates = legs.flatMap(leg => [leg.origin?.latitude, leg.origin?.longitude, leg.destination?.latitude, leg.destination?.longitude]);
+  if (!coordinates.every(Number.isFinite)) throw invalidPinnedDropOffRoute();
   const expectedCoordinates = sameState
     ? [
       [originHub.latitude, first.origin.latitude], [originHub.longitude, first.origin.longitude],
@@ -228,6 +230,8 @@ async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones,
   }));
   return {
     routeMode: mode,
+    senderHandoffMode: "HUB_DROP_OFF",
+    senderHubPointId: originHub.id,
     originHub: { id: originHub.id, name: originHub.name },
     destinationHub: destinationHub ? { id: destinationHub.id, name: destinationHub.name } : null,
     zones, origin, destination, legs: routeLegs,
@@ -299,6 +303,8 @@ export async function resolveDeliveryRoute({ tx, booking, routeModeOverride, rou
     if (sameState) {
       return {
         routeMode: "HUB_DROP_OFF_DIRECT",
+        senderHandoffMode: "HUB_DROP_OFF",
+        senderHubPointId: originHub.id,
         originHub: { id: originHub.id, name: originHub.name },
         destinationHub: null, zones, origin, destination,
         legs: [{
@@ -339,6 +345,8 @@ export async function resolveDeliveryRoute({ tx, booking, routeModeOverride, rou
     }
     return {
       routeMode: "HUB_DROP_OFF_HUB_ASSISTED",
+      senderHandoffMode: "HUB_DROP_OFF",
+      senderHubPointId: originHub.id,
       originHub: { id: originHub.id, name: originHub.name },
       destinationHub: { id: destinationHub.id, name: destinationHub.name },
       zones, origin, destination,
