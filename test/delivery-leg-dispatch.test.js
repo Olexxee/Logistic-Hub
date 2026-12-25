@@ -68,6 +68,153 @@ test("matching creates offers only for fresh eligible drivers on a ready local l
   assert.equal(event.eventType, "DELIVERY_LEG_MATCHING_REQUESTED");
 });
 
+test("customer matching replays existing unexpired offers instead of creating duplicates", async () => {
+  const customerLeg = {
+    ...leg,
+    metadata: { pricingSource: "PLATFORM_ROUTE_RATE", driverPayoutMinor: "700", quoteId: "quote_1" },
+    parcelBooking: {
+      ...leg.parcelBooking,
+      status: "AWAITING_PARTNER_ASSIGNMENT",
+      paymentStatus: "INITIALIZED",
+      integrationClientId: null,
+      pricingSnapshot: {
+        source: "PLATFORM_ROUTE_RATE",
+        quoteId: "quote_1",
+        driverPayoutMinor: "700",
+      },
+    },
+  };
+  const existingOffers = [{ id: "offer_1" }, { id: "offer_2" }];
+  let driverLookupCalled = false;
+  let offerCreationCalled = false;
+  const tx = {
+    platformRouteAvailability: { findFirst: async () => ({ id: "route_1" }) },
+  };
+  const repository = {
+    transaction: callback => callback(tx),
+    findLeg: async () => customerLeg,
+    findActiveServiceZones: async () => [{ id: "zone_ikeja" }],
+    listActiveOffers: async (_tx, legId, at) => {
+      assert.equal(legId, customerLeg.id);
+      assert.equal(at, now);
+      return existingOffers;
+    },
+    findEligibleDrivers: async () => {
+      driverLookupCalled = true;
+      throw new Error("Existing active offers must be replayed before driver discovery.");
+    },
+    createOffers: async () => {
+      offerCreationCalled = true;
+      throw new Error("Existing active offers must not be duplicated.");
+    },
+    recordEvent: async () => {
+      throw new Error("A replay must not create a second matching event.");
+    },
+  };
+  const service = createDeliveryLegDispatchService({ prismaClient: {}, repository, clock: () => now });
+
+  const result = await service.requestOffers({
+    legId: customerLeg.id,
+    user: { id: "sender_1", role: "CUSTOMER" },
+  });
+
+  assert.deepEqual(result, {
+    deliveryLegId: customerLeg.id,
+    status: "READY_FOR_ASSIGNMENT",
+    offersCreated: 2,
+    replay: true,
+  });
+  assert.equal(driverLookupCalled, false);
+  assert.equal(offerCreationCalled, false);
+});
+
+test("a different customer cannot request matching for another sender's delivery leg", async () => {
+  const customerLeg = {
+    ...leg,
+    parcelBooking: { ...leg.parcelBooking, senderId: "booking_owner" },
+  };
+  let activeOffersRead = false;
+  const repository = {
+    transaction: callback => callback({}),
+    findLeg: async () => customerLeg,
+    listActiveOffers: async () => {
+      activeOffersRead = true;
+      return [];
+    },
+  };
+  const service = createDeliveryLegDispatchService({ prismaClient: {}, repository, clock: () => now });
+
+  await assert.rejects(
+    service.requestOffers({
+      legId: customerLeg.id,
+      user: { id: "different_customer", role: "CUSTOMER" },
+    }),
+    error => error.statusCode === 403,
+  );
+  assert.equal(activeOffersRead, false);
+});
+
+test("customer offer listing rejects a non-owner before querying driver offers", async () => {
+  let offersRead = false;
+  const service = createDeliveryLegDispatchService({
+    prismaClient: {},
+    repository: {
+      findBookingForCustomer: async () => ({ id: "booking_1", senderId: "sender_1" }),
+      findCustomerOffers: async () => {
+        offersRead = true;
+        return [];
+      },
+    },
+    clock: () => now,
+  });
+
+  await assert.rejects(
+    service.listCustomerOffers({
+      bookingId: "booking_1",
+      legId: "leg_1",
+      user: { id: "other_sender", role: "CUSTOMER" },
+    }),
+    error => error.statusCode === 403,
+  );
+  assert.equal(offersRead, false);
+});
+
+test("customer fare acceptance rejects an expired driver offer", async () => {
+  const expiredOffer = {
+    id: "expired_offer",
+    deliveryLegId: leg.id,
+    status: "OFFERED",
+    proposedFareMinor: 2500n,
+    vehicleId: "vehicle_1",
+    expiresAt: new Date(now.getTime() - 1),
+  };
+  const bookingAccess = { id: "booking_1", senderId: "sender_1" };
+  const tx = {
+    parcelBooking: { findUnique: async () => bookingAccess },
+    deliveryLeg: { findFirst: async () => ({ ...leg, status: "READY_FOR_ASSIGNMENT" }) },
+    deliveryLegOffer: { findUnique: async () => expiredOffer },
+  };
+  const service = createDeliveryLegDispatchService({
+    prismaClient: { parcelBooking: { findUnique: async () => bookingAccess } },
+    repository: {
+      findOfferByAcceptanceKey: async () => null,
+      acceptOfferTransaction: callback => callback(tx),
+    },
+    clock: () => now,
+  });
+
+  await assert.rejects(
+    service.acceptFare({
+      bookingId: "booking_1",
+      legId: leg.id,
+      offerId: expiredOffer.id,
+      user: { id: "sender_1", role: "CUSTOMER" },
+      idempotencyKey: "expired-customer-offer-acceptance-0001",
+    }),
+    error => error.code === "OFFER_NO_LONGER_AVAILABLE" && error.statusCode === 409,
+  );
+});
+
 test("interstate transport legs cannot be dispatched to local drivers", async () => {
   const repository = {
     transaction: (callback) => callback({}),
