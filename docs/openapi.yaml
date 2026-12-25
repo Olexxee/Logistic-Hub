@@ -2473,6 +2473,30 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /parcel-bookings/{bookingId}/tracking:
+    get:
+      tags: [Parcel bookings]
+      operationId: getParcelBookingTracking
+      summary: Get the customer-visible parcel tracking timeline
+      description: Returns persisted booking status events, delivery-leg progress and confirmed hub custody events. This is an event-based operational timeline, not live GPS tracking.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: Tracking resource visible to the authenticated booking sender.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/ParcelTrackingResource' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /parcel-bookings/{bookingId}/delivery-legs:
     get:
       tags: [Delivery legs]
@@ -2507,7 +2531,8 @@ paths:
     post:
       tags: [Driver offers]
       operationId: requestParcelMatching
-      summary: Request offers from eligible drivers for a draft parcel booking
+      summary: Request local driver offers for a draft parcel booking
+      description: Legacy sender-authorized direct matching path. The booking must be in DRAFT, have canonical pickup and destination LGAs, active endpoint service zones, and eligible available local drivers. Cross-state shipments require an accepted route-aware transport-partner quote and cannot use this direct matching path. Repeated requests while MATCHING return the existing matching state and current offer expiry.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -2515,15 +2540,28 @@ paths:
         - $ref: '#/components/parameters/BookingId'
       responses:
         '202':
-          description: Matching requested; offers have a finite expiry window.
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+          description: Matching requested or replayed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [bookingId, status, offersCreated, offersExpireAt]
+                    properties:
+                      bookingId: { type: string }
+                      status: { type: string, const: MATCHING }
+                      offersCreated: { type: integer, minimum: 0 }
+                      offersExpireAt: { type: [string, 'null'], format: date-time }
+                      replay: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Booking state conflict, no eligible drivers, unavailable service zone, or cross-state route requiring a transport-partner quote.
+          description: Booking state conflict, missing canonical endpoint LGAs, cross-state route requiring a partner quote, or no eligible drivers.
           content:
             application/json:
               schema:
@@ -4589,7 +4627,7 @@ paths:
                         properties:
                           status: { const: QUOTED }
                           source: { type: string, enum: [PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD, PLATFORM_OPERATIONAL_TARIFF] }
-                          routeMode: { type: string, enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED] }
+                          routeMode: { type: string, enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED, HUB_DROP_OFF_DIRECT, HUB_DROP_OFF_HUB_ASSISTED] }
                           packageCount: { type: integer, minimum: 1 }
                           optionCount: { type: integer, minimum: 1 }
                           estimatedTransitMinutes: { type: [integer, 'null'] }
@@ -11747,6 +11785,125 @@ components:
       pattern: '^[0-9]+$'
       description: Non-negative integer minor units serialized as a decimal string.
       examples: ['430000']
+    ParcelTrackingResource:
+      type: object
+      additionalProperties: false
+      required: [booking, route, legs, events, custodyEvents]
+      properties:
+        booking:
+          type: object
+          additionalProperties: false
+          required: [id, publicReference, status, paymentStatus, createdAt, updatedAt]
+          properties:
+            id: { type: string }
+            publicReference: { type: string }
+            status:
+              type: string
+              enum: [DRAFT, MATCHING, AWAITING_PARTNER_ASSIGNMENT, AWAITING_CUSTOMER_ACCEPTANCE, AWAITING_PAYMENT, PAYMENT_PENDING, DRIVER_ASSIGNED, PICKUP_VERIFICATION_PENDING, PICKED_UP, IN_TRANSIT, DELIVERY_VERIFICATION_PENDING, COMPLETED, CANCELLATION_PENDING, CANCELLED, FAILED]
+            paymentStatus: { type: string, enum: [INITIALIZED, PENDING, SUCCEEDED, FAILED, ABANDONED, REVERSED] }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+        route:
+          type: object
+          additionalProperties: false
+          required: [mode, executionReadiness, operationalPlanStatus, originHub, destinationHub]
+          properties:
+            mode:
+              type: [string, 'null']
+              enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED, HUB_DROP_OFF_DIRECT, HUB_DROP_OFF_HUB_ASSISTED, null]
+            executionReadiness:
+              type: string
+              enum: [NOT_ASSESSED, ELIGIBLE, BLOCKED, UNKNOWN, NOT_REPORTED]
+            operationalPlanStatus:
+              type: string
+              enum: [PRICED_AWAITING_EXECUTION_REVIEW, UNKNOWN, NOT_APPLICABLE]
+            originHub:
+              oneOf:
+                - type: object
+                  required: [id, name]
+                  properties: { id: { type: string }, name: { type: string } }
+                - type: 'null'
+            destinationHub:
+              oneOf:
+                - type: object
+                  required: [id, name]
+                  properties: { id: { type: string }, name: { type: string } }
+                - type: 'null'
+        legs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, sequence, type, status, origin, destination, timestamps, driverAssignment, partnerAssignment]
+            properties:
+              id: { type: string }
+              sequence: { type: integer, minimum: 1 }
+              type: { type: string, enum: [DIRECT, LOCAL_PICKUP, HUB_TRANSFER, INTERSTATE_TRANSPORT, FINAL_MILE] }
+              status: { type: string, enum: [PLANNED, READY_FOR_ASSIGNMENT, AWAITING_PAYMENT, ASSIGNED, PICKUP_VERIFICATION_PENDING, IN_TRANSIT, DELIVERY_VERIFICATION_PENDING, COMPLETED, FAILED, CANCELLED] }
+              origin:
+                type: object
+                required: [serviceZone, hub]
+                properties:
+                  serviceZone: { type: [object, 'null'], additionalProperties: true }
+                  hub:
+                    oneOf:
+                      - type: object
+                        required: [id, name]
+                        properties: { id: { type: string }, name: { type: string } }
+                      - type: 'null'
+              destination:
+                type: object
+                required: [serviceZone, hub]
+                properties:
+                  serviceZone: { type: [object, 'null'], additionalProperties: true }
+                  hub:
+                    oneOf:
+                      - type: object
+                        required: [id, name]
+                        properties: { id: { type: string }, name: { type: string } }
+                      - type: 'null'
+              timestamps:
+                type: object
+                required: [plannedAt, assignedAt, pickedUpAt, startedAt, completedAt, updatedAt]
+                properties:
+                  plannedAt: { type: [string, 'null'], format: date-time }
+                  assignedAt: { type: [string, 'null'], format: date-time }
+                  pickedUpAt: { type: [string, 'null'], format: date-time }
+                  startedAt: { type: [string, 'null'], format: date-time }
+                  completedAt: { type: [string, 'null'], format: date-time }
+                  updatedAt: { type: string, format: date-time }
+              driverAssignment:
+                type: [object, 'null']
+                additionalProperties: true
+              partnerAssignment:
+                type: [object, 'null']
+                additionalProperties: true
+        events:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, type, status, message, occurredAt]
+            properties:
+              id: { type: string }
+              type: { const: BOOKING_STATUS }
+              status: { type: string }
+              message: { type: string }
+              occurredAt: { type: string, format: date-time }
+        custodyEvents:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, deliveryLegId, type, status, occurredAt, locationName, message]
+            properties:
+              id: { type: string }
+              deliveryLegId: { type: string }
+              type: { type: string, enum: [HUB_RECEIVED, CUSTODY_TRANSFER_CONFIRMED] }
+              status: { const: CONFIRMED }
+              occurredAt: { type: string, format: date-time }
+              locationName: { type: [string, 'null'] }
+              message: { type: string }
     ShipmentQuoteResource:
       type: object
       required: [id, parcelBookingId, version, status, currency, transportChargeMinor, collectionChargeMinor, hubHandlingChargeMinor, destinationDeliveryChargeMinor, platformChargeMinor, otherChargesMinor, totalCustomerChargeMinor, chargeBreakdown, expiresAt, offeredAt, acceptedAt]
@@ -11755,7 +11912,7 @@ components:
         parcelBookingId: { type: string }
         version: { type: integer, minimum: 1 }
         assessmentGroupId: { type: [string, 'null'] }
-        routeMode: { type: [string, 'null'], enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED, null] }
+        routeMode: { type: [string, 'null'], enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED, HUB_DROP_OFF_DIRECT, HUB_DROP_OFF_HUB_ASSISTED, null] }
         optionTitle: { type: string }
         status: { type: string, enum: [OFFERED, ACCEPTED, REJECTED, EXPIRED, SUPERSEDED] }
         currency: { type: string, minLength: 3, maxLength: 3 }
@@ -11803,7 +11960,7 @@ components:
           enum: [PLATFORM_ROUTE_RATE, PARTNER_RATE_CARD, PLATFORM_OPERATIONAL_TARIFF]
         routeMode:
           type: [string, 'null']
-          enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED, null]
+          enum: [LOCAL_DIRECT, END_TO_END, HUB_ASSISTED, HUB_DROP_OFF_DIRECT, HUB_DROP_OFF_HUB_ASSISTED, null]
         packageCount: { type: integer, minimum: 1 }
         estimatedTransitMinutes: { type: [integer, 'null'] }
         reason: { type: string }
@@ -11812,7 +11969,7 @@ components:
       type: object
       required: [routeMode, legs]
       properties:
-        routeMode: { type: string, enum: [LOCAL_DIRECT, HUB_ASSISTED, END_TO_END] }
+        routeMode: { type: string, enum: [LOCAL_DIRECT, HUB_ASSISTED, END_TO_END, HUB_DROP_OFF_DIRECT, HUB_DROP_OFF_HUB_ASSISTED] }
         originHub:
           oneOf:
             - type: object
