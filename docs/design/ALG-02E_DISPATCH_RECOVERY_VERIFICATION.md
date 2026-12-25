@@ -1,6 +1,6 @@
 # ALG-02E — Dispatch, offer expiry and tracking ownership verification
 
-**Status:** Regression tests added; backend CI pending  
+**Status:** Backend regression suite and Prisma/OpenAPI/PostgreSQL validation passed; authenticated browser E2E pending  
 **Date:** 2026-12-25  
 **Repository:** `Olexxee/Logistic-Hub`  
 **Scope:** Verify customer matching authorization/replay, driver-offer expiry and sender ownership of booking/leg/tracking reads.
@@ -67,7 +67,7 @@ The frontend also checks the offer list before enabling a new matching request. 
 - [x] Verify expired customer quote acceptance is rejected and status becomes `EXPIRED`.
 - [x] Verify tracking read is scoped by booking and sender.
 - [x] Verify booking and delivery-leg reads reject non-owners.
-- [ ] Pass backend test suite and CI.
+- [x] Pass backend test suite and CI.
 - [ ] Complete authenticated browser E2E against a non-production test booking.
 
 ## 7. Files changed
