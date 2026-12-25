@@ -227,6 +227,7 @@ test("an expired customer quote cannot be accepted and is marked expired", async
     parcelBookingId: "booking-1",
     status: "OFFERED",
     expiresAt: new Date(now.getTime() - 1),
+    parcelBooking: booking(),
   };
   const { service, calls } = createHarness({ initialQuote: expiredQuote });
 
