@@ -1439,3 +1439,36 @@ test("local pickup and final-mile candidate geography uses only the operated end
     lgaCoverage: { some: { serviceType: "PARCEL_DELIVERY", lgaId: "lga-destination", isEnabled: true } },
   });
 });
+
+test("active matching offer lookup excludes offers whose expiry has passed", async () => {
+  let query;
+  const repository = createDeliveryLegDispatchRepository({});
+  const tx = {
+    deliveryLegOffer: {
+      findMany: async args => { query = args; return []; },
+    },
+  };
+
+  await repository.listActiveOffers(tx, "leg_1", now);
+
+  assert.deepEqual(query.where, {
+    deliveryLegId: "leg_1",
+    status: "OFFERED",
+    expiresAt: { gt: now },
+  });
+});
+
+test("customer offer lookup is scoped to both the booking and its delivery leg", async () => {
+  let query;
+  const repository = createDeliveryLegDispatchRepository({
+    deliveryLegOffer: {
+      findMany: async args => { query = args; return []; },
+    },
+  });
+
+  await repository.findCustomerOffers("booking_1", "leg_1");
+
+  assert.equal(query.where.deliveryLegId, "leg_1");
+  assert.deepEqual(query.where.deliveryLeg, { is: { parcelBookingId: "booking_1" } });
+  assert.deepEqual(query.where.status, { in: ["OFFERED", "ACCEPTED"] });
+});
