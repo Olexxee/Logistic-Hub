@@ -221,6 +221,32 @@ test("uses the requested validated quote expiry window", async () => {
   assert.equal(calls.quoteCreate[0].expiresAt.toISOString(), "2026-11-10T12:30:00.000Z");
 });
 
+test("an expired customer quote cannot be accepted and is marked expired", async () => {
+  const expiredQuote = {
+    id: "expired-quote",
+    parcelBookingId: "booking-1",
+    status: "OFFERED",
+    expiresAt: new Date(now.getTime() - 1),
+    parcelBooking: booking(),
+  };
+  const { service, calls } = createHarness({ initialQuote: expiredQuote });
+
+  const result = await service.acceptQuote({
+    bookingId: "booking-1",
+    quoteId: expiredQuote.id,
+    userId: "sender-1",
+  });
+
+  assert.deepEqual(result, {
+    conflict: {
+      code: "QUOTE_NOT_ACTIVE",
+      message: "This quote is no longer active. Request a fresh quote.",
+    },
+  });
+  assert.equal(expiredQuote.status, "EXPIRED");
+  assert.equal(calls.quoteUpdate.at(-1).data.status, "EXPIRED");
+});
+
 test("does not estimate missing package weight or create a quote", async () => {
   const record = booking({ parcelPackages: [{ ...booking().parcelPackages[0], weightGrams: null }] });
   const { service, calls } = createHarness({ bookingRecord: record, rates: [platformRate] });
