@@ -2527,6 +2527,45 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /parcel-bookings/{bookingId}/request-matching:
+    post:
+      tags: [Driver offers]
+      operationId: requestParcelMatching
+      summary: Request local driver offers for a draft parcel booking
+      description: Legacy sender-authorized direct matching path. The booking must be in DRAFT, have canonical pickup and destination LGAs, active endpoint service zones, and eligible available local drivers. Cross-state shipments require an accepted route-aware transport-partner quote and cannot use this direct matching path. Repeated requests while MATCHING return the existing matching state and current offer expiry.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '202':
+          description: Matching requested or replayed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [bookingId, status, offersCreated, offersExpireAt]
+                    properties:
+                      bookingId: { type: string }
+                      status: { type: string, const: MATCHING }
+                      offersCreated: { type: integer, minimum: 0 }
+                      offersExpireAt: { type: [string, 'null'], format: date-time }
+                      replay: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Booking state conflict, missing canonical endpoint LGAs, cross-state route requiring a partner quote, or no eligible drivers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /parcel-bookings/{bookingId}/offers:
     get:
       tags: [Driver offers]
