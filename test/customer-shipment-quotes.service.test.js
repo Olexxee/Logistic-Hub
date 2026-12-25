@@ -231,15 +231,18 @@ test("an expired customer quote cannot be accepted and is marked expired", async
   };
   const { service, calls } = createHarness({ initialQuote: expiredQuote });
 
-  await assert.rejects(
-    service.acceptQuote({
-      bookingId: "booking-1",
-      quoteId: expiredQuote.id,
-      userId: "sender-1",
-    }),
-    error => error.code === "QUOTE_NOT_ACTIVE" && error.statusCode === 409,
-  );
+  const result = await service.acceptQuote({
+    bookingId: "booking-1",
+    quoteId: expiredQuote.id,
+    userId: "sender-1",
+  });
 
+  assert.deepEqual(result, {
+    conflict: {
+      code: "QUOTE_NOT_ACTIVE",
+      message: "This quote is no longer active. Request a fresh quote.",
+    },
+  });
   assert.equal(expiredQuote.status, "EXPIRED");
   assert.equal(calls.quoteUpdate.at(-1).data.status, "EXPIRED");
 });
