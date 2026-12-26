@@ -21,7 +21,6 @@ test("customer tracking repository scopes the read by booking ID and sender owne
     confirmedAt: { not: null },
   });
   assert.deepEqual(args.select.hubIntakeRecords.where, {
-    receivedAt: { not: null },
     status: "RECEIVED",
   });
   assert.equal(args.select.pricingSnapshot, true);

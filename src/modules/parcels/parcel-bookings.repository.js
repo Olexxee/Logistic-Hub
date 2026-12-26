@@ -151,7 +151,7 @@ export function createParcelBookingsRepository({ prismaClient }) {
             },
           },
           hubIntakeRecords: {
-            where: { receivedAt: { not: null }, status: "RECEIVED" },
+            where: { status: "RECEIVED" },
             orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
             select: {
               id: true, deliveryLegId: true, receivedAt: true,
