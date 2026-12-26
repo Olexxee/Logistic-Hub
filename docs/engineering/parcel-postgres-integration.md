@@ -4,7 +4,7 @@
 
 The customer frontend now has browser tests with mocked API responses. Those tests validate browser behavior and request payloads, but they do not prove that the backend's Prisma repository queries, Express routes, ownership filters or response serialization work against PostgreSQL.
 
-This integration test adds that missing layer for the Parcel read/recovery boundary.
+This integration test adds that missing layer for the Parcel read/recovery boundary. Its first run exposed a production query defect: the tracking repository filtered the required `HubIntakeRecord.receivedAt` timestamp with `not: null`, which Prisma rejects because the column is non-nullable. The query now filters on `status: RECEIVED` only; the database schema already guarantees `receivedAt` exists.
 
 ## Test environment
 
