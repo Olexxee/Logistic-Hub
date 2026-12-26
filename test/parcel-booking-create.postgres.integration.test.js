@@ -241,6 +241,7 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
       if (persistedBooking) cleanup.bookingId = persistedBooking.id;
       if (cleanup.bookingId) {
         await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+        await prisma.parcelBookingPackage.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
         await prisma.parcelBooking.deleteMany({ where: { id: cleanup.bookingId } });
       }
       if (cleanup.senderId) {
