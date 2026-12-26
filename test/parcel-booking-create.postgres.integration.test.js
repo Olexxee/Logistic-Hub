@@ -237,19 +237,13 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
       await new Promise(resolve => server.close(resolve));
     }
     try {
+      const persistedBooking = await prisma.parcelBooking.findUnique({ where: { idempotencyKey } });
+      if (persistedBooking) cleanup.bookingId = persistedBooking.id;
       if (cleanup.bookingId) {
         await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
         await prisma.parcelBooking.deleteMany({ where: { id: cleanup.bookingId } });
       }
       if (cleanup.senderId) {
-        const notifications = await prisma.notification.findMany({
-          where: { userId: cleanup.senderId },
-          select: { id: true },
-        });
-        const notificationIds = notifications.map(item => item.id);
-        if (notificationIds.length) {
-          await prisma.outboxJob.deleteMany({ where: { notificationId: { in: notificationIds } } });
-        }
         await prisma.notification.deleteMany({ where: { userId: cleanup.senderId } });
       }
       if (cleanup.zoneIds.length) {
