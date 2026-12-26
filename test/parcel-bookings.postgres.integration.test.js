@@ -31,7 +31,7 @@ test("PostgreSQL parcel read routes enforce sender ownership and idempotency rec
     await prisma.$connect();
 
     const country = await prisma.country.create({
-      data: { code: `T${suffix}`, name: `Integration Country ${suffix}`, isActive: true },
+      data: { code: `T${suffix.slice(0, 2)}`, name: `Integration Country ${suffix}`, isActive: true },
     });
     cleanup.countryId = country.id;
 
