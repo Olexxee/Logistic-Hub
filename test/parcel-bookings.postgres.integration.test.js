@@ -152,7 +152,7 @@ test("PostgreSQL parcel read routes enforce sender ownership and idempotency rec
     });
     const trackingBody = await trackingResponse.json();
 
-    assert.equal(trackingResponse.status, 200);
+    assert.equal(trackingResponse.status, 200, JSON.stringify(trackingBody));
     assert.equal(trackingBody.success, true);
     assert.equal(trackingBody.data.booking.id, booking.id);
     assert.equal(trackingBody.data.route.mode, null);
