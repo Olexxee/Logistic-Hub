@@ -1,0 +1,45 @@
+# Parcel PostgreSQL integration regression
+
+## Purpose
+
+The customer frontend now has browser tests with mocked API responses. Those tests validate browser behavior and request payloads, but they do not prove that the backend's Prisma repository queries, Express routes, ownership filters or response serialization work against PostgreSQL.
+
+This integration test adds that missing layer for the Parcel read/recovery boundary.
+
+## Test environment
+
+The `Backend regression suite` GitHub Actions workflow provisions an ephemeral PostgreSQL 17 service for each run, applies the repository's Prisma migrations, and sets:
+
+- `DATABASE_URL` to the isolated CI database.
+- `RUN_POSTGRES_INTEGRATION=1` to enable the database-backed test.
+
+The test is skipped in ordinary local `npm test` runs unless that opt-in variable is explicitly set. It never reads Render, Neon production or staging credentials.
+
+## Coverage
+
+`test/parcel-bookings.postgres.integration.test.js` creates isolated sender accounts, service zones and a draft booking, then exercises the real Express Parcel router and Prisma repository against PostgreSQL.
+
+It verifies:
+
+- The owning sender can recover a draft by its idempotency key.
+- Recovery responses are marked `Cache-Control: no-store`.
+- Idempotency metadata is not serialized into the customer response.
+- The owning sender can read the booking's tracking resource.
+- A different sender cannot recover the booking by idempotency key.
+- A different sender cannot read the booking's tracking resource.
+- A different sender cannot read the booking resource.
+- Invalid idempotency keys are rejected by the real route validator.
+
+The test injects a deterministic test authentication middleware into the router. It does not exercise password login, refresh-cookie rotation, email delivery or live external providers.
+
+## Safety boundaries
+
+- PostgreSQL is an ephemeral GitHub Actions service container.
+- Test rows use unique `example.invalid` identities and generated fixture codes.
+- Test data is deleted in `finally`; the entire database is also discarded with the CI job.
+- No production or staging database is used.
+- No payment, booking creation through the customer POST endpoint, quote acceptance, driver matching, hub intake or dispatch mutation is performed.
+
+## Remaining acceptance gates
+
+This is a focused real-database integration test, not full end-to-end system certification. Further integration coverage should add a complete customer booking transaction against a fully seeded serviceability/pricing fixture, quote acceptance and idempotent replay, driver-offer matching, and multi-leg custody transitions. Those tests must remain isolated to the ephemeral database.
