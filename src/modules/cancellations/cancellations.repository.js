@@ -36,7 +36,7 @@ export function createCancellationsRepository(prismaClient=prisma){return{
   if(paid){
    if (isParcel) {
     const activePartnerAssignments = await tx.partnerDeliveryAssignment.findMany({
-     where: { deliveryLeg: { parcelBookingId: booking.id }, status: { in: ["ASSIGNED", "ACCEPTED", "IN_TRANSIT"] } },
+     where: { deliveryLeg: { is: { parcelBookingId: booking.id } }, status: { in: ["ASSIGNED", "ACCEPTED", "IN_TRANSIT"] } },
      select: { id: true, partnerId: true, status: true, deliveryLegId: true },
     });
     const partnerIds = [...new Set(activePartnerAssignments.map(item => item.partnerId))];
