@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
 
 const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1";
 
-test("PostgreSQL parcel assessment and draft creation enforce exact LGA serviceability and idempotency", {
+test("PostgreSQL parcel pricing and partner execution preserve canonical commercial terms", {
   skip: !enabled,
 }, async () => {
   const [{ createParcelBookingsRouter }, { createPartnerExecutionRouter }, { errorHandler }] = await Promise.all([
