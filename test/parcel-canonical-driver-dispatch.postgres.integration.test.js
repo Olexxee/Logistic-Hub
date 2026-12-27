@@ -371,6 +371,19 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
     assert.equal(persistedPricing.pricingSnapshot.packageRateSnapshot[0].geographicCorridorPolicyVersion, 4);
 
     const matchingUrl = baseUrl + "/api/v1/delivery-legs/" + legId + "/request-matching";
+    await prisma.geographicCorridor.update({
+      where: { id: corridor.id },
+      data: { policyVersion: 5 },
+    });
+    const blockedMatchingResponse = await fetch(matchingUrl, { method: "POST", headers: senderHeaders });
+    const blockedMatchingBody = await blockedMatchingResponse.json();
+    assert.equal(blockedMatchingResponse.status, 409);
+    assert.equal(blockedMatchingBody.error.code, "PLATFORM_ROUTE_UNAVAILABLE");
+    await prisma.geographicCorridor.update({
+      where: { id: corridor.id },
+      data: { policyVersion: 4 },
+    });
+
     const matchingResponse = await fetch(matchingUrl, { method: "POST", headers: senderHeaders });
     const matchingBody = await matchingResponse.json();
     assert.equal(matchingResponse.status, 202, JSON.stringify(matchingBody));
@@ -392,6 +405,28 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
     const offerId = driverOffersBody.data[0].id;
 
     const acceptanceKey = "parcel-fixed-payout-accept-" + suffix;
+    await prisma.geographicCorridor.update({
+      where: { id: corridor.id },
+      data: { policyVersion: 5 },
+    });
+    const blockedAcceptResponse = await fetch(
+      baseUrl + "/api/v1/driver/delivery-leg-offers/" + offerId + "/accept-fixed-payout",
+      {
+        method: "POST",
+        headers: { ...driverHeaders, "Idempotency-Key": acceptanceKey + "-blocked" },
+        body: JSON.stringify({ vehicleId: vehicle.id }),
+      },
+    );
+    const blockedAcceptBody = await blockedAcceptResponse.json();
+    assert.equal(blockedAcceptResponse.status, 409);
+    assert.equal(blockedAcceptBody.error.code, "PLATFORM_ROUTE_UNAVAILABLE");
+    const stillOffered = await prisma.deliveryLegOffer.findUnique({ where: { id: offerId } });
+    assert.equal(stillOffered.status, "OFFERED");
+    await prisma.geographicCorridor.update({
+      where: { id: corridor.id },
+      data: { policyVersion: 4 },
+    });
+
     const acceptDriverResponse = await fetch(
       baseUrl + "/api/v1/driver/delivery-leg-offers/" + offerId + "/accept-fixed-payout",
       {
