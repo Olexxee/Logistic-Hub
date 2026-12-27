@@ -68,6 +68,26 @@ test("matching creates offers only for fresh eligible drivers on a ready local l
   assert.equal(event.eventType, "DELIVERY_LEG_MATCHING_REQUESTED");
 });
 
+test("cancellation-pending bookings cannot request local driver matching", async () => {
+  const cancellationLeg = {
+    ...leg,
+    parcelBooking: { ...leg.parcelBooking, status: "CANCELLATION_PENDING" },
+  };
+  let offersRead = false;
+  const repository = {
+    transaction: callback => callback({}),
+    findLeg: async () => cancellationLeg,
+    listActiveOffers: async () => { offersRead = true; return []; },
+  };
+  const service = createDeliveryLegDispatchService({ prismaClient: {}, repository, clock: () => now });
+
+  await assert.rejects(
+    service.requestOffers({ legId: leg.id, user: { id: "sender_1", role: "CUSTOMER" } }),
+    error => error.code === "BOOKING_CANCELLATION_PENDING" && error.statusCode === 409,
+  );
+  assert.equal(offersRead, false);
+});
+
 test("customer matching replays existing unexpired offers instead of creating duplicates", async () => {
   const customerLeg = {
     ...leg,
@@ -281,6 +301,29 @@ test("driver fare proposals are idempotent and scoped to the driver's own leg of
   assert.equal(event.eventType, "DELIVERY_LEG_FARE_PROPOSED");
 });
 
+test("drivers cannot propose a fare after the booking enters cancellation review", async () => {
+  const offer = {
+    id: "offer_cancelled", deliveryLegId: leg.id, driverProfileId: "profile_1",
+    status: "OFFERED", proposedFareMinor: null,
+    deliveryLeg: { ...leg, parcelBooking: { ...leg.parcelBooking, status: "CANCELLATION_PENDING" } },
+  };
+  const repository = {
+    transaction: callback => callback({
+      driverProfile: { findUnique: async () => ({ id: "profile_1" }) },
+    }),
+    findOfferForDriver: async () => offer,
+  };
+  const service = createDeliveryLegDispatchService({ prismaClient: {}, repository, clock: () => now });
+
+  await assert.rejects(
+    service.proposeFare({
+      offerId: offer.id, userId: "driver_user_1",
+      proposedFareMinor: "2500", idempotencyKey: "cancelled-fare-proposal-0001",
+    }),
+    error => error.code === "BOOKING_CANCELLATION_PENDING" && error.statusCode === 409,
+  );
+});
+
 test("customer acceptance reserves one driver and creates an awaiting-payment leg assignment", async () => {
   let assignment;
   let legUpdate;
@@ -339,6 +382,31 @@ test("customer acceptance reserves one driver and creates an awaiting-payment le
   assert.deepEqual(legUpdate.data, { status: "AWAITING_PAYMENT" });
 });
 
+
+test("customers cannot accept a driver fare after cancellation review begins", async () => {
+  let acceptanceLookupCalled = false;
+  const service = createDeliveryLegDispatchService({
+    prismaClient: {
+      parcelBooking: {
+        findUnique: async () => ({ id: "booking_1", senderId: "sender_1", status: "CANCELLATION_PENDING" }),
+      },
+    },
+    repository: {
+      findOfferByAcceptanceKey: async () => { acceptanceLookupCalled = true; return null; },
+    },
+    clock: () => now,
+  });
+
+  await assert.rejects(
+    service.acceptFare({
+      bookingId: "booking_1", legId: leg.id, offerId: "offer_1",
+      user: { id: "sender_1", role: "CUSTOMER" },
+      idempotencyKey: "cancelled-fare-acceptance-0001",
+    }),
+    error => error.code === "BOOKING_CANCELLATION_PENDING" && error.statusCode === 409,
+  );
+  assert.equal(acceptanceLookupCalled, false);
+});
 
 test("a hub operator with explicit dispatch delegation can request offers for a leg originating at their hub", async () => {
   let event;
