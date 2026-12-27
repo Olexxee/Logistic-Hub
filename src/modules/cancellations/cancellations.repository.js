@@ -16,10 +16,12 @@ export function createCancellationsRepository(prismaClient=prisma){return{
  },
  cancel({bookingType,bookingId,userId,reason,now}){return prismaClient.$transaction(async tx=>{
   const isParcel=bookingType==="PARCEL";
+  let booking=isParcel?await tx.parcelBooking.findFirst({where:{id:bookingId,senderId:userId}}):await tx.rideBooking.findFirst({where:{id:bookingId,passengerId:userId}});
+  if(!booking)return null;
   if (isParcel && typeof tx.$queryRaw === "function") {
    await tx.$queryRaw`SELECT "id" FROM "parcel_bookings" WHERE "id" = ${bookingId} FOR UPDATE`;
+   booking = await tx.parcelBooking.findFirst({where:{id:bookingId,senderId:userId}});
   }
-  const booking=isParcel?await tx.parcelBooking.findFirst({where:{id:bookingId,senderId:userId}}):await tx.rideBooking.findFirst({where:{id:bookingId,passengerId:userId}});
   if(!booking)return null;
   if(["COMPLETED","CANCELLED","FAILED","CANCELLATION_PENDING"].includes(booking.status))return{conflict:true,status:booking.status};
   const paid=booking.paymentStatus==="SUCCEEDED";
