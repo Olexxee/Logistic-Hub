@@ -657,59 +657,59 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
       } else {
         if (cleanup.bookingId) {
           await prisma.hubIntakePackageAttribution.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.hubIntakeRecord.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.custodyHandover.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.driverPayout.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        if (cleanup.legIds.length) {
-          await prisma.deliveryLegOffer.deleteMany({ where: { deliveryLegId: { in: cleanup.legIds } } });
-          await prisma.driverAssignment.deleteMany({ where: { deliveryLegId: { in: cleanup.legIds } } });
-          await prisma.deliveryLeg.deleteMany({ where: { id: { in: cleanup.legIds } } });
+          await prisma.hubIntakeRecord.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.custodyHandover.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.driverPayout.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          if (cleanup.legIds.length) {
+            await prisma.deliveryLegOffer.deleteMany({ where: { deliveryLegId: { in: cleanup.legIds } } });
+            await prisma.driverAssignment.deleteMany({ where: { deliveryLegId: { in: cleanup.legIds } } });
+            await prisma.deliveryLeg.deleteMany({ where: { id: { in: cleanup.legIds } } });
+          }
+          await prisma.shipmentQuote.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.parcelBookingPackage.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.parcelBooking.deleteMany({ where: { id: cleanup.bookingId } });
         }
-        await prisma.shipmentQuote.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.parcelBookingPackage.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.parcelBooking.deleteMany({ where: { id: cleanup.bookingId } });
-      }
-      if (cleanup.hubPointId) {
-        await prisma.hubPointOperator.deleteMany({ where: { hubPointId: cleanup.hubPointId } });
-        await prisma.hubPoint.deleteMany({ where: { id: cleanup.hubPointId } });
-      }
-      const auditActorIds = [cleanup.driverUserId, cleanup.hubOperatorUserId, cleanup.secondDriverUserId].filter(Boolean);
-      if (auditActorIds.length) {
-        await prisma.operationalAuditEvent.deleteMany({ where: { actorUserId: { in: auditActorIds } } });
-      }
-      if (cleanup.secondDriverUserId) {
-        await prisma.user.deleteMany({ where: { id: cleanup.secondDriverUserId } });
-      }
-      if (cleanup.hubOperatorUserId) {
-        await prisma.user.deleteMany({ where: { id: cleanup.hubOperatorUserId } });
-      }
-      if (cleanup.driverUserId) {
-        await prisma.user.deleteMany({ where: { id: cleanup.driverUserId } });
-      }
-      if (cleanup.senderId) {
-        await prisma.user.deleteMany({ where: { id: cleanup.senderId } });
-      }
-      if (cleanup.routeRateId) {
-        await prisma.platformRouteRate.deleteMany({ where: { id: cleanup.routeRateId } });
-      }
-      if (cleanup.routeAvailabilityId) {
-        await prisma.platformRouteAvailability.deleteMany({ where: { id: cleanup.routeAvailabilityId } });
-      }
-      if (cleanup.corridorId) {
-        await prisma.geographicCorridor.deleteMany({ where: { id: cleanup.corridorId } });
-      }
-      if (cleanup.endpointIds.length) {
-        await prisma.geographicEndpoint.deleteMany({ where: { id: { in: cleanup.endpointIds } } });
-      }
-      if (cleanup.zoneIds.length) {
-        await prisma.serviceZone.deleteMany({ where: { id: { in: cleanup.zoneIds } } });
-      }
-      if (cleanup.lgaIds.length) {
-        await prisma.lGA.deleteMany({ where: { id: { in: cleanup.lgaIds } } });
-      }
-      if (cleanup.stateId) {
-        await prisma.state.deleteMany({ where: { id: cleanup.stateId } });
+        if (cleanup.hubPointId) {
+          await prisma.hubPointOperator.deleteMany({ where: { hubPointId: cleanup.hubPointId } });
+          await prisma.hubPoint.deleteMany({ where: { id: cleanup.hubPointId } });
+        }
+        const auditActorIds = [cleanup.driverUserId, cleanup.hubOperatorUserId, cleanup.secondDriverUserId].filter(Boolean);
+        if (auditActorIds.length) {
+          await prisma.operationalAuditEvent.deleteMany({ where: { actorUserId: { in: auditActorIds } } });
+        }
+        if (cleanup.secondDriverUserId) {
+          await prisma.user.deleteMany({ where: { id: cleanup.secondDriverUserId } });
+        }
+        if (cleanup.hubOperatorUserId) {
+          await prisma.user.deleteMany({ where: { id: cleanup.hubOperatorUserId } });
+        }
+        if (cleanup.driverUserId) {
+          await prisma.user.deleteMany({ where: { id: cleanup.driverUserId } });
+        }
+        if (cleanup.senderId) {
+          await prisma.user.deleteMany({ where: { id: cleanup.senderId } });
+        }
+        if (cleanup.routeRateId) {
+          await prisma.platformRouteRate.deleteMany({ where: { id: cleanup.routeRateId } });
+        }
+        if (cleanup.routeAvailabilityId) {
+          await prisma.platformRouteAvailability.deleteMany({ where: { id: cleanup.routeAvailabilityId } });
+        }
+        if (cleanup.corridorId) {
+          await prisma.geographicCorridor.deleteMany({ where: { id: cleanup.corridorId } });
+        }
+        if (cleanup.endpointIds.length) {
+          await prisma.geographicEndpoint.deleteMany({ where: { id: { in: cleanup.endpointIds } } });
+        }
+        if (cleanup.zoneIds.length) {
+          await prisma.serviceZone.deleteMany({ where: { id: { in: cleanup.zoneIds } } });
+        }
+        if (cleanup.lgaIds.length) {
+          await prisma.lGA.deleteMany({ where: { id: { in: cleanup.lgaIds } } });
+        }
+        if (cleanup.stateId) {
+          await prisma.state.deleteMany({ where: { id: cleanup.stateId } });
       }
       }
     } finally {
