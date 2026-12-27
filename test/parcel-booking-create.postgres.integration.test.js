@@ -726,6 +726,133 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(partnerAssignment.agreedTransportChargeMinor, 10000n);
     assert.equal(partnerLeg.status, "IN_TRANSIT");
     assert.equal(prematurePayableCount, 0, "Partner payable must not exist before custody-confirmed completion.");
+
+    // Restore the booking state after the isolated cancellation-guard assertions.
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+    const packageRecords = await prisma.parcelBookingPackage.findMany({
+      where: { parcelBookingId: createBody.data.id },
+      select: { id: true },
+    });
+    assert.equal(packageRecords.length, 1);
+
+    const custodyCreateResponse = await fetch(`${apiUrl}/custody/handovers`, {
+      method: "POST",
+      headers: partnerHeaders,
+      body: JSON.stringify({
+        parcelBookingId: createBody.data.id,
+        deliveryLegId: persistedLegs[0].id,
+        fromPartyType: "TRANSPORT_PARTNER",
+        fromPartyId: partner.id,
+        toPartyType: "HUB",
+        toPartyId: hubPoint.id,
+        conditionAtRelease: "Parcel sealed and label intact.",
+      }),
+    });
+    const custodyCreateBody = await custodyCreateResponse.json();
+    assert.equal(custodyCreateResponse.status, 201, JSON.stringify(custodyCreateBody));
+    cleanup.custodyHandoverId = custodyCreateBody.data.handover.id;
+
+    const hubHeaders = {
+      "content-type": "application/json",
+      "x-test-user-id": hubOperatorUser.id,
+      "x-test-role": "CUSTOMER",
+    };
+    const custodyConfirmResponse = await fetch(`${apiUrl}/custody/handovers/${cleanup.custodyHandoverId}/decision`, {
+      method: "POST",
+      headers: hubHeaders,
+      body: JSON.stringify({
+        conditionAtReceipt: "Parcel sealed and label intact.",
+        weightGrams: 500,
+        packageDecisions: packageRecords.map(item => ({ packageId: item.id, decision: "ACCEPTED" })),
+      }),
+    });
+    const custodyConfirmBody = await custodyConfirmResponse.json();
+    assert.equal(custodyConfirmResponse.status, 200, JSON.stringify(custodyConfirmBody));
+    assert.equal(custodyConfirmBody.data.handover.status, "CONFIRMED");
+
+    const [completedAssignment, completedLeg, completedBooking, payable] = await Promise.all([
+      prisma.partnerDeliveryAssignment.findUnique({ where: { id: cleanup.partnerAssignmentId } }),
+      prisma.deliveryLeg.findUnique({ where: { id: persistedLegs[0].id } }),
+      prisma.parcelBooking.findUnique({ where: { id: createBody.data.id } }),
+      prisma.partnerPayable.findUnique({ where: { partnerDeliveryAssignmentId: cleanup.partnerAssignmentId } }),
+    ]);
+    assert.equal(completedAssignment.status, "COMPLETED");
+    assert.equal(completedLeg.status, "COMPLETED");
+    assert.equal(completedBooking.status, "IN_TRANSIT");
+    assert.ok(payable);
+    cleanup.partnerPayableId = payable.id;
+    assert.equal(payable.status, "PENDING_APPROVAL");
+    assert.equal(payable.sourceChargeMinor, 10000n);
+    assert.equal(payable.amountMinor, 10000n);
+    assert.equal(payable.currency, "NGN");
+
+    const approvePayableResponse = await fetch(`${apiUrl}/admin/partner-payables/${payable.id}/approve`, {
+      method: "PATCH",
+      headers: adminHeaders,
+    });
+    const approvePayableBody = await approvePayableResponse.json();
+    assert.equal(approvePayableResponse.status, 200, JSON.stringify(approvePayableBody));
+    assert.equal(approvePayableBody.data.payable.status, "APPROVED");
+
+    const periodStart = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const periodEnd = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const settlementKey = `partner-settlement-${suffix}`;
+    const createBatchResponse = await fetch(`${apiUrl}/admin/transport-partners/${partner.id}/settlement-batches`, {
+      method: "POST",
+      headers: { ...adminHeaders, "idempotency-key": settlementKey },
+      body: JSON.stringify({ periodStart, periodEnd }),
+    });
+    const createBatchBody = await createBatchResponse.json();
+    assert.equal(createBatchResponse.status, 201, JSON.stringify(createBatchBody));
+    assert.equal(createBatchBody.data.batches.length, 1);
+    assert.equal(createBatchBody.data.batches[0].totalAmountMinor, "10000");
+    cleanup.settlementBatchId = createBatchBody.data.batches[0].id;
+
+    const createBatchReplayResponse = await fetch(`${apiUrl}/admin/transport-partners/${partner.id}/settlement-batches`, {
+      method: "POST",
+      headers: { ...adminHeaders, "idempotency-key": settlementKey },
+      body: JSON.stringify({ periodStart, periodEnd }),
+    });
+    const createBatchReplayBody = await createBatchReplayResponse.json();
+    assert.equal(createBatchReplayResponse.status, 200, JSON.stringify(createBatchReplayBody));
+    assert.equal(createBatchReplayBody.data.replay, true);
+    assert.equal(createBatchReplayBody.data.batches[0].id, cleanup.settlementBatchId);
+
+    const approveBatchResponse = await fetch(`${apiUrl}/admin/partner-settlement-batches/${cleanup.settlementBatchId}/approve`, {
+      method: "PATCH",
+      headers: adminHeaders,
+    });
+    const approveBatchBody = await approveBatchResponse.json();
+    assert.equal(approveBatchResponse.status, 200, JSON.stringify(approveBatchBody));
+    assert.equal(approveBatchBody.data.batch.status, "APPROVED");
+
+    const reconcileBatchResponse = await fetch(`${apiUrl}/admin/partner-settlement-batches/${cleanup.settlementBatchId}/reconcile`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        outcome: "MATCHED",
+        actualAmountMinor: "10000",
+        externalReference: `SYNTHETIC-TRANSFER-${suffix}`,
+        note: "Synthetic integration reconciliation only; no bank transfer or payment provider was called.",
+      }),
+    });
+    const reconcileBatchBody = await reconcileBatchResponse.json();
+    assert.equal(reconcileBatchResponse.status, 200, JSON.stringify(reconcileBatchBody));
+    assert.equal(reconcileBatchBody.data.batch.status, "RECONCILED");
+
+    const [settledPayable, settledBatch, reconciliationCount] = await Promise.all([
+      prisma.partnerPayable.findUnique({ where: { id: payable.id } }),
+      prisma.partnerSettlementBatch.findUnique({ where: { id: cleanup.settlementBatchId } }),
+      prisma.partnerSettlementReconciliation.count({ where: { batchId: cleanup.settlementBatchId } }),
+    ]);
+    assert.equal(settledPayable.status, "RECONCILED");
+    assert.equal(settledBatch.status, "RECONCILED");
+    assert.equal(settledBatch.totalAmountMinor, 10000n);
+    assert.equal(settledBatch.reconciledAmountMinor, 10000n);
+    assert.equal(reconciliationCount, 1);
   } finally {
     if (server) {
       await new Promise(resolve => server.close(resolve));
