@@ -661,6 +661,10 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
         await prisma.hubPointOperator.deleteMany({ where: { hubPointId: cleanup.hubPointId } });
         await prisma.hubPoint.deleteMany({ where: { id: cleanup.hubPointId } });
       }
+      const auditActorIds = [cleanup.driverUserId, cleanup.hubOperatorUserId, cleanup.secondDriverUserId].filter(Boolean);
+      if (auditActorIds.length) {
+        await prisma.operationalAuditEvent.deleteMany({ where: { actorUserId: { in: auditActorIds } } });
+      }
       if (cleanup.secondDriverUserId) {
         await prisma.user.deleteMany({ where: { id: cleanup.secondDriverUserId } });
       }
