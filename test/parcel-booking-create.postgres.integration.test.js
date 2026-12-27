@@ -501,6 +501,31 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(assignmentBody.data.assignment.agreedTransportChargeMinor, "10000");
     cleanup.partnerAssignmentId = assignmentBody.data.assignment.id;
 
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const assignedCancellationAckResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/cancellation-acknowledgement`, {
+      method: "POST",
+      headers: partnerHeaders,
+      body: JSON.stringify({ reason: "Partner confirms parcel never entered transit." }),
+    });
+    const assignedCancellationAckBody = await assignedCancellationAckResponse.json();
+    assert.equal(assignedCancellationAckResponse.status, 200, JSON.stringify(assignedCancellationAckBody));
+    assert.equal(assignedCancellationAckBody.data.assignment.status, "CANCELLED");
+    await prisma.partnerDeliveryAssignment.update({
+      where: { id: cleanup.partnerAssignmentId },
+      data: { status: "ASSIGNED", cancelledAt: null, failureReason: null },
+    });
+    await prisma.deliveryLeg.update({
+      where: { id: persistedLegs[0].id },
+      data: { status: "ASSIGNED" },
+    });
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+
     const assignmentReplayResponse = await fetch(`${apiUrl}/admin/delivery-legs/${persistedLegs[0].id}/partner-assignment`, {
       method: "POST",
       headers: { ...adminHeaders, "idempotency-key": partnerAssignmentKey },
@@ -540,6 +565,31 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(acceptPartnerBody.data.assignment.status, "ACCEPTED");
     assert.equal(typeof acceptPartnerBody.data.assignment.agreedTransportChargeMinor, "string");
 
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const acceptedCancellationAckResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/cancellation-acknowledgement`, {
+      method: "POST",
+      headers: partnerHeaders,
+      body: JSON.stringify({ reason: "Partner confirms no parcel custody was taken." }),
+    });
+    const acceptedCancellationAckBody = await acceptedCancellationAckResponse.json();
+    assert.equal(acceptedCancellationAckResponse.status, 200, JSON.stringify(acceptedCancellationAckBody));
+    assert.equal(acceptedCancellationAckBody.data.assignment.status, "CANCELLED");
+    await prisma.partnerDeliveryAssignment.update({
+      where: { id: cleanup.partnerAssignmentId },
+      data: { status: "ACCEPTED", cancelledAt: null, failureReason: null },
+    });
+    await prisma.deliveryLeg.update({
+      where: { id: persistedLegs[0].id },
+      data: { status: "ASSIGNED" },
+    });
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+
     const acceptPartnerReplayResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/accept`, {
       method: "POST", headers: partnerHeaders,
     });
@@ -569,6 +619,19 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(startPartnerResponse.status, 200, JSON.stringify(startPartnerBody));
     assert.equal(startPartnerBody.data.assignment.status, "IN_TRANSIT");
     assert.equal(typeof startPartnerBody.data.assignment.agreedTransportChargeMinor, "string");
+
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const inTransitCancellationAckResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/cancellation-acknowledgement`, {
+      method: "POST",
+      headers: partnerHeaders,
+      body: JSON.stringify({ reason: "Attempted acknowledgement after transit start." }),
+    });
+    const inTransitCancellationAckBody = await inTransitCancellationAckResponse.json();
+    assert.equal(inTransitCancellationAckResponse.status, 409, JSON.stringify(inTransitCancellationAckBody));
+    assert.equal(inTransitCancellationAckBody.error.code, "CUSTODY_HANDOVER_REQUIRED");
 
     const startPartnerReplayResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/start`, {
       method: "POST", headers: partnerHeaders,
