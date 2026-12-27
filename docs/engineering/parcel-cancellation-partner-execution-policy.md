@@ -26,6 +26,10 @@ Cancellation, custody resolution, customer refund and partner compensation are s
 - Partner assignment creation and local-driver matching must reject a booking in `CANCELLATION_PENDING`, regardless of payment or integration origin.
 - Driver fare proposal/acceptance and partner assignment acceptance must reject a booking in `CANCELLATION_PENDING`, including idempotent replay paths.
 - Partner transit start must reject a booking in `CANCELLATION_PENDING` unless the assignment was already `IN_TRANSIT` (a replay may return the existing state but must not transition it).
+- A paid cancellation request must lock the parcel booking row and notify active partner members for assignments that have not entered transit.
+- A partner may acknowledge cancellation only while its assignment is `ASSIGNED` or `ACCEPTED`, the booking is cancellation-pending, and no custody handover is awaiting confirmation. Acknowledgement records the actor/reason, marks the assignment and leg cancelled, and is idempotent.
+- An in-transit partner assignment cannot be cancelled by acknowledgement. A confirmed partner-to-hub handover completes that partner leg and creates the payable under the existing custody workflow, but it must leave the booking in `CANCELLATION_PENDING`, must not activate a later leg, and must open an operational hold case.
+- Hub-to-driver and hub-to-partner release is blocked while the booking remains cancellation-pending.
 - These checks must be performed inside the same database transaction that claims or changes the assignment/leg state. A preflight-only check is insufficient.
 - Existing `IN_TRANSIT` assignments may complete only through the normal custody workflow; cancellation must not bypass custody validation.
 - Cancellation must never overwrite a custody-confirmed completion state or manufacture completion without the required handover evidence.
@@ -70,4 +74,4 @@ This policy does not authorize direct partner-to-recipient completion where the 
 
 ## 9. Implementation status
 
-The current implementation adds transactional guards to partner assignment, partner acceptance and partner transit start, and cancellation guards to local-driver matching, driver fare proposal and fare acceptance. Driver offer listing excludes cancellation-pending bookings. Automated assignment revocation/partner acknowledgement for assignments already in `ASSIGNED` or `ACCEPTED`, and the explicit in-transit cancellation-to-hub disposition workflow, remain separate implementation gates; do not interpret this first guard pass as completing those workflows.
+The current implementation adds transactional guards to partner assignment, partner acceptance and partner transit start, and cancellation guards to local-driver matching, driver fare proposal and fare acceptance. Driver offer listing excludes cancellation-pending bookings. Paid cancellation requests now lock the booking row and notify active partner members for pre-transit assignments. Partner members can acknowledge cancellation for `ASSIGNED` or `ACCEPTED` work; in-transit assignments must use the existing custody-confirmed partner-to-hub path. A cancellation-pending hub receipt creates an operational hold case, leaves the booking status unchanged, and prevents subsequent hub dispatch. This does not yet implement the final administrative disposition/release or refund approval workflow.
