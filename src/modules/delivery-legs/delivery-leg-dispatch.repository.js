@@ -106,7 +106,10 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
           status: "OFFERED",
           OR: [{ proposedFareMinor: null }, { fixedPayoutMinor: { not: null } }],
           expiresAt: { gt: now },
-          deliveryLeg: { is: { status: "READY_FOR_ASSIGNMENT" } },
+          deliveryLeg: { is: {
+            status: "READY_FOR_ASSIGNMENT",
+            parcelBooking: { is: { status: { not: "CANCELLATION_PENDING" } } },
+          } },
         },
         include: {
           deliveryLeg: {
