@@ -15,9 +15,11 @@ Cancellation, custody resolution, customer refund and partner compensation are s
 | State when cancellation is requested | Immediate system behavior | Required resolution |
 |---|---|---|
 | Paid; no partner assigned | Keep booking in `CANCELLATION_PENDING`; freeze all new partner/driver assignment and dispatch. | Staff review the refund request and confirm no executor has taken custody. |
-| Partner assigned; not accepted | Freeze acceptance and transit start. Assignment must be explicitly revoked by an authorized operator; do not silently delete it. | Record revocation actor, reason, timestamp and resulting leg/assignment state. |
-| Partner accepted; not in transit | Freeze transit start. Do not treat acceptance as completed service. | Authorized operator obtains partner acknowledgement and records cancellation/revocation; unresolved acknowledgement remains an operational exception. |
-| Partner in transit | Do not force-cancel the assignment or mark the leg/booking cancelled. | Require a custody-confirmed handover to an approved hub or another explicitly authorized safe-custody destination, with package-level evidence where the hub workflow requires it. |
+| Partner assigned; not accepted | Freeze acceptance and transit start. Notify active partner members. | Partner member explicitly acknowledges cancellation; system records the actor/reason and cancels the assignment and leg. |
+| Partner accepted; not in transit | Freeze transit start. Do not treat acceptance as completed service. | Partner member acknowledges cancellation only if no custody handover is pending; unresolved acknowledgement remains an operational exception. |
+| Partner in transit | Do not force-cancel the assignment or mark the leg/booking cancelled. | Require custody-confirmed handover to an approved origin or destination hub. At an intermediate hub, defer full contracted payable pending evidence-based compensation review. |
+| Local driver assigned; no pickup recorded | Withdraw unaccepted offers, notify the driver, and block any new custody transfer to the driver. | Keep the assignment frozen for operational intervention; do not silently delete the accepted assignment. |
+| Local driver in custody | Do not force-cancel the assignment or mark the booking cancelled. | Require custody-confirmed handover to an approved hub; preserve cancellation review and defer driver payout for review. |
 | Parcel received at a hub | Freeze further dispatch and release while cancellation review is open. | Preserve intake and package custody evidence; an authorized operator records the final disposition and any permitted return/release route. |
 | Custody-confirmed delivery/completion already occurred | Do not rewrite completed custody or fulfilment history as cancelled. | Resolve the customer request through support/refund review and any substantiated partner payable/adjustment. |
 
