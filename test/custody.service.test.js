@@ -113,6 +113,7 @@ test("local driver hub arrival during cancellation review preserves booking hold
   const assignmentUpdates = [];
   const bookingUpdates = [];
   const payoutCreates = [];
+  const driverProfileUpdates = [];
   const { db, calls } = tx({
     custodyHandover: {
       findUnique: async () => handover,
@@ -141,6 +142,7 @@ test("local driver hub arrival during cancellation review preserves booking hold
       findFirst: async () => ({ id: "driver-assignment-1", driverProfileId: "driver-1", status: "ARRIVED_AT_DESTINATION", agreedFareMinor: 2500n, currency: "NGN", payoutReviewRequired: false }),
       updateMany: async ({ data }) => { assignmentUpdates.push(data); return { count: 1 }; },
     },
+    driverProfile: { update: async ({ data }) => { driverProfileUpdates.push(data); return data; } },
     driverPayout: { upsert: async ({ create }) => { payoutCreates.push(create); return create; } },
     operationalCase: {
       findFirst: async () => null,
@@ -159,6 +161,7 @@ test("local driver hub arrival during cancellation review preserves booking hold
   assert.equal(assignmentUpdates[0].status, "COMPLETED");
   assert.equal(assignmentUpdates[0].payoutReviewRequired, true);
   assert.equal(payoutCreates.length, 0);
+  assert.deepEqual(driverProfileUpdates[0], { isAvailable: true });
   assert.equal(bookingUpdates.length, 0);
   assert.equal(calls.cases.length, 1);
   assert.equal(calls.cases[0].hubPointId, "hub-1");
