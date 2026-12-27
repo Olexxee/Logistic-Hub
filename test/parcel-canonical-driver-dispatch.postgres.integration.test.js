@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 
-const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1";
+// This integration test writes immutable custody ledger events and therefore requires disposable CI PostgreSQL.
+const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1" && process.env.CI === "true";
 
 test("PostgreSQL canonical platform route quotes can create, list and accept fixed-payout driver offers", {
   skip: !enabled,
@@ -642,9 +643,20 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     try {
-      if (cleanup.bookingId) {
-        await prisma.hubCustodyPackageEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.hubIntakePackageAttribution.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+      const retainedCustodyEventCount = cleanup.bookingId
+        ? await prisma.hubCustodyPackageEvent.count({ where: { parcelBookingId: cleanup.bookingId } })
+        : 0;
+
+      if (retainedCustodyEventCount > 0) {
+        // Custody events are immutable audit records with RESTRICT references to their source evidence.
+        // Preserve the complete synthetic fixture graph; this test is gated to disposable CI PostgreSQL,
+        // which is discarded with the workflow job.
+        console.info(
+          "Retaining " + retainedCustodyEventCount + " append-only custody event(s) and their synthetic fixture graph in disposable CI PostgreSQL.",
+        );
+      } else {
+        if (cleanup.bookingId) {
+          await prisma.hubIntakePackageAttribution.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
         await prisma.hubIntakeRecord.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
         await prisma.custodyHandover.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
         await prisma.driverPayout.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
@@ -699,7 +711,7 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
       if (cleanup.stateId) {
         await prisma.state.deleteMany({ where: { id: cleanup.stateId } });
       }
-
+      }
     } finally {
       await prisma.$disconnect();
     }
