@@ -304,7 +304,7 @@ test("partner safe-stop at an intermediate hub during cancellation defers contra
   assert.equal(payableCreates.length, 0);
   assert.equal(bookingUpdates.length, 0);
   assert.equal(calls.cases.length, 1);
-  assert.match(calls.cases[0].description, /intermediate hub/i);
+  assert.match(calls.cases[0].description, /safe-stop handover/i);
   const custodyEvent = calls.audits.find(item => item.action === "PARTNER_EXECUTION_SAFE_STOP_PENDING_COMPENSATION_REVIEW");
   assert.ok(custodyEvent);
 });
