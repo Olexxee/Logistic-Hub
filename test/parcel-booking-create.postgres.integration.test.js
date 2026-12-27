@@ -198,11 +198,11 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     const bookingInput = {
       pickupServiceZoneId: pickupZone.id,
       destinationServiceZoneId: destinationZone.id,
-      pickupStateId: state.id,
+      pickupStateId: pickupState.id,
       pickupLgaId: pickupLga.id,
       pickupAddress: "15 Integration Road, Ibadan",
       pickup: assessmentInput.pickup,
-      destinationStateId: state.id,
+      destinationStateId: destinationState.id,
       destinationLgaId: destinationLga.id,
       destinationAddress: "2 Integration Avenue, Ibadan",
       destination: assessmentInput.destination,
@@ -347,8 +347,8 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
       if (cleanup.lgaIds.length) {
         await prisma.lGA.deleteMany({ where: { id: { in: cleanup.lgaIds } } });
       }
-      if (cleanup.stateId) {
-        await prisma.state.deleteMany({ where: { id: cleanup.stateId } });
+      if (cleanup.stateIds.length) {
+        await prisma.state.deleteMany({ where: { id: { in: cleanup.stateIds } } });
       }
       if (cleanup.countryId) {
         await prisma.country.deleteMany({ where: { id: cleanup.countryId } });
