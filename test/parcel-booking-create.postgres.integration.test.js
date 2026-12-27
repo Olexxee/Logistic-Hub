@@ -290,7 +290,7 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     assert.equal(createBody.data.packages.length, 1);
     assert.equal(createBody.data.packages[0].packageCategory, "other");
     assert.equal(createBody.data.packages[0].weightGrams, 500);
-    assert.equal(createBody.data.connectionFeeMinor, "0");
+    assert.equal(createBody.data.connectionFeeMinor, "500");
     cleanup.bookingId = createBody.data.id;
 
     const replayResponse = await fetch(baseUrl, {
