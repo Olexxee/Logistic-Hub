@@ -349,6 +349,26 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     assert.equal(listQuotesBody.data.items.length, 1);
     assert.equal(listQuotesBody.data.currentOptions[0].id, quoteId);
 
+    await prisma.geographicCorridor.update({
+      where: { id: corridor.id },
+      data: { policyVersion: 8 },
+    });
+    const staleAcceptResponse = await fetch(`${baseUrl}/${createBody.data.id}/quotes/${quoteId}/accept`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({}),
+    });
+    const staleAcceptBody = await staleAcceptResponse.json();
+    assert.equal(staleAcceptResponse.status, 409);
+    assert.equal(staleAcceptBody.error.code, "PARTNER_RATE_CHANGED");
+    const stillOffered = await prisma.shipmentQuote.findUnique({ where: { id: quoteId } });
+    assert.equal(stillOffered.status, "OFFERED");
+
+    await prisma.geographicCorridor.update({
+      where: { id: corridor.id },
+      data: { policyVersion: 7 },
+    });
+
     const acceptResponse = await fetch(`${baseUrl}/${createBody.data.id}/quotes/${quoteId}/accept`, {
       method: "POST",
       headers,
