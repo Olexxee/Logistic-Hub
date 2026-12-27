@@ -12,6 +12,49 @@ const ACTIVE_ASSIGNMENT_STATUSES = [
 ];
 const DRIVER_LEG_TYPES = new Set(["LOCAL_PICKUP", "FINAL_MILE"]);
 
+const PLATFORM_ROUTE_RATE_SOURCES = new Set(["PLATFORM_ROUTE_RATE", "PLATFORM_ROUTE_RATE_CANONICAL_CORRIDOR"]);
+const isPlatformRouteRateSource = source => PLATFORM_ROUTE_RATE_SOURCES.has(source);
+const effectiveRouteWindow = now => ({
+  AND: [
+    { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+    { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+  ],
+});
+
+async function hasEffectivePlatformRouteAvailability(tx, leg, booking, now) {
+  if (booking?.pricingSnapshot?.source === "PLATFORM_ROUTE_RATE_CANONICAL_CORRIDOR") {
+    const snapshots = booking.pricingSnapshot?.packageRateSnapshot;
+    if (!Array.isArray(snapshots) || snapshots.length === 0) return false;
+    const corridorId = snapshots[0]?.geographicCorridorId;
+    const policyVersion = snapshots[0]?.geographicCorridorPolicyVersion;
+    if (!corridorId || !Number.isInteger(policyVersion)
+      || snapshots.some(item => item.geographicCorridorId !== corridorId
+        || item.geographicCorridorPolicyVersion !== policyVersion)) return false;
+    const [corridor, availability] = await Promise.all([
+      tx.geographicCorridor.findFirst({
+        where: { id: corridorId, serviceType: "PARCEL_DELIVERY", isEnabled: true, policyVersion, ...effectiveRouteWindow(now) },
+        select: { id: true },
+      }),
+      tx.platformRouteAvailability.findFirst({
+        where: { geographicCorridorId: corridorId, serviceType: "PARCEL_DELIVERY", isEnabled: true, ...effectiveRouteWindow(now) },
+        select: { id: true },
+      }),
+    ]);
+    return Boolean(corridor && availability);
+  }
+  const availability = await tx.platformRouteAvailability.findFirst({
+    where: {
+      originServiceZoneId: leg.originServiceZoneId,
+      destinationServiceZoneId: leg.destinationServiceZoneId,
+      serviceType: "PARCEL_DELIVERY",
+      isEnabled: true,
+      ...effectiveRouteWindow(now),
+    },
+    select: { id: true },
+  });
+  return Boolean(availability);
+}
+
 function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
@@ -170,13 +213,13 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
         } else if (leg.parcelBooking.senderId !== user.id) {
           throw new ForbiddenError();
         }
-        if (leg.metadata?.pricingSource === "PLATFORM_ROUTE_RATE") {
+        if (isPlatformRouteRateSource(leg.metadata?.pricingSource)) {
           const fixedPayout = leg.type === "LOCAL_PICKUP"
             && leg.metadata?.driverPayoutMinor != null
             && BigInt(leg.metadata.driverPayoutMinor) > 0n
             && leg.parcelBooking.pricingSnapshot?.driverPayoutMinor === leg.metadata.driverPayoutMinor
             && (leg.parcelBooking.integrationClientId != null
-              || (leg.parcelBooking.pricingSnapshot?.source === "PLATFORM_ROUTE_RATE"
+              || (isPlatformRouteRateSource(leg.parcelBooking.pricingSnapshot?.source)
                 && leg.parcelBooking.pricingSnapshot?.quoteId === leg.metadata.quoteId));
           const customerDispatch = user.role !== "ADMIN"
             && leg.parcelBooking.senderId === user.id
@@ -223,20 +266,9 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
         if (leg.status !== "READY_FOR_ASSIGNMENT") {
           throw conflict("DELIVERY_LEG_NOT_READY", "Driver offers can only be requested for a leg that is ready for assignment.");
         }
-        if (leg.metadata?.pricingSource === "PLATFORM_ROUTE_RATE") {
-          const routeAvailability = await tx.platformRouteAvailability.findFirst({
-            where: {
-              originServiceZoneId: leg.originServiceZoneId,
-              destinationServiceZoneId: leg.destinationServiceZoneId,
-              serviceType: "PARCEL_DELIVERY", isEnabled: true,
-              AND: [
-                { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-                { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
-              ],
-            },
-            select: { id: true },
-          });
-          if (!routeAvailability) throw conflict("PLATFORM_ROUTE_UNAVAILABLE", "The platform-operated route is no longer enabled.");
+        if (isPlatformRouteRateSource(leg.metadata?.pricingSource)
+          && !await hasEffectivePlatformRouteAvailability(tx, leg, leg.parcelBooking, now)) {
+          throw conflict("PLATFORM_ROUTE_UNAVAILABLE", "The platform-operated route or its canonical corridor policy is no longer enabled.");
         }
         const activeZones = await db.findActiveServiceZones(tx, leg, now);
         const requiredZoneCount = new Set([leg.originServiceZoneId, leg.destinationServiceZoneId]).size;
@@ -294,7 +326,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           ...(selectedExecutionSnapshot ? {
             vehicleId: selectedExecutionSnapshot.selectedVehicleId,
             fixedPayoutMinor: selectedExecutionSnapshot.executionCostMinor,
-          } : leg.metadata?.pricingSource === "PLATFORM_ROUTE_RATE"
+          } : isPlatformRouteRateSource(leg.metadata?.pricingSource)
             ? { fixedPayoutMinor: BigInt(leg.metadata.driverPayoutMinor) }
             : {}),
           expiresAt,
@@ -462,7 +494,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           const customerPaymentReady = customerShipment
             && ["INITIALIZED", "FAILED"].includes(booking.paymentStatus)
             && booking.status === "AWAITING_PARTNER_ASSIGNMENT"
-            && booking.pricingSnapshot?.source === "PLATFORM_ROUTE_RATE"
+            && isPlatformRouteRateSource(booking.pricingSnapshot?.source)
             && booking.pricingSnapshot?.quoteId === leg.metadata?.quoteId;
           const integrationPaymentReady = integrationShipment
             && booking.integrationDispatchAuthorizedAt != null
@@ -478,7 +510,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
             && leg.metadata?.executionSnapshotId === hatSnapshot.id;
           if (offer.status !== "OFFERED" || offer.expiresAt <= now || payout == null || payout <= 0n
             || offer.proposedFareMinor != null || leg.status !== "READY_FOR_ASSIGNMENT"
-            || (!isHatExecution && (leg.type !== "LOCAL_PICKUP" || leg.metadata?.pricingSource !== "PLATFORM_ROUTE_RATE"
+            || (!isHatExecution && (leg.type !== "LOCAL_PICKUP" || !isPlatformRouteRateSource(leg.metadata?.pricingSource)
               || leg.metadata?.driverPayoutMinor !== payout.toString()
               || booking.pricingSnapshot?.driverPayoutMinor !== payout.toString()))
             || (isHatExecution && (!["LOCAL_PICKUP", "FINAL_MILE"].includes(leg.type) || !validHatSnapshot))
@@ -495,7 +527,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           const lockedCustomerShipment = lockedBooking?.senderId != null && lockedBooking?.integrationClientId == null
             && lockedBooking.status === "AWAITING_PARTNER_ASSIGNMENT"
             && ["INITIALIZED", "FAILED"].includes(lockedBooking.paymentStatus)
-            && lockedBooking.pricingSnapshot?.source === "PLATFORM_ROUTE_RATE"
+            && isPlatformRouteRateSource(lockedBooking.pricingSnapshot?.source)
             && lockedBooking.pricingSnapshot?.quoteId === lockedLeg.metadata?.quoteId;
           const lockedIntegrationShipment = lockedBooking?.integrationClientId != null && lockedBooking?.senderId == null
             && lockedBooking.integrationDispatchAuthorizedAt != null
@@ -516,7 +548,7 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
                 || !["LOCAL_PICKUP", "FINAL_MILE"].includes(lockedLeg.type)
                 || lockedBooking?.paymentStatus !== "SUCCEEDED"
                 || (lockedBooking.integrationClientId && !lockedBooking.integrationDispatchAuthorizedAt))
-              : (lockedLeg.metadata?.pricingSource !== "PLATFORM_ROUTE_RATE"
+              : (!isPlatformRouteRateSource(lockedLeg.metadata?.pricingSource)
                 || lockedLeg.metadata?.driverPayoutMinor !== payout.toString()
                 || lockedBooking?.pricingSnapshot?.driverPayoutMinor !== payout.toString()
                 || !(lockedCustomerShipment || lockedIntegrationShipment)))) {
@@ -553,19 +585,9 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
             }
           }
 
-          const routeAvailability = lockedHat ? null : await tx.platformRouteAvailability.findFirst({
-            where: {
-              originServiceZoneId: leg.originServiceZoneId,
-              destinationServiceZoneId: leg.destinationServiceZoneId,
-              serviceType: "PARCEL_DELIVERY", isEnabled: true,
-              AND: [
-                { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-                { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
-              ],
-            },
-            select: { id: true },
-          });
-          if (!lockedHat && !routeAvailability) throw conflict("PLATFORM_ROUTE_UNAVAILABLE", "The platform-operated route is no longer enabled.");
+          const routeAvailable = lockedHat
+            || await hasEffectivePlatformRouteAvailability(tx, lockedLeg, lockedBooking, now);
+          if (!routeAvailable) throw conflict("PLATFORM_ROUTE_UNAVAILABLE", "The platform-operated route or its canonical corridor policy is no longer enabled.");
 
           const capability = parcelCapabilityForLegType(leg.type);
           const vehicle = await tx.vehicle.findFirst({
