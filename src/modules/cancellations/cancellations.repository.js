@@ -51,17 +51,40 @@ export function createCancellationsRepository(prismaClient=prisma){return{
      membersByPartner.set(member.partnerId, list);
     }
     for (const assignment of activePartnerAssignments) {
-     if (assignment.status === "IN_TRANSIT") continue;
      for (const memberUserId of membersByPartner.get(assignment.partnerId) ?? []) {
       await tx.notification.create({ data: {
        userId: memberUserId,
-       type: "PARTNER_CANCELLATION_ACKNOWLEDGEMENT_REQUIRED",
-       title: "Parcel cancellation acknowledgement required",
-       body: "A customer has requested cancellation for a paid parcel assigned to your partner. Acknowledge only if the parcel has not entered transit.",
-       data: { bookingId: booking.id, assignmentId: assignment.id, deliveryLegId: assignment.deliveryLegId },
+       type: "PARTNER_CANCELLATION_OPERATIONAL_REVIEW_REQUIRED",
+       title: "Parcel cancellation requires partner action",
+       body: assignment.status === "IN_TRANSIT"
+        ? "A customer requested cancellation while this parcel is in transit. Do not abandon or redirect it to another executor. Complete a custody-confirmed handover to an approved hub."
+        : "A customer requested cancellation for a paid parcel assigned to your partner. Acknowledge cancellation only if the parcel has not entered transit.",
+       data: { bookingId: booking.id, assignmentId: assignment.id, deliveryLegId: assignment.deliveryLegId, assignmentStatus: assignment.status },
        deliveryKey: `partner-cancel:${assignment.id}:${memberUserId}`,
       } });
      }
+    }
+    await tx.deliveryLegOffer.updateMany({
+     where: { deliveryLeg: { is: { parcelBookingId: booking.id } }, status: "OFFERED" },
+     data: { status: "WITHDRAWN", respondedAt: now },
+    });
+    const activeDriverAssignments = await tx.driverAssignment.findMany({
+     where: { parcelBookingId: booking.id, status: { notIn: ["COMPLETED", "CANCELLED", "FAILED"] } },
+     select: { id: true, deliveryLegId: true, driverProfileId: true, status: true, pickupAt: true, driverProfile: { select: { userId: true } } },
+    });
+    for (const assignment of activeDriverAssignments) {
+     const driverUserId = assignment.driverProfile?.userId;
+     if (!driverUserId) continue;
+     await tx.notification.create({ data: {
+      userId: driverUserId,
+      type: "DRIVER_CANCELLATION_OPERATIONAL_REVIEW_REQUIRED",
+      title: "Parcel cancellation requires driver action",
+      body: assignment.pickupAt
+       ? "A customer requested cancellation while you may have custody of this parcel. Do not abandon it or transfer it to another executor. Coordinate a custody-confirmed handover to an approved hub."
+       : "A customer requested cancellation before recorded pickup. Do not take custody or start a new handover. Contact operations for the assignment decision.",
+      data: { bookingId: booking.id, assignmentId: assignment.id, deliveryLegId: assignment.deliveryLegId, assignmentStatus: assignment.status, pickupRecorded: Boolean(assignment.pickupAt) },
+      deliveryKey: `driver-cancel:${assignment.id}:${driverUserId}`,
+     } });
     }
    }
    supportTicketReference="SUP-CANCEL-"+booking.publicReference;
