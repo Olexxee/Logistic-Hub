@@ -4,6 +4,7 @@ import { env } from "../../config/env.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/http/app-error.js";
 import { createDeliveryLegDispatchRepository } from "./delivery-leg-dispatch.repository.js";
 import { createExecutionReadinessService } from "../execution-readiness/execution-readiness.service.js";
+import { resolveGeographicCorridor } from "../geographic-corridors/geographic-corridor-resolver.service.js";
 import { activeDriverCapabilityWhere, activeDriverDocumentWhere, activeServiceZoneWhere, driverServiceEligibilityWhere, eligibleVehicleWhere, parcelCapabilityForLegType } from "../drivers/driver-dispatch-eligibility.js";
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
@@ -30,18 +31,36 @@ async function hasEffectivePlatformRouteAvailability(tx, leg, booking, now) {
     if (!corridorId || !Number.isInteger(policyVersion)
       || snapshots.some(item => item.geographicCorridorId !== corridorId
         || item.geographicCorridorPolicyVersion !== policyVersion)) return false;
-    const [corridor, availability] = await Promise.all([
-      tx.geographicCorridor.findFirst({
-        where: { id: corridorId, serviceType: "PARCEL_DELIVERY", isEnabled: true, policyVersion, ...effectiveRouteWindow(now) },
-        select: { id: true },
-      }),
-      tx.platformRouteAvailability.findFirst({
-        where: { geographicCorridorId: corridorId, serviceType: "PARCEL_DELIVERY", isEnabled: true, ...effectiveRouteWindow(now) },
-        select: { id: true },
-      }),
-    ]);
-    return Boolean(corridor && availability);
+
+    const resolution = await resolveGeographicCorridor({
+      tx,
+      serviceType: "PARCEL_DELIVERY",
+      originStateId: booking.pickupStateId,
+      originLgaId: booking.pickupLgaId,
+      destinationStateId: booking.destinationStateId,
+      destinationLgaId: booking.destinationLgaId,
+      now,
+    });
+    if (resolution.status !== "RESOLVED"
+      || resolution.corridor?.id !== corridorId
+      || resolution.corridor?.policyVersion !== policyVersion
+      || !resolution.endpointServiceAvailability?.originServiceZoneIds?.includes(leg.originServiceZoneId)
+      || !resolution.endpointServiceAvailability?.destinationServiceZoneIds?.includes(leg.destinationServiceZoneId)) {
+      return false;
+    }
+
+    const availability = await tx.platformRouteAvailability.findFirst({
+      where: {
+        geographicCorridorId: corridorId,
+        serviceType: "PARCEL_DELIVERY",
+        isEnabled: true,
+        ...effectiveRouteWindow(now),
+      },
+      select: { id: true },
+    });
+    return Boolean(availability);
   }
+
   const availability = await tx.platformRouteAvailability.findFirst({
     where: {
       originServiceZoneId: leg.originServiceZoneId,
@@ -54,7 +73,6 @@ async function hasEffectivePlatformRouteAvailability(tx, leg, booking, now) {
   });
   return Boolean(availability);
 }
-
 function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
