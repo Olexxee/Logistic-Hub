@@ -431,6 +431,72 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
       data: { policyVersion: 4 },
     });
 
+    const dispatchPolicy = await import("../src/modules/drivers/driver-dispatch-eligibility.js");
+    const { env } = await import("../src/config/env.js");
+    const dispatchNow = new Date();
+    const reservationWhere = {
+      id: driverProfile.id,
+      verificationStatus: "VERIFIED",
+      kycTier: "FULL",
+      suspendedAt: null,
+      isOnline: true,
+      lastLocationAt: {
+        gte: new Date(dispatchNow.getTime() - env.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000),
+        lte: dispatchNow,
+      },
+      user: { is: { role: "DRIVER", status: "ACTIVE", emailVerifiedAt: { not: null } } },
+      ...dispatchPolicy.activeDriverCapabilityWhere("PICKUP_COLLECTION"),
+      ...dispatchPolicy.activeDriverDocumentWhere(dispatchNow, env.DRIVER_KYC_MODE === "STRICT"),
+      vehicles: {
+        some: {
+          id: vehicle.id,
+          ...dispatchPolicy.eligibleVehicleWhere({
+            capability: "PICKUP_COLLECTION",
+            now: dispatchNow,
+            strictMode: env.DRIVER_KYC_MODE === "STRICT",
+          }),
+        },
+      },
+      AND: [
+        dispatchPolicy.driverServiceEligibilityWhere({
+          serviceType: "PARCEL_DELIVERY",
+          requiredLgaIds: [pickupLga.id],
+        }),
+        {
+          coverage: {
+            some: {
+              serviceZoneId: pickupZone.id,
+              serviceType: "PARCEL_DELIVERY",
+              isEnabled: true,
+              serviceZone: { is: dispatchPolicy.activeServiceZoneWhere(dispatchNow) },
+            },
+          },
+        },
+        {
+          coverage: {
+            some: {
+              serviceZoneId: destinationZone.id,
+              serviceType: "PARCEL_DELIVERY",
+              isEnabled: true,
+              serviceZone: { is: dispatchPolicy.activeServiceZoneWhere(dispatchNow) },
+            },
+          },
+        },
+      ],
+      assignments: {
+        none: {
+          status: {
+            in: ["AWAITING_PAYMENT", "ACCEPTED", "ARRIVED_AT_PICKUP", "PICKUP_CONFIRMED", "IN_PROGRESS", "ARRIVED_AT_DESTINATION"],
+          },
+        },
+      },
+    };
+    const reservableDriver = await prisma.driverProfile.findFirst({
+      where: reservationWhere,
+      select: { id: true },
+    });
+    assert.equal(reservableDriver?.id, driverProfile.id, "The synthetic driver should satisfy the same atomic reservation predicate used by dispatch.");
+
     const acceptDriverResponse = await fetch(
       baseUrl + "/api/v1/driver/delivery-leg-offers/" + offerId + "/accept-fixed-payout",
       {
