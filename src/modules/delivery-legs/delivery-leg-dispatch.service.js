@@ -78,7 +78,7 @@ function hash(value) {
 }
 
 async function bookingCancellationPending(tx, bookingId, observedStatus) {
-  if (bookingId && typeof tx?.$queryRaw === "function") {
+  if (bookingId && typeof tx?.$queryRaw === "function" && typeof tx?.parcelBooking?.findUnique === "function") {
     await tx.$queryRaw`SELECT "id" FROM "parcel_bookings" WHERE "id" = ${bookingId} FOR UPDATE`;
     const current = await tx.parcelBooking.findUnique({
       where: { id: bookingId },
@@ -400,7 +400,11 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           if (!profile) throw new ForbiddenError("A verified driver profile is required.");
           const offer = await db.findOfferForDriver(tx, offerId);
           if (!offer || offer.driverProfileId !== profile.id) throw new NotFoundError("Delivery-leg offer not found.");
-          if (await bookingCancellationPending(tx, offer.deliveryLeg.parcelBookingId, offer.deliveryLeg.parcelBooking.status)) {
+          if (await bookingCancellationPending(
+            tx,
+            offer.deliveryLeg?.parcelBookingId ?? offer.deliveryLeg?.parcelBooking?.id,
+            offer.deliveryLeg?.parcelBooking?.status,
+          )) {
             throw conflict("BOOKING_CANCELLATION_PENDING", "This booking is awaiting cancellation review; driver responses are frozen.");
           }
           // An idempotent retry must replay the original result even if the driver
