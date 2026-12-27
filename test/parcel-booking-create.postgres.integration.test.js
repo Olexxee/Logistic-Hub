@@ -472,6 +472,24 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
       "x-test-user-id": partnerOperator.id,
       "x-test-role": "PARTNER_OPERATOR",
     };
+    // A paid cancellation request must freeze assignment creation, including idempotent replay.
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const cancellationAssignmentResponse = await fetch(`${apiUrl}/admin/delivery-legs/${persistedLegs[0].id}/partner-assignment`, {
+      method: "POST",
+      headers: { ...adminHeaders, "idempotency-key": partnerAssignmentKey },
+      body: JSON.stringify({ partnerId: partner.id }),
+    });
+    const cancellationAssignmentBody = await cancellationAssignmentResponse.json();
+    assert.equal(cancellationAssignmentResponse.status, 409, JSON.stringify(cancellationAssignmentBody));
+    assert.equal(cancellationAssignmentBody.error.code, "BOOKING_CANCELLATION_PENDING");
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+
     const assignmentResponse = await fetch(`${apiUrl}/admin/delivery-legs/${persistedLegs[0].id}/partner-assignment`, {
       method: "POST",
       headers: { ...adminHeaders, "idempotency-key": partnerAssignmentKey },
@@ -499,6 +517,21 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(partnerListBody.data.items.length, 1);
     assert.equal(partnerListBody.data.items[0].id, cleanup.partnerAssignmentId);
 
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const cancellationAcceptResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/accept`, {
+      method: "POST", headers: partnerHeaders,
+    });
+    const cancellationAcceptBody = await cancellationAcceptResponse.json();
+    assert.equal(cancellationAcceptResponse.status, 409, JSON.stringify(cancellationAcceptBody));
+    assert.equal(cancellationAcceptBody.error.code, "BOOKING_CANCELLATION_PENDING");
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+
     const acceptPartnerResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/accept`, {
       method: "POST", headers: partnerHeaders,
     });
@@ -513,6 +546,21 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     const acceptPartnerReplayBody = await acceptPartnerReplayResponse.json();
     assert.equal(acceptPartnerReplayResponse.status, 200, JSON.stringify(acceptPartnerReplayBody));
     assert.equal(acceptPartnerReplayBody.data.replay, true);
+
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const cancellationStartResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/start`, {
+      method: "POST", headers: partnerHeaders,
+    });
+    const cancellationStartBody = await cancellationStartResponse.json();
+    assert.equal(cancellationStartResponse.status, 409, JSON.stringify(cancellationStartBody));
+    assert.equal(cancellationStartBody.error.code, "BOOKING_CANCELLATION_PENDING");
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
 
     const startPartnerResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/start`, {
       method: "POST", headers: partnerHeaders,
