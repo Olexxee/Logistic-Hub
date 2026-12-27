@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createCancellationsRepository } from "../src/modules/cancellations/cancellations.repository.js";
 
-function fixture({ status = "MATCHING", paymentStatus = "INITIALIZED", ownerId = "customer-1", assignments = [] } = {}) {
+function fixture({ status = "MATCHING", paymentStatus = "INITIALIZED", ownerId = "customer-1", assignments = [], partnerAssignments = [], partnerMembers = [] } = {}) {
   const booking = {
     id: "booking-1",
     senderId: ownerId,
@@ -21,6 +21,8 @@ function fixture({ status = "MATCHING", paymentStatus = "INITIALIZED", ownerId =
     bookingEvents: [],
     refundRequests: [],
     refundAudits: [],
+    partnerNotifications: [],
+    bookingLocks: 0,
   };
   const tx = {
     parcelBooking: {
@@ -41,6 +43,15 @@ function fixture({ status = "MATCHING", paymentStatus = "INITIALIZED", ownerId =
     driverProfile: {
       update: async ({ where, data }) => { calls.driverUpdates.push({ where, data }); },
     },
+    partnerDeliveryAssignment: {
+      findMany: async () => partnerAssignments,
+    },
+    transportPartnerMember: {
+      findMany: async () => partnerMembers,
+    },
+    notification: {
+      create: async ({ data }) => { calls.partnerNotifications.push(data); return data; },
+    },
     supportTicket: {
       create: async ({ data }) => { calls.supportTickets.push(data); return data; },
     },
@@ -58,6 +69,7 @@ function fixture({ status = "MATCHING", paymentStatus = "INITIALIZED", ownerId =
       create: async ({ data }) => { calls.bookingEvents.push(data); return data; },
     },
   };
+  tx.$queryRaw = async () => { calls.bookingLocks += 1; return []; };
   const prismaClient = { $transaction: async (callback) => callback(tx) };
   return { booking, calls, repository: createCancellationsRepository(prismaClient) };
 }
@@ -132,6 +144,36 @@ test("paid cancellation enters review and creates a support ticket without issui
   assert.match(calls.supportTickets[0].description, /No provider refund has been issued/i);
   assert.equal(calls.bookingEvents[0].eventType, "CANCELLATION_REVIEW_REQUESTED");
   assert.equal(calls.bookingEvents[0].toStatus, "CANCELLATION_PENDING");
+});
+
+test("paid cancellation locks the booking and notifies active members of pre-transit partner assignments", async () => {
+  const { calls, repository } = fixture({
+    status: "DRIVER_ASSIGNED",
+    paymentStatus: "SUCCEEDED",
+    partnerAssignments: [
+      { id: "partner-assignment-1", partnerId: "partner-1", deliveryLegId: "leg-1", status: "ASSIGNED" },
+      { id: "partner-assignment-2", partnerId: "partner-2", deliveryLegId: "leg-2", status: "IN_TRANSIT" },
+    ],
+    partnerMembers: [
+      { partnerId: "partner-1", userId: "partner-user-1" },
+      { partnerId: "partner-1", userId: "partner-user-2" },
+    ],
+  });
+
+  const result = await repository.cancel({
+    bookingType: "PARCEL",
+    bookingId: "booking-1",
+    userId: "customer-1",
+    reason: "Customer requested cancellation",
+    now: new Date("2026-10-30T12:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "CANCELLATION_PENDING");
+  assert.equal(calls.bookingLocks, 1);
+  assert.equal(calls.partnerNotifications.length, 2);
+  assert.deepEqual(calls.partnerNotifications.map(item => item.userId).sort(), ["partner-user-1", "partner-user-2"]);
+  assert.equal(calls.partnerNotifications[0].type, "PARTNER_CANCELLATION_ACKNOWLEDGEMENT_REQUIRED");
+  assert.equal(calls.partnerNotifications.some(item => item.data.assignmentId === "partner-assignment-2"), false);
 });
 
 test("terminal bookings are returned as conflicts without side effects", async () => {
