@@ -513,6 +513,7 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     const assignedCancellationAckBody = await assignedCancellationAckResponse.json();
     assert.equal(assignedCancellationAckResponse.status, 200, JSON.stringify(assignedCancellationAckBody));
     assert.equal(assignedCancellationAckBody.data.assignment.status, "CANCELLED");
+    assert.equal(assignedCancellationAckBody.data.assignment.metadata.cancellationAcknowledgement.actorUserId, partnerOperator.id);
     const assignedCancellationReplayResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/cancellation-acknowledgement`, {
       method: "POST",
       headers: partnerHeaders,
