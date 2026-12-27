@@ -5,7 +5,7 @@ import express from "express";
 import { PrismaClient } from "@prisma/client";
 
 // This integration test writes immutable custody ledger events and therefore requires disposable CI PostgreSQL.
-const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1" && process.env.CI === "true";
+const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1" && process.env.GITHUB_ACTIONS === "true";
 
 test("PostgreSQL canonical platform route quotes can create, list and accept fixed-payout driver offers", {
   skip: !enabled,
