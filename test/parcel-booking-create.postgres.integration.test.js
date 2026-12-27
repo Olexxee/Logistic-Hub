@@ -247,7 +247,7 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
       status: "ACTIVE",
       operatorVerificationStatus: "VERIFIED",
       operatorVerifiedAt: effectiveFrom,
-      acceptedParcelTypes: ["other"],
+      acceptedParcelTypes: [],
       capacityConfig: { maxWeightGrams: 1000000, maxVolumeCm3: 1000000 },
     } });
     cleanup.hubPointId = hubPoint.id;
