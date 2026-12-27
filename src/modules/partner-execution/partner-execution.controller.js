@@ -59,7 +59,21 @@ export function createPartnerExecutionController(service) {
         const result = await service.acceptAssignment({ assignmentId: req.params.assignmentId, userId: req.user.id });
         if (result.notFound) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Partner assignment not found." } });
         if (result.blocker) return res.status(409).json({ success: false, error: { code: result.blocker, message: "Partner assignment cannot be accepted in its current state." } });
-        return res.status(200).json({ success: true, data: { assignment: result.assignment, replay: result.replay } });
+        return res.status(200).json({ success: true, data: { assignment: assignmentView(result.assignment), replay: result.replay } });
+      } catch (error) { return next(error); }
+    },
+    acknowledgeCancellation: async (req, res, next) => {
+      try {
+        const result = await service.acknowledgeCancellation({
+          assignmentId: req.params.assignmentId,
+          userId: req.user.id,
+          reason: req.body.reason,
+        });
+        if (result.notFound) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Partner assignment not found." } });
+        if (result.blocker === "CUSTODY_HANDOVER_REQUIRED") return res.status(409).json({ success: false, error: { code: result.blocker, message: "This assignment is already in transit. Complete a custody-confirmed handover to an approved hub; cancellation acknowledgement cannot stop the parcel in transit." } });
+        if (result.blocker === "BOOKING_CANCELLATION_NOT_PENDING") return res.status(409).json({ success: false, error: { code: result.blocker, message: "The associated parcel booking is not awaiting cancellation review." } });
+        if (result.blocker) return res.status(409).json({ success: false, error: { code: result.blocker, message: "Partner cancellation acknowledgement cannot be completed in the current state." } });
+        return res.status(200).json({ success: true, data: { assignment: assignmentView(result.assignment), replay: result.replay } });
       } catch (error) { return next(error); }
     },
     startAssignment: async (req, res, next) => {
@@ -67,7 +81,7 @@ export function createPartnerExecutionController(service) {
         const result = await service.startAssignment({ assignmentId: req.params.assignmentId, userId: req.user.id });
         if (result.notFound) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Partner assignment not found." } });
         if (result.blocker) return res.status(409).json({ success: false, error: { code: result.blocker, message: "Partner assignment cannot start in its current state." } });
-        return res.status(200).json({ success: true, data: { assignment: result.assignment, replay: result.replay } });
+        return res.status(200).json({ success: true, data: { assignment: assignmentView(result.assignment), replay: result.replay } });
       } catch (error) { return next(error); }
     },
   };

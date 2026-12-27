@@ -62,6 +62,253 @@ test("sender can initiate a pending handover to an assigned driver", async () =>
   assert.equal(calls.audits[0].action, "CUSTODY_HANDOVER_INITIATED");
 });
 
+test("hub cannot release a cancellation-pending parcel to a driver or partner", async () => {
+  const cancellationLeg = {
+    ...leg,
+    parcelBooking: { ...booking, status: "CANCELLATION_PENDING" },
+  };
+  const { db } = tx({
+    deliveryLeg: { findUnique: async () => cancellationLeg },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+
+  const result = await service.createHandover({
+    parcelBookingId: "booking-1",
+    deliveryLegId: "leg-1",
+    fromPartyType: "HUB",
+    fromPartyId: "hub-1",
+    toPartyType: "DRIVER",
+    toPartyId: "driver-1",
+    conditionAtRelease: "Parcel sealed",
+  }, "hub-operator-user");
+
+  assert.equal(result.blocker, "BOOKING_CANCELLATION_PENDING");
+});
+
+test("local driver hub arrival during cancellation review preserves booking hold and defers payout", async () => {
+  const cancellationBooking = { ...booking, status: "CANCELLATION_PENDING" };
+  const cancellationLeg = {
+    ...leg,
+    type: "INTERSTATE_TRANSPORT",
+    status: "DELIVERY_VERIFICATION_PENDING",
+    destinationHubPointId: "hub-2",
+    originHubPointId: "hub-1",
+    parcelBooking: cancellationBooking,
+    assignments: [{ driverProfileId: "driver-1", status: "ARRIVED_AT_DESTINATION" }],
+  };
+  const handover = {
+    id: "handover-cancelled-driver",
+    parcelBookingId: "booking-1",
+    deliveryLegId: "leg-1",
+    initiatedByUserId: "driver-user-1",
+    fromPartyType: "DRIVER",
+    fromPartyId: "driver-1",
+    toPartyType: "HUB",
+    toPartyId: "hub-1",
+    status: "PENDING_CONFIRMATION",
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"),
+    parcelBooking: cancellationBooking,
+    deliveryLeg: cancellationLeg,
+  };
+  const assignmentUpdates = [];
+  const bookingUpdates = [];
+  const payoutCreates = [];
+  const driverProfileUpdates = [];
+  const { db, calls } = tx({
+    custodyHandover: {
+      findUnique: async () => handover,
+      update: async ({ where, data }) => ({ id: where.id, ...handover, ...data }),
+      findFirst: async () => null,
+      create: async ({ data }) => ({ id: "new-handover", ...data }),
+    },
+    deliveryLeg: { findUnique: async () => cancellationLeg, updateMany: async () => ({ count: 1 }) },
+    parcelBooking: { findUnique: async () => ({ id: "booking-1", status: "CANCELLATION_PENDING", integrationClientId: null }), update: async ({ data }) => { bookingUpdates.push(data); return data; } },
+    hubPointOperator: {
+      findUnique: async () => ({ isActive: true, role: "OPERATOR" }),
+      findMany: async () => [],
+      findFirst: async () => null,
+      upsert: async ({ create }) => ({ id: "hub-operator-1", ...create }),
+      update: async () => ({}),
+      count: async () => 0,
+    },
+    hubIntakeRecord: {
+      findFirst: async () => null,
+      count: async () => 0,
+      aggregate: async () => ({ _sum: { weightGrams: 0, volumeCm3: 0 } }),
+      create: async ({ data }) => ({ id: "hub-intake-cancel", ...data }),
+      update: async ({ where, data }) => ({ id: where.id, ...data }),
+    },
+    driverAssignment: {
+      findFirst: async () => ({ id: "driver-assignment-1", driverProfileId: "driver-1", status: "ARRIVED_AT_DESTINATION", agreedFareMinor: 2500n, currency: "NGN", payoutReviewRequired: false }),
+      updateMany: async ({ data }) => { assignmentUpdates.push(data); return { count: 1 }; },
+    },
+    driverProfile: { update: async ({ data }) => { driverProfileUpdates.push(data); return data; } },
+    driverPayout: { upsert: async ({ create }) => { payoutCreates.push(create); return create; } },
+    operationalCase: {
+      findFirst: async () => null,
+      create: async ({ data }) => { calls.cases.push(data); return { id: "cancel-hub-case", ...data }; },
+    },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  const result = await service.confirmHandover({
+    handoverId: handover.id,
+    userId: "hub-operator-user",
+    weightGrams: 100,
+    conditionAtReceipt: "Parcel sealed",
+  });
+
+  assert.equal(result.handover.status, "CONFIRMED");
+  assert.equal(assignmentUpdates[0].status, "COMPLETED");
+  assert.equal(assignmentUpdates[0].payoutReviewRequired, true);
+  assert.equal(payoutCreates.length, 0);
+  assert.deepEqual(driverProfileUpdates[0], { isAvailable: true });
+  assert.equal(bookingUpdates.length, 0);
+  assert.equal(calls.cases.length, 1);
+  assert.equal(calls.cases[0].hubPointId, "hub-1");
+  assert.equal(calls.audits.some(item => item.action === "CANCELLATION_PARCEL_RECEIVED_AT_HUB"), true);
+});
+
+test("sender cannot transfer a cancellation-pending parcel into new driver custody", async () => {
+  const cancellationLeg = {
+    ...leg,
+    parcelBooking: { ...booking, status: "CANCELLATION_PENDING" },
+  };
+  const { db } = tx({
+    deliveryLeg: { findUnique: async () => cancellationLeg },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+
+  const result = await service.createHandover({
+    parcelBookingId: "booking-1",
+    deliveryLegId: "leg-1",
+    fromPartyType: "SENDER",
+    fromPartyId: "sender-1",
+    toPartyType: "DRIVER",
+    toPartyId: "driver-1",
+    conditionAtRelease: "Parcel sealed",
+  }, "sender-1");
+
+  assert.equal(result.blocker, "BOOKING_CANCELLATION_PENDING");
+});
+
+test("pending hub release cannot be confirmed after cancellation review begins", async () => {
+  const pendingHandover = {
+    id: "handover-hub-release-cancel",
+    parcelBookingId: "booking-1",
+    deliveryLegId: "leg-1",
+    initiatedByUserId: "hub-operator-1",
+    fromPartyType: "HUB",
+    fromPartyId: "hub-1",
+    toPartyType: "DRIVER",
+    toPartyId: "driver-1",
+    status: "PENDING_CONFIRMATION",
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"),
+    parcelBooking: { ...booking, status: "IN_TRANSIT" },
+  };
+  const { db } = tx({
+    custodyHandover: {
+      findUnique: async () => pendingHandover,
+      update: async ({ where, data }) => ({ id: where.id, ...pendingHandover, ...data }),
+      findFirst: async () => null,
+      create: async ({ data }) => ({ id: "new-handover", ...data }),
+    },
+    parcelBooking: {
+      findUnique: async () => ({ id: "booking-1", status: "CANCELLATION_PENDING" }),
+    },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  const result = await service.confirmHandover({
+    handoverId: pendingHandover.id,
+    userId: "driver-user-1",
+    conditionAtReceipt: "Parcel sealed",
+  });
+
+  assert.equal(result.blocker, "BOOKING_CANCELLATION_PENDING");
+});
+
+test("partner safe-stop at an intermediate hub during cancellation defers contracted payable", async () => {
+  const cancellationBooking = { ...booking, status: "CANCELLATION_PENDING" };
+  const cancellationLeg = {
+    ...leg,
+    type: "INTERSTATE_TRANSPORT",
+    status: "IN_TRANSIT",
+    originHubPointId: "hub-1",
+    destinationHubPointId: "hub-2",
+    parcelBooking: cancellationBooking,
+    partnerAssignments: [{ partnerId: "partner-1", status: "IN_TRANSIT" }],
+  };
+  const handover = {
+    id: "handover-partner-safe-stop",
+    parcelBookingId: "booking-1",
+    deliveryLegId: "leg-1",
+    initiatedByUserId: "partner-operator-1",
+    fromPartyType: "TRANSPORT_PARTNER",
+    fromPartyId: "partner-1",
+    toPartyType: "HUB",
+    toPartyId: "hub-1",
+    status: "PENDING_CONFIRMATION",
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"),
+    parcelBooking: cancellationBooking,
+    deliveryLeg: cancellationLeg,
+  };
+  const assignmentUpdates = [];
+  const payableCreates = [];
+  const bookingUpdates = [];
+  const { db, calls } = tx({
+    custodyHandover: {
+      findUnique: async () => handover,
+      update: async ({ where, data }) => ({ id: where.id, ...handover, ...data }),
+      findFirst: async () => null,
+      create: async ({ data }) => ({ id: "new-handover", ...data }),
+    },
+    deliveryLeg: { findUnique: async () => cancellationLeg, updateMany: async () => ({ count: 1 }) },
+    parcelBooking: {
+      findUnique: async () => ({ id: "booking-1", status: "CANCELLATION_PENDING", integrationClientId: null }),
+      update: async ({ data }) => { bookingUpdates.push(data); return data; },
+    },
+    hubPointOperator: {
+      findUnique: async () => ({ isActive: true, role: "OPERATOR" }),
+      findMany: async () => [],
+      findFirst: async () => null,
+      upsert: async ({ create }) => ({ id: "hub-operator-1", ...create }),
+      update: async () => ({}),
+      count: async () => 0,
+    },
+    hubIntakeRecord: {
+      findFirst: async () => null,
+      count: async () => 0,
+      aggregate: async () => ({ _sum: { weightGrams: 0, volumeCm3: 0 } }),
+      create: async ({ data }) => ({ id: "partner-hub-intake", ...data }),
+      update: async ({ where, data }) => ({ id: where.id, ...data }),
+    },
+    partnerDeliveryAssignment: {
+      findFirst: async () => ({ id: "partner-assignment-1", partnerId: "partner-1", agreementId: "agreement-1", deliveryLegId: "leg-1", status: "IN_TRANSIT", agreedTransportChargeMinor: 10000n, currency: "NGN" }),
+      updateMany: async ({ data }) => { assignmentUpdates.push(data); return { count: 1 }; },
+    },
+    partnerPayable: { upsert: async ({ create }) => { payableCreates.push(create); return { id: "partner-payable-1", ...create }; } },
+    operationalCase: {
+      findFirst: async () => null,
+      create: async ({ data }) => { calls.cases.push(data); return { id: "partner-safe-stop-case", ...data }; },
+    },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  const result = await service.confirmHandover({
+    handoverId: handover.id,
+    userId: "hub-operator-user",
+    weightGrams: 100,
+    conditionAtReceipt: "Parcel sealed",
+  });
+
+  assert.equal(result.handover.status, "CONFIRMED");
+  assert.equal(assignmentUpdates[0].status, "COMPLETED");
+  assert.equal(payableCreates.length, 0);
+  assert.equal(bookingUpdates.length, 0);
+  assert.equal(calls.cases.length, 1);
+  assert.match(calls.cases[0].description, /safe-stop handover/i);
+  const custodyEvent = calls.audits.find(item => item.action === "PARTNER_EXECUTION_SAFE_STOP_PENDING_COMPENSATION_REVIEW");
+  assert.ok(custodyEvent);
+});
+
 test("sender cannot hand a parcel to a hub unless it is the booking's selected origin hub", async () => {
   const { db } = tx({
     deliveryLeg: { findUnique: async () => ({

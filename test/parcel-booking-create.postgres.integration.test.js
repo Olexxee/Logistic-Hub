@@ -4,13 +4,23 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 
-const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1";
+// This test creates and removes synthetic commercial/booking fixtures; only disposable CI PostgreSQL is allowed.
+const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1" && process.env.GITHUB_ACTIONS === "true";
 
-test("PostgreSQL parcel assessment and draft creation enforce exact LGA serviceability and idempotency", {
+test("PostgreSQL parcel pricing and partner execution preserve canonical commercial terms", {
   skip: !enabled,
 }, async () => {
-  const [{ createParcelBookingsRouter }, { errorHandler }] = await Promise.all([
+  const [
+    { createParcelBookingsRouter },
+    { createPartnerExecutionRouter },
+    { createCustodyRouter },
+    { createPartnerSettlementRouter },
+    { errorHandler },
+  ] = await Promise.all([
     import("../src/modules/parcels/parcel-bookings.routes.js"),
+    import("../src/modules/partner-execution/partner-execution.routes.js"),
+    import("../src/modules/custody/custody.routes.js"),
+    import("../src/modules/partner-settlement/partner-settlement.routes.js"),
     import("../src/shared/http/error-handler.js"),
   ]);
   const prisma = new PrismaClient();
@@ -29,6 +39,16 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     agreementId: null,
     rateCardId: null,
     partnerRateId: null,
+    partnerMemberId: null,
+    partnerOperatorId: null,
+    adminId: null,
+    partnerAssignmentId: null,
+    partnerPayableId: null,
+    settlementBatchId: null,
+    custodyHandoverId: null,
+    hubPointId: null,
+    hubPointOperatorId: null,
+    hubOperatorUserId: null,
     countryId: null,
     senderId: null,
   };
@@ -187,6 +207,59 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     });
     cleanup.senderId = sender.id;
 
+    const [partnerOperator, adminUser] = await Promise.all([
+      prisma.user.create({ data: {
+        fullName: "Parcel Partner Integration Operator",
+        email: `parcel.partner.operator.${suffix.toLowerCase()}@example.invalid`,
+        role: "PARTNER_OPERATOR",
+        status: "ACTIVE",
+        emailVerifiedAt: effectiveFrom,
+      } }),
+      prisma.user.create({ data: {
+        fullName: "Parcel Partner Integration Admin",
+        email: `parcel.partner.admin.${suffix.toLowerCase()}@example.invalid`,
+        role: "ADMIN",
+        status: "ACTIVE",
+        emailVerifiedAt: effectiveFrom,
+      } }),
+    ]);
+    cleanup.partnerOperatorId = partnerOperator.id;
+    cleanup.adminId = adminUser.id;
+    const partnerMember = await prisma.transportPartnerMember.create({
+      data: { partnerId: partner.id, userId: partnerOperator.id, role: "OPERATIONS", isActive: true },
+    });
+    cleanup.partnerMemberId = partnerMember.id;
+
+    const hubOperatorUser = await prisma.user.create({ data: {
+      fullName: "Parcel Hub Integration Operator",
+      email: `parcel.hub.operator.${suffix.toLowerCase()}@example.invalid`,
+      role: "CUSTOMER",
+      status: "ACTIVE",
+      emailVerifiedAt: effectiveFrom,
+    } });
+    cleanup.hubOperatorUserId = hubOperatorUser.id;
+    const hubPoint = await prisma.hubPoint.create({ data: {
+      serviceZoneId: destinationZone.id,
+      name: `Integration Destination Hub ${suffix}`,
+      address: "2 Integration Avenue, Abeokuta",
+      latitude: 7.4011,
+      longitude: 3.9175,
+      status: "ACTIVE",
+      operatorVerificationStatus: "VERIFIED",
+      operatorVerifiedAt: effectiveFrom,
+      acceptedParcelTypes: [],
+      capacityConfig: { maxWeightGrams: 1000000 },
+    } });
+    cleanup.hubPointId = hubPoint.id;
+    const hubOperator = await prisma.hubPointOperator.create({ data: {
+      hubPointId: hubPoint.id,
+      userId: hubOperatorUser.id,
+      role: "MANAGER",
+      isActive: true,
+      canDispatch: true,
+    } });
+    cleanup.hubPointOperatorId = hubOperator.id;
+
     const app = express();
     app.use(express.json());
     app.use("/api/v1/parcel-bookings", createParcelBookingsRouter({
@@ -196,6 +269,36 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
         next();
       },
     }));
+    app.use("/api/v1", createPartnerExecutionRouter({
+      prismaClient: prisma,
+      authMiddleware: (req, _res, next) => {
+        req.user = { id: req.get("x-test-user-id"), role: req.get("x-test-role") };
+        next();
+      },
+      roleMiddleware: requiredRole => (req, res, next) => req.user?.role === requiredRole
+        ? next()
+        : res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "Forbidden." } }),
+    }));
+    app.use("/api/v1", createCustodyRouter({
+      prismaClient: prisma,
+      authMiddleware: (req, _res, next) => {
+        req.user = { id: req.get("x-test-user-id"), role: req.get("x-test-role") ?? "CUSTOMER" };
+        next();
+      },
+      roleMiddleware: requiredRole => (req, res, next) => req.user?.role === requiredRole
+        ? next()
+        : res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "Forbidden." } }),
+    }));
+    app.use("/api/v1", createPartnerSettlementRouter({
+      prismaClient: prisma,
+      authMiddleware: (req, _res, next) => {
+        req.user = { id: req.get("x-test-user-id"), role: req.get("x-test-role") };
+        next();
+      },
+      roleMiddleware: requiredRole => (req, res, next) => req.user?.role === requiredRole
+        ? next()
+        : res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "Forbidden." } }),
+    }));
     app.use(errorHandler);
 
     server = app.listen(0);
@@ -203,7 +306,8 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
       server.once("error", reject);
       server.once("listening", resolve);
     });
-    const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1/parcel-bookings`;
+    const apiUrl = `http://127.0.0.1:${server.address().port}/api/v1`;
+    const baseUrl = `${apiUrl}/parcel-bookings`;
     const headers = {
       "content-type": "application/json",
       "x-test-user-id": sender.id,
@@ -410,6 +514,345 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     assert.equal(persistedLegs.length, 1);
     assert.equal(persistedLegs[0].type, "INTERSTATE_TRANSPORT");
     assert.equal(acceptedEvents.length, 1);
+    await prisma.deliveryLeg.update({
+      where: { id: persistedLegs[0].id },
+      data: { destinationHubPointId: hubPoint.id },
+    });
+
+    // Model the verified-payment transition inside the disposable database; no provider is called.
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { paymentStatus: "SUCCEEDED" },
+    });
+    await prisma.deliveryLeg.update({
+      where: { id: persistedLegs[0].id },
+      data: { status: "READY_FOR_ASSIGNMENT" },
+    });
+
+    const partnerAssignmentKey = `partner-assignment-${suffix}`;
+    const adminHeaders = {
+      "content-type": "application/json",
+      "x-test-user-id": adminUser.id,
+      "x-test-role": "ADMIN",
+    };
+    const partnerHeaders = {
+      "content-type": "application/json",
+      "x-test-user-id": partnerOperator.id,
+      "x-test-role": "PARTNER_OPERATOR",
+    };
+    // A paid cancellation request must freeze assignment creation, including idempotent replay.
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const cancellationAssignmentResponse = await fetch(`${apiUrl}/admin/delivery-legs/${persistedLegs[0].id}/partner-assignment`, {
+      method: "POST",
+      headers: { ...adminHeaders, "idempotency-key": partnerAssignmentKey },
+      body: JSON.stringify({ partnerId: partner.id }),
+    });
+    const cancellationAssignmentBody = await cancellationAssignmentResponse.json();
+    assert.equal(cancellationAssignmentResponse.status, 409, JSON.stringify(cancellationAssignmentBody));
+    assert.equal(cancellationAssignmentBody.error.code, "BOOKING_CANCELLATION_PENDING");
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+
+    const assignmentResponse = await fetch(`${apiUrl}/admin/delivery-legs/${persistedLegs[0].id}/partner-assignment`, {
+      method: "POST",
+      headers: { ...adminHeaders, "idempotency-key": partnerAssignmentKey },
+      body: JSON.stringify({ partnerId: partner.id }),
+    });
+    const assignmentBody = await assignmentResponse.json();
+    assert.equal(assignmentResponse.status, 201, JSON.stringify(assignmentBody));
+    assert.equal(assignmentBody.data.assignment.status, "ASSIGNED");
+    assert.equal(assignmentBody.data.assignment.agreedTransportChargeMinor, "10000");
+    cleanup.partnerAssignmentId = assignmentBody.data.assignment.id;
+
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const assignedCancellationAckResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/cancellation-acknowledgement`, {
+      method: "POST",
+      headers: partnerHeaders,
+      body: JSON.stringify({ reason: "Partner confirms parcel never entered transit." }),
+    });
+    const assignedCancellationAckBody = await assignedCancellationAckResponse.json();
+    assert.equal(assignedCancellationAckResponse.status, 200, JSON.stringify(assignedCancellationAckBody));
+    assert.equal(assignedCancellationAckBody.data.assignment.status, "CANCELLED");
+    assert.equal(assignedCancellationAckBody.data.assignment.metadata.cancellationAcknowledgement.actorUserId, partnerOperator.id);
+    const assignedCancellationReplayResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/cancellation-acknowledgement`, {
+      method: "POST",
+      headers: partnerHeaders,
+      body: JSON.stringify({ reason: "Replay of the original partner acknowledgement." }),
+    });
+    const assignedCancellationReplayBody = await assignedCancellationReplayResponse.json();
+    assert.equal(assignedCancellationReplayResponse.status, 200, JSON.stringify(assignedCancellationReplayBody));
+    assert.equal(assignedCancellationReplayBody.data.replay, true);
+    await prisma.partnerDeliveryAssignment.update({
+      where: { id: cleanup.partnerAssignmentId },
+      data: { status: "ASSIGNED", cancelledAt: null, failureReason: null, metadata: {} },
+    });
+    await prisma.deliveryLeg.update({
+      where: { id: persistedLegs[0].id },
+      data: { status: "ASSIGNED" },
+    });
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+
+    const assignmentReplayResponse = await fetch(`${apiUrl}/admin/delivery-legs/${persistedLegs[0].id}/partner-assignment`, {
+      method: "POST",
+      headers: { ...adminHeaders, "idempotency-key": partnerAssignmentKey },
+      body: JSON.stringify({ partnerId: partner.id }),
+    });
+    const assignmentReplayBody = await assignmentReplayResponse.json();
+    assert.equal(assignmentReplayResponse.status, 200, JSON.stringify(assignmentReplayBody));
+    assert.equal(assignmentReplayBody.data.assignment.id, cleanup.partnerAssignmentId);
+    assert.equal(assignmentReplayBody.data.replay, true);
+
+    const partnerListResponse = await fetch(`${apiUrl}/partner/assignments`, { headers: partnerHeaders });
+    const partnerListBody = await partnerListResponse.json();
+    assert.equal(partnerListResponse.status, 200, JSON.stringify(partnerListBody));
+    assert.equal(partnerListBody.data.items.length, 1);
+    assert.equal(partnerListBody.data.items[0].id, cleanup.partnerAssignmentId);
+
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const cancellationAcceptResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/accept`, {
+      method: "POST", headers: partnerHeaders,
+    });
+    const cancellationAcceptBody = await cancellationAcceptResponse.json();
+    assert.equal(cancellationAcceptResponse.status, 409, JSON.stringify(cancellationAcceptBody));
+    assert.equal(cancellationAcceptBody.error.code, "BOOKING_CANCELLATION_PENDING");
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+
+    const acceptPartnerResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/accept`, {
+      method: "POST", headers: partnerHeaders,
+    });
+    const acceptPartnerBody = await acceptPartnerResponse.json();
+    assert.equal(acceptPartnerResponse.status, 200, JSON.stringify(acceptPartnerBody));
+    assert.equal(acceptPartnerBody.data.assignment.status, "ACCEPTED");
+    assert.equal(typeof acceptPartnerBody.data.assignment.agreedTransportChargeMinor, "string");
+
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const acceptedCancellationAckResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/cancellation-acknowledgement`, {
+      method: "POST",
+      headers: partnerHeaders,
+      body: JSON.stringify({ reason: "Partner confirms no parcel custody was taken." }),
+    });
+    const acceptedCancellationAckBody = await acceptedCancellationAckResponse.json();
+    assert.equal(acceptedCancellationAckResponse.status, 200, JSON.stringify(acceptedCancellationAckBody));
+    assert.equal(acceptedCancellationAckBody.data.assignment.status, "CANCELLED");
+    await prisma.partnerDeliveryAssignment.update({
+      where: { id: cleanup.partnerAssignmentId },
+      data: { status: "ACCEPTED", cancelledAt: null, failureReason: null, metadata: {} },
+    });
+    await prisma.deliveryLeg.update({
+      where: { id: persistedLegs[0].id },
+      data: { status: "ASSIGNED" },
+    });
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+
+    const acceptPartnerReplayResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/accept`, {
+      method: "POST", headers: partnerHeaders,
+    });
+    const acceptPartnerReplayBody = await acceptPartnerReplayResponse.json();
+    assert.equal(acceptPartnerReplayResponse.status, 200, JSON.stringify(acceptPartnerReplayBody));
+    assert.equal(acceptPartnerReplayBody.data.replay, true);
+
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const cancellationStartResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/start`, {
+      method: "POST", headers: partnerHeaders,
+    });
+    const cancellationStartBody = await cancellationStartResponse.json();
+    assert.equal(cancellationStartResponse.status, 409, JSON.stringify(cancellationStartBody));
+    assert.equal(cancellationStartBody.error.code, "BOOKING_CANCELLATION_PENDING");
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+
+    const startPartnerResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/start`, {
+      method: "POST", headers: partnerHeaders,
+    });
+    const startPartnerBody = await startPartnerResponse.json();
+    assert.equal(startPartnerResponse.status, 200, JSON.stringify(startPartnerBody));
+    assert.equal(startPartnerBody.data.assignment.status, "IN_TRANSIT");
+    assert.equal(typeof startPartnerBody.data.assignment.agreedTransportChargeMinor, "string");
+
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "CANCELLATION_PENDING" },
+    });
+    const inTransitCancellationAckResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/cancellation-acknowledgement`, {
+      method: "POST",
+      headers: partnerHeaders,
+      body: JSON.stringify({ reason: "Attempted acknowledgement after transit start." }),
+    });
+    const inTransitCancellationAckBody = await inTransitCancellationAckResponse.json();
+    assert.equal(inTransitCancellationAckResponse.status, 409, JSON.stringify(inTransitCancellationAckBody));
+    assert.equal(inTransitCancellationAckBody.error.code, "CUSTODY_HANDOVER_REQUIRED");
+
+    const startPartnerReplayResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/start`, {
+      method: "POST", headers: partnerHeaders,
+    });
+    const startPartnerReplayBody = await startPartnerReplayResponse.json();
+    assert.equal(startPartnerReplayResponse.status, 200, JSON.stringify(startPartnerReplayBody));
+    assert.equal(startPartnerReplayBody.data.replay, true);
+
+    const [partnerAssignment, partnerLeg, prematurePayableCount] = await Promise.all([
+      prisma.partnerDeliveryAssignment.findUnique({ where: { id: cleanup.partnerAssignmentId } }),
+      prisma.deliveryLeg.findUnique({ where: { id: persistedLegs[0].id } }),
+      prisma.partnerPayable.count({ where: { partnerDeliveryAssignmentId: cleanup.partnerAssignmentId } }),
+    ]);
+    assert.equal(partnerAssignment.status, "IN_TRANSIT");
+    assert.equal(partnerAssignment.agreedTransportChargeMinor, 10000n);
+    assert.equal(partnerLeg.status, "IN_TRANSIT");
+    assert.equal(prematurePayableCount, 0, "Partner payable must not exist before custody-confirmed completion.");
+
+    // Restore the booking state after the isolated cancellation-guard assertions.
+    await prisma.parcelBooking.update({
+      where: { id: createBody.data.id },
+      data: { status: "AWAITING_PARTNER_ASSIGNMENT" },
+    });
+    const packageRecords = await prisma.parcelBookingPackage.findMany({
+      where: { parcelBookingId: createBody.data.id },
+      select: { id: true },
+    });
+    assert.equal(packageRecords.length, 1);
+
+    const custodyCreateResponse = await fetch(`${apiUrl}/custody/handovers`, {
+      method: "POST",
+      headers: partnerHeaders,
+      body: JSON.stringify({
+        parcelBookingId: createBody.data.id,
+        deliveryLegId: persistedLegs[0].id,
+        fromPartyType: "TRANSPORT_PARTNER",
+        fromPartyId: partner.id,
+        toPartyType: "HUB",
+        toPartyId: hubPoint.id,
+        conditionAtRelease: "Parcel sealed and label intact.",
+      }),
+    });
+    const custodyCreateBody = await custodyCreateResponse.json();
+    assert.equal(custodyCreateResponse.status, 201, JSON.stringify(custodyCreateBody));
+    cleanup.custodyHandoverId = custodyCreateBody.data.handover.id;
+
+    const hubHeaders = {
+      "content-type": "application/json",
+      "x-test-user-id": hubOperatorUser.id,
+      "x-test-role": "CUSTOMER",
+    };
+    const custodyConfirmResponse = await fetch(`${apiUrl}/custody/handovers/${cleanup.custodyHandoverId}/decision`, {
+      method: "POST",
+      headers: hubHeaders,
+      body: JSON.stringify({
+        conditionAtReceipt: "Parcel sealed and label intact.",
+        weightGrams: 500,
+        packageDecisions: packageRecords.map(item => ({ packageId: item.id, decision: "ACCEPTED" })),
+      }),
+    });
+    const custodyConfirmBody = await custodyConfirmResponse.json();
+    assert.equal(custodyConfirmResponse.status, 200, JSON.stringify(custodyConfirmBody));
+    assert.equal(custodyConfirmBody.data.handover.status, "CONFIRMED");
+
+    const [completedAssignment, completedLeg, completedBooking, payable] = await Promise.all([
+      prisma.partnerDeliveryAssignment.findUnique({ where: { id: cleanup.partnerAssignmentId } }),
+      prisma.deliveryLeg.findUnique({ where: { id: persistedLegs[0].id } }),
+      prisma.parcelBooking.findUnique({ where: { id: createBody.data.id } }),
+      prisma.partnerPayable.findUnique({ where: { partnerDeliveryAssignmentId: cleanup.partnerAssignmentId } }),
+    ]);
+    assert.equal(completedAssignment.status, "COMPLETED");
+    assert.equal(completedLeg.status, "COMPLETED");
+    assert.equal(completedBooking.status, "IN_TRANSIT");
+    assert.ok(payable);
+    cleanup.partnerPayableId = payable.id;
+    assert.equal(payable.status, "PENDING_APPROVAL");
+    assert.equal(payable.sourceChargeMinor, 10000n);
+    assert.equal(payable.amountMinor, 10000n);
+    assert.equal(payable.currency, "NGN");
+
+    const approvePayableResponse = await fetch(`${apiUrl}/admin/partner-payables/${payable.id}/approve`, {
+      method: "PATCH",
+      headers: adminHeaders,
+    });
+    const approvePayableBody = await approvePayableResponse.json();
+    assert.equal(approvePayableResponse.status, 200, JSON.stringify(approvePayableBody));
+    assert.equal(approvePayableBody.data.payable.status, "APPROVED");
+
+    const periodStart = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const periodEnd = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const settlementKey = `partner-settlement-${suffix}`;
+    const createBatchResponse = await fetch(`${apiUrl}/admin/transport-partners/${partner.id}/settlement-batches`, {
+      method: "POST",
+      headers: { ...adminHeaders, "idempotency-key": settlementKey },
+      body: JSON.stringify({ periodStart, periodEnd }),
+    });
+    const createBatchBody = await createBatchResponse.json();
+    assert.equal(createBatchResponse.status, 201, JSON.stringify(createBatchBody));
+    assert.equal(createBatchBody.data.batches.length, 1);
+    assert.equal(createBatchBody.data.batches[0].totalAmountMinor, "10000");
+    cleanup.settlementBatchId = createBatchBody.data.batches[0].id;
+
+    const createBatchReplayResponse = await fetch(`${apiUrl}/admin/transport-partners/${partner.id}/settlement-batches`, {
+      method: "POST",
+      headers: { ...adminHeaders, "idempotency-key": settlementKey },
+      body: JSON.stringify({ periodStart, periodEnd }),
+    });
+    const createBatchReplayBody = await createBatchReplayResponse.json();
+    assert.equal(createBatchReplayResponse.status, 200, JSON.stringify(createBatchReplayBody));
+    assert.equal(createBatchReplayBody.data.replay, true);
+    assert.equal(createBatchReplayBody.data.batches[0].id, cleanup.settlementBatchId);
+
+    const approveBatchResponse = await fetch(`${apiUrl}/admin/partner-settlement-batches/${cleanup.settlementBatchId}/approve`, {
+      method: "PATCH",
+      headers: adminHeaders,
+    });
+    const approveBatchBody = await approveBatchResponse.json();
+    assert.equal(approveBatchResponse.status, 200, JSON.stringify(approveBatchBody));
+    assert.equal(approveBatchBody.data.batch.status, "APPROVED");
+
+    const reconcileBatchResponse = await fetch(`${apiUrl}/admin/partner-settlement-batches/${cleanup.settlementBatchId}/reconcile`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        outcome: "MATCHED",
+        actualAmountMinor: "10000",
+        externalReference: `SYNTHETIC-TRANSFER-${suffix}`,
+        note: "Synthetic integration reconciliation only; no bank transfer or payment provider was called.",
+      }),
+    });
+    const reconcileBatchBody = await reconcileBatchResponse.json();
+    assert.equal(reconcileBatchResponse.status, 200, JSON.stringify(reconcileBatchBody));
+    assert.equal(reconcileBatchBody.data.batch.status, "RECONCILED");
+
+    const [settledPayable, settledBatch, reconciliationCount] = await Promise.all([
+      prisma.partnerPayable.findUnique({ where: { id: payable.id } }),
+      prisma.partnerSettlementBatch.findUnique({ where: { id: cleanup.settlementBatchId } }),
+      prisma.partnerSettlementReconciliation.count({ where: { batchId: cleanup.settlementBatchId } }),
+    ]);
+    assert.equal(settledPayable.status, "RECONCILED");
+    assert.equal(settledBatch.status, "RECONCILED");
+    assert.equal(settledBatch.totalAmountMinor, 10000n);
+    assert.equal(settledBatch.reconciledAmountMinor, 10000n);
+    assert.equal(reconciliationCount, 1);
   } finally {
     if (server) {
       await new Promise(resolve => server.close(resolve));
@@ -417,37 +860,74 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     try {
       const persistedBooking = await prisma.parcelBooking.findUnique({ where: { idempotencyKey } });
       if (persistedBooking) cleanup.bookingId = persistedBooking.id;
-      if (cleanup.bookingId) {
-        await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.deliveryLeg.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.shipmentQuote.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.parcelBookingPackage.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.parcelBooking.deleteMany({ where: { id: cleanup.bookingId } });
-      }
-      if (cleanup.partnerRateId) await prisma.partnerRate.deleteMany({ where: { id: cleanup.partnerRateId } });
-      if (cleanup.rateCardId) await prisma.partnerRateCard.deleteMany({ where: { id: cleanup.rateCardId } });
-      if (cleanup.agreementId) await prisma.partnerAgreement.deleteMany({ where: { id: cleanup.agreementId } });
-      if (cleanup.partnerId) await prisma.transportPartner.deleteMany({ where: { id: cleanup.partnerId } });
-      if (cleanup.pricingRuleId) await prisma.pricingRule.deleteMany({ where: { id: cleanup.pricingRuleId } });
-      if (cleanup.corridorId) await prisma.geographicCorridor.deleteMany({ where: { id: cleanup.corridorId } });
-      if (cleanup.endpointIds.length) {
-        await prisma.geographicEndpoint.deleteMany({ where: { id: { in: cleanup.endpointIds } } });
-      }
-      if (cleanup.senderId) {
-        await prisma.notification.deleteMany({ where: { userId: cleanup.senderId } });
-      }
-      if (cleanup.zoneIds.length) {
-        await prisma.serviceZone.deleteMany({ where: { id: { in: cleanup.zoneIds } } });
-      }
-      if (cleanup.lgaIds.length) {
-        await prisma.lGA.deleteMany({ where: { id: { in: cleanup.lgaIds } } });
-      }
-      if (cleanup.stateIds.length) {
-        await prisma.state.deleteMany({ where: { id: { in: cleanup.stateIds } } });
-      }
+      const retainedCustodyEventCount = cleanup.bookingId
+        ? await prisma.hubCustodyPackageEvent.count({ where: { parcelBookingId: cleanup.bookingId } })
+        : 0;
 
-      if (cleanup.senderId) {
-        await prisma.user.deleteMany({ where: { id: cleanup.senderId } });
+      if (retainedCustodyEventCount > 0) {
+        // Custody package events are append-only audit records with RESTRICT references.
+        // Preserve the complete synthetic graph; this test runs only on disposable CI PostgreSQL.
+        console.info(
+          "Retaining " + retainedCustodyEventCount + " append-only custody event(s) and their synthetic fixture graph in disposable CI PostgreSQL.",
+        );
+      } else {
+        if (cleanup.bookingId) {
+          if (cleanup.settlementBatchId) {
+            await prisma.partnerSettlementReconciliation.deleteMany({ where: { batchId: cleanup.settlementBatchId } });
+            await prisma.partnerSettlementBatchItem.deleteMany({ where: { batchId: cleanup.settlementBatchId } });
+            await prisma.partnerSettlementBatch.deleteMany({ where: { id: cleanup.settlementBatchId } });
+          }
+          if (cleanup.partnerAssignmentId) {
+            await prisma.partnerPayable.deleteMany({ where: { partnerDeliveryAssignmentId: cleanup.partnerAssignmentId } });
+          }
+          await prisma.operationalCase.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.hubIntakePackageAttribution.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.hubIntakeRecord.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.custodyHandover.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.partnerDeliveryAssignment.deleteMany({
+            where: { deliveryLeg: { is: { parcelBookingId: cleanup.bookingId } } },
+          });
+          await prisma.deliveryLeg.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.shipmentQuote.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.parcelBookingPackage.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.parcelBooking.deleteMany({ where: { id: cleanup.bookingId } });
+        }
+        if (cleanup.hubPointOperatorId) {
+          await prisma.hubPointOperator.deleteMany({ where: { id: cleanup.hubPointOperatorId } });
+        }
+        if (cleanup.hubPointId) await prisma.hubPoint.deleteMany({ where: { id: cleanup.hubPointId } });
+        const auditActorIds = [cleanup.adminId, cleanup.partnerOperatorId, cleanup.hubOperatorUserId].filter(Boolean);
+        if (auditActorIds.length) {
+          await prisma.operationalAuditEvent.deleteMany({ where: { actorUserId: { in: auditActorIds } } });
+        }
+        const notificationUserIds = [cleanup.senderId, cleanup.partnerOperatorId, cleanup.hubOperatorUserId].filter(Boolean);
+        if (notificationUserIds.length) {
+          await prisma.notification.deleteMany({ where: { userId: { in: notificationUserIds } } });
+        }
+        if (cleanup.partnerMemberId) await prisma.transportPartnerMember.deleteMany({ where: { id: cleanup.partnerMemberId } });
+        if (cleanup.partnerRateId) await prisma.partnerRate.deleteMany({ where: { id: cleanup.partnerRateId } });
+        if (cleanup.rateCardId) await prisma.partnerRateCard.deleteMany({ where: { id: cleanup.rateCardId } });
+        if (cleanup.agreementId) await prisma.partnerAgreement.deleteMany({ where: { id: cleanup.agreementId } });
+        if (cleanup.partnerId) await prisma.transportPartner.deleteMany({ where: { id: cleanup.partnerId } });
+        if (cleanup.pricingRuleId) await prisma.pricingRule.deleteMany({ where: { id: cleanup.pricingRuleId } });
+        if (cleanup.corridorId) await prisma.geographicCorridor.deleteMany({ where: { id: cleanup.corridorId } });
+        if (cleanup.endpointIds.length) {
+          await prisma.geographicEndpoint.deleteMany({ where: { id: { in: cleanup.endpointIds } } });
+        }
+        if (cleanup.zoneIds.length) {
+          await prisma.serviceZone.deleteMany({ where: { id: { in: cleanup.zoneIds } } });
+        }
+        if (cleanup.lgaIds.length) {
+          await prisma.lGA.deleteMany({ where: { id: { in: cleanup.lgaIds } } });
+        }
+        if (cleanup.stateIds.length) {
+          await prisma.state.deleteMany({ where: { id: { in: cleanup.stateIds } } });
+        }
+        if (cleanup.hubOperatorUserId) await prisma.user.deleteMany({ where: { id: cleanup.hubOperatorUserId } });
+        if (cleanup.partnerOperatorId) await prisma.user.deleteMany({ where: { id: cleanup.partnerOperatorId } });
+        if (cleanup.adminId) await prisma.user.deleteMany({ where: { id: cleanup.adminId } });
+        if (cleanup.senderId) await prisma.user.deleteMany({ where: { id: cleanup.senderId } });
       }
     } finally {
       await prisma.$disconnect();

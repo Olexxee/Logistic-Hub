@@ -5473,6 +5473,42 @@ paths:
         '404': { description: Assignment not found. }
         '409': { description: Assignment is not ready to start. }
 
+  /partner/assignments/{assignmentId}/cancellation-acknowledgement:
+    post:
+      tags: [Partner execution]
+      operationId: acknowledgePartnerDeliveryAssignmentCancellation
+      summary: Acknowledge cancellation of a partner assignment before transit
+      description: >
+        A partner member may acknowledge cancellation only while the booking is in
+        CANCELLATION_PENDING, the assignment is ASSIGNED or ACCEPTED, and no custody
+        handover is pending. In-transit assignments must complete custody-confirmed
+        handover to an approved hub instead.
+      security:
+        - bearerAuth: []
+      x-implementation-status: implemented
+      parameters:
+        - name: assignmentId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 1000 }
+      responses:
+        '200': { description: Cancellation acknowledgement recorded or idempotently replayed. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Active partner membership required. }
+        '404': { description: Assignment not found. }
+        '409': { description: Cancellation is not acknowledgeable in the current custody or assignment state. }
+
   /admin/hub-points/{hubPointId}/operators:
     get:
       tags: [Hub points, Admin]

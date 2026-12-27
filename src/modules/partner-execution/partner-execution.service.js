@@ -15,6 +15,18 @@ async function serializableTransaction(prismaClient, callback) {
   }
 }
 
+async function bookingCancellationPending(tx, bookingId, observedStatus) {
+  if (bookingId && typeof tx?.$queryRaw === "function" && typeof tx?.parcelBooking?.findUnique === "function") {
+    await tx.$queryRaw`SELECT "id" FROM "parcel_bookings" WHERE "id" = ${bookingId} FOR UPDATE`;
+    const current = await tx.parcelBooking.findUnique({
+      where: { id: bookingId },
+      select: { status: true },
+    });
+    return current?.status === "CANCELLATION_PENDING";
+  }
+  return observedStatus === "CANCELLATION_PENDING";
+}
+
 function isPlatformAdministratorRole(role) {
   return role === "ADMIN" || role === "PLATFORM_OWNER";
 }
@@ -189,15 +201,16 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
     async assignLeg({ deliveryLegId, partnerId, idempotencyKey, actorUserId }) {
       return serializableTransaction(prismaClient, async tx => {
         const existing = await repository.findAssignmentByIdempotencyKey(idempotencyKey, tx);
-        if (existing) {
-          if (existing.deliveryLegId !== deliveryLegId || existing.partnerId !== partnerId) {
-            throw conflict("IDEMPOTENCY_KEY_REUSED", "The idempotency key was already used for a different partner assignment.");
-          }
-          return { assignment: existing, replay: true };
+        if (existing && (existing.deliveryLegId !== deliveryLegId || existing.partnerId !== partnerId)) {
+          throw conflict("IDEMPOTENCY_KEY_REUSED", "The idempotency key was already used for a different partner assignment.");
         }
 
-        const leg = await repository.findLegForAssignment(deliveryLegId, tx);
+        const leg = await repository.findLegForAssignment(existing?.deliveryLegId ?? deliveryLegId, tx);
         if (!leg) return { notFound: true };
+        if (await bookingCancellationPending(tx, leg.parcelBookingId, leg.parcelBooking.status)) {
+          return { blocker: "BOOKING_CANCELLATION_PENDING" };
+        }
+        if (existing) return { assignment: existing, replay: true };
         const operationalTripLeg = leg.metadata?.pricingSource === "ADMIN_OPERATIONAL_TRIP" && leg.metadata?.executionType === "PARTNER";
         const hubRecoveryContinuationLeg = leg.metadata?.source === "DRV-05C-D2_HUB_RECOVERY";
         const hubAssistedHatLeg = (leg.metadata?.pricingSource === "PLATFORM_OPERATIONAL_TARIFF"
@@ -354,6 +367,9 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         const assignment = await repository.findAssignment(assignmentId, tx);
         if (!assignment) return { notFound: true };
         await requirePartnerMembership(tx, assignment.partnerId, userId);
+        if (await bookingCancellationPending(tx, assignment.deliveryLeg?.parcelBookingId, assignment.deliveryLeg?.parcelBooking?.status)) {
+          return { blocker: "BOOKING_CANCELLATION_PENDING" };
+        }
         if (assignment.status === "ACCEPTED") return { assignment, replay: true };
         if (assignment.status !== "ASSIGNED") return { blocker: "ASSIGNMENT_NOT_ACCEPTABLE" };
         const now = clock();
@@ -397,12 +413,65 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
       });
     },
 
+    async acknowledgeCancellation({ assignmentId, userId, reason }) {
+      return serializableTransaction(prismaClient, async tx => {
+        const assignment = await repository.findAssignment(assignmentId, tx);
+        if (!assignment) return { notFound: true };
+        await requirePartnerMembership(tx, assignment.partnerId, userId);
+        const bookingId = assignment.deliveryLeg?.parcelBookingId;
+        if (!bookingId || !(await bookingCancellationPending(tx, bookingId, assignment.deliveryLeg?.parcelBooking?.status))) {
+          return { blocker: "BOOKING_CANCELLATION_NOT_PENDING" };
+        }
+        if (assignment.status === "IN_TRANSIT") return { blocker: "CUSTODY_HANDOVER_REQUIRED" };
+        if (assignment.status === "CANCELLED") return { assignment, replay: true };
+        if (!["ASSIGNED", "ACCEPTED"].includes(assignment.status)) {
+          return { blocker: "PARTNER_CANCELLATION_NOT_ACKNOWLEDGEABLE" };
+        }
+        const pendingHandover = await tx.custodyHandover.findFirst({
+          where: { deliveryLegId: assignment.deliveryLegId, status: "PENDING_CONFIRMATION" },
+          select: { id: true },
+        });
+        if (pendingHandover) return { blocker: "CUSTODY_HANDOVER_PENDING" };
+        const now = clock();
+        const changed = await tx.partnerDeliveryAssignment.updateMany({
+          where: { id: assignmentId, status: assignment.status },
+          data: {
+            status: "CANCELLED",
+            cancelledAt: now,
+            metadata: {
+              ...(assignment.metadata && typeof assignment.metadata === "object" && !Array.isArray(assignment.metadata) ? assignment.metadata : {}),
+              cancellationAcknowledgement: { actorUserId: userId, reason, acknowledgedAt: now.toISOString() },
+            },
+          },
+        });
+        if (changed.count !== 1) return { blocker: "PARTNER_ASSIGNMENT_STATE_CONFLICT" };
+        const legChanged = await tx.deliveryLeg.updateMany({
+          where: { id: assignment.deliveryLegId, status: "ASSIGNED" },
+          data: { status: "CANCELLED" },
+        });
+        if (legChanged.count !== 1) {
+          throw conflict("DELIVERY_LEG_CANCELLATION_CONFLICT", "The delivery leg changed before partner cancellation acknowledgement could be recorded.");
+        }
+        const updated = await repository.findAssignment(assignmentId, tx);
+        await tx.operationalAuditEvent.create({ data: {
+          actorUserId: userId, entityType: "PARTNER_DELIVERY_ASSIGNMENT", entityId: assignmentId,
+          action: "PARTNER_CANCELLATION_ACKNOWLEDGED", reason,
+          before: { status: assignment.status },
+          after: { status: "CANCELLED", cancelledAt: now.toISOString(), bookingId, deliveryLegId: assignment.deliveryLegId },
+        } });
+        return { assignment: updated, replay: false };
+      });
+    },
+
     async startAssignment({ assignmentId, userId }) {
       return serializableTransaction(prismaClient, async tx => {
         const assignment = await repository.findAssignment(assignmentId, tx);
         if (!assignment) return { notFound: true };
         await requirePartnerMembership(tx, assignment.partnerId, userId);
         if (assignment.status === "IN_TRANSIT") return { assignment, replay: true };
+        if (await bookingCancellationPending(tx, assignment.deliveryLeg?.parcelBookingId, assignment.deliveryLeg?.parcelBooking?.status)) {
+          return { blocker: "BOOKING_CANCELLATION_PENDING" };
+        }
         if (assignment.status !== "ACCEPTED") return { blocker: "ASSIGNMENT_NOT_STARTABLE" };
         const now = clock();
         const changed = await tx.partnerDeliveryAssignment.updateMany({

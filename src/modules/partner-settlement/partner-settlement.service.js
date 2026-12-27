@@ -194,14 +194,16 @@ export function createPartnerSettlementService({ prismaClient, clock = () => new
           idempotencyKey, currency: currencies[0], periodStart: start, periodEnd: end,
           totalAmountMinor: total,
         } });
-        await tx.partnerSettlementBatchItem.createMany({ data: payables.map((item) => ({
-          batchId: batch.id, payableId: item.id, amountMinor: item.amountMinor,
-        })) });
+        // Claim approved, unbatched payables before inserting batch items. The booking-row
+        // status transition is the concurrency gate; a competing batch must fail here.
         const changed = await tx.partnerPayable.updateMany({
           where: { id: { in: payables.map((item) => item.id) }, status: "APPROVED", batchItem: null },
           data: { status: "IN_BATCH" },
         });
         if (changed.count !== payables.length) throw new ConflictError("One or more payables were claimed by another settlement batch.", "PAYABLE_BATCH_CONFLICT");
+        await tx.partnerSettlementBatchItem.createMany({ data: payables.map((item) => ({
+          batchId: batch.id, payableId: item.id, amountMinor: item.amountMinor,
+        })) });
         await audit(tx, actorUserId, "PARTNER_SETTLEMENT_BATCH", batch.id, "PARTNER_SETTLEMENT_BATCH_CREATED",
           null, { partnerId, currency: batch.currency, totalAmountMinor: total.toString(), payableCount: payables.length, periodStart: start.toISOString(), periodEnd: end.toISOString() });
         const result = await tx.partnerSettlementBatch.findUnique({ where: { id: batch.id }, include: { items: true } });

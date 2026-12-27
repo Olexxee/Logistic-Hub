@@ -350,6 +350,9 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
     async createHandover(input, userId) {
       return repo.transaction(async tx => {
         await requireActiveUser(tx, userId);
+        if (typeof tx.$queryRaw === "function") {
+          await tx.$queryRaw`SELECT "id" FROM "parcel_bookings" WHERE "id" = ${input.parcelBookingId} FOR UPDATE`;
+        }
         await repo.lockDeliveryLeg(input.deliveryLegId, tx);
         const driverPartyId = input.fromPartyType === "DRIVER" ? input.fromPartyId : input.toPartyType === "DRIVER" ? input.toPartyId : null;
         if (driverPartyId) await repo.lockDriverAssignmentForLeg(input.deliveryLegId, driverPartyId, tx);
@@ -358,6 +361,11 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
         const heldDriverAssignment = driverPartyId ? leg.assignments.find(item => item.driverProfileId === driverPartyId && item.executionHoldAt) : null;
         if (heldDriverAssignment) throw fail(409, "ASSIGNMENT_EXECUTION_HELD", "A safety-held assignment cannot initiate or receive an ordinary custody handover. Admin operations must resolve the hold.");
         if (leg.parcelBooking.paymentStatus !== "SUCCEEDED") return { blocker: "BOOKING_NOT_PAID" };
+        const safeCancellationHubReceipt = input.toPartyType === "HUB"
+          && ["DRIVER", "TRANSPORT_PARTNER"].includes(input.fromPartyType);
+        if (leg.parcelBooking.status === "CANCELLATION_PENDING" && !safeCancellationHubReceipt) {
+          return { blocker: "BOOKING_CANCELLATION_PENDING" };
+        }
         if (input.fromPartyType === "SENDER" && input.toPartyType === "HUB"
           && (leg.parcelBooking.senderHandoffMode !== "HUB_DROP_OFF"
             || leg.parcelBooking.senderHubPointId !== input.toPartyId
@@ -441,8 +449,21 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
       return serializableTransaction(prismaClient, async tx => {
         await requireActiveUser(tx, userId);
         await repo.lockHandover(handoverId, tx);
-        const handover = await repo.findHandover(handoverId, tx);
+        let handover = await repo.findHandover(handoverId, tx);
         if (!handover) return { notFound: true };
+        if (typeof tx.$queryRaw === "function") {
+          await tx.$queryRaw`SELECT "id" FROM "parcel_bookings" WHERE "id" = ${handover.parcelBookingId} FOR UPDATE`;
+          handover = await repo.findHandover(handoverId, tx);
+        }
+        const currentBooking = await tx.parcelBooking.findUnique({
+          where: { id: handover.parcelBookingId },
+          select: { status: true },
+        });
+        const safeCancellationHubReceipt = handover.toPartyType === "HUB"
+          && ["DRIVER", "TRANSPORT_PARTNER"].includes(handover.fromPartyType);
+        if (currentBooking?.status === "CANCELLATION_PENDING" && !safeCancellationHubReceipt) {
+          return { blocker: "BOOKING_CANCELLATION_PENDING" };
+        }
         await repo.lockDeliveryLeg(handover.deliveryLegId, tx);
         const handoverDriverPartyId = handover.fromPartyType === "DRIVER" ? handover.fromPartyId : handover.toPartyType === "DRIVER" ? handover.toPartyId : null;
         if (handoverDriverPartyId) await repo.lockDriverAssignmentForLeg(handover.deliveryLegId, handoverDriverPartyId, tx);
@@ -619,6 +640,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
         }
 
         const confirmedLeg = await repo.findBookingLeg(handover.deliveryLegId, tx);
+        const cancellationPending = currentBooking?.status === "CANCELLATION_PENDING";
 
         if (handover.fromPartyType === "TRANSPORT_PARTNER" && handover.toPartyType === "RECIPIENT"
           && !(confirmedLeg?.type === "INTERSTATE_TRANSPORT"
@@ -705,7 +727,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
 
         // Driver delivery into a hub completes this leg and activates the next planned leg.
         if (handover.fromPartyType === "DRIVER" && handover.toPartyType === "HUB"
-          && confirmedLeg?.destinationHubPointId === handover.toPartyId) {
+          && (confirmedLeg?.destinationHubPointId === handover.toPartyId || cancellationPending)) {
           const assignment = await tx.driverAssignment.findFirst({
             where: { deliveryLegId: handover.deliveryLegId, driverProfileId: handover.fromPartyId, status: "ARRIVED_AT_DESTINATION" },
           });
@@ -713,7 +735,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           const completedAt = clock();
           const assignmentChanged = await tx.driverAssignment.updateMany({
             where: { id: assignment.id, status: "ARRIVED_AT_DESTINATION" },
-            data: { status: "COMPLETED", completedAt },
+            data: { status: "COMPLETED", completedAt, ...(cancellationPending ? { payoutReviewRequired: true } : {}) },
           });
           if (assignmentChanged.count !== 1) throw fail(409, "DRIVER_DESTINATION_STATE_CONFLICT", "The driver assignment changed before custody was confirmed.");
           const legChanged = await tx.deliveryLeg.updateMany({
@@ -723,9 +745,11 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           if (legChanged.count !== 1) throw fail(409, "DRIVER_LEG_COMPLETION_CONFLICT", "The delivery leg is no longer awaiting hub receipt.");
           await tx.driverProfile.update({
             where: { id: assignment.driverProfileId },
-            data: { isAvailable: true, completedJobs: { increment: 1 } },
+            data: cancellationPending
+              ? { isAvailable: true }
+              : { isAvailable: true, completedJobs: { increment: 1 } },
           });
-          if (!assignment.payoutReviewRequired) {
+          if (!assignment.payoutReviewRequired && !cancellationPending) {
             await tx.driverPayout.upsert({
               where: { idempotencyKey: "completion-" + assignment.id },
               create: {
@@ -740,13 +764,13 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               update: {},
             });
           }
-          const nextLeg = await tx.deliveryLeg.findFirst({
+          const nextLeg = cancellationPending ? null : await tx.deliveryLeg.findFirst({
             where: { parcelBookingId: handover.parcelBookingId, sequence: { gt: confirmedLeg.sequence } },
             orderBy: { sequence: "asc" },
             select: { id: true, status: true, metadata: true },
           });
           const nextLegPendingOperationalReviewId = requiresHatOperationalReview(nextLeg) ? nextLeg.id : null;
-          if (!nextLegPendingOperationalReviewId && nextLeg?.status === "PLANNED") {
+          if (!cancellationPending && !nextLegPendingOperationalReviewId && nextLeg?.status === "PLANNED") {
             const activated = await tx.deliveryLeg.updateMany({
               where: { id: nextLeg.id, status: "PLANNED" },
               data: { status: "READY_FOR_ASSIGNMENT" },
@@ -755,21 +779,52 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           } else if (!nextLegPendingOperationalReviewId && nextLeg && nextLeg.status !== "READY_FOR_ASSIGNMENT") {
             throw fail(409, "DELIVERY_LEG_SEQUENCE_CONFLICT", "The next delivery leg is not ready for activation.");
           }
-          await tx.parcelBooking.update({
-            where: { id: handover.parcelBookingId },
-            data: { status: "IN_TRANSIT" },
-          });
+          if (cancellationPending) {
+            const existingCase = await tx.operationalCase.findFirst({
+              where: {
+                parcelBookingId: handover.parcelBookingId,
+                deliveryLegId: handover.deliveryLegId,
+                status: { in: ["OPEN", "TRIAGED", "IN_PROGRESS"] },
+                title: "Cancellation review: parcel received at hub",
+              },
+              select: { id: true },
+            });
+            if (!existingCase) {
+              const operationalCase = await repo.createOperationalCase({
+                publicReference: `CASE-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`,
+                type: "CUSTOMER_DISPUTE", status: "OPEN", priority: "HIGH",
+                parcelBookingId: handover.parcelBookingId, deliveryLegId: handover.deliveryLegId,
+                custodyHandoverId: handover.id, hubPointId: handover.toPartyId,
+                reportedByUserId: userId,
+                title: "Cancellation review: parcel received at hub",
+                description: "The local driver completed a custody-confirmed handover to an approved hub after a paid customer cancellation request. Keep the parcel held. Driver compensation is flagged for review; do not dispatch or release the parcel until an authorized operational decision is recorded.",
+                evidence: { handoverId, driverAssignmentId: assignment.id, cancellationPending: true },
+              }, tx);
+              await repo.createAudit({
+                actorUserId: userId, entityType: "OPERATIONAL_CASE", entityId: operationalCase.id,
+                action: "CANCELLATION_PARCEL_RECEIVED_AT_HUB",
+                after: { bookingId: handover.parcelBookingId, deliveryLegId: handover.deliveryLegId, hubPointId: handover.toPartyId, handoverId },
+              }, tx);
+            }
+          } else {
+            await tx.parcelBooking.update({
+              where: { id: handover.parcelBookingId },
+              data: { status: "IN_TRANSIT" },
+            });
+          }
           const sourceEvent_HUB_DESTINATION_CUSTODY_CONFIRMED = await tx.bookingEvent.create({
             data: {
               parcelBookingId: handover.parcelBookingId,
               actorUserId: userId,
               eventType: "HUB_DESTINATION_CUSTODY_CONFIRMED",
-              fromStatus: "DELIVERY_VERIFICATION_PENDING",
-              toStatus: "COMPLETED",
+              fromStatus: cancellationPending ? "CANCELLATION_PENDING" : "DELIVERY_VERIFICATION_PENDING",
+              toStatus: cancellationPending ? "CANCELLATION_PENDING" : "COMPLETED",
               metadata: { assignmentId: assignment.id, deliveryLegId: handover.deliveryLegId, nextDeliveryLegId: nextLegPendingOperationalReviewId ? null : nextLeg?.id ?? null, nextLegPendingOperationalReviewId, handoverId },
             },
           });
-          await projectIntegrationShipmentEvent({ tx, parcelBookingId: handover.parcelBookingId, sourceEvent: sourceEvent_HUB_DESTINATION_CUSTODY_CONFIRMED });
+          if (!cancellationPending) {
+            await projectIntegrationShipmentEvent({ tx, parcelBookingId: handover.parcelBookingId, sourceEvent: sourceEvent_HUB_DESTINATION_CUSTODY_CONFIRMED });
+          }
         }
 
         // A partner interstate leg completes at a destination hub, or directly with the
@@ -781,7 +836,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           && Boolean(handover.parcelBooking?.integrationClientId);
         const partnerHubCompletion = handover.fromPartyType === "TRANSPORT_PARTNER"
           && handover.toPartyType === "HUB"
-          && confirmedLeg?.destinationHubPointId === handover.toPartyId;
+          && (confirmedLeg?.destinationHubPointId === handover.toPartyId || cancellationPending);
         if (partnerHubCompletion || partnerRecipientCompletion) {
           if (partnerRecipientCompletion) {
             const laterLeg = await tx.deliveryLeg.findFirst({
@@ -812,7 +867,9 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               if (legChanged.count !== 1) {
                 throw fail(409, "PARTNER_LEG_COMPLETION_CONFLICT", "The delivery leg is no longer in transit and partner completion cannot be recorded.");
               }
-              const payable = await tx.partnerPayable.upsert({
+              const cancellationStopAtIntermediateHub = cancellationPending
+                && confirmedLeg?.destinationHubPointId !== handover.toPartyId;
+              const payable = cancellationStopAtIntermediateHub ? null : await tx.partnerPayable.upsert({
                 where: { partnerDeliveryAssignmentId: assignment.id },
                 create: {
                   partnerId: assignment.partnerId,
@@ -825,13 +882,13 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                 },
                 update: {},
               });
-              const nextLeg = await tx.deliveryLeg.findFirst({
+              const nextLeg = cancellationPending ? null : await tx.deliveryLeg.findFirst({
                 where: { parcelBookingId: handover.parcelBookingId, sequence: { gt: confirmedLeg.sequence } },
                 orderBy: { sequence: "asc" },
                 select: { id: true, status: true },
               });
               const nextLegPendingOperationalReviewId = requiresHatOperationalReview(nextLeg) ? nextLeg.id : null;
-              if (!nextLegPendingOperationalReviewId && nextLeg?.status === "PLANNED") {
+              if (!cancellationPending && !nextLegPendingOperationalReviewId && nextLeg?.status === "PLANNED") {
                 const activated = await tx.deliveryLeg.updateMany({
                   where: { id: nextLeg.id, status: "PLANNED" },
                   data: { status: "READY_FOR_ASSIGNMENT" },
@@ -841,10 +898,43 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                 throw fail(409, "DELIVERY_LEG_SEQUENCE_CONFLICT", "The next delivery leg is not ready for activation.");
               }
               const deliveredToRecipient = partnerRecipientCompletion;
-              await tx.parcelBooking.update({
-                where: { id: handover.parcelBookingId },
-                data: { status: deliveredToRecipient ? "COMPLETED" : "IN_TRANSIT" },
-              });
+              if (!cancellationPending) {
+                await tx.parcelBooking.update({
+                  where: { id: handover.parcelBookingId },
+                  data: { status: deliveredToRecipient ? "COMPLETED" : "IN_TRANSIT" },
+                });
+              } else {
+                const existingCase = await tx.operationalCase.findFirst({
+                  where: {
+                    parcelBookingId: handover.parcelBookingId,
+                    deliveryLegId: handover.deliveryLegId,
+                    status: { in: ["OPEN", "TRIAGED", "IN_PROGRESS"] },
+                    title: "Cancellation review: parcel received at hub",
+                  },
+                  select: { id: true },
+                });
+                if (!existingCase) {
+                  const operationalCase = await repo.createOperationalCase({
+                    publicReference: `CASE-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`,
+                    type: "CUSTOMER_DISPUTE", status: "OPEN", priority: "HIGH",
+                    parcelBookingId: handover.parcelBookingId, deliveryLegId: handover.deliveryLegId,
+                    partnerId: assignment.partnerId, hubPointId: handover.toPartyType === "HUB" ? handover.toPartyId : null,
+                    reportedByUserId: userId,
+                    title: "Cancellation review: parcel received at hub",
+                    description: handover.toPartyType === "HUB"
+                      ? (cancellationStopAtIntermediateHub
+                        ? "The partner completed a custody-confirmed safe-stop handover to an approved hub before the contracted destination after a paid customer cancellation request. Keep the parcel held. Do not create the full contracted transport payable; assess compensation from verified work and evidence."
+                        : "The partner completed a custody-confirmed handover to the destination hub after a paid customer cancellation request. Keep the parcel held. Do not dispatch or release it until an authorized operational decision is recorded.")
+                      : "Custody-confirmed recipient receipt occurred after a paid customer cancellation request. Preserve the completed custody evidence and resolve the customer cancellation/refund request through operational review.",
+                    evidence: { handoverId, partnerAssignmentId: assignment.id, cancellationPending: true, compensationReviewRequired: cancellationStopAtIntermediateHub },
+                  }, tx);
+                  await repo.createAudit({
+                    actorUserId: userId, entityType: "OPERATIONAL_CASE", entityId: operationalCase.id,
+                    action: "CANCELLATION_PARCEL_RECEIVED_AT_HUB",
+                    after: { bookingId: handover.parcelBookingId, deliveryLegId: handover.deliveryLegId, hubPointId: handover.toPartyId, handoverId },
+                  }, tx);
+                }
+              }
               const completionEventType = deliveredToRecipient
                 ? "PARTNER_RECIPIENT_CUSTODY_CONFIRMED"
                 : "PARTNER_HUB_CUSTODY_CONFIRMED";
@@ -853,8 +943,8 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                   parcelBookingId: handover.parcelBookingId,
                   actorUserId: userId,
                   eventType: completionEventType,
-                  fromStatus: "IN_TRANSIT",
-                  toStatus: "COMPLETED",
+                  fromStatus: cancellationPending ? "CANCELLATION_PENDING" : "IN_TRANSIT",
+                  toStatus: cancellationPending ? "CANCELLATION_PENDING" : "COMPLETED",
                   metadata: {
                     partnerAssignmentId: assignment.id,
                     deliveryLegId: handover.deliveryLegId,
@@ -865,16 +955,27 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                   },
                 },
               });
-              await projectIntegrationShipmentEvent({
-                tx,
-                parcelBookingId: handover.parcelBookingId,
-                sourceEvent: sourceEvent_PARTNER_CUSTODY_CONFIRMED,
-              });
+              if (!cancellationPending) {
+                await projectIntegrationShipmentEvent({
+                  tx,
+                  parcelBookingId: handover.parcelBookingId,
+                  sourceEvent: sourceEvent_PARTNER_CUSTODY_CONFIRMED,
+                });
+              }
               await repo.createAudit({
                 actorUserId: userId, entityType: "PARTNER_DELIVERY_ASSIGNMENT",
-                entityId: assignment.id, action: "PARTNER_EXECUTION_COMPLETED_AND_PAYABLE_CREATED",
+                entityId: assignment.id,
+                action: cancellationStopAtIntermediateHub
+                  ? "PARTNER_EXECUTION_SAFE_STOP_PENDING_COMPENSATION_REVIEW"
+                  : "PARTNER_EXECUTION_COMPLETED_AND_PAYABLE_CREATED",
                 before: { status: assignment.status },
-                after: { status: "COMPLETED", payableId: payable.id, amountMinor: payable.amountMinor.toString(), currency: payable.currency },
+                after: {
+                  status: "COMPLETED",
+                  payableId: payable?.id ?? null,
+                  amountMinor: payable?.amountMinor?.toString() ?? null,
+                  currency: assignment.currency,
+                  compensationReviewRequired: cancellationStopAtIntermediateHub,
+                },
               }, tx);
             } else {
               throw fail(409, "PARTNER_ASSIGNMENT_COMPLETION_CONFLICT", "The partner assignment changed before delivery completion could be recorded.");
