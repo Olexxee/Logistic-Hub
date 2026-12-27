@@ -165,6 +165,29 @@ test("local driver hub arrival during cancellation review preserves booking hold
   assert.equal(calls.audits.some(item => item.action === "CANCELLATION_PARCEL_RECEIVED_AT_HUB"), true);
 });
 
+test("sender cannot transfer a cancellation-pending parcel into new driver custody", async () => {
+  const cancellationLeg = {
+    ...leg,
+    parcelBooking: { ...booking, status: "CANCELLATION_PENDING" },
+  };
+  const { db } = tx({
+    deliveryLeg: { findUnique: async () => cancellationLeg },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+
+  const result = await service.createHandover({
+    parcelBookingId: "booking-1",
+    deliveryLegId: "leg-1",
+    fromPartyType: "SENDER",
+    fromPartyId: "sender-1",
+    toPartyType: "DRIVER",
+    toPartyId: "driver-1",
+    conditionAtRelease: "Parcel sealed",
+  }, "sender-1");
+
+  assert.equal(result.blocker, "BOOKING_CANCELLATION_PENDING");
+});
+
 test("pending hub release cannot be confirmed after cancellation review begins", async () => {
   const pendingHandover = {
     id: "handover-hub-release-cancel",
