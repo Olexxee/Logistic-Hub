@@ -189,15 +189,16 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
     async assignLeg({ deliveryLegId, partnerId, idempotencyKey, actorUserId }) {
       return serializableTransaction(prismaClient, async tx => {
         const existing = await repository.findAssignmentByIdempotencyKey(idempotencyKey, tx);
-        if (existing) {
-          if (existing.deliveryLegId !== deliveryLegId || existing.partnerId !== partnerId) {
-            throw conflict("IDEMPOTENCY_KEY_REUSED", "The idempotency key was already used for a different partner assignment.");
-          }
-          return { assignment: existing, replay: true };
+        if (existing && (existing.deliveryLegId !== deliveryLegId || existing.partnerId !== partnerId)) {
+          throw conflict("IDEMPOTENCY_KEY_REUSED", "The idempotency key was already used for a different partner assignment.");
         }
 
-        const leg = await repository.findLegForAssignment(deliveryLegId, tx);
+        const leg = await repository.findLegForAssignment(existing?.deliveryLegId ?? deliveryLegId, tx);
         if (!leg) return { notFound: true };
+        if (leg.parcelBooking.status === "CANCELLATION_PENDING") {
+          return { blocker: "BOOKING_CANCELLATION_PENDING" };
+        }
+        if (existing) return { assignment: existing, replay: true };
         const operationalTripLeg = leg.metadata?.pricingSource === "ADMIN_OPERATIONAL_TRIP" && leg.metadata?.executionType === "PARTNER";
         const hubRecoveryContinuationLeg = leg.metadata?.source === "DRV-05C-D2_HUB_RECOVERY";
         const hubAssistedHatLeg = (leg.metadata?.pricingSource === "PLATFORM_OPERATIONAL_TARIFF"
@@ -354,6 +355,15 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         const assignment = await repository.findAssignment(assignmentId, tx);
         if (!assignment) return { notFound: true };
         await requirePartnerMembership(tx, assignment.partnerId, userId);
+        const bookingForAcceptance = assignment.deliveryLeg?.parcelBookingId
+          ? await tx.parcelBooking.findUnique({
+            where: { id: assignment.deliveryLeg.parcelBookingId },
+            select: { status: true },
+          })
+          : null;
+        if (bookingForAcceptance?.status === "CANCELLATION_PENDING") {
+          return { blocker: "BOOKING_CANCELLATION_PENDING" };
+        }
         if (assignment.status === "ACCEPTED") return { assignment, replay: true };
         if (assignment.status !== "ASSIGNED") return { blocker: "ASSIGNMENT_NOT_ACCEPTABLE" };
         const now = clock();
@@ -403,6 +413,15 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         if (!assignment) return { notFound: true };
         await requirePartnerMembership(tx, assignment.partnerId, userId);
         if (assignment.status === "IN_TRANSIT") return { assignment, replay: true };
+        const bookingForStart = assignment.deliveryLeg?.parcelBookingId
+          ? await tx.parcelBooking.findUnique({
+            where: { id: assignment.deliveryLeg.parcelBookingId },
+            select: { status: true },
+          })
+          : null;
+        if (bookingForStart?.status === "CANCELLATION_PENDING") {
+          return { blocker: "BOOKING_CANCELLATION_PENDING" };
+        }
         if (assignment.status !== "ACCEPTED") return { blocker: "ASSIGNMENT_NOT_STARTABLE" };
         const now = clock();
         const changed = await tx.partnerDeliveryAssignment.updateMany({
