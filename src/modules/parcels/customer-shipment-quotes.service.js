@@ -462,12 +462,13 @@ export function createCustomerShipmentQuotesService({
           const result = await assessPartnerRates({
             tx,
             originServiceZoneId: booking.pickupServiceZoneId,
-            ...(!partnerCanonical ? { destinationServiceZoneId: booking.destinationServiceZoneId } : {
+            destinationServiceZoneId: booking.destinationServiceZoneId,
+            ...(partnerCanonical ? {
               originStateId: booking.pickupStateId,
               originLgaId: booking.pickupLgaId,
               destinationStateId: booking.destinationStateId,
               destinationLgaId: booking.destinationLgaId,
-            }),
+            } : {}),
             packages,
             currency: booking.currency,
             now,
@@ -945,12 +946,13 @@ export function createCustomerShipmentQuotesService({
           const result = await assessPartnerRates({
             tx,
             originServiceZoneId: booking.pickupServiceZoneId,
-            ...(!canonicalPartnerQuote ? { destinationServiceZoneId: booking.destinationServiceZoneId } : {
+            destinationServiceZoneId: booking.destinationServiceZoneId,
+            ...(canonicalPartnerQuote ? {
               originStateId: booking.pickupStateId,
               originLgaId: booking.pickupLgaId,
               destinationStateId: booking.destinationStateId,
               destinationLgaId: booking.destinationLgaId,
-            }),
+            } : {}),
             packages,
             currency: booking.currency,
             now,
