@@ -27,6 +27,7 @@ const memberListSchema = z.object({
   isActive: z.enum(["true", "false"]).transform(value => value === "true").optional(),
 }).strict();
 const assignmentSchema = z.object({ partnerId: id }).strict();
+const cancellationAcknowledgementSchema = z.object({ reason: z.string().trim().min(5).max(1000) }).strict();
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -74,6 +75,7 @@ export function createPartnerExecutionRouter({ prismaClient = prisma, authMiddle
   router.get("/partner/assignments", authMiddleware, partnerOperator, validate(listSchema, "query"), asyncWrapper(controller.listMyAssignments));
   router.post("/partner/assignments/:assignmentId/accept", authMiddleware, partnerOperator, validateId, asyncWrapper(controller.acceptAssignment));
   router.post("/partner/assignments/:assignmentId/start", authMiddleware, partnerOperator, validateId, asyncWrapper(controller.startAssignment));
+  router.post("/partner/assignments/:assignmentId/cancellation-acknowledgement", authMiddleware, partnerOperator, validateId, validate(cancellationAcknowledgementSchema), asyncWrapper(controller.acknowledgeCancellation));
 
   return router;
 }
