@@ -10,9 +10,17 @@ const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1" && process.env.GITH
 test("PostgreSQL parcel pricing and partner execution preserve canonical commercial terms", {
   skip: !enabled,
 }, async () => {
-  const [{ createParcelBookingsRouter }, { createPartnerExecutionRouter }, { errorHandler }] = await Promise.all([
+  const [
+    { createParcelBookingsRouter },
+    { createPartnerExecutionRouter },
+    { createCustodyRouter },
+    { createPartnerSettlementRouter },
+    { errorHandler },
+  ] = await Promise.all([
     import("../src/modules/parcels/parcel-bookings.routes.js"),
     import("../src/modules/partner-execution/partner-execution.routes.js"),
+    import("../src/modules/custody/custody.routes.js"),
+    import("../src/modules/partner-settlement/partner-settlement.routes.js"),
     import("../src/shared/http/error-handler.js"),
   ]);
   const prisma = new PrismaClient();
@@ -35,6 +43,12 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     partnerOperatorId: null,
     adminId: null,
     partnerAssignmentId: null,
+    partnerPayableId: null,
+    settlementBatchId: null,
+    custodyHandoverId: null,
+    hubPointId: null,
+    hubPointOperatorId: null,
+    hubOperatorUserId: null,
     countryId: null,
     senderId: null,
   };
@@ -216,6 +230,36 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     });
     cleanup.partnerMemberId = partnerMember.id;
 
+    const hubOperatorUser = await prisma.user.create({ data: {
+      fullName: "Parcel Hub Integration Operator",
+      email: `parcel.hub.operator.${suffix.toLowerCase()}@example.invalid`,
+      role: "CUSTOMER",
+      status: "ACTIVE",
+      emailVerifiedAt: effectiveFrom,
+    } });
+    cleanup.hubOperatorUserId = hubOperatorUser.id;
+    const hubPoint = await prisma.hubPoint.create({ data: {
+      serviceZoneId: destinationZone.id,
+      name: `Integration Destination Hub ${suffix}`,
+      address: "2 Integration Avenue, Abeokuta",
+      latitude: 7.4011,
+      longitude: 3.9175,
+      status: "ACTIVE",
+      operatorVerificationStatus: "VERIFIED",
+      operatorVerifiedAt: effectiveFrom,
+      acceptedParcelTypes: ["other"],
+      capacityConfig: { maxWeightGrams: 1000000, maxVolumeCm3: 1000000 },
+    } });
+    cleanup.hubPointId = hubPoint.id;
+    const hubOperator = await prisma.hubPointOperator.create({ data: {
+      hubPointId: hubPoint.id,
+      userId: hubOperatorUser.id,
+      role: "MANAGER",
+      isActive: true,
+      canDispatch: true,
+    } });
+    cleanup.hubPointOperatorId = hubOperator.id;
+
     const app = express();
     app.use(express.json());
     app.use("/api/v1/parcel-bookings", createParcelBookingsRouter({
@@ -226,6 +270,26 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
       },
     }));
     app.use("/api/v1", createPartnerExecutionRouter({
+      prismaClient: prisma,
+      authMiddleware: (req, _res, next) => {
+        req.user = { id: req.get("x-test-user-id"), role: req.get("x-test-role") };
+        next();
+      },
+      roleMiddleware: requiredRole => (req, res, next) => req.user?.role === requiredRole
+        ? next()
+        : res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "Forbidden." } }),
+    }));
+    app.use("/api/v1", createCustodyRouter({
+      prismaClient: prisma,
+      authMiddleware: (req, _res, next) => {
+        req.user = { id: req.get("x-test-user-id"), role: req.get("x-test-role") ?? "CUSTOMER" };
+        next();
+      },
+      roleMiddleware: requiredRole => (req, res, next) => req.user?.role === requiredRole
+        ? next()
+        : res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "Forbidden." } }),
+    }));
+    app.use("/api/v1", createPartnerSettlementRouter({
       prismaClient: prisma,
       authMiddleware: (req, _res, next) => {
         req.user = { id: req.get("x-test-user-id"), role: req.get("x-test-role") };
@@ -450,6 +514,10 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(persistedLegs.length, 1);
     assert.equal(persistedLegs[0].type, "INTERSTATE_TRANSPORT");
     assert.equal(acceptedEvents.length, 1);
+    await prisma.deliveryLeg.update({
+      where: { id: persistedLegs[0].id },
+      data: { destinationHubPointId: hubPoint.id },
+    });
 
     // Model the verified-payment transition inside the disposable database; no provider is called.
     await prisma.parcelBooking.update({
