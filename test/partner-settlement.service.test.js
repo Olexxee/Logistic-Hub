@@ -14,6 +14,7 @@ test("settlement batch total and line items are derived from approved payable re
   ];
   const created = [];
   const itemRows = [];
+  const operationOrder = [];
   let findBatchCount = 0;
   const batch = {
     id: "batch-1", partnerId: "partner-1", reference: "PSB-TEST",
@@ -30,10 +31,10 @@ test("settlement batch total and line items are derived from approved payable re
     transportPartner: { findUnique: async () => ({ id: "partner-1" }) },
     partnerPayable: {
       findMany: async () => payableRows,
-      updateMany: async () => ({ count: payableRows.length }),
+      updateMany: async args => { operationOrder.push("claim"); assert.equal(args.where.batchItem, null); return { count: payableRows.length }; },
     },
     partnerSettlementBatchItem: {
-      createMany: async ({ data }) => { itemRows.push(...data); return { count: data.length }; },
+      createMany: async ({ data }) => { operationOrder.push("items"); itemRows.push(...data); return { count: data.length }; },
     },
     operationalAuditEvent: { create: async () => ({}) },
   };
@@ -48,6 +49,7 @@ test("settlement batch total and line items are derived from approved payable re
   assert.equal(created[0].totalAmountMinor, 205000n);
   assert.deepEqual(itemRows.map(row => row.amountMinor), [120000n, 85000n]);
   assert.equal(result.batches[0].totalAmountMinor, "205000");
+  assert.deepEqual(operationOrder, ["claim", "items"]);
 });
 
 test("matched reconciliation requires exact amount and external reference", async () => {
