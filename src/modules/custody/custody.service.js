@@ -878,10 +878,12 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                     publicReference: `CASE-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`,
                     type: "CUSTOMER_DISPUTE", status: "OPEN", priority: "HIGH",
                     parcelBookingId: handover.parcelBookingId, deliveryLegId: handover.deliveryLegId,
-                    partnerId: assignment.partnerId, hubPointId: handover.toPartyId,
+                    partnerId: assignment.partnerId, hubPointId: handover.toPartyType === "HUB" ? handover.toPartyId : null,
                     reportedByUserId: userId,
                     title: "Cancellation review: parcel received at hub",
-                    description: "The partner completed a custody-confirmed handover to the destination hub after a paid customer cancellation request. Keep the parcel held. Do not dispatch or release it until an authorized operational decision is recorded.",
+                    description: handover.toPartyType === "HUB"
+                      ? "The partner completed a custody-confirmed handover to the destination hub after a paid customer cancellation request. Keep the parcel held. Do not dispatch or release it until an authorized operational decision is recorded."
+                      : "Custody-confirmed recipient receipt occurred after a paid customer cancellation request. Preserve the completed custody evidence and resolve the customer cancellation/refund request through operational review.",
                     evidence: { handoverId, partnerAssignmentId: assignment.id, cancellationPending: true },
                   }, tx);
                   await repo.createAudit({
@@ -899,8 +901,8 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                   parcelBookingId: handover.parcelBookingId,
                   actorUserId: userId,
                   eventType: completionEventType,
-                  fromStatus: "IN_TRANSIT",
-                  toStatus: "COMPLETED",
+                  fromStatus: cancellationPending ? "CANCELLATION_PENDING" : "IN_TRANSIT",
+                  toStatus: cancellationPending ? "CANCELLATION_PENDING" : "COMPLETED",
                   metadata: {
                     partnerAssignmentId: assignment.id,
                     deliveryLegId: handover.deliveryLegId,
