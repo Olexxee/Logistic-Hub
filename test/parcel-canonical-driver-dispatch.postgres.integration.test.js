@@ -367,6 +367,10 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
     cleanup.legIds = [legId];
     const persistedPricing = await prisma.parcelBooking.findUnique({ where: { id: booking.id } });
     assert.equal(persistedPricing.pricingSnapshot.source, "PLATFORM_ROUTE_RATE_CANONICAL_CORRIDOR");
+    assert.equal(persistedPricing.driverFareMinor, 10000n);
+    assert.equal(persistedPricing.connectionFeeMinor, 500n);
+    assert.equal(persistedPricing.customerPayableMinor, 10500n);
+    assert.equal(persistedPricing.pricingSnapshot.driverPayoutMinor, "9500");
     assert.equal(persistedPricing.pricingSnapshot.packageRateSnapshot[0].geographicCorridorId, corridor.id);
     assert.equal(persistedPricing.pricingSnapshot.packageRateSnapshot[0].geographicCorridorPolicyVersion, 4);
 
