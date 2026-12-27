@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 
-const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1";
+// This test creates and removes synthetic commercial/booking fixtures; only disposable CI PostgreSQL is allowed.
+const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1" && process.env.GITHUB_ACTIONS === "true";
 
 test("PostgreSQL parcel pricing and partner execution preserve canonical commercial terms", {
   skip: !enabled,
