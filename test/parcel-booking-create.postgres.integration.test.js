@@ -524,7 +524,7 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(assignedCancellationReplayBody.data.replay, true);
     await prisma.partnerDeliveryAssignment.update({
       where: { id: cleanup.partnerAssignmentId },
-      data: { status: "ASSIGNED", cancelledAt: null, failureReason: null, metadata: null },
+      data: { status: "ASSIGNED", cancelledAt: null, failureReason: null, metadata: {} },
     });
     await prisma.deliveryLeg.update({
       where: { id: persistedLegs[0].id },
@@ -588,7 +588,7 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(acceptedCancellationAckBody.data.assignment.status, "CANCELLED");
     await prisma.partnerDeliveryAssignment.update({
       where: { id: cleanup.partnerAssignmentId },
-      data: { status: "ACCEPTED", cancelledAt: null, failureReason: null, metadata: null },
+      data: { status: "ACCEPTED", cancelledAt: null, failureReason: null, metadata: {} },
     });
     await prisma.deliveryLeg.update({
       where: { id: persistedLegs[0].id },
