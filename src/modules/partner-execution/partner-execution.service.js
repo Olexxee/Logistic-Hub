@@ -441,7 +441,14 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         const now = clock();
         const changed = await tx.partnerDeliveryAssignment.updateMany({
           where: { id: assignmentId, status: assignment.status },
-          data: { status: "CANCELLED", cancelledAt: now, failureReason: `CUSTOMER_CANCELLATION_ACKNOWLEDGED: ${reason}` },
+          data: {
+            status: "CANCELLED",
+            cancelledAt: now,
+            metadata: {
+              ...(assignment.metadata && typeof assignment.metadata === "object" && !Array.isArray(assignment.metadata) ? assignment.metadata : {}),
+              cancellationAcknowledgement: { actorUserId: userId, reason, acknowledgedAt: now.toISOString() },
+            },
+          },
         });
         if (changed.count !== 1) return { blocker: "PARTNER_ASSIGNMENT_STATE_CONFLICT" };
         const legChanged = await tx.deliveryLeg.updateMany({
