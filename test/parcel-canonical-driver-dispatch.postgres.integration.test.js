@@ -43,10 +43,11 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
   try {
     await prisma.$connect();
 
-    const country = await prisma.country.create({
-      data: { code: "NG", name: "Nigeria", isActive: true },
+    const country = await prisma.country.upsert({
+      where: { code: "NG" },
+      create: { code: "NG", name: "Nigeria", isActive: true },
+      update: { isActive: true },
     });
-    cleanup.countryId = country.id;
 
     const state = await prisma.state.create({
       data: {
@@ -483,9 +484,7 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
       if (cleanup.stateId) {
         await prisma.state.deleteMany({ where: { id: cleanup.stateId } });
       }
-      if (cleanup.countryId) {
-        await prisma.country.deleteMany({ where: { id: cleanup.countryId } });
-      }
+
     } finally {
       await prisma.$disconnect();
     }
