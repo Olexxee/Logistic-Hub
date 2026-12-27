@@ -16,7 +16,7 @@ async function serializableTransaction(prismaClient, callback) {
 }
 
 async function bookingCancellationPending(tx, bookingId, observedStatus) {
-  if (bookingId && typeof tx?.$queryRaw === "function") {
+  if (bookingId && typeof tx?.$queryRaw === "function" && typeof tx?.parcelBooking?.findUnique === "function") {
     await tx.$queryRaw`SELECT "id" FROM "parcel_bookings" WHERE "id" = ${bookingId} FOR UPDATE`;
     const current = await tx.parcelBooking.findUnique({
       where: { id: bookingId },
@@ -367,13 +367,7 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         const assignment = await repository.findAssignment(assignmentId, tx);
         if (!assignment) return { notFound: true };
         await requirePartnerMembership(tx, assignment.partnerId, userId);
-        const bookingForAcceptance = assignment.deliveryLeg?.parcelBookingId
-          ? await tx.parcelBooking.findUnique({
-            where: { id: assignment.deliveryLeg.parcelBookingId },
-            select: { status: true },
-          })
-          : null;
-        if (await bookingCancellationPending(tx, assignment.deliveryLeg?.parcelBookingId, bookingForAcceptance?.status)) {
+        if (await bookingCancellationPending(tx, assignment.deliveryLeg?.parcelBookingId, assignment.deliveryLeg?.parcelBooking?.status)) {
           return { blocker: "BOOKING_CANCELLATION_PENDING" };
         }
         if (assignment.status === "ACCEPTED") return { assignment, replay: true };
@@ -475,13 +469,7 @@ export function createPartnerExecutionService({ prismaClient, clock = () => new 
         if (!assignment) return { notFound: true };
         await requirePartnerMembership(tx, assignment.partnerId, userId);
         if (assignment.status === "IN_TRANSIT") return { assignment, replay: true };
-        const bookingForStart = assignment.deliveryLeg?.parcelBookingId
-          ? await tx.parcelBooking.findUnique({
-            where: { id: assignment.deliveryLeg.parcelBookingId },
-            select: { status: true },
-          })
-          : null;
-        if (await bookingCancellationPending(tx, assignment.deliveryLeg?.parcelBookingId, bookingForStart?.status)) {
+        if (await bookingCancellationPending(tx, assignment.deliveryLeg?.parcelBookingId, assignment.deliveryLeg?.parcelBooking?.status)) {
           return { blocker: "BOOKING_CANCELLATION_PENDING" };
         }
         if (assignment.status !== "ACCEPTED") return { blocker: "ASSIGNMENT_NOT_STARTABLE" };
