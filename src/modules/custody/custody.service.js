@@ -865,7 +865,9 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               if (legChanged.count !== 1) {
                 throw fail(409, "PARTNER_LEG_COMPLETION_CONFLICT", "The delivery leg is no longer in transit and partner completion cannot be recorded.");
               }
-              const payable = await tx.partnerPayable.upsert({
+              const cancellationStopAtIntermediateHub = cancellationPending
+                && confirmedLeg?.destinationHubPointId !== handover.toPartyId;
+              const payable = cancellationStopAtIntermediateHub ? null : await tx.partnerPayable.upsert({
                 where: { partnerDeliveryAssignmentId: assignment.id },
                 create: {
                   partnerId: assignment.partnerId,
@@ -918,9 +920,11 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                     reportedByUserId: userId,
                     title: "Cancellation review: parcel received at hub",
                     description: handover.toPartyType === "HUB"
-                      ? "The partner completed a custody-confirmed handover to the destination hub after a paid customer cancellation request. Keep the parcel held. Do not dispatch or release it until an authorized operational decision is recorded."
+                      ? (cancellationStopAtIntermediateHub
+                        ? "The partner completed a custody-confirmed safe-stop handover to an approved hub before the contracted destination after a paid customer cancellation request. Keep the parcel held. Do not create the full contracted transport payable; assess compensation from verified work and evidence."
+                        : "The partner completed a custody-confirmed handover to the destination hub after a paid customer cancellation request. Keep the parcel held. Do not dispatch or release it until an authorized operational decision is recorded.")
                       : "Custody-confirmed recipient receipt occurred after a paid customer cancellation request. Preserve the completed custody evidence and resolve the customer cancellation/refund request through operational review.",
-                    evidence: { handoverId, partnerAssignmentId: assignment.id, cancellationPending: true },
+                    evidence: { handoverId, partnerAssignmentId: assignment.id, cancellationPending: true, compensationReviewRequired: cancellationStopAtIntermediateHub },
                   }, tx);
                   await repo.createAudit({
                     actorUserId: userId, entityType: "OPERATIONAL_CASE", entityId: operationalCase.id,
@@ -958,9 +962,18 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
               }
               await repo.createAudit({
                 actorUserId: userId, entityType: "PARTNER_DELIVERY_ASSIGNMENT",
-                entityId: assignment.id, action: "PARTNER_EXECUTION_COMPLETED_AND_PAYABLE_CREATED",
+                entityId: assignment.id,
+                action: cancellationStopAtIntermediateHub
+                  ? "PARTNER_EXECUTION_SAFE_STOP_PENDING_COMPENSATION_REVIEW"
+                  : "PARTNER_EXECUTION_COMPLETED_AND_PAYABLE_CREATED",
                 before: { status: assignment.status },
-                after: { status: "COMPLETED", payableId: payable.id, amountMinor: payable.amountMinor.toString(), currency: payable.currency },
+                after: {
+                  status: "COMPLETED",
+                  payableId: payable?.id ?? null,
+                  amountMinor: payable?.amountMinor?.toString() ?? null,
+                  currency: assignment.currency,
+                  compensationReviewRequired: cancellationStopAtIntermediateHub,
+                },
               }, tx);
             } else {
               throw fail(409, "PARTNER_ASSIGNMENT_COMPLETION_CONFLICT", "The partner assignment changed before delivery completion could be recorded.");
