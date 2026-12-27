@@ -17,7 +17,7 @@ The test is skipped in ordinary local `npm test` runs unless that opt-in variabl
 
 ## Coverage
 
-`test/parcel-bookings.postgres.integration.test.js` creates isolated sender accounts, service zones and a draft booking, then exercises the real Express Parcel router and Prisma repository against PostgreSQL. `test/parcel-booking-create.postgres.integration.test.js` adds a synthetic assessment, draft-creation, quote-listing and quote-acceptance path using active cross-State/LGA serviceability fixtures. The quote test injects a deterministic partner-pricing assessor so the database test isolates quote persistence and acceptance behavior from partner commercial configuration; the route resolver, canonical service-zone resolver, Express handlers, Prisma transactions and delivery-plan persistence remain real.
+`test/parcel-bookings.postgres.integration.test.js` creates isolated sender accounts, service zones and a draft booking, then exercises the real Express Parcel router and Prisma repository against PostgreSQL. `test/parcel-booking-create.postgres.integration.test.js` exercises assessment, draft creation, quote listing and acceptance using active cross-State/LGA serviceability fixtures and real partner commercial records. It creates an exact directed LGA corridor, an origin-zone Parcel Delivery connection-fee rule, an active verified partner, an active agreement and rate card, and a corridor-scoped package rate. The production partner-pricing assessor, geographic-corridor resolver, route resolver, canonical service-zone resolver, Express handlers, Prisma transactions and delivery-plan persistence all run without injected pricing behavior.
 
 It verifies:
 
@@ -32,8 +32,8 @@ It verifies:
 - Address assessment resolves only the exact active LGA service-zone membership, even when the State contains another uncovered LGA.
 - Draft creation persists canonical endpoint identities, selected service zones and package data.
 - Replaying the same idempotency key and payload returns the original booking; changing the payload with that key returns `IDEMPOTENCY_CONFLICT` and does not create a second booking.
-- Quote creation persists a customer-safe offered option and assessment group; listing returns that option as the current assessment.
-- Quote acceptance revalidates canonical State/LGA service-zone identities, accepts the offered quote, transitions the booking to `AWAITING_PARTNER_ASSIGNMENT`, pins the customer payable and pricing snapshot, creates the expected interstate delivery leg, and records one acceptance event.
+- Quote creation uses the real directed-corridor resolver and active partner rate card to persist a customer-safe offered option, package-rate snapshot, connection fee and assessment group; listing returns that option as the current assessment.
+- Quote acceptance rejects a stale corridor policy version without consuming the offer; after the fixture restores the issued version, acceptance revalidates canonical State/LGA service-zone identities and the real partner rate, transitions the booking to `AWAITING_PARTNER_ASSIGNMENT`, pins the customer payable and pricing snapshot, creates the expected interstate delivery leg, and records one acceptance event.
 
 The test injects a deterministic test authentication middleware into the router. It does not exercise password login, refresh-cookie rotation, email delivery or live external providers.
 
@@ -48,4 +48,4 @@ The test injects a deterministic test authentication middleware into the router.
 
 ## Remaining acceptance gates
 
-This is a focused real-database integration test, not full end-to-end system certification. Further integration coverage should add real commercial tariff/corridor configuration, driver-offer matching, and multi-leg custody transitions. The injected partner-pricing assessor means this test does not certify partner rate-card selection or live corridor policy. Those tests must remain isolated to the ephemeral database.
+This is a focused real-database integration test, not full end-to-end system certification. Further integration coverage should add driver-offer matching and multi-leg custody transitions. The synthetic partner, agreement, rate card, connection-fee rule and corridor in this test validate the real commercial selection logic, but do not certify the completeness or correctness of live production commercial configuration. Those tests must remain isolated to the ephemeral database.
