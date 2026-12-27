@@ -513,6 +513,14 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     const assignedCancellationAckBody = await assignedCancellationAckResponse.json();
     assert.equal(assignedCancellationAckResponse.status, 200, JSON.stringify(assignedCancellationAckBody));
     assert.equal(assignedCancellationAckBody.data.assignment.status, "CANCELLED");
+    const assignedCancellationReplayResponse = await fetch(`${apiUrl}/partner/assignments/${cleanup.partnerAssignmentId}/cancellation-acknowledgement`, {
+      method: "POST",
+      headers: partnerHeaders,
+      body: JSON.stringify({ reason: "Replay of the original partner acknowledgement." }),
+    });
+    const assignedCancellationReplayBody = await assignedCancellationReplayResponse.json();
+    assert.equal(assignedCancellationReplayResponse.status, 200, JSON.stringify(assignedCancellationReplayBody));
+    assert.equal(assignedCancellationReplayBody.data.replay, true);
     await prisma.partnerDeliveryAssignment.update({
       where: { id: cleanup.partnerAssignmentId },
       data: { status: "ASSIGNED", cancelledAt: null, failureReason: null },
