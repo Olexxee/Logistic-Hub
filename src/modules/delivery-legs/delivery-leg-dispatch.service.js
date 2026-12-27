@@ -189,6 +189,9 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           leg = await db.findLeg(tx, legId);
           if (!leg) throw new NotFoundError("Delivery leg not found.");
         }
+        if (leg.parcelBooking.status === "CANCELLATION_PENDING") {
+          throw conflict("BOOKING_CANCELLATION_PENDING", "This booking is awaiting cancellation review; new driver dispatch is frozen.");
+        }
         if (hubPointId) {
           if (leg.originHubPointId !== hubPointId) throw new ForbiddenError();
           if (typeof tx.$queryRaw === "function") {
@@ -382,6 +385,9 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           if (!profile) throw new ForbiddenError("A verified driver profile is required.");
           const offer = await db.findOfferForDriver(tx, offerId);
           if (!offer || offer.driverProfileId !== profile.id) throw new NotFoundError("Delivery-leg offer not found.");
+          if (offer.deliveryLeg.parcelBooking.status === "CANCELLATION_PENDING") {
+            throw conflict("BOOKING_CANCELLATION_PENDING", "This booking is awaiting cancellation review; driver responses are frozen.");
+          }
           // An idempotent retry must replay the original result even if the driver
           // became unavailable after the proposal was first committed.
           if (offer.proposalIdempotencyKey === idempotencyKey) {
@@ -454,6 +460,13 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
         if (prior.id !== offerId || prior.acceptancePayloadHash !== payloadHash) {
           throw conflict("IDEMPOTENCY_CONFLICT", "The Idempotency-Key was already used for a different fixed-payout acceptance.");
         }
+        const priorBooking = await prismaClient.parcelBooking.findUnique({
+          where: { id: prior.deliveryLeg.parcelBookingId },
+          select: { status: true },
+        });
+        if (priorBooking?.status === "CANCELLATION_PENDING") {
+          throw conflict("BOOKING_CANCELLATION_PENDING", "This booking is awaiting cancellation review; driver acceptance is frozen.");
+        }
         const assignment = await prismaClient.driverAssignment.findFirst({
           where: { deliveryLegId: prior.deliveryLegId, driverProfileId: prior.driverProfileId },
           orderBy: { createdAt: "desc" },
@@ -499,6 +512,9 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
 
           const leg = offer.deliveryLeg;
           const booking = leg.parcelBooking;
+          if (booking.status === "CANCELLATION_PENDING") {
+            throw conflict("BOOKING_CANCELLATION_PENDING", "This booking is awaiting cancellation review; driver acceptance is frozen.");
+          }
           const hubDispatchRequest = offer.hubDispatchRequest ?? null;
           const payout = offer.fixedPayoutMinor;
           const isRecoveryExecution = leg.metadata?.source === "DRV-05C-D2_HUB_RECOVERY";
@@ -782,10 +798,13 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
       const acceptanceHash = hash({ bookingId, legId, offerId });
       const bookingAccess = await prismaClient.parcelBooking.findUnique({
         where: { id: bookingId },
-        select: { id: true, senderId: true },
+        select: { id: true, senderId: true, status: true },
       });
       if (!bookingAccess) throw new NotFoundError("Parcel booking not found.");
       if (bookingAccess.senderId !== user.id) throw new ForbiddenError();
+      if (bookingAccess.status === "CANCELLATION_PENDING") {
+        throw conflict("BOOKING_CANCELLATION_PENDING", "This booking is awaiting cancellation review; fare acceptance is frozen.");
+      }
       const priorAcceptance = await db.findOfferByAcceptanceKey(idempotencyKey);
       if (priorAcceptance) {
         if (priorAcceptance.deliveryLegId !== legId || priorAcceptance.acceptancePayloadHash !== acceptanceHash) {
@@ -809,6 +828,9 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
           const booking = await tx.parcelBooking.findUnique({ where: { id: bookingId } });
           if (!booking) throw new NotFoundError("Parcel booking not found.");
           if (booking.senderId !== user.id) throw new ForbiddenError();
+          if (booking.status === "CANCELLATION_PENDING") {
+            throw conflict("BOOKING_CANCELLATION_PENDING", "This booking is awaiting cancellation review; fare acceptance is frozen.");
+          }
           const leg = await tx.deliveryLeg.findFirst({
             where: { id: legId, parcelBookingId: booking.id },
           });
