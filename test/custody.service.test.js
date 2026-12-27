@@ -165,6 +165,41 @@ test("local driver hub arrival during cancellation review preserves booking hold
   assert.equal(calls.audits.some(item => item.action === "CANCELLATION_PARCEL_RECEIVED_AT_HUB"), true);
 });
 
+test("pending hub release cannot be confirmed after cancellation review begins", async () => {
+  const pendingHandover = {
+    id: "handover-hub-release-cancel",
+    parcelBookingId: "booking-1",
+    deliveryLegId: "leg-1",
+    initiatedByUserId: "hub-operator-1",
+    fromPartyType: "HUB",
+    fromPartyId: "hub-1",
+    toPartyType: "DRIVER",
+    toPartyId: "driver-1",
+    status: "PENDING_CONFIRMATION",
+    expiresAt: new Date("2026-10-31T12:00:00.000Z"),
+    parcelBooking: { ...booking, status: "IN_TRANSIT" },
+  };
+  const { db } = tx({
+    custodyHandover: {
+      findUnique: async () => pendingHandover,
+      update: async ({ where, data }) => ({ id: where.id, ...pendingHandover, ...data }),
+      findFirst: async () => null,
+      create: async ({ data }) => ({ id: "new-handover", ...data }),
+    },
+    parcelBooking: {
+      findUnique: async () => ({ id: "booking-1", status: "CANCELLATION_PENDING" }),
+    },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+  const result = await service.confirmHandover({
+    handoverId: pendingHandover.id,
+    userId: "driver-user-1",
+    conditionAtReceipt: "Parcel sealed",
+  });
+
+  assert.equal(result.blocker, "BOOKING_CANCELLATION_PENDING");
+});
+
 test("sender cannot hand a parcel to a hub unless it is the booking's selected origin hub", async () => {
   const { db } = tx({
     deliveryLeg: { findUnique: async () => ({
