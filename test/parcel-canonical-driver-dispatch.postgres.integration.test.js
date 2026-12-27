@@ -710,7 +710,7 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
         }
         if (cleanup.stateId) {
           await prisma.state.deleteMany({ where: { id: cleanup.stateId } });
-      }
+        }
       }
     } finally {
       await prisma.$disconnect();
