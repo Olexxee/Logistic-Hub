@@ -106,6 +106,41 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
         req.user = { id: req.get("x-test-user-id"), role: "CUSTOMER" };
         next();
       },
+      quoteServiceOptions: {
+        assessPartnerRates: async ({ packages }) => {
+          const geographicResolution = {
+            status: "RESOLVED",
+            corridor: { id: "integration-corridor", policyVersion: 1 },
+            matchMode: "EXACT",
+          };
+          return {
+            status: "QUOTED",
+            pricingRuleId: "integration-pricing-rule",
+            pricingRuleVersion: 1,
+            geographicResolution,
+            options: [{
+              agreementId: null,
+              partnerRateId: null,
+              partnerId: "integration-partner",
+              partnerName: "Integration Partner",
+              rateCardId: "integration-rate-card",
+              rateCardVersion: 1,
+              geographicResolution,
+              transportChargeMinor: 10000n,
+              platformChargeMinor: 500n,
+              totalCustomerChargeMinor: 10500n,
+              estimatedTransitMinutes: 120,
+              packageRateSnapshot: packages.map((pkg, index) => ({
+                packageSequence: index + 1,
+                packageRef: pkg.externalPackageRef ?? `package-${index + 1}`,
+                packageCategory: pkg.packageCategory,
+                weightGrams: pkg.weightGrams,
+                transportChargeMinor: "10000",
+              })),
+            }],
+          };
+        },
+      },
     }));
     app.use(errorHandler);
 
@@ -122,10 +157,10 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
 
     const assessmentInput = {
       pickup: { latitude: 7.3775, longitude: 3.947 },
-      pickupStateId: state.id,
+      pickupStateId: pickupState.id,
       pickupLgaId: pickupLga.id,
       destination: { latitude: 7.4011, longitude: 3.9175 },
-      destinationStateId: state.id,
+      destinationStateId: destinationState.id,
       destinationLgaId: destinationLga.id,
     };
 
@@ -232,6 +267,63 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
       where: { senderId: sender.id, idempotencyKey },
     });
     assert.equal(persistedCount, 1);
+
+    const quoteResponse = await fetch(`${baseUrl}/${createBody.data.id}/quotes`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ expiresInMinutes: 15 }),
+    });
+    const quoteBody = await quoteResponse.json();
+
+    assert.equal(quoteResponse.status, 201, JSON.stringify(quoteBody));
+    assert.equal(quoteBody.success, true);
+    assert.equal(quoteBody.data.assessment.status, "QUOTED");
+    assert.equal(quoteBody.data.assessment.routeMode, "END_TO_END");
+    assert.equal(quoteBody.data.options.length, 1);
+    assert.equal(quoteBody.data.quote.status, "OFFERED");
+    assert.equal(quoteBody.data.quote.totalCustomerChargeMinor, "10500");
+    assert.equal(quoteBody.data.quote.platformChargeMinor, "500");
+    assert.equal("driverPayoutMinor" in quoteBody.data.quote, false);
+
+    const quoteId = quoteBody.data.quote.id;
+    const listQuotesResponse = await fetch(`${baseUrl}/${createBody.data.id}/quotes`, { headers });
+    const listQuotesBody = await listQuotesResponse.json();
+    assert.equal(listQuotesResponse.status, 200);
+    assert.equal(listQuotesBody.data.items.length, 1);
+    assert.equal(listQuotesBody.data.currentOptions[0].id, quoteId);
+
+    const acceptResponse = await fetch(`${baseUrl}/${createBody.data.id}/quotes/${quoteId}/accept`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({}),
+    });
+    const acceptBody = await acceptResponse.json();
+
+    assert.equal(acceptResponse.status, 200, JSON.stringify(acceptBody));
+    assert.equal(acceptBody.success, true);
+    assert.equal(acceptBody.data.quote.status, "ACCEPTED");
+    assert.equal(acceptBody.data.booking.status, "AWAITING_PARTNER_ASSIGNMENT");
+    assert.equal(acceptBody.data.booking.customerPayableMinor, "10500");
+    assert.equal(acceptBody.data.deliveryPlan.routeMode, "END_TO_END");
+    assert.equal(acceptBody.data.deliveryPlan.legs.length, 1);
+    assert.equal(acceptBody.data.deliveryPlan.legs[0].type, "INTERSTATE_TRANSPORT");
+
+    const [persistedQuote, persistedBooking, persistedLegs, acceptedEvents] = await Promise.all([
+      prisma.shipmentQuote.findUnique({ where: { id: quoteId } }),
+      prisma.parcelBooking.findUnique({ where: { id: createBody.data.id } }),
+      prisma.deliveryLeg.findMany({ where: { parcelBookingId: createBody.data.id } }),
+      prisma.bookingEvent.findMany({
+        where: { parcelBookingId: createBody.data.id, eventType: "CUSTOMER_SHIPMENT_QUOTE_ACCEPTED" },
+      }),
+    ]);
+    assert.equal(persistedQuote.status, "ACCEPTED");
+    assert.equal(persistedQuote.acceptedByUserId, sender.id);
+    assert.equal(persistedBooking.status, "AWAITING_PARTNER_ASSIGNMENT");
+    assert.equal(persistedBooking.customerPayableMinor, 10500n);
+    assert.equal(persistedBooking.pricingSnapshot.quoteId, quoteId);
+    assert.equal(persistedLegs.length, 1);
+    assert.equal(persistedLegs[0].type, "INTERSTATE_TRANSPORT");
+    assert.equal(acceptedEvents.length, 1);
   } finally {
     if (server) {
       await new Promise(resolve => server.close(resolve));
@@ -241,6 +333,8 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
       if (persistedBooking) cleanup.bookingId = persistedBooking.id;
       if (cleanup.bookingId) {
         await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+        await prisma.deliveryLeg.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+        await prisma.shipmentQuote.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
         await prisma.parcelBookingPackage.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
         await prisma.parcelBooking.deleteMany({ where: { id: cleanup.bookingId } });
       }
