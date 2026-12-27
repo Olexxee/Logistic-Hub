@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 
-const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1";
+// This integration test writes immutable custody ledger events and therefore requires disposable CI PostgreSQL.
+const enabled = process.env.RUN_POSTGRES_INTEGRATION === "1" && process.env.GITHUB_ACTIONS === "true";
 
 test("PostgreSQL canonical platform route quotes can create, list and accept fixed-payout driver offers", {
   skip: !enabled,
@@ -37,6 +38,10 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
     vehicleId: null,
     countryId: null,
     legIds: [],
+    hubPointId: null,
+    hubOperatorUserId: null,
+    secondDriverUserId: null,
+    secondDriverProfileId: null,
   };
   let server;
 
@@ -294,7 +299,7 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
       },
     });
     cleanup.bookingId = booking.id;
-    await prisma.parcelBookingPackage.create({
+    const parcelPackage = await prisma.parcelBookingPackage.create({
       data: {
         parcelBookingId: booking.id,
         packageSequence: 1,
@@ -482,48 +487,231 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
     assert.equal(assignmentCount, 1);
     assert.equal(matchingEvents.filter(event => event.eventType === "DELIVERY_LEG_MATCHING_REQUESTED").length, 1);
     assert.equal(matchingEvents.filter(event => event.eventType === "PLATFORM_FIXED_PAYOUT_DRIVER_RESERVED").length, 1);
+
+    // Continue from the paid, driver-arrived state to exercise two real custody handovers.
+    const { createCustodyService } = await import("../src/modules/custody/custody.service.js");
+    const custody = createCustodyService({ prismaClient: prisma, clock: () => new Date(now.getTime() + 1000) });
+    const hubOperatorUser = await prisma.user.create({
+      data: {
+        fullName: "Parcel Custody Hub Operator " + suffix,
+        email: "parcel.custody.hub." + suffix.toLowerCase() + "@example.invalid",
+        role: "CUSTOMER",
+        status: "ACTIVE",
+        emailVerifiedAt: now,
+      },
+    });
+    cleanup.hubOperatorUserId = hubOperatorUser.id;
+    const hub = await prisma.hubPoint.create({
+      data: {
+        serviceZoneId: destinationZone.id,
+        name: "Parcel Custody Hub " + suffix,
+        address: "Integration hub address",
+        latitude: 6.525,
+        longitude: 3.38,
+        status: "ACTIVE",
+      },
+    });
+    cleanup.hubPointId = hub.id;
+    await prisma.hubPointOperator.create({
+      data: { hubPointId: hub.id, userId: hubOperatorUser.id, role: "OPERATOR", isActive: true, canDispatch: false },
+    });
+
+    const secondDriverUser = await prisma.user.create({
+      data: {
+        fullName: "Parcel Custody Final Mile Driver " + suffix,
+        email: "parcel.custody.driver." + suffix.toLowerCase() + "@example.invalid",
+        role: "DRIVER",
+        status: "ACTIVE",
+        emailVerifiedAt: now,
+      },
+    });
+    cleanup.secondDriverUserId = secondDriverUser.id;
+    const secondDriverProfile = await prisma.driverProfile.create({
+      data: {
+        userId: secondDriverUser.id,
+        verificationStatus: "VERIFIED",
+        kycTier: "FULL",
+        isOnline: true,
+        isAvailable: true,
+        serviceRadiusMeters: 5000,
+        lastLocationAt: now,
+      },
+    });
+    cleanup.secondDriverProfileId = secondDriverProfile.id;
+
+    await prisma.parcelBooking.update({
+      where: { id: booking.id },
+      data: { status: "IN_TRANSIT", paymentStatus: "SUCCEEDED", paidAt: now },
+    });
+    await prisma.deliveryLeg.update({
+      where: { id: legId },
+      data: { status: "DELIVERY_VERIFICATION_PENDING", destinationHubPointId: hub.id },
+    });
+    await prisma.driverAssignment.update({
+      where: { id: assignment.id },
+      data: { status: "ARRIVED_AT_DESTINATION", pickupAt: now, startedAt: now },
+    });
+
+    const nextLeg = await prisma.deliveryLeg.create({
+      data: {
+        parcelBookingId: booking.id,
+        sequence: 2,
+        type: "FINAL_MILE",
+        status: "PLANNED",
+        originServiceZoneId: destinationZone.id,
+        destinationServiceZoneId: destinationZone.id,
+        originHubPointId: hub.id,
+      },
+    });
+    cleanup.legIds.push(nextLeg.id);
+    const inbound = await custody.createHandover({
+      parcelBookingId: booking.id,
+      deliveryLegId: legId,
+      fromPartyType: "DRIVER",
+      fromPartyId: driverProfile.id,
+      toPartyType: "HUB",
+      toPartyId: hub.id,
+      conditionAtRelease: "SEALED",
+    }, driverUser.id);
+    assert.ok(inbound.handover?.id, JSON.stringify(inbound));
+    const inboundConfirmed = await custody.confirmHandover({
+      handoverId: inbound.handover.id,
+      userId: hubOperatorUser.id,
+      conditionAtReceipt: "SEALED",
+      weightGrams: 500,
+      packageDecisions: [{ packageId: parcelPackage.id, decision: "ACCEPTED" }],
+    });
+    assert.equal(inboundConfirmed.handover.status, "CONFIRMED");
+    assert.equal(inboundConfirmed.intake.status, "RECEIVED");
+
+    // The inbound confirmation completes the previous assignment before a new active assignment is created.
+    const nextAssignment = await prisma.driverAssignment.create({
+      data: {
+        parcelBookingId: booking.id,
+        deliveryLegId: nextLeg.id,
+        driverProfileId: secondDriverProfile.id,
+        status: "ARRIVED_AT_PICKUP",
+        agreedFareMinor: 8000n,
+        currency: "NGN",
+      },
+    });
+
+    const [completedFirstAssignment, completedFirstLeg, activatedNextLeg, openingEvents] = await Promise.all([
+      prisma.driverAssignment.findUnique({ where: { id: assignment.id } }),
+      prisma.deliveryLeg.findUnique({ where: { id: legId } }),
+      prisma.deliveryLeg.findUnique({ where: { id: nextLeg.id } }),
+      prisma.hubCustodyPackageEvent.findMany({ where: { parcelBookingId: booking.id, packageId: parcelPackage.id } }),
+    ]);
+    assert.equal(completedFirstAssignment.status, "COMPLETED");
+    assert.equal(completedFirstLeg.status, "COMPLETED");
+    assert.equal(activatedNextLeg.status, "READY_FOR_ASSIGNMENT");
+    assert.equal(openingEvents.length, 1);
+    assert.equal(openingEvents[0].eventType, "OPENED");
+    assert.equal(openingEvents[0].deliveryLegId, legId);
+
+    const outbound = await custody.createHandover({
+      parcelBookingId: booking.id,
+      deliveryLegId: nextLeg.id,
+      fromPartyType: "HUB",
+      fromPartyId: hub.id,
+      toPartyType: "DRIVER",
+      toPartyId: secondDriverProfile.id,
+      conditionAtRelease: "SEALED",
+    }, hubOperatorUser.id);
+    assert.ok(outbound.handover?.id, JSON.stringify(outbound));
+    const outboundConfirmed = await custody.confirmHandover({
+      handoverId: outbound.handover.id,
+      userId: secondDriverUser.id,
+      conditionAtReceipt: "SEALED",
+    });
+    assert.equal(outboundConfirmed.handover.status, "CONFIRMED");
+
+    const [releasedIntake, acceptedFinalAssignment, custodyEvents] = await Promise.all([
+      prisma.hubIntakeRecord.findUnique({ where: { id: inboundConfirmed.intake.id } }),
+      prisma.driverAssignment.findUnique({ where: { id: nextAssignment.id } }),
+      prisma.hubCustodyPackageEvent.findMany({
+        where: { parcelBookingId: booking.id, packageId: parcelPackage.id },
+        orderBy: { eventAt: "asc" },
+      }),
+    ]);
+    assert.equal(releasedIntake.status, "RELEASED");
+    assert.equal(acceptedFinalAssignment.status, "PICKUP_CONFIRMED");
+    assert.equal(custodyEvents.length, 2);
+    assert.deepEqual(custodyEvents.map(event => event.eventType), ["OPENED", "CLOSED"]);
+    assert.equal(custodyEvents[1].openingEventId, custodyEvents[0].id);
+    assert.equal(custodyEvents[1].deliveryLegId, nextLeg.id);
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     try {
-      if (cleanup.bookingId) {
-        await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        if (cleanup.legIds.length) {
-          await prisma.deliveryLegOffer.deleteMany({ where: { deliveryLegId: { in: cleanup.legIds } } });
-          await prisma.driverAssignment.deleteMany({ where: { deliveryLegId: { in: cleanup.legIds } } });
-          await prisma.deliveryLeg.deleteMany({ where: { id: { in: cleanup.legIds } } });
-        }
-        await prisma.shipmentQuote.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.parcelBookingPackage.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        await prisma.parcelBooking.deleteMany({ where: { id: cleanup.bookingId } });
-      }
-      if (cleanup.driverUserId) {
-        await prisma.user.deleteMany({ where: { id: cleanup.driverUserId } });
-      }
-      if (cleanup.senderId) {
-        await prisma.user.deleteMany({ where: { id: cleanup.senderId } });
-      }
-      if (cleanup.routeRateId) {
-        await prisma.platformRouteRate.deleteMany({ where: { id: cleanup.routeRateId } });
-      }
-      if (cleanup.routeAvailabilityId) {
-        await prisma.platformRouteAvailability.deleteMany({ where: { id: cleanup.routeAvailabilityId } });
-      }
-      if (cleanup.corridorId) {
-        await prisma.geographicCorridor.deleteMany({ where: { id: cleanup.corridorId } });
-      }
-      if (cleanup.endpointIds.length) {
-        await prisma.geographicEndpoint.deleteMany({ where: { id: { in: cleanup.endpointIds } } });
-      }
-      if (cleanup.zoneIds.length) {
-        await prisma.serviceZone.deleteMany({ where: { id: { in: cleanup.zoneIds } } });
-      }
-      if (cleanup.lgaIds.length) {
-        await prisma.lGA.deleteMany({ where: { id: { in: cleanup.lgaIds } } });
-      }
-      if (cleanup.stateId) {
-        await prisma.state.deleteMany({ where: { id: cleanup.stateId } });
-      }
+      const retainedCustodyEventCount = cleanup.bookingId
+        ? await prisma.hubCustodyPackageEvent.count({ where: { parcelBookingId: cleanup.bookingId } })
+        : 0;
 
+      if (retainedCustodyEventCount > 0) {
+        // Custody events are immutable audit records with RESTRICT references to their source evidence.
+        // Preserve the complete synthetic fixture graph; this test is gated to disposable CI PostgreSQL,
+        // which is discarded with the workflow job.
+        console.info(
+          "Retaining " + retainedCustodyEventCount + " append-only custody event(s) and their synthetic fixture graph in disposable CI PostgreSQL.",
+        );
+      } else {
+        if (cleanup.bookingId) {
+          await prisma.hubIntakePackageAttribution.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.hubIntakeRecord.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.custodyHandover.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.driverPayout.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          if (cleanup.legIds.length) {
+            await prisma.deliveryLegOffer.deleteMany({ where: { deliveryLegId: { in: cleanup.legIds } } });
+            await prisma.driverAssignment.deleteMany({ where: { deliveryLegId: { in: cleanup.legIds } } });
+            await prisma.deliveryLeg.deleteMany({ where: { id: { in: cleanup.legIds } } });
+          }
+          await prisma.shipmentQuote.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.parcelBookingPackage.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
+          await prisma.parcelBooking.deleteMany({ where: { id: cleanup.bookingId } });
+        }
+        if (cleanup.hubPointId) {
+          await prisma.hubPointOperator.deleteMany({ where: { hubPointId: cleanup.hubPointId } });
+          await prisma.hubPoint.deleteMany({ where: { id: cleanup.hubPointId } });
+        }
+        const auditActorIds = [cleanup.driverUserId, cleanup.hubOperatorUserId, cleanup.secondDriverUserId].filter(Boolean);
+        if (auditActorIds.length) {
+          await prisma.operationalAuditEvent.deleteMany({ where: { actorUserId: { in: auditActorIds } } });
+        }
+        if (cleanup.secondDriverUserId) {
+          await prisma.user.deleteMany({ where: { id: cleanup.secondDriverUserId } });
+        }
+        if (cleanup.hubOperatorUserId) {
+          await prisma.user.deleteMany({ where: { id: cleanup.hubOperatorUserId } });
+        }
+        if (cleanup.driverUserId) {
+          await prisma.user.deleteMany({ where: { id: cleanup.driverUserId } });
+        }
+        if (cleanup.senderId) {
+          await prisma.user.deleteMany({ where: { id: cleanup.senderId } });
+        }
+        if (cleanup.routeRateId) {
+          await prisma.platformRouteRate.deleteMany({ where: { id: cleanup.routeRateId } });
+        }
+        if (cleanup.routeAvailabilityId) {
+          await prisma.platformRouteAvailability.deleteMany({ where: { id: cleanup.routeAvailabilityId } });
+        }
+        if (cleanup.corridorId) {
+          await prisma.geographicCorridor.deleteMany({ where: { id: cleanup.corridorId } });
+        }
+        if (cleanup.endpointIds.length) {
+          await prisma.geographicEndpoint.deleteMany({ where: { id: { in: cleanup.endpointIds } } });
+        }
+        if (cleanup.zoneIds.length) {
+          await prisma.serviceZone.deleteMany({ where: { id: { in: cleanup.zoneIds } } });
+        }
+        if (cleanup.lgaIds.length) {
+          await prisma.lGA.deleteMany({ where: { id: { in: cleanup.lgaIds } } });
+        }
+        if (cleanup.stateId) {
+          await prisma.state.deleteMany({ where: { id: cleanup.stateId } });
+        }
+      }
     } finally {
       await prisma.$disconnect();
     }
