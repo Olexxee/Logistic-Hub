@@ -745,7 +745,9 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           if (legChanged.count !== 1) throw fail(409, "DRIVER_LEG_COMPLETION_CONFLICT", "The delivery leg is no longer awaiting hub receipt.");
           await tx.driverProfile.update({
             where: { id: assignment.driverProfileId },
-            data: { isAvailable: true, completedJobs: { increment: 1 } },
+            data: cancellationPending
+              ? { isAvailable: true }
+              : { isAvailable: true, completedJobs: { increment: 1 } },
           });
           if (!assignment.payoutReviewRequired && !cancellationPending) {
             await tx.driverPayout.upsert({
