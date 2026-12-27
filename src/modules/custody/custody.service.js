@@ -913,11 +913,13 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                   },
                 },
               });
-              await projectIntegrationShipmentEvent({
-                tx,
-                parcelBookingId: handover.parcelBookingId,
-                sourceEvent: sourceEvent_PARTNER_CUSTODY_CONFIRMED,
-              });
+              if (!cancellationPending) {
+                await projectIntegrationShipmentEvent({
+                  tx,
+                  parcelBookingId: handover.parcelBookingId,
+                  sourceEvent: sourceEvent_PARTNER_CUSTODY_CONFIRMED,
+                });
+              }
               await repo.createAudit({
                 actorUserId: userId, entityType: "PARTNER_DELIVERY_ASSIGNMENT",
                 entityId: assignment.id, action: "PARTNER_EXECUTION_COMPLETED_AND_PAYABLE_CREATED",
