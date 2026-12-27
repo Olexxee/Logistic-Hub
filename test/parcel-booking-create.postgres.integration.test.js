@@ -21,7 +21,7 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     bookingId: null,
     zoneIds: [],
     lgaIds: [],
-    stateId: null,
+    stateIds: [],
     countryId: null,
     senderId: null,
   };
@@ -35,27 +35,23 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     });
     cleanup.countryId = country.id;
 
-    const state = await prisma.state.create({
-      data: {
-        countryId: country.id,
-        code: `OY-${suffix}`,
-        name: `Oyo Integration ${suffix}`,
-        isActive: true,
-      },
-    });
-    cleanup.stateId = state.id;
-
-    const [pickupLga, destinationLga, uncoveredLga] = await Promise.all([
-      prisma.lGA.create({ data: { stateId: state.id, code: `IBN-${suffix}`, name: `Ibadan North ${suffix}` } }),
-      prisma.lGA.create({ data: { stateId: state.id, code: `IBNW-${suffix}`, name: `Ibadan North West ${suffix}` } }),
-      prisma.lGA.create({ data: { stateId: state.id, code: `IBSE-${suffix}`, name: `Ibadan South East ${suffix}` } }),
+    const [pickupState, destinationState] = await Promise.all([
+      prisma.state.create({ data: { countryId: country.id, code: `OY-${suffix}`, name: `Oyo Integration ${suffix}`, isActive: true } }),
+      prisma.state.create({ data: { countryId: country.id, code: `OG-${suffix}`, name: `Ogun Integration ${suffix}`, isActive: true } }),
     ]);
-    cleanup.lgaIds = [pickupLga.id, destinationLga.id, uncoveredLga.id];
+    cleanup.stateIds = [pickupState.id, destinationState.id];
+
+    const [pickupLga, uncoveredLga, destinationLga] = await Promise.all([
+      prisma.lGA.create({ data: { stateId: pickupState.id, code: `IBN-${suffix}`, name: `Ibadan North ${suffix}` } }),
+      prisma.lGA.create({ data: { stateId: pickupState.id, code: `IBSE-${suffix}`, name: `Ibadan South East ${suffix}` } }),
+      prisma.lGA.create({ data: { stateId: destinationState.id, code: `ABE-${suffix}`, name: `Abeokuta Integration ${suffix}` } }),
+    ]);
+    cleanup.lgaIds = [pickupLga.id, uncoveredLga.id, destinationLga.id];
 
     const [pickupZone, destinationZone] = await Promise.all([
       prisma.serviceZone.create({
         data: {
-          stateId: state.id,
+          stateId: pickupState.id,
           code: `PICK-${suffix}`,
           name: `Parcel Pickup ${suffix}`,
           coverageScope: "SELECTED_LGAS",
@@ -64,7 +60,7 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
       }),
       prisma.serviceZone.create({
         data: {
-          stateId: state.id,
+          stateId: destinationState.id,
           code: `DEST-${suffix}`,
           name: `Parcel Destination ${suffix}`,
           coverageScope: "SELECTED_LGAS",
@@ -76,8 +72,8 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
 
     await prisma.serviceZoneLga.createMany({
       data: [
-        { serviceZoneId: pickupZone.id, lgaId: pickupLga.id, stateId: state.id },
-        { serviceZoneId: destinationZone.id, lgaId: destinationLga.id, stateId: state.id },
+        { serviceZoneId: pickupZone.id, lgaId: pickupLga.id, stateId: pickupState.id },
+        { serviceZoneId: destinationZone.id, lgaId: destinationLga.id, stateId: destinationState.id },
       ],
     });
     await prisma.lgaServiceAvailability.createMany({
@@ -175,10 +171,10 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     assert.equal(assessmentBody.success, true);
     assert.equal(assessmentBody.data.assessmentOnly, true);
     assert.equal(assessmentBody.data.endpointsCovered, true);
-    assert.equal(assessmentBody.data.pickup.stateId, state.id);
+    assert.equal(assessmentBody.data.pickup.stateId, pickupState.id);
     assert.equal(assessmentBody.data.pickup.lgaId, pickupLga.id);
     assert.equal(assessmentBody.data.pickup.serviceZoneId, pickupZone.id);
-    assert.equal(assessmentBody.data.destination.stateId, state.id);
+    assert.equal(assessmentBody.data.destination.stateId, destinationState.id);
     assert.equal(assessmentBody.data.destination.lgaId, destinationLga.id);
     assert.equal(assessmentBody.data.destination.serviceZoneId, destinationZone.id);
 
@@ -187,6 +183,7 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
       headers,
       body: JSON.stringify({
         ...assessmentInput,
+        destinationStateId: pickupState.id,
         destinationLgaId: uncoveredLga.id,
       }),
     });
@@ -229,9 +226,9 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
     assert.equal(createBody.data.currency, "NGN");
     assert.equal(createBody.data.pickupServiceZoneId, pickupZone.id);
     assert.equal(createBody.data.destinationServiceZoneId, destinationZone.id);
-    assert.equal(createBody.data.pickupStateId, state.id);
+    assert.equal(createBody.data.pickupStateId, pickupState.id);
     assert.equal(createBody.data.pickupLgaId, pickupLga.id);
-    assert.equal(createBody.data.destinationStateId, state.id);
+    assert.equal(createBody.data.destinationStateId, destinationState.id);
     assert.equal(createBody.data.destinationLgaId, destinationLga.id);
     assert.equal(createBody.data.packages.length, 1);
     assert.equal(createBody.data.packages[0].packageCategory, "other");
