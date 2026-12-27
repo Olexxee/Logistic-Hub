@@ -563,17 +563,6 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
       },
     });
     cleanup.legIds.push(nextLeg.id);
-    const nextAssignment = await prisma.driverAssignment.create({
-      data: {
-        parcelBookingId: booking.id,
-        deliveryLegId: nextLeg.id,
-        driverProfileId: secondDriverProfile.id,
-        status: "ARRIVED_AT_PICKUP",
-        agreedFareMinor: 8000n,
-        currency: "NGN",
-      },
-    });
-
     const inbound = await custody.createHandover({
       parcelBookingId: booking.id,
       deliveryLegId: legId,
@@ -593,6 +582,18 @@ test("PostgreSQL canonical platform route quotes can create, list and accept fix
     });
     assert.equal(inboundConfirmed.handover.status, "CONFIRMED");
     assert.equal(inboundConfirmed.intake.status, "RECEIVED");
+
+    // The inbound confirmation completes the previous assignment before a new active assignment is created.
+    const nextAssignment = await prisma.driverAssignment.create({
+      data: {
+        parcelBookingId: booking.id,
+        deliveryLegId: nextLeg.id,
+        driverProfileId: secondDriverProfile.id,
+        status: "ARRIVED_AT_PICKUP",
+        agreedFareMinor: 8000n,
+        currency: "NGN",
+      },
+    });
 
     const [completedFirstAssignment, completedFirstLeg, activatedNextLeg, openingEvents] = await Promise.all([
       prisma.driverAssignment.findUnique({ where: { id: assignment.id } }),
