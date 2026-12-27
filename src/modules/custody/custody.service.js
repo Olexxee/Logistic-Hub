@@ -350,6 +350,9 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
     async createHandover(input, userId) {
       return repo.transaction(async tx => {
         await requireActiveUser(tx, userId);
+        if (typeof tx.$queryRaw === "function") {
+          await tx.$queryRaw`SELECT "id" FROM "parcel_bookings" WHERE "id" = ${input.parcelBookingId} FOR UPDATE`;
+        }
         await repo.lockDeliveryLeg(input.deliveryLegId, tx);
         const driverPartyId = input.fromPartyType === "DRIVER" ? input.fromPartyId : input.toPartyType === "DRIVER" ? input.toPartyId : null;
         if (driverPartyId) await repo.lockDriverAssignmentForLeg(input.deliveryLegId, driverPartyId, tx);
@@ -446,8 +449,16 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
       return serializableTransaction(prismaClient, async tx => {
         await requireActiveUser(tx, userId);
         await repo.lockHandover(handoverId, tx);
-        const handover = await repo.findHandover(handoverId, tx);
+        let handover = await repo.findHandover(handoverId, tx);
         if (!handover) return { notFound: true };
+        if (typeof tx.$queryRaw === "function") {
+          await tx.$queryRaw`SELECT "id" FROM "parcel_bookings" WHERE "id" = ${handover.parcelBookingId} FOR UPDATE`;
+          handover = await repo.findHandover(handoverId, tx);
+        }
+        const currentBooking = await tx.parcelBooking.findUnique({
+          where: { id: handover.parcelBookingId },
+          select: { status: true },
+        });
         await repo.lockDeliveryLeg(handover.deliveryLegId, tx);
         const handoverDriverPartyId = handover.fromPartyType === "DRIVER" ? handover.fromPartyId : handover.toPartyType === "DRIVER" ? handover.toPartyId : null;
         if (handoverDriverPartyId) await repo.lockDriverAssignmentForLeg(handover.deliveryLegId, handoverDriverPartyId, tx);
@@ -830,7 +841,7 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                 },
                 update: {},
               });
-              const cancellationPending = handover.parcelBooking.status === "CANCELLATION_PENDING";
+              const cancellationPending = currentBooking?.status === "CANCELLATION_PENDING";
               const nextLeg = cancellationPending ? null : await tx.deliveryLeg.findFirst({
                 where: { parcelBookingId: handover.parcelBookingId, sequence: { gt: confirmedLeg.sequence } },
                 orderBy: { sequence: "asc" },
