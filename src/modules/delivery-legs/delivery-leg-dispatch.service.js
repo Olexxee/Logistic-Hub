@@ -460,12 +460,15 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
         if (prior.id !== offerId || prior.acceptancePayloadHash !== payloadHash) {
           throw conflict("IDEMPOTENCY_CONFLICT", "The Idempotency-Key was already used for a different fixed-payout acceptance.");
         }
-        const priorBooking = await prismaClient.parcelBooking.findUnique({
-          where: { id: prior.deliveryLeg.parcelBookingId },
-          select: { status: true },
-        });
-        if (priorBooking?.status === "CANCELLATION_PENDING") {
-          throw conflict("BOOKING_CANCELLATION_PENDING", "This booking is awaiting cancellation review; driver acceptance is frozen.");
+        const priorBookingId = prior.deliveryLeg?.parcelBookingId;
+        if (priorBookingId) {
+          const priorBooking = await prismaClient.parcelBooking.findUnique({
+            where: { id: priorBookingId },
+            select: { status: true },
+          });
+          if (priorBooking?.status === "CANCELLATION_PENDING") {
+            throw conflict("BOOKING_CANCELLATION_PENDING", "This booking is awaiting cancellation review; driver acceptance is frozen.");
+          }
         }
         const assignment = await prismaClient.driverAssignment.findFirst({
           where: { deliveryLegId: prior.deliveryLegId, driverProfileId: prior.driverProfileId },
