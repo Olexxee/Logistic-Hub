@@ -737,7 +737,8 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
                 deliveryLegId: leg.id, offerId, assignmentId: assignment.id, driverProfileId: profile.id,
                 vehicleId: vehicle.id, fixedPayoutMinor: payout.toString(), currency: offer.currency,
                 pricingSource: lockedRecoveryExecution ? "DRV-05C-D2_HUB_RECOVERY"
-                  : lockedHat ? "PLATFORM_OPERATIONAL_TARIFF" : "PLATFORM_ROUTE_RATE",
+                  : lockedHat ? "PLATFORM_OPERATIONAL_TARIFF"
+                    : lockedBooking?.pricingSnapshot?.source ?? "PLATFORM_ROUTE_RATE",
                 ...(lockedHat ? { executionSnapshotId: lockedSnapshot.id, executionSnapshotVersion: lockedSnapshot.version } : {}),
                 ...(customerPaymentFlow ? { paymentRequired: true, paymentExpiresAt: paymentExpiresAt.toISOString() } : {}),
               },
