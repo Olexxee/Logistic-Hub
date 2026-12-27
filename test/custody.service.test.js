@@ -62,6 +62,29 @@ test("sender can initiate a pending handover to an assigned driver", async () =>
   assert.equal(calls.audits[0].action, "CUSTODY_HANDOVER_INITIATED");
 });
 
+test("hub cannot release a cancellation-pending parcel to a driver or partner", async () => {
+  const cancellationLeg = {
+    ...leg,
+    parcelBooking: { ...booking, status: "CANCELLATION_PENDING" },
+  };
+  const { db } = tx({
+    deliveryLeg: { findUnique: async () => cancellationLeg },
+  });
+  const service = createCustodyService({ prismaClient: db, clock: () => now });
+
+  const result = await service.createHandover({
+    parcelBookingId: "booking-1",
+    deliveryLegId: "leg-1",
+    fromPartyType: "HUB",
+    fromPartyId: "hub-1",
+    toPartyType: "DRIVER",
+    toPartyId: "driver-1",
+    conditionAtRelease: "Parcel sealed",
+  }, "hub-operator-user");
+
+  assert.equal(result.blocker, "BOOKING_CANCELLATION_PENDING");
+});
+
 test("sender cannot hand a parcel to a hub unless it is the booking's selected origin hub", async () => {
   const { db } = tx({
     deliveryLeg: { findUnique: async () => ({
