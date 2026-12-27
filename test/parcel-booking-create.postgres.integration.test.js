@@ -37,10 +37,11 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
   try {
     await prisma.$connect();
 
-    const country = await prisma.country.create({
-      data: { code: "NG", name: "Nigeria", isActive: true },
+    const country = await prisma.country.upsert({
+      where: { code: "NG" },
+      create: { code: "NG", name: "Nigeria", isActive: true },
+      update: { isActive: true },
     });
-    cleanup.countryId = country.id;
 
     const [pickupState, destinationState] = await Promise.all([
       prisma.state.create({ data: { countryId: country.id, code: `OY-${suffix}`, name: `Oyo Integration ${suffix}`, isActive: true } }),
@@ -444,9 +445,7 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
       if (cleanup.stateIds.length) {
         await prisma.state.deleteMany({ where: { id: { in: cleanup.stateIds } } });
       }
-      if (cleanup.countryId) {
-        await prisma.country.deleteMany({ where: { id: cleanup.countryId } });
-      }
+
       if (cleanup.senderId) {
         await prisma.user.deleteMany({ where: { id: cleanup.senderId } });
       }
