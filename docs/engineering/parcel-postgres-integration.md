@@ -49,7 +49,7 @@ The test injects a deterministic test authentication middleware into the router.
 
 - PostgreSQL is an ephemeral GitHub Actions service container.
 - Test users use unique `example.invalid` identities and generated fixture codes.
-- Booking, quote, driver, vehicle, assignment, offer, route, corridor, endpoint, zone, State and LGA rows are cleaned in `finally`. The shared Nigeria country row is retained for parallel tests; the entire database is discarded with the CI job.
+- Booking, quote, driver, vehicle, assignment, offer, custody handover, hub intake, package attribution, package custody event, hub, operator, route, corridor, endpoint, zone, State and LGA rows are cleaned in `finally`. The shared Nigeria country row is retained for parallel tests; the entire database is discarded with the CI job.
 - No production or staging database is used.
 - The booking POST creates only synthetic rows in the ephemeral CI database; no live customer booking is created.
 - No payment attempt, charge, live partner contact or external driver dispatch is performed. Quote acceptance, driver offers and assignment reservation use synthetic records in the ephemeral database only. The synthetic sender has no verified email, so no email is enqueued or delivered.
