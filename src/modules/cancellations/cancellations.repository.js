@@ -16,6 +16,9 @@ export function createCancellationsRepository(prismaClient=prisma){return{
  },
  cancel({bookingType,bookingId,userId,reason,now}){return prismaClient.$transaction(async tx=>{
   const isParcel=bookingType==="PARCEL";
+  if (isParcel && typeof tx.$queryRaw === "function") {
+   await tx.$queryRaw`SELECT "id" FROM "parcel_bookings" WHERE "id" = ${bookingId} FOR UPDATE`;
+  }
   const booking=isParcel?await tx.parcelBooking.findFirst({where:{id:bookingId,senderId:userId}}):await tx.rideBooking.findFirst({where:{id:bookingId,passengerId:userId}});
   if(!booking)return null;
   if(["COMPLETED","CANCELLED","FAILED","CANCELLATION_PENDING"].includes(booking.status))return{conflict:true,status:booking.status};
@@ -31,6 +34,36 @@ export function createCancellationsRepository(prismaClient=prisma){return{
   let supportTicketReference=null;
   let refundRequestReference=null;
   if(paid){
+   if (isParcel) {
+    const activePartnerAssignments = await tx.partnerDeliveryAssignment.findMany({
+     where: { deliveryLeg: { parcelBookingId: booking.id }, status: { in: ["ASSIGNED", "ACCEPTED", "IN_TRANSIT"] } },
+     select: { id: true, partnerId: true, status: true, deliveryLegId: true },
+    });
+    const partnerIds = [...new Set(activePartnerAssignments.map(item => item.partnerId))];
+    const members = partnerIds.length ? await tx.transportPartnerMember.findMany({
+     where: { partnerId: { in: partnerIds }, isActive: true, user: { status: "ACTIVE" } },
+     select: { partnerId: true, userId: true },
+    }) : [];
+    const membersByPartner = new Map();
+    for (const member of members) {
+     const list = membersByPartner.get(member.partnerId) ?? [];
+     list.push(member.userId);
+     membersByPartner.set(member.partnerId, list);
+    }
+    for (const assignment of activePartnerAssignments) {
+     if (assignment.status === "IN_TRANSIT") continue;
+     for (const memberUserId of membersByPartner.get(assignment.partnerId) ?? []) {
+      await tx.notification.create({ data: {
+       userId: memberUserId,
+       type: "PARTNER_CANCELLATION_ACKNOWLEDGEMENT_REQUIRED",
+       title: "Parcel cancellation acknowledgement required",
+       body: "A customer has requested cancellation for a paid parcel assigned to your partner. Acknowledge only if the parcel has not entered transit.",
+       data: { bookingId: booking.id, assignmentId: assignment.id, deliveryLegId: assignment.deliveryLegId },
+       deliveryKey: `partner-cancel:${assignment.id}:${memberUserId}`,
+      } });
+     }
+    }
+   }
    supportTicketReference="SUP-CANCEL-"+booking.publicReference;
    const paymentAttempt=await tx.paymentAttempt.findFirst({
     where:{...(isParcel?{parcelBookingId:booking.id}:{rideBookingId:booking.id}),status:"SUCCEEDED"},
