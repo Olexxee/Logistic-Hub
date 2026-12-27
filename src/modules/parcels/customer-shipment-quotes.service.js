@@ -686,6 +686,7 @@ export function createCustomerShipmentQuotesService({
         }
         const packages = packageFacts(booking);
         const resolvedZones = await resolveZones(tx, {
+          booking,
           pickup: { latitude: Number(booking.pickupLatitude), longitude: Number(booking.pickupLongitude) },
           destination: { latitude: Number(booking.destinationLatitude), longitude: Number(booking.destinationLongitude) },
           pickupZoneHint: booking.pickupServiceZoneId,
