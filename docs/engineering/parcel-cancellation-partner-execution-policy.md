@@ -23,9 +23,9 @@ Cancellation, custody resolution, customer refund and partner compensation are s
 
 ## 3. Transition guards
 
-- Assignment creation must reject a booking in `CANCELLATION_PENDING`, regardless of payment or integration origin.
-- Partner acceptance must reject a booking in `CANCELLATION_PENDING`.
-- Transit start must reject a booking in `CANCELLATION_PENDING`.
+- Partner assignment creation and local-driver matching must reject a booking in `CANCELLATION_PENDING`, regardless of payment or integration origin.
+- Driver fare proposal/acceptance and partner assignment acceptance must reject a booking in `CANCELLATION_PENDING`, including idempotent replay paths.
+- Partner transit start must reject a booking in `CANCELLATION_PENDING` unless the assignment was already `IN_TRANSIT` (a replay may return the existing state but must not transition it).
 - These checks must be performed inside the same database transaction that claims or changes the assignment/leg state. A preflight-only check is insufficient.
 - Existing `IN_TRANSIT` assignments may complete only through the normal custody workflow; cancellation must not bypass custody validation.
 - Cancellation must never overwrite a custody-confirmed completion state or manufacture completion without the required handover evidence.
@@ -66,4 +66,8 @@ This policy does not authorize direct partner-to-recipient completion where the 
 4. Cancellation does not directly create, zero, approve or settle a partner payable.
 5. Verified custody completion remains immutable and any payable adjustment uses the existing reasoned, dual-control adjustment workflow.
 6. Refund request creation remains distinct from provider refund execution.
-7. Integration tests exercise the state guards and custody/payable boundary only against ephemeral GitHub Actions PostgreSQL.
+7. Integration/unit tests exercise the state guards and custody/payable boundary only against ephemeral GitHub Actions PostgreSQL.
+
+## 9. Implementation status
+
+The current implementation adds transactional guards to partner assignment, partner acceptance and partner transit start, and cancellation guards to local-driver matching, driver fare proposal and fare acceptance. Driver offer listing excludes cancellation-pending bookings. Automated assignment revocation/partner acknowledgement for assignments already in `ASSIGNED` or `ACCEPTED`, and the explicit in-transit cancellation-to-hub disposition workflow, remain separate implementation gates; do not interpret this first guard pass as completing those workflows.
