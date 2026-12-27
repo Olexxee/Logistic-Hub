@@ -361,9 +361,9 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
         const heldDriverAssignment = driverPartyId ? leg.assignments.find(item => item.driverProfileId === driverPartyId && item.executionHoldAt) : null;
         if (heldDriverAssignment) throw fail(409, "ASSIGNMENT_EXECUTION_HELD", "A safety-held assignment cannot initiate or receive an ordinary custody handover. Admin operations must resolve the hold.");
         if (leg.parcelBooking.paymentStatus !== "SUCCEEDED") return { blocker: "BOOKING_NOT_PAID" };
-        if (leg.parcelBooking.status === "CANCELLATION_PENDING"
-          && input.fromPartyType === "HUB"
-          && ["DRIVER", "TRANSPORT_PARTNER"].includes(input.toPartyType)) {
+        const safeCancellationHubReceipt = input.toPartyType === "HUB"
+          && ["DRIVER", "TRANSPORT_PARTNER"].includes(input.fromPartyType);
+        if (leg.parcelBooking.status === "CANCELLATION_PENDING" && !safeCancellationHubReceipt) {
           return { blocker: "BOOKING_CANCELLATION_PENDING" };
         }
         if (input.fromPartyType === "SENDER" && input.toPartyType === "HUB"
@@ -459,9 +459,9 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           where: { id: handover.parcelBookingId },
           select: { status: true },
         });
-        if (currentBooking?.status === "CANCELLATION_PENDING"
-          && handover.fromPartyType === "HUB"
-          && ["DRIVER", "TRANSPORT_PARTNER"].includes(handover.toPartyType)) {
+        const safeCancellationHubReceipt = handover.toPartyType === "HUB"
+          && ["DRIVER", "TRANSPORT_PARTNER"].includes(handover.fromPartyType);
+        if (currentBooking?.status === "CANCELLATION_PENDING" && !safeCancellationHubReceipt) {
           return { blocker: "BOOKING_CANCELLATION_PENDING" };
         }
         await repo.lockDeliveryLeg(handover.deliveryLegId, tx);
