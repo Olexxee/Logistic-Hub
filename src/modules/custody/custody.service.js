@@ -459,6 +459,11 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           where: { id: handover.parcelBookingId },
           select: { status: true },
         });
+        if (currentBooking?.status === "CANCELLATION_PENDING"
+          && handover.fromPartyType === "HUB"
+          && ["DRIVER", "TRANSPORT_PARTNER"].includes(handover.toPartyType)) {
+          return { blocker: "BOOKING_CANCELLATION_PENDING" };
+        }
         await repo.lockDeliveryLeg(handover.deliveryLegId, tx);
         const handoverDriverPartyId = handover.fromPartyType === "DRIVER" ? handover.fromPartyId : handover.toPartyType === "DRIVER" ? handover.toPartyId : null;
         if (handoverDriverPartyId) await repo.lockDriverAssignmentForLeg(handover.deliveryLegId, handoverDriverPartyId, tx);
