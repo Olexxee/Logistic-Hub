@@ -659,7 +659,8 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
               ],
               assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
             },
-            data: {},
+            // A non-empty write acquires the profile row lock; an empty updateMany reports zero rows.
+            data: { updatedAt: now },
           });
           if (reserved.count !== 1) throw conflict("DRIVER_NO_LONGER_AVAILABLE", "This driver is no longer available for assignment.");
 
@@ -885,7 +886,8 @@ export function createDeliveryLegDispatchService({ prismaClient, repository, clo
               ],
               assignments: { none: { status: { in: ACTIVE_ASSIGNMENT_STATUSES } } },
             },
-            data: {},
+            // A non-empty write acquires the profile row lock; an empty updateMany reports zero rows.
+            data: { updatedAt: now },
           });
           if (driverReserved.count !== 1) throw conflict("DRIVER_NO_LONGER_AVAILABLE", "The selected driver is no longer available.");
           const accepted = await tx.deliveryLegOffer.updateMany({
