@@ -17,7 +17,7 @@ The test is skipped in ordinary local `npm test` runs unless that opt-in variabl
 
 ## Coverage
 
-`test/parcel-bookings.postgres.integration.test.js` creates isolated sender accounts, service zones and a draft booking, then exercises the real Express Parcel router and Prisma repository against PostgreSQL. `test/parcel-booking-create.postgres.integration.test.js` adds a complete synthetic assessment and draft-creation path using active State/LGA serviceability fixtures.
+`test/parcel-bookings.postgres.integration.test.js` creates isolated sender accounts, service zones and a draft booking, then exercises the real Express Parcel router and Prisma repository against PostgreSQL. `test/parcel-booking-create.postgres.integration.test.js` adds a synthetic assessment, draft-creation, quote-listing and quote-acceptance path using active cross-State/LGA serviceability fixtures. The quote test injects a deterministic partner-pricing assessor so the database test isolates quote persistence and acceptance behavior from partner commercial configuration; the route resolver, canonical service-zone resolver, Express handlers, Prisma transactions and delivery-plan persistence remain real.
 
 It verifies:
 
@@ -32,6 +32,8 @@ It verifies:
 - Address assessment resolves only the exact active LGA service-zone membership, even when the State contains another uncovered LGA.
 - Draft creation persists canonical endpoint identities, selected service zones and package data.
 - Replaying the same idempotency key and payload returns the original booking; changing the payload with that key returns `IDEMPOTENCY_CONFLICT` and does not create a second booking.
+- Quote creation persists a customer-safe offered option and assessment group; listing returns that option as the current assessment.
+- Quote acceptance revalidates canonical State/LGA service-zone identities, accepts the offered quote, transitions the booking to `AWAITING_PARTNER_ASSIGNMENT`, pins the customer payable and pricing snapshot, creates the expected interstate delivery leg, and records one acceptance event.
 
 The test injects a deterministic test authentication middleware into the router. It does not exercise password login, refresh-cookie rotation, email delivery or live external providers.
 
@@ -42,8 +44,8 @@ The test injects a deterministic test authentication middleware into the router.
 - Test data is deleted in `finally`; the entire database is also discarded with the CI job.
 - No production or staging database is used.
 - The booking POST creates only synthetic rows in the ephemeral CI database; no live customer booking is created.
-- No payment, quote acceptance, driver matching, hub intake or dispatch mutation is performed. The synthetic sender has no verified email, so no email is enqueued or delivered.
+- No payment, driver matching, hub intake or dispatch mutation is performed. Quote acceptance is a synthetic test-only state transition in the ephemeral database; no live partner or driver is contacted. The synthetic sender has no verified email, so no email is enqueued or delivered.
 
 ## Remaining acceptance gates
 
-This is a focused real-database integration test, not full end-to-end system certification. Further integration coverage should add route quote assessment and acceptance, driver-offer matching, and multi-leg custody transitions. Those tests must remain isolated to the ephemeral database.
+This is a focused real-database integration test, not full end-to-end system certification. Further integration coverage should add real commercial tariff/corridor configuration, driver-offer matching, and multi-leg custody transitions. The injected partner-pricing assessor means this test does not certify partner rate-card selection or live corridor policy. Those tests must remain isolated to the ephemeral database.
