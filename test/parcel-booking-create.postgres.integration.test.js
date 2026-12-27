@@ -248,7 +248,7 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
       operatorVerificationStatus: "VERIFIED",
       operatorVerifiedAt: effectiveFrom,
       acceptedParcelTypes: [],
-      capacityConfig: { maxWeightGrams: 1000000, maxVolumeCm3: 1000000 },
+      capacityConfig: { maxWeightGrams: 1000000 },
     } });
     cleanup.hubPointId = hubPoint.id;
     const hubOperator = await prisma.hubPointOperator.create({ data: {
