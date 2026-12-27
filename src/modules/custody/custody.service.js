@@ -795,9 +795,10 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
           && confirmedLeg?.type === "INTERSTATE_TRANSPORT"
           && confirmedLeg?.destinationHubPointId == null
           && Boolean(handover.parcelBooking?.integrationClientId);
+        const cancellationPending = currentBooking?.status === "CANCELLATION_PENDING";
         const partnerHubCompletion = handover.fromPartyType === "TRANSPORT_PARTNER"
           && handover.toPartyType === "HUB"
-          && confirmedLeg?.destinationHubPointId === handover.toPartyId;
+          && (confirmedLeg?.destinationHubPointId === handover.toPartyId || cancellationPending);
         if (partnerHubCompletion || partnerRecipientCompletion) {
           if (partnerRecipientCompletion) {
             const laterLeg = await tx.deliveryLeg.findFirst({
@@ -841,7 +842,6 @@ export function createCustodyService({ prismaClient, clock = () => new Date() })
                 },
                 update: {},
               });
-              const cancellationPending = currentBooking?.status === "CANCELLATION_PENDING";
               const nextLeg = cancellationPending ? null : await tx.deliveryLeg.findFirst({
                 where: { parcelBookingId: handover.parcelBookingId, sequence: { gt: confirmedLeg.sequence } },
                 orderBy: { sequence: "asc" },
