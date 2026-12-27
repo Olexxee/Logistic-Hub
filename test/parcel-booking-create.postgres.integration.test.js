@@ -546,9 +546,9 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
       if (persistedBooking) cleanup.bookingId = persistedBooking.id;
       if (cleanup.bookingId) {
         await prisma.bookingEvent.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
-        if (cleanup.partnerAssignmentId) {
-          await prisma.partnerDeliveryAssignment.deleteMany({ where: { id: cleanup.partnerAssignmentId } });
-        }
+        await prisma.partnerDeliveryAssignment.deleteMany({
+          where: { deliveryLeg: { parcelBookingId: cleanup.bookingId } },
+        });
         await prisma.deliveryLeg.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
         await prisma.shipmentQuote.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
         await prisma.parcelBookingPackage.deleteMany({ where: { parcelBookingId: cleanup.bookingId } });
