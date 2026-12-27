@@ -194,7 +194,7 @@ test("PostgreSQL parcel assessment and draft creation enforce exact LGA servicea
         req.user = { id: req.get("x-test-user-id"), role: "CUSTOMER" };
         next();
       },
-remove synthetic pricing assessor    }));
+    }));
     app.use(errorHandler);
 
     server = app.listen(0);
