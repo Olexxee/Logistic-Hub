@@ -22,6 +22,7 @@ export function createDeliveryLegDispatchRepository(prismaClient) {
               id: true, senderId: true, publicReference: true, status: true,
               currency: true, paymentStatus: true, integrationClientId: true,
               integrationDispatchAuthorizedAt: true, parcelCategory: true, parcelSize: true,
+              pricingSnapshot: true,
               pickupLatitude: true, pickupLongitude: true, pickupLgaId: true, destinationLgaId: true,
               destinationLatitude: true, destinationLongitude: true,
             },
