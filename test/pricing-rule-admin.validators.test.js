@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pricingRuleDraftSchema, pricingRuleListQuerySchema, pricingRulePublishSchema } from "../src/modules/partner-pricing/pricing-rule-admin.validators.js";
+import { pricingRuleDraftSchema, pricingRuleDraftUpdateSchema, pricingRuleListQuerySchema, pricingRulePublishSchema } from "../src/modules/partner-pricing/pricing-rule-admin.validators.js";
 
 test("connection-fee draft accepts positive kobo strings and rejects floating point values", () => {
   const valid = pricingRuleDraftSchema.safeParse({
@@ -35,4 +35,16 @@ test("pricing rule list only accepts Parcel Delivery scopes and known statuses",
 test("publishing requires a reason", () => {
   assert.equal(pricingRulePublishSchema.safeParse({ reason: "Approved fee" }).success, true);
   assert.equal(pricingRulePublishSchema.safeParse({}).success, false);
+});
+
+test("draft update schema validates editable fields without allowing scope or currency changes", () => {
+  const valid = pricingRuleDraftUpdateSchema.safeParse({
+    fixedConnectionFeeMinor: "1500", effectiveFrom: "2026-12-30T00:00:00.000Z", reason: "Correct draft amount",
+  });
+  assert.equal(valid.success, true);
+  const invalid = pricingRuleDraftUpdateSchema.safeParse({
+    serviceZoneId: "another-zone", fixedConnectionFeeMinor: "1500",
+    effectiveFrom: "2026-12-30T00:00:00.000Z", reason: "Change scope",
+  });
+  assert.equal(invalid.success, false);
 });
