@@ -103,8 +103,17 @@ export function createPricingRuleAdminService({ prismaClient, clock = () => new 
           },
           select: { id: true, effectiveFrom: true, effectiveUntil: true },
         });
-        const conflict = conflicts.find(item => overlaps(current.effectiveFrom, current.effectiveUntil, item.effectiveFrom, item.effectiveUntil));
-        if (conflict) return { blocker: "OVERLAPPING_ACTIVE_RULE", conflictingRuleId: conflict.id };
+        const overlapping = conflicts.filter(item => overlaps(current.effectiveFrom, current.effectiveUntil, item.effectiveFrom, item.effectiveUntil));
+        const futureConflict = overlapping.find(item => item.effectiveFrom >= current.effectiveFrom);
+        if (futureConflict) return { blocker: "OVERLAPPING_ACTIVE_RULE", conflictingRuleId: futureConflict.id };
+        for (const previous of overlapping) {
+          // Preserve the published fee and version; only close its validity window
+          // at the successor's effective start so a new version can take effect.
+          await tx.pricingRule.update({ where: { id: previous.id }, data: { effectiveUntil: current.effectiveFrom } });
+          await audit(tx, { actorUserId, entityId: previous.id, action: "PARCEL_CONNECTION_FEE_SUPERSEDED",
+            reason, before: { effectiveUntil: previous.effectiveUntil },
+            after: { effectiveUntil: current.effectiveFrom, supersededByRuleId: ruleId } });
+        }
         const updated = await tx.pricingRule.update({ where: { id: ruleId }, data: { isActive: true } });
         await audit(tx, { actorUserId, entityId: ruleId, action: "PARCEL_CONNECTION_FEE_PUBLISHED",
           reason, before: { isActive: false }, after: { isActive: true, version: updated.version,
