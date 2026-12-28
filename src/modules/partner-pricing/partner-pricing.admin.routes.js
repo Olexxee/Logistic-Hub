@@ -5,6 +5,7 @@ import { createPartnerPricingAdminController } from "./partner-pricing.admin.con
 import { createOperationalTripPricingRouter } from "./operational-trip-pricing.routes.js";
 import { createManualOperationalSettlementRouter } from "./manual-operational-settlements.admin.routes.js";
 import { createHubServiceTariffsAdminRouter } from "./hub-service-tariffs.admin.routes.js";
+import { createPricingRuleAdminRouter } from "./pricing-rule-admin.routes.js";
 
 export function createPartnerPricingAdminRouter({
   prismaClient = prisma,
@@ -13,6 +14,7 @@ export function createPartnerPricingAdminRouter({
 } = {}) {
   const router = Router();
   const controller = createPartnerPricingAdminController({ prismaClient });
+  router.use("/pricing-rules", createPricingRuleAdminRouter({ prismaClient, authMiddleware, adminMiddleware }));
   router.use(authMiddleware, adminMiddleware);
   router.use("/", createOperationalTripPricingRouter({ prismaClient }));
   router.use("/", createManualOperationalSettlementRouter({ prismaClient }));
