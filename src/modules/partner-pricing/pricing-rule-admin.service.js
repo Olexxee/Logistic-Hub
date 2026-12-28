@@ -94,6 +94,7 @@ export function createPricingRuleAdminService({ prismaClient, clock = () => new 
         if (current.serviceType !== "PARCEL_DELIVERY") return { blocker: "UNSUPPORTED_SERVICE_TYPE" };
         if (current.isActive) return { rule: view(current), replay: true };
         if (current.effectiveUntil && current.effectiveUntil <= current.effectiveFrom) return { blocker: "INVALID_EFFECTIVE_WINDOW" };
+        if (current.effectiveUntil && current.effectiveUntil <= now) return { blocker: "OUTSIDE_EFFECTIVE_DATES" };
         const conflicts = await tx.pricingRule.findMany({
           where: { id: { not: ruleId }, serviceType: current.serviceType, currency: current.currency,
             serviceZoneId: current.serviceZoneId, isActive: true,
