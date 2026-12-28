@@ -3856,6 +3856,65 @@ paths:
         '200': { description: Cancellation applied or routed for review. }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: Booking state prevents cancellation. }
+  /admin/pricing-rules:
+    get:
+      tags: [Admin]
+      operationId: listParcelConnectionPricingRules
+      summary: List Parcel Delivery connection-fee rules
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        '200': { description: 'Pricing rules; fee amounts are integer minor-unit strings.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin]
+      operationId: createParcelConnectionPricingDraft
+      summary: Create an inactive Parcel Delivery connection-fee draft
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        '201': { description: 'Inactive, versioned pricing-rule draft created.' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/pricing-rules/{ruleId}:
+    patch:
+      tags: [Admin]
+      operationId: updateParcelConnectionPricingDraft
+      summary: Update an unpublished connection-fee draft
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: 'Updated draft. Published fee values are immutable.' }
+        '404': { description: 'Pricing rule not found.' }
+        '409': { description: 'Published pricing rules cannot be edited.' }
+  /admin/pricing-rules/{ruleId}/publish:
+    post:
+      tags: [Admin]
+      operationId: publishParcelConnectionPricingDraft
+      summary: Publish a Parcel Delivery connection-fee rule
+      description: Publication rejects overlapping future rules in the same exact scope and closes an overlapping predecessor at the successor effective start.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: 'Published connection-fee rule.' }
+        '404': { description: 'Pricing rule not found.' }
+        '409': { description: 'Effective window conflict.' }
   /admin/transport-partners:
     get:
       tags: [Admin]
