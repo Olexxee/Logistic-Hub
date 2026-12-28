@@ -4,6 +4,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 
 ## Start here
 
+- [Implementation TODO](../TODO.md) — dependency-ordered runtime blocker and parcel-cancellation implementation backlog.
 - [Application-wide architecture topology](engineering/application-topology.md) — backend architecture graph scope, module inventory, static analyzer and next graph layers.
 - [Cross-repository system topology](engineering/system-topology.md) — backend, operational frontend, Customer frontend, database, external systems and cross-repository contracts.
 - [Cross-repository API contract topology](engineering/cross-repository-contract-topology.md) — reconciles frontend API call sites against OpenAPI and mounted Express routes.
