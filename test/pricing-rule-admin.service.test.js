@@ -61,7 +61,7 @@ test("published rules are immutable", async () => {
 test("publishing rejects overlapping active rules for the same scope", async () => {
   const active = { id: "active-1", serviceType: "PARCEL_DELIVERY", currency: "NGN", serviceZoneId: null,
     fixedConnectionFeeMinor: 1000n, version: 1, isActive: true,
-    effectiveFrom: new Date("2026-12-01T00:00:00Z"), effectiveUntil: null };
+    effectiveFrom: new Date("2026-12-25T00:00:00Z"), effectiveUntil: null };
   const draft = { id: "draft-1", serviceType: "PARCEL_DELIVERY", currency: "NGN", serviceZoneId: null,
     fixedConnectionFeeMinor: 2000n, minimumDriverFareMinor: 0n, baseFareMinor: 0n, perKmMinor: 0n,
     perMinuteMinor: 0n, version: 2, isActive: false,
@@ -85,4 +85,20 @@ test("publishing allows a non-overlapping future version and records an audit ev
   assert.equal(result.rule.isActive, true);
   assert.equal(result.rule.fixedConnectionFeeMinor, "2000");
   assert.equal(h.events.at(-1).action, "PARCEL_CONNECTION_FEE_PUBLISHED");
+});
+
+test("publishing a successor closes the prior rule without changing its fee", async () => {
+  const previous = { id: "active-1", serviceType: "PARCEL_DELIVERY", currency: "NGN", serviceZoneId: null,
+    fixedConnectionFeeMinor: 1000n, version: 1, isActive: true,
+    effectiveFrom: new Date("2026-12-01T00:00:00Z"), effectiveUntil: null };
+  const draft = { id: "draft-1", serviceType: "PARCEL_DELIVERY", currency: "NGN", serviceZoneId: null,
+    fixedConnectionFeeMinor: 2000n, minimumDriverFareMinor: 0n, baseFareMinor: 0n, perKmMinor: 0n,
+    perMinuteMinor: 0n, version: 2, isActive: false,
+    effectiveFrom: new Date("2026-12-30T00:00:00Z"), effectiveUntil: null };
+  const h = harness({ existing: [previous, draft] });
+  const result = await h.service.publish({ ruleId: "draft-1", actorUserId: "admin-1", reason: "Publish approved fee" });
+  assert.equal(result.rule.isActive, true);
+  assert.equal(previous.fixedConnectionFeeMinor, 1000n);
+  assert.equal(previous.effectiveUntil.toISOString(), "2026-12-30T00:00:00.000Z");
+  assert.equal(h.events.some(event => event.entityId === "active-1" && event.action === "PARCEL_CONNECTION_FEE_SUPERSEDED"), true);
 });
