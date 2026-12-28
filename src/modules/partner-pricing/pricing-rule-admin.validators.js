@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const id = z.string().trim().min(1).max(128);
-const minor = z.string().regex(/^[1-9][0-9]{0,14}$/, "Enter a positive integer amount in minor units (kobo).");
+const minor = z.string().regex(/^(0|[1-9][0-9]{0,14})$/, "Enter a positive integer amount in minor units (kobo).");
 const dates = {
   effectiveFrom: z.coerce.date(),
   effectiveUntil: z.coerce.date().optional(),
