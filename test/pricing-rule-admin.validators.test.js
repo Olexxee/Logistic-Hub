@@ -8,6 +8,7 @@ test("connection-fee draft accepts positive kobo strings and rejects floating po
     effectiveFrom: "2026-12-29T00:00:00.000Z", reason: "Commercial fee draft",
   });
   assert.equal(valid.success, true);
+  assert.equal(pricingRuleDraftSchema.safeParse({ currency: "NGN", fixedConnectionFeeMinor: "0", effectiveFrom: "2026-12-29T00:00:00.000Z", reason: "Explicitly free route" }).success, true);
   const invalid = pricingRuleDraftSchema.safeParse({
     currency: "NGN", fixedConnectionFeeMinor: "12.50",
     effectiveFrom: "2026-12-29T00:00:00.000Z", reason: "Commercial fee draft",
