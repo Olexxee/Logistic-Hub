@@ -9887,7 +9887,7 @@ paths:
                 maxWidthMm: { type: integer, minimum: 1 }
                 maxHeightMm: { type: integer, minimum: 1 }
                 currency: { type: string, minLength: 3, maxLength: 3, default: NGN }
-                customerChargeMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                customerChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 platformChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: [string, 'null'], format: date-time }
@@ -10069,9 +10069,9 @@ paths:
                 maxWidthMm: { type: integer, minimum: 1 }
                 maxHeightMm: { type: integer, minimum: 1 }
                 currency: { type: string, minLength: 3, maxLength: 3 }
-                customerTransportChargeMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                customerTransportChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 platformChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
-                driverPayoutMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                driverPayoutMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 estimatedTransitMinutes: { type: integer, minimum: 1 }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: string, format: date-time }
@@ -10123,9 +10123,9 @@ paths:
                 maxWidthMm: { type: [integer, 'null'], minimum: 1 }
                 maxHeightMm: { type: [integer, 'null'], minimum: 1 }
                 currency: { type: string, minLength: 3, maxLength: 3 }
-                customerTransportChargeMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                customerTransportChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 platformChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
-                driverPayoutMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                driverPayoutMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 estimatedTransitMinutes: { type: [integer, 'null'], minimum: 1 }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: [string, 'null'], format: date-time }
@@ -10339,7 +10339,7 @@ paths:
                 minWeightGrams: { type: integer, minimum: 0 }
                 maxWeightGrams: { type: [integer, 'null'], minimum: 0 }
                 currency: { type: string, default: NGN, pattern: '^[A-Za-z]{3}$' }
-                driverPayoutMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                driverPayoutMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: [string, 'null'], format: date-time }
                 reason: { type: string, minLength: 5, maxLength: 1000 }
@@ -10717,7 +10717,7 @@ paths:
               properties:
                 serviceCategory: { type: string, enum: [RECEIVING, CUSTODY, DRIVER_ASSIGNMENT] }
                 serviceUnit: { type: string, enum: [PER_ACCEPTED_PACKAGE, PER_CUSTODY_INTERVAL_PACKAGE, PER_QUALIFYING_ASSIGNMENT] }
-                unitAmountMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                unitAmountMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 hubPointId: { type: string, minLength: 1, maxLength: 128 }
                 packageCategory: { type: string, minLength: 2, maxLength: 80 }
                 minWeightGrams: { type: integer, minimum: 0, maximum: 100000000 }
@@ -18758,7 +18758,7 @@ components:
                 maxWidthMm: { type: integer, minimum: 1 }
                 maxHeightMm: { type: integer, minimum: 1 }
                 currency: { type: string, minLength: 3, maxLength: 3, default: NGN }
-                customerChargeMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                customerChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 platformChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: [string, 'null'], format: date-time }
@@ -18940,9 +18940,9 @@ components:
                 maxWidthMm: { type: integer, minimum: 1 }
                 maxHeightMm: { type: integer, minimum: 1 }
                 currency: { type: string, minLength: 3, maxLength: 3 }
-                customerTransportChargeMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                customerTransportChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 platformChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
-                driverPayoutMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                driverPayoutMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 estimatedTransitMinutes: { type: integer, minimum: 1 }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: string, format: date-time }
@@ -18994,9 +18994,9 @@ components:
                 maxWidthMm: { type: [integer, 'null'], minimum: 1 }
                 maxHeightMm: { type: [integer, 'null'], minimum: 1 }
                 currency: { type: string, minLength: 3, maxLength: 3 }
-                customerTransportChargeMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                customerTransportChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 platformChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
-                driverPayoutMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                driverPayoutMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 estimatedTransitMinutes: { type: [integer, 'null'], minimum: 1 }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: [string, 'null'], format: date-time }
@@ -19210,7 +19210,7 @@ components:
                 minWeightGrams: { type: integer, minimum: 0 }
                 maxWeightGrams: { type: [integer, 'null'], minimum: 0 }
                 currency: { type: string, default: NGN, pattern: '^[A-Za-z]{3}$' }
-                driverPayoutMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                driverPayoutMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: [string, 'null'], format: date-time }
                 reason: { type: string, minLength: 5, maxLength: 1000 }
@@ -19588,7 +19588,7 @@ components:
               properties:
                 serviceCategory: { type: string, enum: [RECEIVING, CUSTODY, DRIVER_ASSIGNMENT] }
                 serviceUnit: { type: string, enum: [PER_ACCEPTED_PACKAGE, PER_CUSTODY_INTERVAL_PACKAGE, PER_QUALIFYING_ASSIGNMENT] }
-                unitAmountMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                unitAmountMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 hubPointId: { type: string, minLength: 1, maxLength: 128 }
                 packageCategory: { type: string, minLength: 2, maxLength: 80 }
                 minWeightGrams: { type: integer, minimum: 0, maximum: 100000000 }
@@ -27641,7 +27641,7 @@ components:
                 maxWidthMm: { type: integer, minimum: 1 }
                 maxHeightMm: { type: integer, minimum: 1 }
                 currency: { type: string, minLength: 3, maxLength: 3, default: NGN }
-                customerChargeMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                customerChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 platformChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: [string, 'null'], format: date-time }
@@ -27823,9 +27823,9 @@ components:
                 maxWidthMm: { type: integer, minimum: 1 }
                 maxHeightMm: { type: integer, minimum: 1 }
                 currency: { type: string, minLength: 3, maxLength: 3 }
-                customerTransportChargeMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                customerTransportChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 platformChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
-                driverPayoutMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                driverPayoutMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 estimatedTransitMinutes: { type: integer, minimum: 1 }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: string, format: date-time }
@@ -27877,9 +27877,9 @@ components:
                 maxWidthMm: { type: [integer, 'null'], minimum: 1 }
                 maxHeightMm: { type: [integer, 'null'], minimum: 1 }
                 currency: { type: string, minLength: 3, maxLength: 3 }
-                customerTransportChargeMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                customerTransportChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 platformChargeMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
-                driverPayoutMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                driverPayoutMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 estimatedTransitMinutes: { type: [integer, 'null'], minimum: 1 }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: [string, 'null'], format: date-time }
@@ -28093,7 +28093,7 @@ components:
                 minWeightGrams: { type: integer, minimum: 0 }
                 maxWeightGrams: { type: [integer, 'null'], minimum: 0 }
                 currency: { type: string, default: NGN, pattern: '^[A-Za-z]{3}$' }
-                driverPayoutMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                driverPayoutMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: [string, 'null'], format: date-time }
                 reason: { type: string, minLength: 5, maxLength: 1000 }
@@ -28471,7 +28471,7 @@ components:
               properties:
                 serviceCategory: { type: string, enum: [RECEIVING, CUSTODY, DRIVER_ASSIGNMENT] }
                 serviceUnit: { type: string, enum: [PER_ACCEPTED_PACKAGE, PER_CUSTODY_INTERVAL_PACKAGE, PER_QUALIFYING_ASSIGNMENT] }
-                unitAmountMinor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+                unitAmountMinor: { type: string, pattern: '^(0|[1-9][0-9]{0,14})$' }
                 hubPointId: { type: string, minLength: 1, maxLength: 128 }
                 packageCategory: { type: string, minLength: 2, maxLength: 80 }
                 minWeightGrams: { type: integer, minimum: 0, maximum: 100000000 }
