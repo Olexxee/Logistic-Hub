@@ -1,5 +1,5 @@
 import { createPricingRuleAdminService } from "./pricing-rule-admin.service.js";
-import { pricingRuleDraftSchema, pricingRuleIdSchema, pricingRuleListQuerySchema, pricingRulePublishSchema } from "./pricing-rule-admin.validators.js";
+import { pricingRuleDraftSchema, pricingRuleDraftUpdateSchema, pricingRuleIdSchema, pricingRuleListQuerySchema, pricingRulePublishSchema } from "./pricing-rule-admin.validators.js";
 
 function invalid(res, issues) {
   return res.status(400).json({ success: false, error: { code: "VALIDATION_ERROR",
@@ -32,7 +32,7 @@ export function createPricingRuleAdminController({ prismaClient }) {
     updateDraft: async (req, res, next) => {
       const id = pricingRuleIdSchema.safeParse(req.params.ruleId);
       if (!id.success) return invalid(res, id.error.issues);
-      const parsed = pricingRuleDraftSchema.omit({ serviceZoneId: true, currency: true }).safeParse(req.body);
+      const parsed = pricingRuleDraftUpdateSchema.safeParse(req.body);
       if (!parsed.success) return invalid(res, parsed.error.issues);
       try {
         const result = await service.updateDraft({ ruleId: id.data, input: parsed.data, actorUserId: req.user.id });
