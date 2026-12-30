@@ -19,7 +19,7 @@ The existing PlatformRouteRate model is not interchangeable: it prices platform-
 - Fee amounts are accepted and returned as decimal strings representing integer minor units (kobo); no floating-point arithmetic. An explicit zero is valid when the approved commercial policy is a waived connection fee.
 - Drafts are inactive and versioned within their service-zone/global scope.
 - Published fee values and versions are immutable. When a successor is published, the prior rule's effective window is closed at the successor's effective start and that lifecycle change is audited.
-- Publication rejects overlapping effective windows for the same service type, currency and exact scope; an earlier active rule can be superseded, but an overlapping future rule blocks publication.
+- Publication rejects overlapping effective windows for the same service type, currency and exact scope; an earlier active rule can be superseded, but an overlapping future rule blocks publication. Backdated publication is rejected so a new rule cannot retroactively rewrite a published rule's effective history.
 - Global and service-zone-specific rules may coexist; the existing quote assessment gives the service-zone-specific rule precedence over the global fallback.
 - Mutations require an audit reason and write operational audit events.
 - OpenAPI documents the new endpoints.
