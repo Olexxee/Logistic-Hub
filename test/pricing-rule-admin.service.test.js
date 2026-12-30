@@ -61,15 +61,31 @@ test("published rules are immutable", async () => {
 test("publishing rejects overlapping active rules for the same scope", async () => {
   const active = { id: "active-1", serviceType: "PARCEL_DELIVERY", currency: "NGN", serviceZoneId: null,
     fixedConnectionFeeMinor: 1000n, version: 1, isActive: true,
-    effectiveFrom: new Date("2026-12-25T00:00:00Z"), effectiveUntil: null };
+    effectiveFrom: new Date("2026-12-30T00:00:00Z"), effectiveUntil: null };
   const draft = { id: "draft-1", serviceType: "PARCEL_DELIVERY", currency: "NGN", serviceZoneId: null,
     fixedConnectionFeeMinor: 2000n, minimumDriverFareMinor: 0n, baseFareMinor: 0n, perKmMinor: 0n,
     perMinuteMinor: 0n, version: 2, isActive: false,
-    effectiveFrom: new Date("2026-12-20T00:00:00Z"), effectiveUntil: null };
+    effectiveFrom: new Date("2026-12-29T00:00:00Z"), effectiveUntil: null };
   const h = harness({ existing: [active, draft] });
   const result = await h.service.publish({ ruleId: "draft-1", actorUserId: "admin-1", reason: "Publish approved fee" });
   assert.equal(result.blocker, "OVERLAPPING_ACTIVE_RULE");
   assert.equal(draft.isActive, false);
+});
+
+test("publishing rejects backdated drafts without changing an existing published rule", async () => {
+  const previous = { id: "active-1", serviceType: "PARCEL_DELIVERY", currency: "NGN", serviceZoneId: null,
+    fixedConnectionFeeMinor: 1000n, version: 1, isActive: true,
+    effectiveFrom: new Date("2026-12-01T00:00:00Z"), effectiveUntil: null };
+  const draft = { id: "draft-1", serviceType: "PARCEL_DELIVERY", currency: "NGN", serviceZoneId: null,
+    fixedConnectionFeeMinor: 2000n, minimumDriverFareMinor: 0n, baseFareMinor: 0n, perKmMinor: 0n,
+    perMinuteMinor: 0n, version: 2, isActive: false,
+    effectiveFrom: new Date("2026-12-27T00:00:00Z"), effectiveUntil: null };
+  const h = harness({ existing: [previous, draft] });
+  const result = await h.service.publish({ ruleId: "draft-1", actorUserId: "admin-1", reason: "Reject backdated fee" });
+  assert.equal(result.blocker, "EFFECTIVE_FROM_IN_PAST");
+  assert.equal(draft.isActive, false);
+  assert.equal(previous.effectiveUntil, null);
+  assert.equal(h.events.length, 0);
 });
 
 test("publishing allows a non-overlapping future version and records an audit event", async () => {
