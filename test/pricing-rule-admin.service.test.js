@@ -99,6 +99,6 @@ test("publishing a successor closes the prior rule without changing its fee", as
   const result = await h.service.publish({ ruleId: "draft-1", actorUserId: "admin-1", reason: "Publish approved fee" });
   assert.equal(result.rule.isActive, true);
   assert.equal(previous.fixedConnectionFeeMinor, 1000n);
-  assert.equal(previous.effectiveUntil.toISOString(), "2026-12-30T00:00:00.000Z");
+  assert.equal(h.rows.find(row => row.id === "active-1").effectiveUntil.toISOString(), "2026-12-30T00:00:00.000Z");
   assert.equal(h.events.some(event => event.entityId === "active-1" && event.action === "PARCEL_CONNECTION_FEE_SUPERSEDED"), true);
 });
