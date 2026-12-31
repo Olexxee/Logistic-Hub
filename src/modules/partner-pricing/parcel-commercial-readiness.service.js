@@ -6,16 +6,20 @@ function effectiveWindow(now) {
   return { AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }] };
 }
 
-function feeView(rule, scope) {
-  return rule ? {
-    status: "READY",
+function feeView(rule, scope, now) {
+  if (!rule) return { status: "MISSING", blocker: "REQUIRES_OPERATIONAL_PRICING" };
+  const effective = rule.effectiveFrom <= now && (!rule.effectiveUntil || rule.effectiveUntil > now);
+  const status = effective ? "READY" : rule.effectiveFrom > now ? "NOT_YET_EFFECTIVE" : "EXPIRED";
+  return {
+    status,
+    ...(effective ? {} : { blocker: "REQUIRES_OPERATIONAL_PRICING" }),
     ruleId: rule.id,
     version: rule.version,
     scope,
     fixedConnectionFeeMinor: rule.fixedConnectionFeeMinor.toString(),
     effectiveFrom: rule.effectiveFrom,
     effectiveUntil: rule.effectiveUntil,
-  } : { status: "MISSING", blocker: "REQUIRES_OPERATIONAL_PRICING" };
+  };
 }
 
 function packageView(pkg, index) {
@@ -69,12 +73,12 @@ export function createParcelCommercialReadinessService({ prismaClient, clock = (
         const [scopedRules, globalRules, activeVerifiedPartners, activeAgreements, activeRateCards] = await Promise.all([
           tx.pricingRule.findMany({
             where: { serviceType: "PARCEL_DELIVERY", isActive: true, currency: booking.currency,
-              serviceZoneId: originServiceZoneId, effectiveFrom: { lte: now }, ...effectiveWindow(now) },
+              serviceZoneId: originServiceZoneId },
             orderBy: { version: "desc" },
           }),
           tx.pricingRule.findMany({
             where: { serviceType: "PARCEL_DELIVERY", isActive: true, currency: booking.currency,
-              serviceZoneId: null, effectiveFrom: { lte: now }, ...effectiveWindow(now) },
+              serviceZoneId: null },
             orderBy: { version: "desc" },
           }),
           tx.transportPartner.count({ where: { status: "ACTIVE", verificationStatus: "VERIFIED" } }),
@@ -89,10 +93,15 @@ export function createParcelCommercialReadinessService({ prismaClient, clock = (
                 partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } } },
           }),
         ]);
-        const scopedRule = scopedRules[0] ?? null;
-        const globalRule = globalRules[0] ?? null;
-        const connectionFee = scopedRule ? feeView(scopedRule, "ORIGIN_SERVICE_ZONE")
-          : feeView(globalRule, "GLOBAL_FALLBACK");
+        const isEffective = rule => rule.effectiveFrom <= now && (!rule.effectiveUntil || rule.effectiveUntil > now);
+        const nearestFuture = rules => rules.filter(rule => rule.effectiveFrom > now)
+          .sort((a, b) => a.effectiveFrom - b.effectiveFrom)[0] ?? null;
+        const scopedRule = scopedRules.find(isEffective) ?? nearestFuture(scopedRules);
+        const globalRule = globalRules.find(isEffective) ?? nearestFuture(globalRules);
+        const connectionFee = scopedRules.some(isEffective) ? feeView(scopedRules.find(isEffective), "ORIGIN_SERVICE_ZONE", now)
+          : globalRules.some(isEffective) ? feeView(globalRules.find(isEffective), "GLOBAL_FALLBACK", now)
+            : scopedRule ? feeView(scopedRule, "ORIGIN_SERVICE_ZONE", now)
+              : feeView(globalRule, "GLOBAL_FALLBACK", now);
 
         let eligibleRates = [];
         let activeRateCardCount = 0;
