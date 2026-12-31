@@ -8,7 +8,7 @@
 
 ## Endpoint
 
-`GET /api/v1/partner-pricing/admin/commercial-readiness/parcel-bookings/:bookingId`
+`GET /api/v1/admin/commercial-readiness/parcel-bookings/:bookingId`
 
 Platform ADMIN only. The assessment reads the saved booking and package details, then reports the commercial prerequisites independently.
 
