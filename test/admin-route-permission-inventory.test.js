@@ -33,6 +33,7 @@ const inventoriedAdminRouteFiles = [
   "src/modules/operations-control/operations-control.routes.js",
   "src/modules/partner-execution/partner-execution.routes.js",
   "src/modules/partner-pricing/partner-pricing.admin.routes.js",
+  "src/modules/partner-pricing/pricing-rule-admin.routes.js",
   "src/modules/partner-pricing/partner-pricing.routes.js",
   "src/modules/partner-settlement/partner-settlement.routes.js",
   "src/modules/payments/financial.routes.js",

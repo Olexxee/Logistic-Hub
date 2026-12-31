@@ -4,6 +4,8 @@ This is the navigation entry point for backend engineering, product contracts, o
 
 ## Start here
 
+- [Parcel connection-fee administration — Phase 2H](canonical-pricing-administration-phase-2h.md) — admin management of the existing contracted-route PricingRule authority; no production pricing values are seeded.
+
 - [Implementation TODO](../TODO.md) — dependency-ordered runtime blocker and parcel-cancellation implementation backlog.
 - [Application-wide architecture topology](engineering/application-topology.md) — backend architecture graph scope, module inventory, static analyzer and next graph layers.
 - [Cross-repository system topology](engineering/system-topology.md) — backend, operational frontend, Customer frontend, database, external systems and cross-repository contracts.
