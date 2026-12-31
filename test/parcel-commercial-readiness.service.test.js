@@ -77,6 +77,14 @@ test("origin-zone connection fee takes precedence over a global fallback", async
   assert.equal(result.platformConnectionFee.scope, "ORIGIN_SERVICE_ZONE");
 });
 
+test("package coverage distinguishes missing weight from a missing partner rate", async () => {
+  const unmeasuredBooking = { ...booking, parcelPackages: [{ ...booking.parcelPackages[0], weightGrams: null }] };
+  const service = makeHarness({ booking: unmeasuredBooking });
+  const result = await service.assessBooking({ bookingId: "booking-1" });
+  assert.equal(result.partnerPrerequisites.routeRateCoverage.packageCoverage[0].status, "REQUIRES_MEASUREMENT");
+  assert.equal(result.partnerPrerequisites.routeRateCoverage.packageCoverage[0].blocker, "PACKAGE_WEIGHT_REQUIRED");
+});
+
 test("missing booking is reported without running commercial queries", async () => {
   const service = makeHarness({ booking: null });
   const result = await service.assessBooking({ bookingId: "missing" });
