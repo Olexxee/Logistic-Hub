@@ -65,7 +65,7 @@ export function createParcelCommercialReadinessService({ prismaClient, clock = (
           }
         }
 
-        const [scopedRules, globalRules, activeVerifiedPartners, activeAgreements] = await Promise.all([
+        const [scopedRules, globalRules, activeVerifiedPartners, activeAgreements, activeRateCards] = await Promise.all([
           tx.pricingRule.findMany({
             where: { serviceType: "PARCEL_DELIVERY", isActive: true, currency: booking.currency,
               serviceZoneId: originServiceZoneId, effectiveFrom: { lte: now }, ...effectiveWindow(now) },
@@ -80,6 +80,12 @@ export function createParcelCommercialReadinessService({ prismaClient, clock = (
           tx.partnerAgreement.count({
             where: { status: "ACTIVE", currency: booking.currency, effectiveFrom: { lte: now },
               ...effectiveWindow(now), partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } },
+          }),
+          tx.partnerRateCard.count({
+            where: { status: "ACTIVE", currency: booking.currency, effectiveFrom: { lte: now },
+              ...effectiveWindow(now), agreement: { status: "ACTIVE", currency: booking.currency,
+                effectiveFrom: { lte: now }, ...effectiveWindow(now),
+                partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } } },
           }),
         ]);
         const scopedRule = scopedRules[0] ?? null;
@@ -139,10 +145,13 @@ export function createParcelCommercialReadinessService({ prismaClient, clock = (
           blocker: routeStatus !== "RESOLVED" ? routeStatus
             : !booking.parcelPackages.length ? "PACKAGE_DETAILS_REQUIRED"
             : completeCards.length ? null : "NO_COVERAGE",
-          eligiblePartnerCount: new Set(eligibleRates.map(rate => rate.rateCard.agreement.partnerId)).size,
-          eligibleAgreementCount: new Set(eligibleRates.map(rate => rate.rateCard.agreement.id)).size,
-          eligibleRateCardCount: activeRateCardCount,
-          eligibleRateCount: eligibleRates.length,
+          activeVerifiedPartnerCount: activeVerifiedPartners,
+          activeAgreementCount: activeAgreements,
+          activeRateCardCount: activeRateCards,
+          matchingPartnerCount: new Set(eligibleRates.map(rate => rate.rateCard.agreement.partnerId)).size,
+          matchingAgreementCount: new Set(eligibleRates.map(rate => rate.rateCard.agreement.id)).size,
+          matchingRateCardCount: activeRateCardCount,
+          matchingRateCount: eligibleRates.length,
           completeRateCardCount: completeCards.length,
           packageCoverage,
         };
