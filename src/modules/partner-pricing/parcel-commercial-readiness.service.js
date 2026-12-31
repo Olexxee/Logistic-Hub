@@ -138,17 +138,27 @@ export function createParcelCommercialReadinessService({ prismaClient, clock = (
           cardGroups.set(rate.rateCardId, group);
         }
         const packageCoverage = booking.parcelPackages.map((pkg, index) => {
-          const matches = eligibleRates.filter(rate => rate.parcelCategory === pkg.packageCategory?.trim()
-            && rateFitsPackage(rate, pkg));
+          const cardMatches = [...cardGroups.entries()].map(([rateCardId, rates]) => ({
+            rateCardId,
+            count: rates.filter(rate => rate.parcelCategory === pkg.packageCategory?.trim()
+              && rateFitsPackage(rate, pkg)).length,
+          }));
+          const coveringRateCardCount = cardMatches.filter(item => item.count === 1).length;
+          const ambiguousRateCardCount = cardMatches.filter(item => item.count > 1).length;
+          const matchingRateCount = cardMatches.reduce((sum, item) => sum + item.count, 0);
+          const unsupportedCategory = !isSupportedPackageCategory(pkg.packageCategory);
+          const requiresMeasurement = !Number.isInteger(pkg.weightGrams) || pkg.weightGrams <= 0;
           return {
             ...packageView(pkg, index),
-            status: !isSupportedPackageCategory(pkg.packageCategory) ? "UNSUPPORTED_CATEGORY"
-              : !Number.isInteger(pkg.weightGrams) || pkg.weightGrams <= 0 ? "REQUIRES_MEASUREMENT"
-                : matches.length === 1 ? "COVERED" : matches.length > 1 ? "AMBIGUOUS" : "MISSING",
-            blocker: !isSupportedPackageCategory(pkg.packageCategory) ? "UNSUPPORTED_PACKAGE_CATEGORY"
-              : !Number.isInteger(pkg.weightGrams) || pkg.weightGrams <= 0 ? "PACKAGE_WEIGHT_REQUIRED"
-                : matches.length > 1 ? "AMBIGUOUS_PACKAGE_RATE" : matches.length === 0 ? "NO_MATCHING_PARTNER_RATE" : null,
-            matchingRateCount: matches.length,
+            status: unsupportedCategory ? "UNSUPPORTED_CATEGORY"
+              : requiresMeasurement ? "REQUIRES_MEASUREMENT"
+                : coveringRateCardCount > 0 ? "COVERED" : ambiguousRateCardCount > 0 ? "AMBIGUOUS" : "MISSING",
+            blocker: unsupportedCategory ? "UNSUPPORTED_PACKAGE_CATEGORY"
+              : requiresMeasurement ? "PACKAGE_WEIGHT_REQUIRED"
+                : coveringRateCardCount > 0 ? null : ambiguousRateCardCount > 0 ? "AMBIGUOUS_PACKAGE_RATE" : "NO_MATCHING_PARTNER_RATE",
+            matchingRateCount,
+            coveringRateCardCount,
+            ambiguousRateCardCount,
           };
         });
         const completeCards = [...cardGroups.entries()].filter(([, rates]) => booking.parcelPackages.every(pkg =>
