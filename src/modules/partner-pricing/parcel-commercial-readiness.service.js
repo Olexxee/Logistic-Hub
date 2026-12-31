@@ -1,0 +1,161 @@
+import { resolveGeographicCorridor } from "../geographic-corridors/geographic-corridor-resolver.service.js";
+import { rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
+
+function effectiveWindow(now) {
+  return { AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }] };
+}
+
+function feeView(rule, scope) {
+  return rule ? {
+    status: "READY",
+    ruleId: rule.id,
+    version: rule.version,
+    scope,
+    fixedConnectionFeeMinor: rule.fixedConnectionFeeMinor.toString(),
+    effectiveFrom: rule.effectiveFrom,
+    effectiveUntil: rule.effectiveUntil,
+  } : { status: "MISSING", blocker: "REQUIRES_OPERATIONAL_PRICING" };
+}
+
+function packageView(pkg, index) {
+  return {
+    sequence: index + 1,
+    packageId: pkg.id,
+    category: pkg.packageCategory,
+    weightGrams: pkg.weightGrams,
+    dimensionsMm: { length: pkg.lengthMm ?? null, width: pkg.widthMm ?? null, height: pkg.heightMm ?? null },
+  };
+}
+
+export function createParcelCommercialReadinessService({ prismaClient, clock = () => new Date() }) {
+  if (!prismaClient) throw new Error("A Prisma client is required.");
+  return {
+    async assessBooking({ bookingId }) {
+      const now = clock();
+      return prismaClient.$transaction(async tx => {
+        const booking = await tx.parcelBooking.findUnique({
+          where: { id: bookingId },
+          include: { parcelPackages: { orderBy: { packageSequence: "asc" } } },
+        });
+        if (!booking) return { notFound: true };
+
+        const originServiceZoneId = booking.pickupServiceZoneId;
+        const destinationServiceZoneId = booking.destinationServiceZoneId;
+        const canonicalIds = [booking.pickupStateId, booking.pickupLgaId, booking.destinationStateId, booking.destinationLgaId];
+        const canonicalCount = canonicalIds.filter(value => typeof value === "string" && value.trim()).length;
+        let geographicResolution = null;
+        let routeStatus = "RESOLVED";
+        let rateLocator = { originServiceZoneId, destinationServiceZoneId };
+
+        if (canonicalCount > 0 && canonicalCount !== 4) {
+          routeStatus = "CANONICAL_ENDPOINTS_INCOMPLETE";
+        } else if (canonicalCount === 4) {
+          geographicResolution = await resolveGeographicCorridor({
+            tx, serviceType: "PARCEL_DELIVERY",
+            originStateId: booking.pickupStateId, originLgaId: booking.pickupLgaId,
+            destinationStateId: booking.destinationStateId, destinationLgaId: booking.destinationLgaId,
+            now,
+          });
+          routeStatus = geographicResolution.status;
+          if (routeStatus === "RESOLVED") {
+            const originAllowed = geographicResolution.endpointServiceAvailability.originServiceZoneIds.includes(originServiceZoneId);
+            const destinationAllowed = geographicResolution.endpointServiceAvailability.destinationServiceZoneIds.includes(destinationServiceZoneId);
+            if (!originAllowed || !destinationAllowed) routeStatus = "BOOKING_SERVICE_ZONE_MISMATCH";
+            else rateLocator = { geographicCorridorId: geographicResolution.corridor.id };
+          }
+        }
+
+        const [scopedRules, globalRules, activeVerifiedPartners, activeAgreements] = await Promise.all([
+          tx.pricingRule.findMany({
+            where: { serviceType: "PARCEL_DELIVERY", isActive: true, currency: booking.currency,
+              serviceZoneId: originServiceZoneId, effectiveFrom: { lte: now }, ...effectiveWindow(now) },
+            orderBy: { version: "desc" },
+          }),
+          tx.pricingRule.findMany({
+            where: { serviceType: "PARCEL_DELIVERY", isActive: true, currency: booking.currency,
+              serviceZoneId: null, effectiveFrom: { lte: now }, ...effectiveWindow(now) },
+            orderBy: { version: "desc" },
+          }),
+          tx.transportPartner.count({ where: { status: "ACTIVE", verificationStatus: "VERIFIED" } }),
+          tx.partnerAgreement.count({
+            where: { status: "ACTIVE", currency: booking.currency, effectiveFrom: { lte: now },
+              ...effectiveWindow(now), partner: { status: "ACTIVE", verificationStatus: "VERIFIED" } },
+          }),
+        ]);
+        const scopedRule = scopedRules[0] ?? null;
+        const globalRule = globalRules[0] ?? null;
+        const connectionFee = scopedRule ? feeView(scopedRule, "ORIGIN_SERVICE_ZONE")
+          : feeView(globalRule, "GLOBAL_FALLBACK");
+
+        let eligibleRates = [];
+        let activeRateCardCount = 0;
+        if (routeStatus === "RESOLVED" && booking.parcelPackages.length) {
+          const categories = [...new Set(booking.parcelPackages.map(pkg => pkg.packageCategory?.trim()).filter(Boolean))];
+          if (categories.length) {
+            eligibleRates = await tx.partnerRate.findMany({
+              where: {
+                ...rateLocator,
+                serviceType: "PARCEL_DELIVERY",
+                isActive: true,
+                parcelCategory: { in: categories },
+                rateCard: {
+                  status: "ACTIVE", currency: booking.currency, effectiveFrom: { lte: now },
+                  ...effectiveWindow(now),
+                  agreement: {
+                    status: "ACTIVE", currency: booking.currency, effectiveFrom: { lte: now },
+                    ...effectiveWindow(now),
+                    partner: { status: "ACTIVE", verificationStatus: "VERIFIED" },
+                  },
+                },
+              },
+              include: { rateCard: { include: { agreement: { select: { id: true, partnerId: true } } } } },
+              orderBy: [{ rateCardId: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+            });
+            activeRateCardCount = new Set(eligibleRates.map(rate => rate.rateCardId)).size;
+          }
+        }
+
+        const cardGroups = new Map();
+        for (const rate of eligibleRates) {
+          const group = cardGroups.get(rate.rateCardId) ?? [];
+          group.push(rate);
+          cardGroups.set(rate.rateCardId, group);
+        }
+        const packageCoverage = booking.parcelPackages.map((pkg, index) => {
+          const matches = eligibleRates.filter(rate => rate.parcelCategory === pkg.packageCategory?.trim()
+            && rateFitsPackage(rate, pkg));
+          return {
+            ...packageView(pkg, index),
+            status: matches.length === 1 ? "COVERED" : matches.length > 1 ? "AMBIGUOUS" : "MISSING",
+            matchingRateCount: matches.length,
+          };
+        });
+        const completeCards = [...cardGroups.entries()].filter(([, rates]) => booking.parcelPackages.every(pkg =>
+          rates.filter(rate => rate.parcelCategory === pkg.packageCategory?.trim() && rateFitsPackage(rate, pkg)).length === 1));
+        const partnerCoverage = {
+          status: routeStatus !== "RESOLVED" ? "BLOCKED_BY_ROUTE"
+            : !booking.parcelPackages.length ? "REQUIRES_PACKAGES"
+            : completeCards.length ? "READY" : "NO_COVERAGE",
+          blocker: routeStatus !== "RESOLVED" ? routeStatus
+            : !booking.parcelPackages.length ? "PACKAGE_DETAILS_REQUIRED"
+            : completeCards.length ? null : "NO_COVERAGE",
+          eligiblePartnerCount: new Set(eligibleRates.map(rate => rate.rateCard.agreement.partnerId)).size,
+          eligibleAgreementCount: new Set(eligibleRates.map(rate => rate.rateCard.agreement.id)).size,
+          eligibleRateCardCount: activeRateCardCount,
+          eligibleRateCount: eligibleRates.length,
+          completeRateCardCount: completeCards.length,
+          packageCoverage,
+        };
+
+        return {
+          booking: { id: booking.id, publicReference: booking.publicReference, status: booking.status, currency: booking.currency },
+          assessedAt: now.toISOString(),
+          route: { status: routeStatus, originServiceZoneId, destinationServiceZoneId, geographicResolution },
+          platformConnectionFee: connectionFee,
+          partnerCoverage,
+          readiness: connectionFee.status === "READY" && partnerCoverage.status === "READY" ? "READY" : "BLOCKED",
+        };
+      });
+    },
+  };
+}
