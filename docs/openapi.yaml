@@ -3970,6 +3970,26 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: 'Pricing rule not found.' }
         '409': { description: 'Effective window conflict.' }
+  /admin/commercial-readiness/parcel-bookings/{bookingId}:
+    get:
+      tags: [Admin]
+      operationId: assessParcelCommercialReadiness
+      summary: Assess independent commercial prerequisites for a parcel booking
+      description: Read-only diagnostic. Does not create or publish pricing, alter partner records, or issue a quote.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Independent connection-fee, partner onboarding, agreement, rate-card and package coverage assessment.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Parcel booking not found. }
   /admin/transport-partners:
     get:
       tags: [Admin]
