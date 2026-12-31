@@ -45,13 +45,19 @@ test("readiness accepts a global connection fee and one active rate card coverin
     maxWeightGrams: 30000, maxLengthMm: null, maxWidthMm: null, maxHeightMm: null,
     rateCard: { agreement: { id: "agreement-1", partnerId: "partner-1" } },
   };
-  const service = makeHarness({ booking, globalRules: [fee], partners: 1, agreements: 1, rateCards: 1, rates: [rate] });
+  const secondPartnerRate = {
+    ...rate, id: "rate-2", rateCardId: "card-2",
+    rateCard: { agreement: { id: "agreement-2", partnerId: "partner-2" } },
+  };
+  const service = makeHarness({ booking, globalRules: [fee], partners: 2, agreements: 2, rateCards: 2, rates: [rate, secondPartnerRate] });
   const result = await service.assessBooking({ bookingId: "booking-1" });
   assert.equal(result.platformConnectionFee.status, "READY");
   assert.equal(result.platformConnectionFee.scope, "GLOBAL_FALLBACK");
   assert.equal(result.platformConnectionFee.fixedConnectionFeeMinor, "2500");
   assert.equal(result.partnerPrerequisites.routeRateCoverage.status, "READY");
-  assert.equal(result.partnerPrerequisites.routeRateCoverage.completeRateCardCount, 1);
+  assert.equal(result.partnerPrerequisites.routeRateCoverage.completeRateCardCount, 2);
+  assert.equal(result.partnerPrerequisites.routeRateCoverage.packageCoverage[0].status, "COVERED");
+  assert.equal(result.partnerPrerequisites.routeRateCoverage.packageCoverage[0].coveringRateCardCount, 2);
   assert.equal(result.readiness, "READY");
 });
 
