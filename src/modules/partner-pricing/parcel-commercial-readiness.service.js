@@ -143,7 +143,11 @@ export function createParcelCommercialReadinessService({ prismaClient, clock = (
           return {
             ...packageView(pkg, index),
             status: !isSupportedPackageCategory(pkg.packageCategory) ? "UNSUPPORTED_CATEGORY"
-              : matches.length === 1 ? "COVERED" : matches.length > 1 ? "AMBIGUOUS" : "MISSING",
+              : !Number.isInteger(pkg.weightGrams) || pkg.weightGrams <= 0 ? "REQUIRES_MEASUREMENT"
+                : matches.length === 1 ? "COVERED" : matches.length > 1 ? "AMBIGUOUS" : "MISSING",
+            blocker: !isSupportedPackageCategory(pkg.packageCategory) ? "UNSUPPORTED_PACKAGE_CATEGORY"
+              : !Number.isInteger(pkg.weightGrams) || pkg.weightGrams <= 0 ? "PACKAGE_WEIGHT_REQUIRED"
+                : matches.length > 1 ? "AMBIGUOUS_PACKAGE_RATE" : matches.length === 0 ? "NO_MATCHING_PARTNER_RATE" : null,
             matchingRateCount: matches.length,
           };
         });
