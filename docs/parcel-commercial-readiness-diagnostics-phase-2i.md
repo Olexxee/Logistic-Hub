@@ -19,7 +19,7 @@ Platform ADMIN only. The assessment reads the saved booking and package details,
 - **Partner onboarding:** count of active, verified partners.
 - **Agreement:** count of active, in-date agreements in the booking currency belonging to active, verified partners.
 - **Rate card:** count of active, in-date rate cards under eligible agreements.
-- **Package coverage:** per-package category, weight and dimension match against active partner rates, plus whether one single rate card covers every package without ambiguous matches.
+- **Package coverage:** per-package category, weight and dimension match against active partner rates, plus whether one single rate card covers every package without ambiguous matches. Unsupported categories, missing weight, absent matches and ambiguous rate bands are reported distinctly.
 
 ## Safety and interpretation
 
