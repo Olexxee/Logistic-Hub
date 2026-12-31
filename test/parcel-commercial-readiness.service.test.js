@@ -55,6 +55,17 @@ test("readiness accepts a global connection fee and one active rate card coverin
   assert.equal(result.readiness, "READY");
 });
 
+test("future connection-fee rules are reported with their effective date but do not unblock readiness", async () => {
+  const future = { id: "future-fee", version: 4, fixedConnectionFeeMinor: 4000n,
+    effectiveFrom: new Date("2027-01-05T00:00:00Z"), effectiveUntil: null };
+  const service = makeHarness({ booking, scopedRules: [future] });
+  const result = await service.assessBooking({ bookingId: "booking-1" });
+  assert.equal(result.platformConnectionFee.status, "NOT_YET_EFFECTIVE");
+  assert.equal(result.platformConnectionFee.ruleId, "future-fee");
+  assert.equal(result.platformConnectionFee.blocker, "REQUIRES_OPERATIONAL_PRICING");
+  assert.equal(result.readiness, "BLOCKED");
+});
+
 test("origin-zone connection fee takes precedence over a global fallback", async () => {
   const scoped = { id: "zone-fee", version: 3, fixedConnectionFeeMinor: 3000n,
     effectiveFrom: new Date("2026-12-01T00:00:00Z"), effectiveUntil: null };
