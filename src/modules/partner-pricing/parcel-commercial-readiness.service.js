@@ -156,13 +156,31 @@ export function createParcelCommercialReadinessService({ prismaClient, clock = (
           packageCoverage,
         };
 
+        const prerequisites = {
+          partnerOnboarding: { status: activeVerifiedPartners > 0 ? "READY" : "NO_VERIFIED_PARTNER", activeVerifiedPartnerCount: activeVerifiedPartners },
+          activeAgreement: { status: activeAgreements > 0 ? "READY" : "NO_ACTIVE_AGREEMENT", activeAgreementCount: activeAgreements },
+          activeRateCard: { status: activeRateCards > 0 ? "READY" : "NO_ACTIVE_RATE_CARD", activeRateCardCount: activeRateCards },
+          routeRateCoverage: { status: partnerCoverage.status, blocker: partnerCoverage.blocker,
+            matchingPartnerCount: partnerCoverage.matchingPartnerCount,
+            matchingAgreementCount: partnerCoverage.matchingAgreementCount,
+            matchingRateCardCount: partnerCoverage.matchingRateCardCount,
+            matchingRateCount: partnerCoverage.matchingRateCount,
+            completeRateCardCount: partnerCoverage.completeRateCardCount,
+            packageCoverage: partnerCoverage.packageCoverage },
+        };
+        const ready = connectionFee.status === "READY" && routeStatus === "RESOLVED"
+          && prerequisites.partnerOnboarding.status === "READY"
+          && prerequisites.activeAgreement.status === "READY"
+          && prerequisites.activeRateCard.status === "READY"
+          && prerequisites.routeRateCoverage.status === "READY";
         return {
           booking: { id: booking.id, publicReference: booking.publicReference, status: booking.status, currency: booking.currency },
           assessedAt: now.toISOString(),
           route: { status: routeStatus, originServiceZoneId, destinationServiceZoneId, geographicResolution },
           platformConnectionFee: connectionFee,
+          partnerPrerequisites: prerequisites,
           partnerCoverage,
-          readiness: connectionFee.status === "READY" && partnerCoverage.status === "READY" ? "READY" : "BLOCKED",
+          readiness: ready ? "READY" : "BLOCKED",
         };
       });
     },
