@@ -1,5 +1,6 @@
 import { resolveGeographicCorridor } from "../geographic-corridors/geographic-corridor-resolver.service.js";
 import { rateFitsPackage } from "../platform-route-pricing/platform-route-tariff-assessment.service.js";
+import { isSupportedPackageCategory } from "../../shared/domain/package-categories.js";
 
 function effectiveWindow(now) {
   return { AND: [{ OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }] };
@@ -132,7 +133,8 @@ export function createParcelCommercialReadinessService({ prismaClient, clock = (
             && rateFitsPackage(rate, pkg));
           return {
             ...packageView(pkg, index),
-            status: matches.length === 1 ? "COVERED" : matches.length > 1 ? "AMBIGUOUS" : "MISSING",
+            status: !isSupportedPackageCategory(pkg.packageCategory) ? "UNSUPPORTED_CATEGORY"
+              : matches.length === 1 ? "COVERED" : matches.length > 1 ? "AMBIGUOUS" : "MISSING",
             matchingRateCount: matches.length,
           };
         });
