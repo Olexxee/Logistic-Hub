@@ -14,7 +14,7 @@ Platform ADMIN only. The assessment reads the saved booking and package details,
 
 ## Diagnostic dimensions
 
-- **Platform connection fee:** effective Parcel Delivery NGN PricingRule for the booking's origin service zone, falling back to a global rule. Returns rule ID, version, scope, effective dates and minor-unit fee.
+- **Platform connection fee:** effective Parcel Delivery NGN PricingRule for the booking's origin service zone, falling back to a global rule. Returns rule ID, version, scope, effective dates and minor-unit fee. If only a future rule exists, it is reported as NOT_YET_EFFECTIVE with its effective window; it does not unblock quoting.
 - **Route:** canonical directed geographic corridor and endpoint service-zone membership when canonical State/LGA IDs are present; otherwise uses the saved legacy service-zone pair.
 - **Partner onboarding:** count of active, verified partners.
 - **Agreement:** count of active, in-date agreements in the booking currency belonging to active, verified partners.
