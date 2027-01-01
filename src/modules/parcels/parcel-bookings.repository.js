@@ -98,7 +98,7 @@ export function createParcelBookingsRepository({ prismaClient }) {
         return created;
       }, { isolationLevel: "Serializable" });
     },
-    updateDraftWithEvent(id, senderId, { actorUserId, payloadHash, prepare }) {
+    updateDraftWithEvent(id, senderId, { actorUserId, payloadHash, expectedUpdatedAt, prepare }) {
       return prismaClient.$transaction(async tx => {
         const current = await tx.parcelBooking.findFirst({
           where: { id, senderId },
@@ -132,6 +132,12 @@ export function createParcelBookingsRepository({ prismaClient }) {
           } };
         }
 
+        if (expectedUpdatedAt && current.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+          return { conflict: {
+            code: "BOOKING_VERSION_CONFLICT",
+            message: "This draft was changed after it was loaded. Reload the latest version before editing again.",
+          } };
+        }
         const prepared = await prepare(tx, current);
         const updated = await tx.parcelBooking.updateMany({
           where: {

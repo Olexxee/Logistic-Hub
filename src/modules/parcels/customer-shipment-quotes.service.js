@@ -206,7 +206,7 @@ async function persistLatestCustomerAssessment(tx, booking, userId, assessment, 
     where: { id: booking.id, senderId: userId, status: "DRAFT" },
     data: {
       pricingSnapshot: { ...currentSnapshot, latestQuoteAssessment },
-      updatedAt: now,
+      updatedAt: new Date(Math.max(now.getTime(), (booking.updatedAt ? new Date(booking.updatedAt).getTime() : now.getTime()) + 1)),
     },
   });
   return changed.count === 1;

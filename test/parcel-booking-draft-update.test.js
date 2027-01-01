@@ -47,12 +47,20 @@ function response() {
 }
 
 test("draft update validator accepts a full replacement without an idempotency header", () => {
-  const req = { body: validBooking, validated: { params: { bookingId: "booking_1" } } };
+  const req = { body: validBooking, headers: { "if-match": '"2027-01-01T10:00:00.000Z"' }, validated: { params: { bookingId: "booking_1" } } };
   let error = null;
   validateUpdateParcelBooking(req, null, value => { error = value ?? null; });
   assert.equal(error, null);
   assert.deepEqual(req.validated.params, { bookingId: "booking_1" });
   assert.equal(req.validated.body.packages[0].packageCategory, "documents");
+  assert.equal(req.validated.expectedUpdatedAt.toISOString(), "2027-01-01T10:00:00.000Z");
+});
+
+test("draft update validator requires an If-Match version header", () => {
+  const req = { body: validBooking, headers: {} };
+  let error = null;
+  validateUpdateParcelBooking(req, null, value => { error = value ?? null; });
+  assert.ok(error);
 });
 
 test("draft update validator rejects lifecycle fields and incomplete replacement payloads", () => {
@@ -97,6 +105,7 @@ test("repository replaces package facts, supersedes offered quotes and records a
   const packages = [{ packageSequence: 1, packageCategory: "documents", weightGrams: 300 }];
   const result = await repository.updateDraftWithEvent("booking_1", "sender_1", {
     actorUserId: "sender_1",
+    expectedUpdatedAt: current.updatedAt,
     prepare: async (transaction, booking) => {
       assert.equal(transaction, tx);
       preparedCurrent = booking;
@@ -138,10 +147,32 @@ test("repository replays the same draft replacement even after the booking advan
   const result = await repository.updateDraftWithEvent("booking_1", "sender_1", {
     actorUserId: "sender_1",
     payloadHash: "same-payload-hash",
+    expectedUpdatedAt: new Date("2026-12-31T10:00:00.000Z"),
     prepare: async () => { changed = true; return {}; },
   });
   assert.equal(result.booking, current);
   assert.equal(result.replay, true);
+  assert.equal(changed, false);
+});
+
+test("repository rejects a stale client version without mutating the draft", async () => {
+  const current = draft();
+  let changed = false;
+  const prismaClient = {
+    $transaction: async callback => callback({
+      parcelBooking: { findFirst: async () => current },
+      parcelBookingPackage: { deleteMany: async () => { changed = true; } },
+      shipmentQuote: { updateMany: async () => { changed = true; } },
+    }),
+  };
+  const repository = createParcelBookingsRepository({ prismaClient });
+  const result = await repository.updateDraftWithEvent("booking_1", "sender_1", {
+    actorUserId: "sender_1",
+    payloadHash: "different-payload-hash",
+    expectedUpdatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    prepare: async () => { changed = true; return {}; },
+  });
+  assert.equal(result.conflict.code, "BOOKING_VERSION_CONFLICT");
   assert.equal(changed, false);
 });
 
@@ -197,10 +228,12 @@ test("draft update service serializes the updated booking and preserves ownershi
       updateDraftWithEvent: async (...values) => { args = values; return { booking }; },
     },
   });
-  const result = await service.updateDraft({ bookingId: "booking_1", senderId: "sender_1", input: validBooking });
+  const expectedUpdatedAt = new Date("2027-01-01T10:00:00.000Z");
+  const result = await service.updateDraft({ bookingId: "booking_1", senderId: "sender_1", input: validBooking, expectedUpdatedAt });
   assert.equal(args[0], "booking_1");
   assert.equal(args[1], "sender_1");
   assert.equal(args[2].actorUserId, "sender_1");
+  assert.equal(args[2].expectedUpdatedAt, expectedUpdatedAt);
   assert.equal(typeof args[2].payloadHash, "string");
   assert.equal(args[2].payloadHash.length, 64);
   assert.equal(typeof args[2].prepare, "function");

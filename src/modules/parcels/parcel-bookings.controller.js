@@ -66,6 +66,7 @@ export function createParcelBookingsController({ service, notifications, quoteSe
         bookingId: req.validated.params.bookingId,
         senderId: req.user.id,
         input: req.validated.body,
+        expectedUpdatedAt: req.validated.expectedUpdatedAt,
       });
       if (result.notFound) throw new NotFoundError("The parcel booking was not found.");
       if (result.conflict) return res.status(409).json({ success: false, error: result.conflict });

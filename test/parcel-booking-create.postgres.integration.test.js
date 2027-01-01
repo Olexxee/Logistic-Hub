@@ -453,9 +453,12 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
       recipientName: "Updated Integration Recipient",
       packages: [{ ...bookingInput.packages[0], description: "Updated integration parcel", weightGrams: 750 }],
     };
+    const versionResponse = await fetch(`${baseUrl}/${createBody.data.id}`, { headers });
+    const versionBody = await versionResponse.json();
+    const updateHeaders = { ...headers, "If-Match": `"${versionBody.data.updatedAt}"` };
     const updateResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
       method: "PUT",
-      headers,
+      headers: updateHeaders,
       body: JSON.stringify(updatedInput),
     });
     const updateBody = await updateResponse.json();
@@ -463,6 +466,7 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(updateBody.data.status, "DRAFT");
     assert.equal(updateBody.data.recipientName, "Updated Integration Recipient");
     assert.equal(updateBody.data.packages[0].weightGrams, 750);
+    assert.notEqual(updateBody.data.updatedAt, versionBody.data.updatedAt);
     const supersededQuote = await prisma.shipmentQuote.findUnique({ where: { id: supersededQuoteId } });
     assert.equal(supersededQuote.status, "SUPERSEDED");
     const updateEvent = await prisma.bookingEvent.findFirst({
@@ -483,13 +487,22 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     const quoteId = refreshedQuoteBody.data.quote.id;
     const replayUpdateResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
       method: "PUT",
-      headers,
+      headers: updateHeaders,
       body: JSON.stringify(updatedInput),
     });
     assert.equal(replayUpdateResponse.status, 200);
     const stillOfferedQuote = await prisma.shipmentQuote.findUnique({ where: { id: quoteId } });
     assert.equal(stillOfferedQuote.status, "OFFERED");
     assert.notEqual(quoteId, supersededQuoteId);
+
+    const staleVersionResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
+      method: "PUT",
+      headers: updateHeaders,
+      body: JSON.stringify({ ...updatedInput, recipientName: "Stale concurrent edit" }),
+    });
+    const staleVersionBody = await staleVersionResponse.json();
+    assert.equal(staleVersionResponse.status, 409);
+    assert.equal(staleVersionBody.error.code, "BOOKING_VERSION_CONFLICT");
 
     const listQuotesResponse = await fetch(`${baseUrl}/${createBody.data.id}/quotes`, { headers });
     const listQuotesBody = await listQuotesResponse.json();
@@ -535,7 +548,7 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
 
     const replayAfterAcceptanceResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
       method: "PUT",
-      headers,
+      headers: updateHeaders,
       body: JSON.stringify(updatedInput),
     });
     const replayAfterAcceptanceBody = await replayAfterAcceptanceResponse.json();
@@ -544,7 +557,7 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
 
     const lockedDraftUpdateResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
       method: "PUT",
-      headers,
+      headers: updateHeaders,
       body: JSON.stringify({ ...updatedInput, recipientName: "Changed after quote acceptance" }),
     });
     const lockedDraftUpdateBody = await lockedDraftUpdateResponse.json();

@@ -89,6 +89,7 @@ The legacy negotiated-fare matching path is blocked for bookings without a legac
 - `PUT /api/v1/parcel-bookings/:bookingId` replaces the complete shipment facts for an existing customer-owned draft. It is not a partial PATCH or an unfinished-wizard autosave API.
 - The booking must remain `DRAFT` with `INITIALIZED` payment status, no customer payable, no accepted quote, no payment attempt, no delivery leg, assignment, offer, custody handover, hub intake or additional operation.
 - The server re-resolves both endpoint locations and validates the selected sender drop-off hub against the exact active service zone and every package category inside one Serializable transaction.
+- The request must carry the exact resource `updatedAt` in a quoted `If-Match` header. A stale version is rejected with `BOOKING_VERSION_CONFLICT`; a repeated identical successful request is replayed from the immutable draft-update event before version checks.
 - Package rows are replaced atomically with the booking facts. A `PARCEL_BOOKING_DRAFT_UPDATED` event records the actor and operationally relevant change metadata.
 - Every outstanding `OFFERED` shipment quote is changed to `SUPERSEDED` in the same transaction. A customer must request a fresh quote after editing; no previous price remains selectable.
 - A failed validation or concurrent update rolls back the booking, package, quote and audit changes together. Non-owned bookings are returned as not found.

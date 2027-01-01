@@ -76,7 +76,17 @@ export function validateUpdateParcelBooking(req, _res, next) {
       parsed.error.issues.map(({ path, message }) => ({ path: path.join("."), message })),
     ));
   }
-  req.validated = { ...(req.validated ?? {}), body: parsed.data };
+  const rawIfMatch = req.headers?.["if-match"] ?? req.get?.("If-Match");
+  const ifMatch = Array.isArray(rawIfMatch) ? rawIfMatch[0] : rawIfMatch;
+  const expectedUpdatedAtValue = typeof ifMatch === "string" ? ifMatch.trim().replace(/^"(.*)"$/, "$1") : "";
+  const expectedUpdatedAt = new Date(expectedUpdatedAtValue);
+  if (!expectedUpdatedAtValue || Number.isNaN(expectedUpdatedAt.getTime()) || expectedUpdatedAt.toISOString() !== expectedUpdatedAtValue) {
+    return next(new ValidationError(
+      "The If-Match header must contain the exact updatedAt version returned by the booking resource.",
+      [{ path: "headers.if-match", message: "A valid quoted ISO 8601 updatedAt value is required." }],
+    ));
+  }
+  req.validated = { ...(req.validated ?? {}), body: parsed.data, expectedUpdatedAt };
   return next();
 }
 
