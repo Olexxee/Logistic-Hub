@@ -438,6 +438,140 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         throw error;
       }
     },
+    async updateDraft({ bookingId, senderId, input }) {
+      const payloadHash = requestHash(input);
+      const packages = (input.packages ?? [{
+        packageCategory: input.parcelCategory,
+        description: input.parcelDescription,
+        weightGrams: input.weightGrams,
+        lengthMm: input.lengthMm,
+        widthMm: input.widthMm,
+        heightMm: input.heightMm,
+        declaredValueMinor: input.declaredValueMinor,
+      }]).map((pkg, index) => ({
+        packageSequence: index + 1,
+        externalPackageRef: pkg.externalPackageRef,
+        packageCategory: pkg.packageCategory,
+        description: pkg.description ?? null,
+        weightGrams: pkg.weightGrams ?? null,
+        lengthMm: pkg.lengthMm ?? null,
+        widthMm: pkg.widthMm ?? null,
+        heightMm: pkg.heightMm ?? null,
+        declaredValueMinor: pkg.declaredValueMinor == null ? null : BigInt(pkg.declaredValueMinor),
+        assessmentStatus: pkg.weightGrams == null ? "REQUIRES_MEASUREMENT" : "DECLARED",
+        assessmentSource: "CUSTOMER_DECLARED",
+      }));
+
+      try {
+        const result = await db.updateDraftWithEvent(bookingId, senderId, {
+          actorUserId: senderId,
+          payloadHash,
+          prepare: async (tx, current) => {
+            const transactionDb = repository ?? createParcelBookingsRepository({ prismaClient: tx });
+            const now = clock();
+            const {
+              pickupZone,
+              destinationZone,
+              pickupAdministrativeLocation,
+              destinationAdministrativeLocation,
+              snapshot,
+              expectedCanonicalSnapshotKey,
+            } = await assessParcelBookingLocations({ db: transactionDb, input, now });
+            const endpointIdentity = createBookingEndpointIdentity({
+              pickup: pickupAdministrativeLocation,
+              destination: destinationAdministrativeLocation,
+            });
+            const senderHandoffMode = input.senderHandoffMode ?? "ADDRESS_PICKUP";
+            const senderHubPointId = input.senderHubPointId ?? null;
+            if (senderHandoffMode === "HUB_DROP_OFF") {
+              await validateParcelHandoffHubEligibility({
+                tx, senderHandoffMode, senderHubPointId, pickupZone, destinationZone,
+                pickupAdministrativeLocation, destinationAdministrativeLocation, packages, now,
+              });
+            }
+            const pricingRules = await transactionDb.findApplicablePricingRules(pickupZone.id, now);
+            const pricingRule = pricingRules.find(rule => rule.serviceZoneId === pickupZone.id)
+              ?? pricingRules.find(rule => rule.serviceZoneId == null);
+            const data = {
+              pickupServiceZoneId: pickupZone.id,
+              destinationServiceZoneId: destinationZone.id,
+              senderHandoffMode,
+              senderHubPointId,
+              ...endpointIdentity,
+              currency: pricingRule?.currency ?? "NGN",
+              pickupAddress: input.pickupAddress,
+              pickupLatitude: input.pickup.latitude,
+              pickupLongitude: input.pickup.longitude,
+              pickupInstructions: input.pickupInstructions ?? null,
+              destinationAddress: input.destinationAddress,
+              destinationInstructions: input.destinationInstructions ?? null,
+              destinationLatitude: input.destination.latitude,
+              destinationLongitude: input.destination.longitude,
+              recipientName: input.recipientName,
+              recipientPhone: input.recipientPhone,
+              parcelCategory: input.packages ? null : input.parcelCategory ?? null,
+              parcelDescription: input.packages ? null : input.parcelDescription ?? null,
+              parcelSize: input.packages ? null : input.parcelSize ?? null,
+              declaredValueMinor: input.declaredValueMinor == null ? null : BigInt(input.declaredValueMinor),
+              handlingInstructions: input.handlingInstructions ?? null,
+              driverFareMinor: null,
+              connectionFeeMinor: pricingRule?.fixedConnectionFeeMinor ?? 0n,
+              otherChargesMinor: 0n,
+              customerPayableMinor: null,
+              pricingRuleId: pricingRule?.id ?? null,
+              pricingSnapshot: pricingRule ? {
+                pricingRuleId: pricingRule.id,
+                version: pricingRule.version,
+                serviceType: "PARCEL_DELIVERY",
+                currency: pricingRule.currency,
+                fixedConnectionFeeMinor: pricingRule.fixedConnectionFeeMinor.toString(),
+                minimumDriverFareMinor: pricingRule.minimumDriverFareMinor.toString(),
+                calculation: "Legacy negotiated-fare pricing snapshot. New route quotes are assessed separately.",
+              } : {
+                status: "AWAITING_ROUTE_QUOTE",
+                source: "DRAFT_UPDATED",
+                currency: "NGN",
+              },
+            };
+            const metadata = {
+              packageCount: packages.length,
+              payloadHash,
+              senderHandoffMode,
+              senderHubPointId,
+              previousPickupServiceZoneId: current.pickupServiceZoneId,
+              previousSenderHandoffMode: current.senderHandoffMode ?? "ADDRESS_PICKUP",
+              pickupServiceZoneId: pickupZone.id,
+              previousDestinationServiceZoneId: current.destinationServiceZoneId,
+              destinationServiceZoneId: destinationZone.id,
+              administrativeLocationResolution: {
+                resolutionMethod: pickupAdministrativeLocation.resolutionMethod,
+                confidence: pickupAdministrativeLocation.confidence,
+                datasetId: snapshot?.dataset?.id ?? null,
+                sourceVersion: snapshot?.dataset?.sourceVersion ?? null,
+                canonicalSnapshotKey: expectedCanonicalSnapshotKey,
+                operationalMode: pickupAdministrativeLocation.operationalMode,
+                crosswalkSha256: pickupAdministrativeLocation.crosswalkSha256,
+                provisionalScopeIds: pickupAdministrativeLocation.provisionalScopeIds ?? [],
+                pickup: { stateId: pickupAdministrativeLocation.stateId, lgaId: pickupAdministrativeLocation.lgaId },
+                destination: { stateId: destinationAdministrativeLocation.stateId, lgaId: destinationAdministrativeLocation.lgaId },
+              },
+            };
+            return { data, metadata, packages };
+          },
+        });
+        if (result.notFound) return result;
+        if (result.conflict) return result;
+        return { booking: serializeBooking(result.booking) };
+      } catch (error) {
+        if (error.code === "P2034") {
+          throw new ConflictError(
+            "The draft changed while serviceability or pricing was being revalidated. Reload the draft and try again.",
+            "BOOKING_UPDATE_CONFLICT",
+          );
+        }
+        throw error;
+      }
+    },
     async getByIdempotencyKey({ idempotencyKey, senderId }) {
       const booking = await db.findByIdempotencyKeyForSender(idempotencyKey, senderId);
       return booking ? serializeBooking(booking) : null;

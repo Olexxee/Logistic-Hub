@@ -84,6 +84,15 @@ Parcel booking draft creation now persists validated location and package facts 
 
 The legacy negotiated-fare matching path is blocked for bookings without a legacy pricing rule. Existing bookings with legacy pricing configuration retain the transitional negotiated-fare path until CBP-04 completes the ordinary customer fixed-payout migration. New route quotes never derive customer price from the legacy pickup-zone rule for LOCAL_DIRECT tariffs.
 
+## Customer-owned draft editing
+
+- `PUT /api/v1/parcel-bookings/:bookingId` replaces the complete shipment facts for an existing customer-owned draft. It is not a partial PATCH or an unfinished-wizard autosave API.
+- The booking must remain `DRAFT` with `INITIALIZED` payment status, no customer payable, no accepted quote, no payment attempt, no delivery leg, assignment, offer, custody handover, hub intake or additional operation.
+- The server re-resolves both endpoint locations and validates the selected sender drop-off hub against the exact active service zone and every package category inside one Serializable transaction.
+- Package rows are replaced atomically with the booking facts. A `PARCEL_BOOKING_DRAFT_UPDATED` event records the actor and operationally relevant change metadata.
+- Every outstanding `OFFERED` shipment quote is changed to `SUPERSEDED` in the same transaction. A customer must request a fresh quote after editing; no previous price remains selectable.
+- A failed validation or concurrent update rolls back the booking, package, quote and audit changes together. Non-owned bookings are returned as not found.
+
 ## Non-goals and operational safeguards
 
 - No production route availability, tariff, partner agreement, rate card, hub pricing or driver payout configuration is created or activated.
