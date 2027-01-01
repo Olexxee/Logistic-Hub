@@ -2343,84 +2343,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required:
-                - pickupAddress
-                - pickup
-                - destinationAddress
-                - destination
-                - recipientName
-                - recipientPhone
-                - parcelCategory
-                - parcelSize
-              properties:
-                pickupServiceZoneId:
-                  type: string
-                  minLength: 1
-                  description: Optional legacy hint; the server resolves the zone from pickup coordinates and rejects mismatches.
-                destinationServiceZoneId:
-                  type: string
-                  minLength: 1
-                  description: Optional legacy hint; the server resolves the zone from destination coordinates and rejects mismatches.
-                pickupStateId:
-                  type: string
-                  minLength: 1
-                  description: Optional sender assertion. Must match the State of the pickup coordinate-resolved service zone.
-                pickupLgaId:
-                  type: string
-                  minLength: 1
-                  description: Must belong to pickupStateId. Compared with the resolved zone only when that zone has an explicit LGA association.
-                destinationStateId:
-                  type: string
-                  minLength: 1
-                  description: Optional sender assertion. Must match the State of the destination coordinate-resolved service zone.
-                destinationLgaId:
-                  type: string
-                  minLength: 1
-                  description: Must belong to destinationStateId. Compared with the resolved zone only when that zone has an explicit LGA association.
-                pickupAddress:
-                  type: string
-                  minLength: 3
-                  maxLength: 500
-                pickup:
-                  $ref: '#/components/schemas/Coordinates'
-                pickupInstructions:
-                  type: string
-                  maxLength: 1000
-                destinationAddress:
-                  type: string
-                  minLength: 3
-                  maxLength: 500
-                destinationInstructions:
-                  type: string
-                  maxLength: 1000
-                destination:
-                  $ref: '#/components/schemas/Coordinates'
-                recipientName:
-                  type: string
-                  minLength: 1
-                  maxLength: 160
-                recipientPhone:
-                  type: string
-                  minLength: 7
-                  maxLength: 32
-                parcelCategory:
-                  type: string
-                  minLength: 1
-                  maxLength: 80
-                parcelDescription:
-                  type: string
-                  maxLength: 2000
-                parcelSize:
-                  type: string
-                  minLength: 1
-                  maxLength: 80
-                declaredValueMinor:
-                  $ref: '#/components/schemas/MinorAmount'
-                handlingInstructions:
-                  type: string
-                  maxLength: 1000
+              $ref: '#/components/schemas/ParcelBookingDraftUpdateRequest'
       responses:
         '201':
           description: Draft booking created; payment has not been initiated.
@@ -12438,7 +12361,7 @@ components:
         ADDRESS_PICKUP forbids senderHubPointId.
     ParcelBookingResource:
       type: object
-      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, createdAt, updatedAt]
+      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, senderHandoffMode, senderHubPointId, packages, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -12487,15 +12410,34 @@ components:
         recipientPhone:
           type: string
         parcelCategory:
-          type: string
+          type: [string, "null"]
         parcelDescription:
-          type: string
+          type: [string, "null"]
         parcelSize:
-          type: string
+          type: [string, "null"]
         declaredValueMinor:
           $ref: '#/components/schemas/MinorAmount'
         handlingInstructions:
-          type: string
+          type: [string, "null"]
+        packages:
+          type: array
+          items:
+            type: object
+            required: [id, packageSequence, packageCategory, assessmentStatus, assessmentSource, assessedAt]
+            properties:
+              id: { type: string }
+              packageSequence: { type: integer, minimum: 1 }
+              externalPackageRef: { type: [string, "null"] }
+              packageCategory: { type: string, enum: [documents, clothing, electronics, other] }
+              description: { type: [string, "null"] }
+              weightGrams: { type: [integer, "null"] }
+              lengthMm: { type: [integer, "null"] }
+              widthMm: { type: [integer, "null"] }
+              heightMm: { type: [integer, "null"] }
+              declaredValueMinor: { type: [string, "null"] }
+              assessmentStatus: { type: string }
+              assessmentSource: { type: string }
+              assessedAt: { type: string, format: date-time }
         driverFareMinor:
           $ref: '#/components/schemas/MinorAmount'
         connectionFeeMinor:
