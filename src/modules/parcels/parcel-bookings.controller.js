@@ -61,6 +61,16 @@ export function createParcelBookingsController({ service, notifications, quoteSe
       }
       return res.status(result.replay ? 200 : 201).json({ success: true, data: result.booking });
     },
+    updateDraft: async (req, res) => {
+      const result = await service.updateDraft({
+        bookingId: req.validated.params.bookingId,
+        senderId: req.user.id,
+        input: req.validated.body,
+      });
+      if (result.notFound) throw new NotFoundError("The parcel booking was not found.");
+      if (result.conflict) return res.status(409).json({ success: false, error: result.conflict });
+      return res.status(200).json({ success: true, data: result.booking });
+    },
     getByIdempotencyKey: async (req, res) => {
       res.set("Cache-Control", "no-store");
       const booking = await service.getByIdempotencyKey({
