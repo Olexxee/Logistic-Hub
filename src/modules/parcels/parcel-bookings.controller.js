@@ -43,6 +43,7 @@ export function createParcelBookingsController({ service, notifications, quoteSe
         senderId: req.user.id,
         idempotencyKey: req.validated.idempotencyKey,
         input: req.validated.body,
+        expectedUpdatedAt: req.validated.expectedUpdatedAt,
       });
       if (!result.replay) {
         try {
