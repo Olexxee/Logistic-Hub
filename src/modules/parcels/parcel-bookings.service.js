@@ -496,6 +496,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
             const data = {
               pickupServiceZoneId: pickupZone.id,
               destinationServiceZoneId: destinationZone.id,
+              updatedAt: new Date(Math.max(now.getTime(), current.updatedAt.getTime() + 1)),
               senderHandoffMode,
               senderHubPointId,
               ...endpointIdentity,
