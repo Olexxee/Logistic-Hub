@@ -381,6 +381,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
                 fixedConnectionFeeMinor: pricingRule.fixedConnectionFeeMinor.toString(),
                 minimumDriverFareMinor: pricingRule.minimumDriverFareMinor.toString(),
                 calculation: "Legacy negotiated-fare pricing snapshot. New route quotes are assessed separately.",
+                lastDraftUpdateHash: payloadHash,
               } : {
                 status: "AWAITING_ROUTE_QUOTE",
                 source: "NO_LEGACY_ZONE_RULE",
@@ -439,6 +440,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
       }
     },
     async updateDraft({ bookingId, senderId, input }) {
+      const payloadHash = requestHash(input);
       const packages = (input.packages ?? [{
         packageCategory: input.parcelCategory,
         description: input.parcelDescription,
@@ -464,6 +466,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
       try {
         const result = await db.updateDraftWithEvent(bookingId, senderId, {
           actorUserId: senderId,
+          payloadHash,
           prepare: async (tx, current) => {
             const transactionDb = repository ?? createParcelBookingsRepository({ prismaClient: tx });
             const now = clock();
@@ -528,6 +531,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               } : {
                 status: "AWAITING_ROUTE_QUOTE",
                 source: "DRAFT_UPDATED",
+                lastDraftUpdateHash: payloadHash,
                 currency: "NGN",
               },
             };
