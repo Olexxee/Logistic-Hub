@@ -6,7 +6,7 @@ import { createNotificationsService } from "../notifications/notifications.servi
 import { createParcelBookingsService } from "./parcel-bookings.service.js";
 import { createCustomerShipmentQuotesService } from "./customer-shipment-quotes.service.js";
 import { createParcelBookingsController } from "./parcel-bookings.controller.js";
-import { validateAssessParcelBookingLocations, validateCreateParcelBooking, validateListParcelBookings, validateParcelBookingId, validateParcelBookingIdempotencyRecovery, validateCustomerQuoteParams, validateCreateCustomerQuote } from "./parcel-bookings.validators.js";
+import { validateAssessParcelBookingLocations, validateCreateParcelBooking, validateListParcelBookings, validateParcelBookingId, validateParcelBookingIdempotencyRecovery, validateCustomerQuoteParams, validateCreateCustomerQuote, validateUpdateParcelBooking } from "./parcel-bookings.validators.js";
 
 export function createParcelBookingsRouter({ prismaClient = prisma, authMiddleware = requireAuth, quoteServiceOptions = {} } = {}) {
   const router = Router();
@@ -19,6 +19,7 @@ export function createParcelBookingsRouter({ prismaClient = prisma, authMiddlewa
   router.post("/address-assessment", authMiddleware, validateAssessParcelBookingLocations, asyncWrapper(controller.assessLocations));
   router.post("/", authMiddleware, validateCreateParcelBooking, asyncWrapper(controller.create));
   router.post("/:bookingId/quotes", authMiddleware, validateCustomerQuoteParams, validateCreateCustomerQuote, asyncWrapper(controller.createQuote));
+  router.put("/:bookingId", authMiddleware, validateParcelBookingId, validateUpdateParcelBooking, asyncWrapper(controller.updateDraft));
   router.get("/:bookingId/quotes", authMiddleware, validateCustomerQuoteParams, asyncWrapper(controller.listQuotes));
   router.post("/:bookingId/quotes/:quoteId/accept", authMiddleware, validateCustomerQuoteParams, asyncWrapper(controller.acceptQuote));
   router.post("/:bookingId/quotes/:quoteId/reject", authMiddleware, validateCustomerQuoteParams, asyncWrapper(controller.rejectQuote));
