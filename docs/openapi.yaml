@@ -2445,6 +2445,52 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
   /parcel-bookings/{bookingId}:
+    put:
+      tags: [Parcel bookings]
+      operationId: updateParcelBookingDraft
+      summary: Replace an editable customer parcel draft
+      description: |
+        Replaces the complete shipment facts for an unpaid DRAFT owned by the authenticated sender.
+        The server revalidates both endpoint locations and any selected sender drop-off hub inside a
+        serializable transaction. Outstanding OFFERED shipment quotes are atomically superseded;
+        the customer must request a fresh quote after the update. Drafts with payment, accepted quotes,
+        delivery legs, assignments, custody or other fulfilment activity cannot be edited.
+        This is a full replacement operation, not a partial PATCH and not an autosave endpoint.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParcelBookingDraftUpdateRequest'
+      responses:
+        '200':
+          description: Updated draft with its persisted package facts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    $ref: '#/components/schemas/ParcelBookingResource'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Draft is no longer editable, a concurrent update occurred, endpoint coverage changed, or selected hub eligibility failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     get:
       tags: [Parcel bookings]
       operationId: getParcelBooking
@@ -12339,6 +12385,57 @@ components:
         createdAt:
           type: string
           format: date-time
+    ParcelBookingDraftUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [pickupAddress, pickup, destinationAddress, destination, recipientName, recipientPhone]
+      properties:
+        pickupServiceZoneId: { type: string, minLength: 1, maxLength: 128, description: Optional legacy hint; the server resolves serviceability from the submitted coordinates. }
+        destinationServiceZoneId: { type: string, minLength: 1, maxLength: 128, description: Optional legacy hint; the server resolves serviceability from the submitted coordinates. }
+        senderHandoffMode: { type: string, enum: [ADDRESS_PICKUP, HUB_DROP_OFF], default: ADDRESS_PICKUP }
+        senderHubPointId: { type: string, minLength: 1, maxLength: 128, description: Required only when senderHandoffMode is HUB_DROP_OFF. }
+        pickupStateId: { type: string, minLength: 1, maxLength: 128 }
+        pickupLgaId: { type: string, minLength: 1, maxLength: 128 }
+        destinationStateId: { type: string, minLength: 1, maxLength: 128 }
+        destinationLgaId: { type: string, minLength: 1, maxLength: 128 }
+        pickupAddress: { type: string, minLength: 3, maxLength: 500 }
+        pickup: { $ref: '#/components/schemas/Coordinates' }
+        pickupInstructions: { type: string, maxLength: 1000 }
+        destinationAddress: { type: string, minLength: 3, maxLength: 500 }
+        destinationInstructions: { type: string, maxLength: 1000 }
+        destination: { $ref: '#/components/schemas/Coordinates' }
+        recipientName: { type: string, minLength: 1, maxLength: 160 }
+        recipientPhone: { type: string, minLength: 7, maxLength: 32 }
+        parcelCategory: { type: string, enum: [documents, clothing, electronics, other] }
+        parcelDescription: { type: string, maxLength: 2000 }
+        parcelSize: { type: string, minLength: 1, maxLength: 80 }
+        weightGrams: { type: integer, minimum: 1, maximum: 1000000 }
+        lengthMm: { type: integer, minimum: 1, maximum: 100000 }
+        widthMm: { type: integer, minimum: 1, maximum: 100000 }
+        heightMm: { type: integer, minimum: 1, maximum: 100000 }
+        declaredValueMinor: { $ref: '#/components/schemas/MinorAmount' }
+        packages:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required: [packageCategory]
+            properties:
+              externalPackageRef: { type: string, minLength: 1, maxLength: 128 }
+              packageCategory: { type: string, enum: [documents, clothing, electronics, other] }
+              description: { type: string, maxLength: 2000 }
+              weightGrams: { type: integer, minimum: 1, maximum: 1000000 }
+              lengthMm: { type: integer, minimum: 1, maximum: 100000 }
+              widthMm: { type: integer, minimum: 1, maximum: 100000 }
+              heightMm: { type: integer, minimum: 1, maximum: 100000 }
+              declaredValueMinor: { $ref: '#/components/schemas/MinorAmount' }
+        handlingInstructions: { type: string, maxLength: 1000 }
+      description: |
+        Supply either a packages array or legacy single-package fields (parcelCategory and parcelSize),
+        not both. State and LGA IDs must be supplied as pairs. HUB_DROP_OFF requires senderHubPointId;
+        ADDRESS_PICKUP forbids senderHubPointId.
     ParcelBookingResource:
       type: object
       required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, createdAt, updatedAt]
@@ -12367,6 +12464,11 @@ components:
         destinationStateId:
           type: [string, "null"]
         destinationLgaId:
+          type: [string, "null"]
+        senderHandoffMode:
+          type: string
+          enum: [ADDRESS_PICKUP, HUB_DROP_OFF]
+        senderHubPointId:
           type: [string, "null"]
         pickupAddress:
           type: string
