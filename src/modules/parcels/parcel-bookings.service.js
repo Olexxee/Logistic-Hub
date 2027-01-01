@@ -528,6 +528,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
                 fixedConnectionFeeMinor: pricingRule.fixedConnectionFeeMinor.toString(),
                 minimumDriverFareMinor: pricingRule.minimumDriverFareMinor.toString(),
                 calculation: "Legacy negotiated-fare pricing snapshot. New route quotes are assessed separately.",
+                lastDraftUpdateHash: payloadHash,
               } : {
                 status: "AWAITING_ROUTE_QUOTE",
                 source: "DRAFT_UPDATED",
