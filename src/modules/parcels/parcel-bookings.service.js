@@ -464,7 +464,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
       try {
         const result = await db.updateDraftWithEvent(bookingId, senderId, {
           actorUserId: senderId,
-          prepare: async tx => {
+          prepare: async (tx, current) => {
             const transactionDb = repository ?? createParcelBookingsRepository({ prismaClient: tx });
             const now = clock();
             const {
@@ -535,9 +535,10 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               packageCount: packages.length,
               senderHandoffMode,
               senderHubPointId,
-              previousPickupServiceZoneId: null,
+              previousPickupServiceZoneId: current.pickupServiceZoneId,
+              previousSenderHandoffMode: current.senderHandoffMode ?? "ADDRESS_PICKUP",
               pickupServiceZoneId: pickupZone.id,
-              previousDestinationServiceZoneId: null,
+              previousDestinationServiceZoneId: current.destinationServiceZoneId,
               destinationServiceZoneId: destinationZone.id,
               administrativeLocationResolution: {
                 resolutionMethod: pickupAdministrativeLocation.resolutionMethod,
