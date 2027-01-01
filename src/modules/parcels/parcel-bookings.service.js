@@ -438,7 +438,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         throw error;
       }
     },
-    async updateDraft({ bookingId, senderId, input }) {
+    async updateDraft({ bookingId, senderId, input, expectedUpdatedAt }) {
       const payloadHash = requestHash(input);
       const packages = (input.packages ?? [{
         packageCategory: input.parcelCategory,
@@ -466,6 +466,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         const result = await db.updateDraftWithEvent(bookingId, senderId, {
           actorUserId: senderId,
           payloadHash,
+          expectedUpdatedAt,
           prepare: async (tx, current) => {
             const transactionDb = repository ?? createParcelBookingsRepository({ prismaClient: tx });
             const now = clock();
