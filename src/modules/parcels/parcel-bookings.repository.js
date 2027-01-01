@@ -98,11 +98,12 @@ export function createParcelBookingsRepository({ prismaClient }) {
         return created;
       }, { isolationLevel: "Serializable" });
     },
-    updateDraftWithEvent(id, senderId, { actorUserId, prepare }) {
+    updateDraftWithEvent(id, senderId, { actorUserId, payloadHash, prepare }) {
       return prismaClient.$transaction(async tx => {
         const current = await tx.parcelBooking.findFirst({
           where: { id, senderId },
           include: {
+            parcelPackages: { orderBy: { packageSequence: "asc" } },
             deliveryLegs: { select: { id: true }, take: 1 },
             assignments: { select: { id: true }, take: 1 },
             offers: { select: { id: true }, take: 1 },
@@ -114,6 +115,9 @@ export function createParcelBookingsRepository({ prismaClient }) {
           },
         });
         if (!current) return { notFound: true };
+        if (payloadHash && current.pricingSnapshot?.lastDraftUpdateHash === payloadHash) {
+          return { booking: current, replay: true };
+        }
         const hasExecution = [
           current.deliveryLegs, current.assignments, current.offers,
           current.paymentAttempts, current.custodyHandovers, current.hubIntakeRecords,
