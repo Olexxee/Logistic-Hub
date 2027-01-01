@@ -68,6 +68,18 @@ export function validateParcelBookingIdempotencyRecovery(req, _res, next) {
   return next();
 }
 
+export function validateUpdateParcelBooking(req, _res, next) {
+  const parsed = createParcelBookingSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return next(new ValidationError(
+      "The parcel draft update request is invalid.",
+      parsed.error.issues.map(({ path, message }) => ({ path: path.join("."), message })),
+    ));
+  }
+  req.validated = { ...(req.validated ?? {}), body: parsed.data };
+  return next();
+}
+
 export function validateParcelBookingId(req, _res, next) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(req.params.bookingId ?? "")) return next(new ValidationError("The booking ID is invalid."));
   req.validated = { ...(req.validated ?? {}), params: { bookingId: req.params.bookingId } };
