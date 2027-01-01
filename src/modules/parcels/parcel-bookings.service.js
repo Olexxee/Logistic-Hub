@@ -530,7 +530,6 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               } : {
                 status: "AWAITING_ROUTE_QUOTE",
                 source: "DRAFT_UPDATED",
-                lastDraftUpdateHash: payloadHash,
                 currency: "NGN",
               },
             };
