@@ -536,7 +536,7 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     const lockedDraftUpdateResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
       method: "PUT",
       headers,
-      body: JSON.stringify(updatedInput),
+      body: JSON.stringify({ ...updatedInput, recipientName: "Changed after quote acceptance" }),
     });
     const lockedDraftUpdateBody = await lockedDraftUpdateResponse.json();
     assert.equal(lockedDraftUpdateResponse.status, 409);
