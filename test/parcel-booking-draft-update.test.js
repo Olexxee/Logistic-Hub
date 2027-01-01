@@ -32,6 +32,7 @@ function draft(overrides = {}) {
     hubIntakeRecords: [],
     additionalOperations: [],
     quotes: [],
+    events: [],
     ...overrides,
   };
 }
@@ -122,7 +123,7 @@ test("repository replaces package facts, supersedes offered quotes and records a
 test("repository replays the same draft replacement even after the booking advances", async () => {
   const current = draft({
     status: "AWAITING_PARTNER_ASSIGNMENT",
-    pricingSnapshot: { lastDraftUpdateHash: "same-payload-hash" },
+    events: [{ metadata: { payloadHash: "same-payload-hash" } }],
     parcelPackages: [{ packageSequence: 1, packageCategory: "documents" }],
   });
   let changed = false;
