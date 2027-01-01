@@ -104,6 +104,7 @@ export function createParcelBookingsRepository({ prismaClient }) {
           where: { id, senderId },
           include: {
             parcelPackages: { orderBy: { packageSequence: "asc" } },
+            events: { where: { eventType: "PARCEL_BOOKING_DRAFT_UPDATED" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { metadata: true } },
             deliveryLegs: { select: { id: true }, take: 1 },
             assignments: { select: { id: true }, take: 1 },
             offers: { select: { id: true }, take: 1 },
@@ -115,7 +116,7 @@ export function createParcelBookingsRepository({ prismaClient }) {
           },
         });
         if (!current) return { notFound: true };
-        if (payloadHash && current.pricingSnapshot?.lastDraftUpdateHash === payloadHash) {
+        if (payloadHash && current.events?.[0]?.metadata?.payloadHash === payloadHash) {
           return { booking: current, replay: true };
         }
         const hasExecution = [
