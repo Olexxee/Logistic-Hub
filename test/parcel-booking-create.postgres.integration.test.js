@@ -466,6 +466,7 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(updateBody.data.status, "DRAFT");
     assert.equal(updateBody.data.recipientName, "Updated Integration Recipient");
     assert.equal(updateBody.data.packages[0].weightGrams, 750);
+    assert.notEqual(updateBody.data.updatedAt, versionBody.data.updatedAt);
     const supersededQuote = await prisma.shipmentQuote.findUnique({ where: { id: supersededQuoteId } });
     assert.equal(supersededQuote.status, "SUPERSEDED");
     const updateEvent = await prisma.bookingEvent.findFirst({
