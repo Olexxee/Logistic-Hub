@@ -481,6 +481,14 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(refreshedQuoteBody.data.assessment.status, "QUOTED");
     assert.equal(refreshedQuoteBody.data.quote.status, "OFFERED");
     const quoteId = refreshedQuoteBody.data.quote.id;
+    const replayUpdateResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(updatedInput),
+    });
+    assert.equal(replayUpdateResponse.status, 200);
+    const stillOfferedQuote = await prisma.shipmentQuote.findUnique({ where: { id: quoteId } });
+    assert.equal(stillOfferedQuote.status, "OFFERED");
     assert.notEqual(quoteId, supersededQuoteId);
 
     const listQuotesResponse = await fetch(`${baseUrl}/${createBody.data.id}/quotes`, { headers });
