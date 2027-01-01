@@ -119,6 +119,31 @@ test("repository replaces package facts, supersedes offered quotes and records a
   assert.equal(event.actorUserId, "sender_1");
 });
 
+test("repository replays the same draft replacement even after the booking advances", async () => {
+  const current = draft({
+    status: "AWAITING_PARTNER_ASSIGNMENT",
+    pricingSnapshot: { lastDraftUpdateHash: "same-payload-hash" },
+    parcelPackages: [{ packageSequence: 1, packageCategory: "documents" }],
+  });
+  let changed = false;
+  const prismaClient = {
+    $transaction: async callback => callback({
+      parcelBooking: { findFirst: async () => current },
+      parcelBookingPackage: { deleteMany: async () => { changed = true; } },
+      shipmentQuote: { updateMany: async () => { changed = true; } },
+    }),
+  };
+  const repository = createParcelBookingsRepository({ prismaClient });
+  const result = await repository.updateDraftWithEvent("booking_1", "sender_1", {
+    actorUserId: "sender_1",
+    payloadHash: "same-payload-hash",
+    prepare: async () => { changed = true; return {}; },
+  });
+  assert.equal(result.booking, current);
+  assert.equal(result.replay, true);
+  assert.equal(changed, false);
+});
+
 test("repository hides non-owned drafts and does not run update preparation", async () => {
   let prepared = false;
   const prismaClient = {
@@ -175,6 +200,8 @@ test("draft update service serializes the updated booking and preserves ownershi
   assert.equal(args[0], "booking_1");
   assert.equal(args[1], "sender_1");
   assert.equal(args[2].actorUserId, "sender_1");
+  assert.equal(typeof args[2].payloadHash, "string");
+  assert.equal(args[2].payloadHash.length, 64);
   assert.equal(typeof args[2].prepare, "function");
   assert.equal(result.booking.id, "booking_1");
   assert.equal(result.booking.senderHandoffMode, "HUB_DROP_OFF");
