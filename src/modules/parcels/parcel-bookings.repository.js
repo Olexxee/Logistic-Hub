@@ -98,6 +98,77 @@ export function createParcelBookingsRepository({ prismaClient }) {
         return created;
       }, { isolationLevel: "Serializable" });
     },
+    updateDraftWithEvent(id, senderId, { actorUserId, prepare }) {
+      return prismaClient.$transaction(async tx => {
+        const current = await tx.parcelBooking.findFirst({
+          where: { id, senderId },
+          include: {
+            deliveryLegs: { select: { id: true }, take: 1 },
+            assignments: { select: { id: true }, take: 1 },
+            offers: { select: { id: true }, take: 1 },
+            paymentAttempts: { select: { id: true }, take: 1 },
+            custodyHandovers: { select: { id: true }, take: 1 },
+            hubIntakeRecords: { select: { id: true }, take: 1 },
+            additionalOperations: { select: { id: true }, take: 1 },
+            quotes: { where: { status: "ACCEPTED" }, select: { id: true }, take: 1 },
+          },
+        });
+        if (!current) return { notFound: true };
+        const hasExecution = [
+          current.deliveryLegs, current.assignments, current.offers,
+          current.paymentAttempts, current.custodyHandovers, current.hubIntakeRecords,
+          current.additionalOperations, current.quotes,
+        ].some(records => records?.length > 0);
+        if (current.status !== "DRAFT" || current.paymentStatus !== "INITIALIZED"
+          || current.customerPayableMinor != null || current.paidAt || hasExecution) {
+          return { conflict: {
+            code: "BOOKING_NOT_EDITABLE",
+            message: "Only an unpaid draft with no accepted quote or fulfilment activity can be edited.",
+          } };
+        }
+
+        const prepared = await prepare(tx, current);
+        const updated = await tx.parcelBooking.updateMany({
+          where: {
+            id, senderId, status: "DRAFT", paymentStatus: "INITIALIZED",
+            updatedAt: current.updatedAt,
+          },
+          data: prepared.data,
+        });
+        if (updated.count !== 1) {
+          return { conflict: {
+            code: "BOOKING_UPDATE_CONFLICT",
+            message: "The draft changed while it was being updated. Reload it and try again.",
+          } };
+        }
+
+        await tx.parcelBookingPackage.deleteMany({ where: { parcelBookingId: id } });
+        if (prepared.packages.length) {
+          await tx.parcelBookingPackage.createMany({
+            data: prepared.packages.map(pkg => ({ ...pkg, parcelBookingId: id })),
+          });
+        }
+        await tx.shipmentQuote.updateMany({
+          where: { parcelBookingId: id, status: "OFFERED" },
+          data: { status: "SUPERSEDED" },
+        });
+        await tx.bookingEvent.create({
+          data: {
+            parcelBookingId: id,
+            actorUserId,
+            eventType: "PARCEL_BOOKING_DRAFT_UPDATED",
+            fromStatus: "DRAFT",
+            toStatus: "DRAFT",
+            metadata: prepared.metadata,
+          },
+        });
+        const booking = await tx.parcelBooking.findUnique({
+          where: { id },
+          include: { parcelPackages: { orderBy: { packageSequence: "asc" } } },
+        });
+        return { booking };
+      }, { isolationLevel: "Serializable" });
+    },
     findById(id) {
       return prismaClient.parcelBooking.findUnique({ where: { id }, include: { parcelPackages: { orderBy: { packageSequence: "asc" } } } });
     },
