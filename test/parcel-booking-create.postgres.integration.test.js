@@ -533,6 +533,15 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(acceptBody.data.deliveryPlan.legs.length, 1);
     assert.equal(acceptBody.data.deliveryPlan.legs[0].type, "INTERSTATE_TRANSPORT");
 
+    const replayAfterAcceptanceResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(updatedInput),
+    });
+    const replayAfterAcceptanceBody = await replayAfterAcceptanceResponse.json();
+    assert.equal(replayAfterAcceptanceResponse.status, 200, JSON.stringify(replayAfterAcceptanceBody));
+    assert.equal(replayAfterAcceptanceBody.data.status, "AWAITING_PARTNER_ASSIGNMENT");
+
     const lockedDraftUpdateResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
       method: "PUT",
       headers,
