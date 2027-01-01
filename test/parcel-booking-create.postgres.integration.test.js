@@ -447,11 +447,46 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(quoteBody.data.quote.platformChargeMinor, "500");
     assert.equal("driverPayoutMinor" in quoteBody.data.quote, false);
 
-    const quoteId = quoteBody.data.quote.id;
+    const supersededQuoteId = quoteBody.data.quote.id;
+    const updatedInput = {
+      ...bookingInput,
+      recipientName: "Updated Integration Recipient",
+      packages: [{ ...bookingInput.packages[0], description: "Updated integration parcel", weightGrams: 750 }],
+    };
+    const updateResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(updatedInput),
+    });
+    const updateBody = await updateResponse.json();
+    assert.equal(updateResponse.status, 200, JSON.stringify(updateBody));
+    assert.equal(updateBody.data.status, "DRAFT");
+    assert.equal(updateBody.data.recipientName, "Updated Integration Recipient");
+    assert.equal(updateBody.data.packages[0].weightGrams, 750);
+    const supersededQuote = await prisma.shipmentQuote.findUnique({ where: { id: supersededQuoteId } });
+    assert.equal(supersededQuote.status, "SUPERSEDED");
+    const updateEvent = await prisma.bookingEvent.findFirst({
+      where: { parcelBookingId: createBody.data.id, eventType: "PARCEL_BOOKING_DRAFT_UPDATED" },
+    });
+    assert.ok(updateEvent);
+    assert.equal(updateEvent.actorUserId, sender.id);
+
+    const refreshedQuoteResponse = await fetch(`${baseUrl}/${createBody.data.id}/quotes`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ expiresInMinutes: 15 }),
+    });
+    const refreshedQuoteBody = await refreshedQuoteResponse.json();
+    assert.equal(refreshedQuoteResponse.status, 201, JSON.stringify(refreshedQuoteBody));
+    assert.equal(refreshedQuoteBody.data.assessment.status, "QUOTED");
+    assert.equal(refreshedQuoteBody.data.quote.status, "OFFERED");
+    const quoteId = refreshedQuoteBody.data.quote.id;
+    assert.notEqual(quoteId, supersededQuoteId);
+
     const listQuotesResponse = await fetch(`${baseUrl}/${createBody.data.id}/quotes`, { headers });
     const listQuotesBody = await listQuotesResponse.json();
     assert.equal(listQuotesResponse.status, 200);
-    assert.equal(listQuotesBody.data.items.length, 1);
+    assert.equal(listQuotesBody.data.items.length, 2);
     assert.equal(listQuotesBody.data.currentOptions[0].id, quoteId);
 
     await prisma.geographicCorridor.update({
@@ -489,6 +524,15 @@ test("PostgreSQL parcel pricing and partner execution preserve canonical commerc
     assert.equal(acceptBody.data.deliveryPlan.routeMode, "END_TO_END");
     assert.equal(acceptBody.data.deliveryPlan.legs.length, 1);
     assert.equal(acceptBody.data.deliveryPlan.legs[0].type, "INTERSTATE_TRANSPORT");
+
+    const lockedDraftUpdateResponse = await fetch(`${baseUrl}/${createBody.data.id}`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(updatedInput),
+    });
+    const lockedDraftUpdateBody = await lockedDraftUpdateResponse.json();
+    assert.equal(lockedDraftUpdateResponse.status, 409);
+    assert.equal(lockedDraftUpdateBody.error.code, "BOOKING_NOT_EDITABLE");
 
     const [persistedQuote, persistedBooking, persistedLegs, acceptedEvents] = await Promise.all([
       prisma.shipmentQuote.findUnique({ where: { id: quoteId } }),
