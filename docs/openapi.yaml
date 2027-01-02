@@ -5858,7 +5858,7 @@ paths:
       tags: [Delivery legs]
       operationId: listHubIntakeInventory
       summary: List parcel intake records for the authenticated hub operator's active hubs
-      description: Returns measured weight, optional dimensions, condition and current custody inventory status. Only records for hubs where the user has an active membership are returned.
+      description: Returns measured weight, optional dimensions, condition and current custody inventory status. The booking projection includes recipient handoff mode, selected recipient hub and self-recipient flag for operator workflow routing; recipient email and authorization secrets are never returned. Only records for hubs where the user has an active membership are returned.
       security: [{ bearerAuth: [] }]
       x-implementation-status: implemented
       parameters:
