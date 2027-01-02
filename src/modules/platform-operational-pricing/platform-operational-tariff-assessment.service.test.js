@@ -425,3 +425,23 @@ test("prices cross-State sender-hub to recipient collection with no recipient fi
   assert.deepEqual(result.legs.map(leg => leg.type), ["INTERSTATE_TRANSPORT"]);
   assert.equal(result.legs[0].packages[0].tariff.id, "linehaul");
 });
+
+test("prices same-State address pickup directly to the selected recipient hub", async () => {
+  const route = {
+    routeMode: "HUB_COLLECTION_DIRECT",
+    senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: null,
+    recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub-destination",
+    originHub: null, destinationHub: { id: "hub-destination", name: "Destination Hub" },
+    legs: [{
+      sequence: 1, type: "LOCAL_PICKUP",
+      originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+      originHubPointId: null, destinationHubPointId: "hub-destination",
+    }],
+  };
+  const result = await assessPlatformOperationalTariffs({ tx: client(), route, packages, currency: "NGN", now });
+  assert.equal(result.status, "QUOTED");
+  assert.deepEqual(result.legs.map(leg => leg.type), ["LOCAL_PICKUP"]);
+  assert.equal(result.legs[0].packages[0].tariff.id, "pickup");
+  assert.equal(result.routeSnapshot.recipientHubPointId, "hub-destination");
+  assert.equal(result.routeSnapshot.routePlanVersion, 3);
+});
