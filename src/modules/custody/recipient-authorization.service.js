@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   generateRecipientAuthorizationCode,
   hashRecipientAuthorizationCode,
@@ -331,4 +332,3 @@ function cryptoRandomId() {
   return randomUUID();
 }
 
-import { randomUUID } from "node:crypto";
