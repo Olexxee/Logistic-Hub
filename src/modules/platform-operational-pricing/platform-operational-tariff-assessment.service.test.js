@@ -347,3 +347,81 @@ test("same-State cross-LGA hub drop-off uses the destination LGA final-mile tari
   assert.equal(result.routeSnapshot.senderHubPointId, "hub-origin");
   assert.equal(result.routeSnapshot.routePlanVersion, 2);
 });
+
+test("prices same-State sender-hub to recipient-hub collection with a HUB_TRANSFER tariff", async () => {
+  const tx = client();
+  const hubTransferTariff = tariff("HUB_PAIR", "HUB_TRANSFER", {
+    originHubPointId: "hub-origin", destinationHubPointId: "hub-destination",
+  }, "same-state-hub-transfer", 1800);
+  tx.platformOperationalTariff.findMany = async ({ where }) =>
+    where.scope === "HUB_PAIR" && where.legType === "HUB_TRANSFER"
+      && where.originHubPointId === "hub-origin" && where.destinationHubPointId === "hub-destination"
+      ? [hubTransferTariff] : [];
+  const route = {
+    routeMode: "HUB_COLLECTION_DIRECT",
+    senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-origin",
+    recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub-destination",
+    legs: [{
+      sequence: 1, type: "HUB_TRANSFER",
+      originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+      originHubPointId: "hub-origin", destinationHubPointId: "hub-destination",
+    }],
+  };
+  const result = await assessPlatformOperationalTariffs({ tx, route, packages, currency: "NGN", now });
+  assert.equal(result.status, "QUOTED");
+  assert.deepEqual(result.legs.map(leg => leg.type), ["HUB_TRANSFER"]);
+  assert.equal(result.legs[0].packages[0].tariff.id, "same-state-hub-transfer");
+  assert.equal(result.routeSnapshot.recipientHubPointId, "hub-destination");
+  assert.equal(result.routeSnapshot.routePlanVersion, 3);
+});
+
+test("prices cross-State address pickup to recipient collection without a final-mile tariff", async () => {
+  const tx = client();
+  const route = {
+    routeMode: "HUB_COLLECTION_HUB_ASSISTED",
+    senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: null,
+    recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub-b",
+    originHub: { id: "hub-a", name: "Origin Hub" },
+    destinationHub: { id: "hub-b", name: "Destination Hub" },
+    legs: [
+      {
+        sequence: 1, type: "LOCAL_PICKUP",
+        originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-a",
+        originHubPointId: null, destinationHubPointId: "hub-a",
+      },
+      {
+        sequence: 2, type: "INTERSTATE_TRANSPORT",
+        originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+        originHubPointId: "hub-a", destinationHubPointId: "hub-b",
+      },
+    ],
+  };
+  const result = await assessPlatformOperationalTariffs({ tx, route, packages, currency: "NGN", now });
+  assert.equal(result.status, "QUOTED");
+  assert.deepEqual(result.legs.map(leg => leg.type), ["LOCAL_PICKUP", "INTERSTATE_TRANSPORT"]);
+  assert.equal(result.legs[0].packages[0].tariff.id, "pickup");
+  assert.equal(result.legs[1].packages[0].tariff.id, "linehaul");
+  assert.equal(result.totals.customerChargeMinor, "3000");
+  assert.equal(result.routeSnapshot.recipientHandoffMode, "HUB_COLLECTION");
+  assert.equal(result.routeSnapshot.routePlanVersion, 3);
+});
+
+test("prices cross-State sender-hub to recipient collection with no recipient final-mile leg", async () => {
+  const tx = client();
+  const route = {
+    routeMode: "HUB_COLLECTION_HUB_ASSISTED",
+    senderHandoffMode: "HUB_DROP_OFF", senderHubPointId: "hub-a",
+    recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub-b",
+    originHub: { id: "hub-a", name: "Origin Hub" },
+    destinationHub: { id: "hub-b", name: "Destination Hub" },
+    legs: [{
+      sequence: 1, type: "INTERSTATE_TRANSPORT",
+      originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+      originHubPointId: "hub-a", destinationHubPointId: "hub-b",
+    }],
+  };
+  const result = await assessPlatformOperationalTariffs({ tx, route, packages, currency: "NGN", now });
+  assert.equal(result.status, "QUOTED");
+  assert.deepEqual(result.legs.map(leg => leg.type), ["INTERSTATE_TRANSPORT"]);
+  assert.equal(result.legs[0].packages[0].tariff.id, "linehaul");
+});
