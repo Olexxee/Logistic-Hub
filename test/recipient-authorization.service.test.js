@@ -26,6 +26,7 @@ function fixture({ attempts = [], activeChallenge = null, handover = null } = {}
     parcelBookingId: "booking_1",
     deliveryLegId: "leg_1",
     hubPointId: "hub_1",
+    intakeRecordId: "intake_1",
     status: "RECEIVED",
     packageAttributions: [{ id: "attribution_1", packageId: "package_1", decision: "ACCEPTED" }],
     disposition: null,
@@ -478,5 +479,18 @@ test("recipient hub release remains blocked by an unresolved operational case", 
   assert.equal(state.challenge.status, "VERIFIED");
   assert.equal(state.handover, null);
   assert.equal(state.closingEvents.length, 0);
+  assert.equal(intake.status, "RECEIVED");
+});
+
+test("recipient hub release rejects an intake different from the challenge's persisted scope", async () => {
+  const challenge = { ...verifiedChallenge(), intakeRecordId: "another_intake" };
+  const { service, state, intake } = fixture({ activeChallenge: challenge });
+  const result = await service.releaseRecipientCollection({
+    challengeId: challenge.id, userId: "operator_1", recipientPresent: true,
+    conditionAtRelease: "sealed", conditionAtReceipt: "accepted",
+  });
+  assert.equal(result.blocker, "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD");
+  assert.equal(state.challenge.status, "REVOKED");
+  assert.equal(state.handover, null);
   assert.equal(intake.status, "RECEIVED");
 });
