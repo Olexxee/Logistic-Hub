@@ -192,8 +192,9 @@ export function createRecipientAuthorizationService({
             data: { status: "EXPIRED" },
           });
         }
-        if (latest?.lastSentAt) {
-          const elapsed = now.getTime() - latest.lastSentAt.getTime();
+        const latestIssueAt = latest?.lastSentAt ?? latest?.createdAt;
+        if (latestIssueAt) {
+          const elapsed = now.getTime() - latestIssueAt.getTime();
           if (elapsed < policy.resendCooldownSeconds * 1000) {
             return {
               blocker: "RECIPIENT_AUTH_RESEND_COOLDOWN",
@@ -247,7 +248,7 @@ export function createRecipientAuthorizationService({
             codeHash: hashRecipientAuthorizationCode({ challengeId, code, secret: hmacSecret }),
             status: "PENDING_DELIVERY", emailDeliveryStatus: "PENDING",
             expiresAt, maxAttempts: policy.maxAttempts, failedAttempts: 0, resendCount: 0,
-            lastSentAt: now,
+            lastSentAt: null,
           },
         });
         await emailService.enqueueInTransaction(tx, {
@@ -267,7 +268,7 @@ export function createRecipientAuthorizationService({
       const now = clock();
       return serializable(prismaClient, async tx => {
         await requireHubOperator(tx, hubPointId, actorUserId);
-        await tx.$queryRaw`SELECT "id" FROM "recipient_authorization_challenges" WHERE "id" = ${challengeId} FOR UPDATE`;
+        await tx.$queryRaw`SELECT "id" FROM "recipient_authorization_challenges" WHERE "id" = ${challengeId} AND "hubPointId" = ${hubPointId} FOR UPDATE`;
         const challenge = await tx.recipientAuthorizationChallenge.findFirst({
           where: { id: challengeId, hubPointId, action: ACTION },
         });
