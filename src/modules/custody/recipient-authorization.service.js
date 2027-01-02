@@ -3,6 +3,9 @@ import {
   generateRecipientAuthorizationCode,
   hashRecipientAuthorizationCode,
   hashRecipientAuthorizationContact,
+  hashRecipientAuthorizationRequestIp,
+  verifyRecipientAuthorizationCode,
+  verifyRecipientAuthorizationContactHash,
 } from "./recipient-authorization.crypto.js";
 import { createRecipientAuthorizationEmailService } from "./recipient-authorization-email.service.js";
 import { createRecipientAuthorizationRepository } from "./recipient-authorization.repository.js";
@@ -12,6 +15,9 @@ export const RECIPIENT_AUTHORIZATION_POLICY = Object.freeze({
   maxIncorrectAttempts: 5,
   resendCooldownMs: 60_000,
   maxSendsPerRecipientPerHour: 3,
+  maxSendsPerBookingPerHour: 5,
+  maxSendsPerHubPerHour: 60,
+  maxSendsPerIpPerHour: 10,
 });
 
 function fail(statusCode, code, message, details) {
@@ -46,12 +52,14 @@ export function createRecipientAuthorizationService({
   prismaClient,
   hmacSecret,
   encryptionKey,
+  rateLimits = {},
   clock = () => new Date(),
   codeGenerator = generateRecipientAuthorizationCode,
 }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
   const repo = createRecipientAuthorizationRepository({ prismaClient });
   const email = createRecipientAuthorizationEmailService({ prismaClient, encryptionKey });
+  const limits = { ...RECIPIENT_AUTHORIZATION_POLICY, ...rateLimits };
 
   async function requireHubOperator(tx, hubPointId, userId) {
     const [user, hub, membership] = await Promise.all([
@@ -125,8 +133,13 @@ export function createRecipientAuthorizationService({
     return { booking, leg };
   }
 
-  async function reserveSendWindow(tx, recipientContactHash, now) {
-    await repo.lockRecipientContact(recipientContactHash, tx);
+  async function reserveSendWindow(tx, { recipientContactHash, parcelBookingId, hubPointId, requestIpHash }, now) {
+    await repo.lockRateLimitScopes([
+      `recipient:${recipientContactHash}`,
+      `booking:${parcelBookingId}`,
+      `hub:${hubPointId}`,
+      requestIpHash ? `ip:${requestIpHash}` : null,
+    ], tx);
     const latest = await repo.findLatestDeliveryAttempt(recipientContactHash, tx);
     if (latest) {
       const cooldownEndsAt = new Date(latest.requestedAt.getTime() + RECIPIENT_AUTHORIZATION_POLICY.resendCooldownMs);
@@ -135,13 +148,15 @@ export function createRecipientAuthorizationService({
         throw fail(429, "RECIPIENT_AUTHORIZATION_RESEND_COOLDOWN", "Wait before requesting another collection code.", { retryAfterSeconds });
       }
     }
-    const recentCount = await repo.countRecentDeliveryAttempts(
-      recipientContactHash,
-      new Date(now.getTime() - 60 * 60_000),
-      tx,
-    );
-    if (recentCount >= RECIPIENT_AUTHORIZATION_POLICY.maxSendsPerRecipientPerHour) {
-      throw fail(429, "RECIPIENT_AUTHORIZATION_SEND_RATE_LIMITED", "The recipient has reached the collection-code send limit for this hour.");
+    const since = new Date(now.getTime() - 60 * 60_000);
+    const checks = [
+      ["RECIPIENT_AUTHORIZATION_SEND_RATE_LIMITED", await repo.countRecentDeliveryAttempts(recipientContactHash, since, tx), limits.maxSendsPerRecipientPerHour],
+      ["RECIPIENT_AUTHORIZATION_BOOKING_RATE_LIMITED", await repo.countRecentBookingAttempts(parcelBookingId, since, tx), limits.maxSendsPerBookingPerHour],
+      ["RECIPIENT_AUTHORIZATION_HUB_RATE_LIMITED", await repo.countRecentHubAttempts(hubPointId, since, tx), limits.maxSendsPerHubPerHour],
+      ...(requestIpHash ? [["RECIPIENT_AUTHORIZATION_IP_RATE_LIMITED", await repo.countRecentIpAttempts(requestIpHash, since, tx), limits.maxSendsPerIpPerHour]] : []),
+    ];
+    for (const [code, count, limit] of checks) {
+      if (count >= limit) throw fail(429, code, "The collection-code send limit for this scope has been reached.");
     }
   }
 
@@ -159,7 +174,7 @@ export function createRecipientAuthorizationService({
   }
 
   return Object.freeze({
-    async issueRecipientAuthorization({ hubPointId, intakeRecordId, userId }) {
+    async issueRecipientAuthorization({ hubPointId, intakeRecordId, userId, requestIp }) {
       requireConfiguredSecrets(hmacSecret, encryptionKey);
       return serializableTransaction(prismaClient, async tx => {
         const initial = await repo.findIntakeContext(intakeRecordId, tx);
@@ -173,6 +188,7 @@ export function createRecipientAuthorizationService({
         const { booking, leg } = await assertCollectionReady(tx, intake, hubPointId);
         const recipientEmail = booking.recipientEmail.trim().toLowerCase();
         const recipientContactHash = hashRecipientAuthorizationContact({ email: recipientEmail, secret: hmacSecret });
+        const requestIpHash = hashRecipientAuthorizationRequestIp({ ip: requestIp, secret: hmacSecret });
         const now = clock();
         const active = await repo.findActiveChallenge(booking.id, leg.id, tx);
         if (active && active.expiresAt <= now) {
@@ -180,7 +196,7 @@ export function createRecipientAuthorizationService({
         } else if (active) {
           throw fail(409, "RECIPIENT_AUTHORIZATION_ALREADY_ACTIVE", "A collection authorization challenge already exists. Use the resend action when its cooldown permits.");
         }
-        await reserveSendWindow(tx, recipientContactHash, now);
+        await reserveSendWindow(tx, { recipientContactHash, parcelBookingId: booking.id, hubPointId, requestIpHash }, now);
         const latest = await repo.findLatestChallenge(booking.id, leg.id, tx);
         const challengeId = randomUUID();
         const deliveryAttemptId = randomUUID();
@@ -210,7 +226,7 @@ export function createRecipientAuthorizationService({
         }, tx);
         await repo.createDeliveryAttempt({
           id: deliveryAttemptId, challengeId, recipientContactHash,
-          deliveryVersion, requestedAt: now, deliveryStatus: "PENDING",
+          deliveryVersion, requestedAt: now, deliveryStatus: "PENDING", requestIpHash, requestIpHash,
         }, tx);
         await repo.createAudit({
           actorUserId: userId,
@@ -225,7 +241,7 @@ export function createRecipientAuthorizationService({
       });
     },
 
-    async resendRecipientAuthorization({ challengeId, userId }) {
+    async resendRecipientAuthorization({ challengeId, userId, requestIp }) {
       requireConfiguredSecrets(hmacSecret, encryptionKey);
       return serializableTransaction(prismaClient, async tx => {
         const initial = await tx.recipientAuthorizationChallenge.findUnique({ where: { id: challengeId } });
@@ -251,6 +267,7 @@ export function createRecipientAuthorizationService({
         const { booking, leg } = await assertCollectionReady(tx, currentIntake, challenge.hubPointId);
         const recipientEmail = booking.recipientEmail.trim().toLowerCase();
         const recipientContactHash = hashRecipientAuthorizationContact({ email: recipientEmail, secret: hmacSecret });
+        const requestIpHash = hashRecipientAuthorizationRequestIp({ ip: requestIp, secret: hmacSecret });
         if (recipientContactHash !== challenge.recipientContactHash) {
           throw fail(409, "RECIPIENT_AUTHORIZATION_CONTACT_CHANGED", "The recipient contact changed; a new authorization challenge is required.");
         }
@@ -262,7 +279,7 @@ export function createRecipientAuthorizationService({
           || challenge.failedAttempts >= challenge.maxAttempts) {
           throw fail(409, "RECIPIENT_AUTHORIZATION_NOT_RESENDABLE", "This collection authorization challenge cannot be resent.");
         }
-        await reserveSendWindow(tx, recipientContactHash, now);
+        await reserveSendWindow(tx, { recipientContactHash, parcelBookingId: booking.id, hubPointId: challenge.hubPointId, requestIpHash }, now);
         const deliveryVersion = challenge.deliveryVersion + 1;
         const deliveryAttemptId = randomUUID();
         const { codeHash, expiresAt } = await enqueueCode(tx, {
