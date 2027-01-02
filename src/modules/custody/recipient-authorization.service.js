@@ -496,6 +496,7 @@ export function createRecipientAuthorizationService({
           replay: false,
         };
       });
+    },
 
     async releaseRecipientCollection({ challengeId, userId, recipientPresent, conditionAtRelease, conditionAtReceipt, evidence }) {
       requireHmacSecret(hmacSecret);
@@ -772,7 +773,6 @@ export function createRecipientAuthorizationService({
           replay: false,
         };
       });
-    },
     },
   });
 }
