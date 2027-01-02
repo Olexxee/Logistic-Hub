@@ -192,7 +192,7 @@ export function createRecipientAuthorizationService({
             data: { status: "EXPIRED" },
           });
         }
-        if (latest && ACTIVE_CHALLENGE_STATES.includes(latest.status) && latest.lastSentAt) {
+        if (latest?.lastSentAt) {
           const elapsed = now.getTime() - latest.lastSentAt.getTime();
           if (elapsed < policy.resendCooldownSeconds * 1000) {
             return {
@@ -273,6 +273,19 @@ export function createRecipientAuthorizationService({
         });
         if (!challenge) return { notFound: true };
         const alreadyVerified = challenge.status === "VERIFIED";
+        if (challenge.status === "LOCKED") return { blocker: "RECIPIENT_AUTHORIZATION_LOCKED" };
+        if (challenge.status === "EXPIRED" || challenge.expiresAt <= now) {
+          if (["ACTIVE", "VERIFIED"].includes(challenge.status)) {
+            await tx.recipientAuthorizationChallenge.updateMany({
+              where: { id: challengeId, hubPointId, status: { in: ["ACTIVE", "VERIFIED"] } },
+              data: { status: "EXPIRED" },
+            });
+          }
+          return { blocker: "RECIPIENT_AUTHORIZATION_EXPIRED" };
+        }
+        if (challenge.status === "DELIVERY_FAILED" || challenge.emailDeliveryStatus === "FAILED") {
+          return { blocker: "RECIPIENT_AUTHORIZATION_EMAIL_FAILED" };
+        }
         if (!alreadyVerified && (challenge.status !== "ACTIVE" || challenge.emailDeliveryStatus !== "ACCEPTED")) {
           return { blocker: "RECIPIENT_AUTHORIZATION_NOT_ACTIVE" };
         }
