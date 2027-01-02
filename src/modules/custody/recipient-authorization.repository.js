@@ -102,7 +102,7 @@ export function createRecipientAuthorizationRepository({ prismaClient }) {
       return tx.recipientAuthorizationChallenge.findFirst({
         where: {
           parcelBookingId, deliveryLegId, action: "RECIPIENT_HUB_COLLECTION",
-          status: { in: ["PENDING_DELIVERY", "ACTIVE"] },
+          status: { in: ["PENDING_DELIVERY", "ACTIVE", "VERIFIED"] },
         },
         orderBy: [{ sequence: "desc" }, { createdAt: "desc" }],
       });
