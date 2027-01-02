@@ -299,6 +299,50 @@ export function createRecipientAuthorizationService({
         if (challenge.status !== "ACTIVE" || challenge.emailDeliveryStatus !== "ACCEPTED") {
           return { blocker: "RECIPIENT_AUTHORIZATION_NOT_ACTIVE" };
         }
+
+        const booking = await tx.parcelBooking.findUnique({
+          where: { id: challenge.parcelBookingId },
+          select: {
+            id: true, status: true, paymentStatus: true,
+            recipientHandoffMode: true, recipientHubPointId: true,
+          },
+        });
+        const legs = await tx.deliveryLeg.findMany({
+          where: { parcelBookingId: challenge.parcelBookingId },
+          orderBy: [{ sequence: "asc" }, { id: "asc" }],
+          select: { id: true, sequence: true, status: true, destinationHubPointId: true },
+        });
+        const finalLeg = legs.at(-1);
+        const intake = await tx.hubIntakeRecord.findFirst({
+          where: {
+            parcelBookingId: challenge.parcelBookingId,
+            deliveryLegId: challenge.deliveryLegId,
+            hubPointId,
+            status: "RECEIVED",
+          },
+          select: { id: true },
+        });
+        const custodyStillHeld = booking
+          && booking.paymentStatus === "SUCCEEDED"
+          && !["DRAFT", "CANCELLED", "FAILED", "COMPLETED"].includes(booking.status)
+          && booking.recipientHandoffMode === "HUB_COLLECTION"
+          && booking.recipientHubPointId === hubPointId
+          && finalLeg?.id === challenge.deliveryLegId
+          && finalLeg.destinationHubPointId === hubPointId
+          && !["CANCELLED", "FAILED"].includes(finalLeg.status)
+          && Boolean(intake);
+        if (!custodyStillHeld) {
+          await tx.recipientAuthorizationChallenge.updateMany({
+            where: { id: challengeId, hubPointId, status: "ACTIVE" },
+            data: { status: "REVOKED", revokedAt: now },
+          });
+          await audit(tx, {
+            actorUserId, challengeId, action: "RECIPIENT_AUTHORIZATION_REVOKED_CUSTODY_CHANGED",
+            hubPointId, parcelBookingId: challenge.parcelBookingId, deliveryLegId: challenge.deliveryLegId,
+          });
+          return { blocker: "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD" };
+        }
+
         if (challenge.expiresAt <= now) {
           await tx.recipientAuthorizationChallenge.updateMany({
             where: { id: challengeId, status: "ACTIVE" },
