@@ -137,6 +137,53 @@ export function createRecipientAuthorizationRepository({ prismaClient }) {
         select: { id: true, requestedAt: true },
       });
     },
+    findLatestChallengeForIntake({ hubPointId, intakeRecordId, parcelBookingId, deliveryLegId }, tx) {
+      return tx.recipientAuthorizationChallenge.findFirst({
+        where: {
+          hubPointId,
+          intakeRecordId,
+          parcelBookingId,
+          deliveryLegId,
+          action: "RECIPIENT_HUB_COLLECTION",
+        },
+        orderBy: [{ sequence: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          status: true,
+          emailDeliveryStatus: true,
+          expiresAt: true,
+          failedAttempts: true,
+          maxAttempts: true,
+          verifiedAt: true,
+          consumedAt: true,
+          deliveryVersion: true,
+        },
+      });
+    },
+    findLatestChallengeDeliveryAttempt(challengeId, tx) {
+      return tx.recipientAuthorizationDeliveryAttempt.findFirst({
+        where: { challengeId },
+        orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
+        select: { requestedAt: true },
+      });
+    },
+    findLatestChallengeForIntake({ hubPointId, intakeRecordId, parcelBookingId, deliveryLegId }, tx) {
+      return tx.recipientAuthorizationChallenge.findFirst({
+        where: { hubPointId, intakeRecordId, parcelBookingId, deliveryLegId, action: "RECIPIENT_HUB_COLLECTION" },
+        orderBy: [{ sequence: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true, status: true, emailDeliveryStatus: true, expiresAt: true,
+          failedAttempts: true, maxAttempts: true, verifiedAt: true, consumedAt: true, deliveryVersion: true,
+        },
+      });
+    },
+    findLatestChallengeDeliveryAttempt(challengeId, tx) {
+      return tx.recipientAuthorizationDeliveryAttempt.findFirst({
+        where: { challengeId },
+        orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
+        select: { requestedAt: true },
+      });
+    },
     createChallenge(data, tx) {
       return tx.recipientAuthorizationChallenge.create({ data });
     },

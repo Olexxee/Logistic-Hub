@@ -441,7 +441,7 @@ export function createCustodyRepository({ prismaClient }) {
           id: true, parcelBookingId: true, deliveryLegId: true, hubPointId: true,
           status: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true,
           volumeCm3: true, conditionAtReceipt: true, evidence: true, receivedAt: true, releasedAt: true,
-          parcelBooking: { select: { publicReference: true, parcelCategory: true, parcelSize: true, handlingInstructions: true } },
+          parcelBooking: { select: { publicReference: true, parcelCategory: true, parcelSize: true, handlingInstructions: true, recipientHandoffMode: true, recipientHubPointId: true, recipientIsSender: true } },
           deliveryLeg: { select: { id: true, sequence: true, type: true, status: true } },
           hubPoint: { select: { id: true, name: true, address: true } },
           driverAssignmentHubRecovery: { select: { id: true, status: true, operationalCaseId: true } },
