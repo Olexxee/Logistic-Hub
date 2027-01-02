@@ -66,11 +66,55 @@ export function createOutboxWorker({
         throw error;
       }
       payload = decryptJobPayload(job.encryptedPayload, encryptionKey);
+      if (payload.recipientAuthorizationChallengeId) {
+        const challenge = await prismaClient.recipientAuthorizationChallenge.findUnique({
+          where: { id: payload.recipientAuthorizationChallengeId },
+          select: { id: true, status: true, emailDeliveryStatus: true, expiresAt: true },
+        });
+        if (challenge?.status === "ACTIVE" && challenge.emailDeliveryStatus === "ACCEPTED") {
+          await prismaClient.outboxJob.updateMany({
+            where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
+            data: { status: "SUCCEEDED", processedAt: clock(), lockedAt: null, lockedBy: null, lastErrorCode: null, encryptedPayload: "" },
+          });
+          return { id: job.id, status: "SUCCEEDED", providerId: null, replay: true };
+        }
+        if (!challenge || challenge.status !== "PENDING_DELIVERY"
+          || challenge.emailDeliveryStatus !== "PENDING" || challenge.expiresAt <= clock()) {
+          if (challenge?.status === "PENDING_DELIVERY" && challenge.expiresAt <= clock()) {
+            await prismaClient.recipientAuthorizationChallenge.updateMany({
+              where: { id: challenge.id, status: "PENDING_DELIVERY" },
+              data: { status: "EXPIRED", emailDeliveryStatus: "FAILED", emailErrorCode: "CHALLENGE_EXPIRED_BEFORE_SEND" },
+            });
+          }
+          await prismaClient.outboxJob.updateMany({
+            where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
+            data: { status: "DEAD", processedAt: clock(), lockedAt: null, lockedBy: null, lastErrorCode: "RECIPIENT_CHALLENGE_NOT_SENDABLE", encryptedPayload: "" },
+          });
+          return { id: job.id, status: "DEAD", errorCode: "RECIPIENT_CHALLENGE_NOT_SENDABLE" };
+        }
+      }
       const result = await email.send({ ...payload, idempotencyKey: job.idempotencyKey });
       if (payload.notificationId) {
         await prismaClient.notification.updateMany({
           where: { id: payload.notificationId, emailStatus: "PENDING" },
           data: { emailStatus: "SENT", emailSentAt: clock(), emailProviderId: result?.id ?? null, emailErrorCode: null },
+        });
+      }
+      if (payload.recipientAuthorizationChallengeId) {
+        await prismaClient.recipientAuthorizationChallenge.updateMany({
+          where: {
+            id: payload.recipientAuthorizationChallengeId,
+            status: "PENDING_DELIVERY",
+            emailDeliveryStatus: "PENDING",
+            expiresAt: { gt: clock() },
+          },
+          data: {
+            status: "ACTIVE",
+            emailDeliveryStatus: "ACCEPTED",
+            emailProviderMessageId: result?.id ?? null,
+            emailErrorCode: null,
+            lastSentAt: clock(),
+          },
         });
       }
       await prismaClient.outboxJob.updateMany({
@@ -81,6 +125,7 @@ export function createOutboxWorker({
           lockedAt: null,
           lockedBy: null,
           lastErrorCode: null,
+          ...(payload.sensitiveAuthorizationCode ? { encryptedPayload: "" } : {}),
         },
       });
       logger.info?.({
@@ -104,6 +149,16 @@ export function createOutboxWorker({
               data: { emailStatus: "FAILED", emailErrorCode: code },
             });
           }
+          if (terminalPayload.recipientAuthorizationChallengeId) {
+            await prismaClient.recipientAuthorizationChallenge.updateMany({
+              where: {
+                id: terminalPayload.recipientAuthorizationChallengeId,
+                status: "PENDING_DELIVERY",
+                emailDeliveryStatus: "PENDING",
+              },
+              data: { status: "DELIVERY_FAILED", emailDeliveryStatus: "FAILED", emailErrorCode: code },
+            });
+          }
         } catch {
           // A corrupt payload is dead-lettered without exposing its contents.
         }
@@ -116,6 +171,7 @@ export function createOutboxWorker({
           lockedAt: null,
           lockedBy: null,
           lastErrorCode: code,
+          ...(terminal && payload?.sensitiveAuthorizationCode ? { encryptedPayload: "" } : {}),
         },
       });
       logger.error?.({
