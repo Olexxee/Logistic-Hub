@@ -239,7 +239,15 @@ export function createRecipientAuthorizationService({
         ];
         for (const [code, where, limit] of limits) {
           if (await countSince(tx, where, windowStart) >= limit) {
-            return { blocker: code, retryAfterSeconds: Math.ceil((HOUR_MS - (now.getTime() - windowStart.getTime())) / 1000) };
+            const oldest = await tx.recipientAuthorizationChallenge.findFirst({
+              where: { ...where, createdAt: { gte: windowStart } },
+              orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+              select: { createdAt: true },
+            });
+            const retryAfterSeconds = oldest
+              ? Math.max(1, Math.ceil((oldest.createdAt.getTime() + HOUR_MS - now.getTime()) / 1000))
+              : 60;
+            return { blocker: code, retryAfterSeconds };
           }
         }
 
