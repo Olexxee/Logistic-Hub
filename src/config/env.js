@@ -74,6 +74,11 @@ if (parsed.data.EMAIL_PROVIDER === "resend") {
   }
 }
 
+if (parsed.data.RECIPIENT_AUTHORIZATION_HMAC_SECRET.trim()
+  && parsed.data.RECIPIENT_AUTHORIZATION_HMAC_SECRET.trim().length < 32) {
+  throw new Error("RECIPIENT_AUTHORIZATION_HMAC_SECRET must contain at least 32 characters when configured.");
+}
+
 if (parsed.data.NODE_ENV === "production" && parsed.data.EMAIL_PROVIDER !== "resend") {
   throw new Error("EMAIL_PROVIDER=resend is required in production for transactional email delivery.");
 }
