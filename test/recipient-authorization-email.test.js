@@ -14,8 +14,6 @@ test("accountless recipient email is queued in the encrypted outbox without crea
     challengeId: "challenge_1",
     deliveryAttemptId: "delivery_1",
     deliveryVersion: 1,
-    deliveryAttemptId: "delivery_1",
-    deliveryVersion: 1,
     recipientEmail: "Recipient@Example.com",
     code: "012345",
     bookingReference: "LH-PCL-123",
@@ -30,7 +28,6 @@ test("accountless recipient email is queued in the encrypted outbox without crea
   assert.equal(payload.recipientAuthorizationChallengeId, "challenge_1");
   assert.equal(payload.recipientAuthorizationDeliveryAttemptId, "delivery_1");
   assert.equal(payload.recipientAuthorizationDeliveryVersion, 1);
-  assert.equal(payload.recipientAuthorizationDeliveryAttemptId, "delivery_1");
   assert.equal(payload.recipientAuthorizationDeliveryVersion, 1);
   assert.equal(payload.sensitiveAuthorizationCode, true);
   assert.equal(payload.text.includes("012345"), true);
