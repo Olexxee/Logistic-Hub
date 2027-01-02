@@ -8,6 +8,9 @@ const verificationBlockers = new Map([
   ["RECIPIENT_AUTHORIZATION_STATE_CONFLICT", 409],
   ["RECIPIENT_COLLECTION_CUSTODY_NOT_HELD", 409],
   ["HUB_OPERATIONAL_CASE_OPEN", 409],
+  ["RECIPIENT_AUTHORIZATION_NOT_VERIFIED", 409],
+  ["RECIPIENT_SELF_IDENTITY_UNAVAILABLE", 409],
+  ["RECIPIENT_AUTHORIZATION_RELEASE_CONFLICT", 409],
 ]);
 
 export function createRecipientAuthorizationController(service) {
@@ -28,6 +31,35 @@ export function createRecipientAuthorizationController(service) {
         requestIp: req.ip,
       });
       return res.status(202).json({ success: true, data: result });
+    },
+    releaseRecipientCollection: async (req, res) => {
+      const result = await service.releaseRecipientCollection({
+        challengeId: req.params.challengeId,
+        userId: req.user.id,
+        recipientPresent: req.body.recipientPresent,
+        conditionAtRelease: req.body.conditionAtRelease,
+        conditionAtReceipt: req.body.conditionAtReceipt,
+        evidence: req.body.evidence,
+      });
+      if (result.blocker) {
+        const status = verificationBlockers.get(result.blocker) ?? 409;
+        return res.status(status).json({
+          success: false,
+          error: {
+            code: result.blocker,
+            message: "Recipient collection release could not be completed.",
+          },
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        data: {
+          handover: result.handover,
+          bookingStatus: result.bookingStatus,
+          custodyReleased: true,
+          replay: Boolean(result.replay),
+        },
+      });
     },
     verifyRecipientAuthorization: async (req, res) => {
       const result = await service.verifyRecipientAuthorization({

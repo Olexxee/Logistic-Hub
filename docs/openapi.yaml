@@ -6049,6 +6049,49 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { description: Incorrect code. The response includes remaining attempts; the fifth incorrect attempt locks the challenge. }
         '503': { description: Recipient authorization cryptographic configuration is unavailable. }
+  /hub-operations/recipient-authorizations/{challengeId}/release:
+    post:
+      tags: [Delivery legs]
+      operationId: releaseAccountlessRecipientHubCollection
+      summary: Atomically release a received parcel to its email-authorized recipient
+      description: Requires an active, email-verified operator at the selected collection hub and a previously VERIFIED, unexpired recipient authorization challenge. The operator explicitly confirms the recipient is physically present. In one transaction, the API creates a confirmed HUB-to-RECIPIENT custody handover, closes every accepted package custody interval, releases the hub intake, consumes the challenge, and completes the booking. Replays return the existing handover; no second release is created.
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      parameters:
+        - { name: challengeId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [recipientPresent, conditionAtRelease, conditionAtReceipt]
+              properties:
+                recipientPresent: { type: boolean, enum: [true] }
+                conditionAtRelease: { type: string, minLength: 2, maxLength: 500 }
+                conditionAtReceipt: { type: string, minLength: 2, maxLength: 500 }
+                evidence:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [uri]
+                    properties:
+                      uri: { type: string, format: uri, maxLength: 2048 }
+                      type: { type: string, enum: [IMAGE, VIDEO, DOCUMENT], default: IMAGE }
+                      capturedAt: { type: string, format: date-time }
+                      note: { type: string, maxLength: 300 }
+      responses:
+        '200': { description: Physical custody was released exactly once and the booking is completed. Replays return the existing handover. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { description: The consumed authorization could not be reconciled with its custody handover. }
+        '503': { description: Recipient authorization cryptographic configuration is unavailable. }
   /hub-operations/cases:
     post:
       tags: [Delivery legs]

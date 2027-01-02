@@ -156,3 +156,4 @@ For every implementation phase:
 - Add dated audit records only when they preserve reproducible evidence or a meaningful decision.
 - Mark superseded documents and link their replacement.
 - Remove a document only after confirming it has no unique policy, evidence, migration, source provenance or decision value and no inbound links.
+- [Recipient Hub Collection — Atomic Physical Release (Phase 2)](architecture/recipient-hub-collection-atomic-release-phase-2.md)

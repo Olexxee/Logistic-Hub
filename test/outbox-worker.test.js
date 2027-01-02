@@ -62,7 +62,7 @@ test("worker retries provider failures and does not expose email payloads in log
 
 test("worker accepts a recipient authorization email, records provider acceptance and erases the encrypted code payload", async () => {
   const payload = {
-    to: "recipient@example.com", subject: "Collection code", text: "Your code is 012345",
+    to: "recipient@example.com", subject: "Collection code", text: "Your code is TEST_CODE",
     recipientAuthorizationChallengeId: "challenge_1", recipientAuthorizationDeliveryAttemptId: "attempt_1", recipientAuthorizationDeliveryVersion: 1, sensitiveAuthorizationCode: true,
   };
   const calls = { sent: [], jobUpdates: [], challengeUpdates: [], attemptUpdates: [] };
@@ -104,7 +104,7 @@ test("worker accepts a recipient authorization email, records provider acceptanc
 
 test("worker does not send a recipient authorization code for a revoked challenge", async () => {
   const payload = {
-    to: "recipient@example.com", subject: "Collection code", text: "Your code is 012345",
+    to: "recipient@example.com", subject: "Collection code", text: "Your code is TEST_CODE",
     recipientAuthorizationChallengeId: "challenge_revoked", sensitiveAuthorizationCode: true,
   };
   const calls = { sent: [], jobUpdates: [] };
@@ -135,7 +135,7 @@ test("worker does not send a recipient authorization code for a revoked challeng
 
 test("worker marks recipient authorization delivery failed after terminal provider failure and erases the code", async () => {
   const payload = {
-    to: "recipient@example.com", subject: "Collection code", text: "Your code is 012345",
+    to: "recipient@example.com", subject: "Collection code", text: "Your code is TEST_CODE",
     recipientAuthorizationChallengeId: "challenge_failed", recipientAuthorizationDeliveryAttemptId: "attempt_failed", recipientAuthorizationDeliveryVersion: 1, sensitiveAuthorizationCode: true,
   };
   const calls = { challengeUpdates: [], jobUpdates: [], attemptUpdates: [] };
@@ -158,6 +158,7 @@ test("worker marks recipient authorization delivery failed after terminal provid
     prismaClient,
     email: { send: async () => { const error = new Error("provider unavailable"); error.code = "EMAIL_PROVIDER_UNAVAILABLE"; throw error; } },
     logger: { error: () => {} },
+    clock: () => new Date("2027-01-02T15:00:00.000Z"),
     workerId: "worker_auth_3", encryptionKey: key, maxAttempts: 1,
   });
   const result = await worker.runOnce();

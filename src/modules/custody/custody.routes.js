@@ -17,6 +17,12 @@ const evidenceSchema = z.array(z.object({
   capturedAt: z.string().datetime().optional(),
   note: z.string().trim().max(300).optional(),
 }).strict()).max(10).optional();
+const recipientCollectionReleaseSchema = z.object({
+  recipientPresent: z.literal(true),
+  conditionAtRelease: z.string().trim().min(2).max(500),
+  conditionAtReceipt: z.string().trim().min(2).max(500),
+  evidence: evidenceSchema,
+}).strict();
 const hubOperationsQuerySchema = z.object({
   direction: z.enum(["incoming", "outgoing"]).default("incoming"),
   status: z.enum(["PENDING_CONFIRMATION", "CONFIRMED", "REJECTED", "CANCELLED", "EXPIRED"]).optional(),
@@ -299,6 +305,7 @@ export function createCustodyRouter({ prismaClient = prisma, authMiddleware = re
   router.post("/hub-operations/hubs/:hubPointId/intakes/:intakeRecordId/recipient-authorization", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.issueRecipientAuthorization));
   router.post("/hub-operations/recipient-authorizations/:challengeId/resend", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.resendRecipientAuthorization));
   router.post("/hub-operations/recipient-authorizations/:challengeId/verify", authMiddleware, validateParams, validate(recipientAuthorizationVerifySchema), asyncWrapper(recipientAuthorizationController.verifyRecipientAuthorization));
+  router.post("/hub-operations/recipient-authorizations/:challengeId/release", authMiddleware, validateParams, validate(recipientCollectionReleaseSchema), asyncWrapper(recipientAuthorizationController.releaseRecipientCollection));
 
   router.get("/custody/handovers/mine", authMiddleware, asyncWrapper(controller.listMyHandovers));
   router.post("/custody/handovers", authMiddleware, validate(createHandoverSchema), asyncWrapper(controller.createHandover));

@@ -29,7 +29,8 @@ export function createRecipientAuthorizationRepository({ prismaClient }) {
         include: {
           parcelBooking: {
             select: {
-              id: true, publicReference: true, status: true, paymentStatus: true,
+              id: true, publicReference: true, senderId: true, integrationClientId: true,
+              status: true, paymentStatus: true,
               recipientHandoffMode: true, recipientHubPointId: true,
               recipientIsSender: true, recipientEmail: true,
             },
@@ -102,6 +103,7 @@ export function createRecipientAuthorizationRepository({ prismaClient }) {
       return tx.recipientAuthorizationChallenge.findFirst({
         where: {
           parcelBookingId, deliveryLegId, action: "RECIPIENT_HUB_COLLECTION",
+          intakeRecordId: { not: null },
           status: { in: ["PENDING_DELIVERY", "ACTIVE", "VERIFIED"] },
         },
         orderBy: [{ sequence: "desc" }, { createdAt: "desc" }],
