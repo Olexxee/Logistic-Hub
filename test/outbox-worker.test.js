@@ -167,3 +167,41 @@ test("worker marks recipient authorization delivery failed after terminal provid
   assert.equal(calls.attemptUpdates[0].data.deliveryStatus, "FAILED");
   assert.equal(calls.jobUpdates[0].data.encryptedPayload, "");
 });
+
+test("worker discards an older queued code after a resend advances the challenge version", async () => {
+  const payload = {
+    to: "recipient@example.com", subject: "Collection code", text: "Old code",
+    recipientAuthorizationChallengeId: "challenge_versioned",
+    recipientAuthorizationDeliveryAttemptId: "attempt_old",
+    recipientAuthorizationDeliveryVersion: 1,
+    sensitiveAuthorizationCode: true,
+  };
+  const calls = { sent: [], attempts: [], jobs: [] };
+  const prismaClient = {
+    $queryRaw: async () => [{
+      id: "job_old", topic: "email.send", encryptedPayload: encryptJobPayload(payload, key),
+      idempotencyKey: "recipient-hub-collection-attempt_old", attempts: 1,
+    }],
+    recipientAuthorizationChallenge: {
+      findUnique: async () => ({
+        id: "challenge_versioned", status: "PENDING_DELIVERY", emailDeliveryStatus: "PENDING",
+        expiresAt: new Date("2027-01-02T16:00:00.000Z"), deliveryVersion: 2,
+      }),
+    },
+    recipientAuthorizationDeliveryAttempt: {
+      updateMany: async input => { calls.attempts.push(input); return { count: 1 }; },
+    },
+    outboxJob: { updateMany: async input => { calls.jobs.push(input); return { count: 1 }; } },
+  };
+  const worker = createOutboxWorker({
+    prismaClient,
+    email: { send: async input => { calls.sent.push(input); return { id: "should_not_send" }; } },
+    logger: { info: () => {} },
+    workerId: "worker_old", encryptionKey: key,
+  });
+  const result = await worker.runOnce();
+  assert.equal(result[0].status, "DEAD");
+  assert.equal(calls.sent.length, 0);
+  assert.equal(calls.attempts[0].data.deliveryStatus, "SUPERSEDED");
+  assert.equal(calls.jobs[0].data.encryptedPayload, "");
+});
