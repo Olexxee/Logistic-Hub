@@ -93,7 +93,10 @@ export function createOutboxWorker({
           return { id: job.id, status: "DEAD", errorCode: "RECIPIENT_CHALLENGE_NOT_SENDABLE" };
         }
       }
-      const { notificationId, recipientAuthorizationChallengeId, sensitiveAuthorizationCode, ...emailPayload } = payload;
+      const emailPayload = { ...payload };
+      delete emailPayload.notificationId;
+      delete emailPayload.recipientAuthorizationChallengeId;
+      delete emailPayload.sensitiveAuthorizationCode;
       const result = await email.send({ ...emailPayload, idempotencyKey: job.idempotencyKey });
       if (payload.notificationId) {
         await prismaClient.notification.updateMany({
