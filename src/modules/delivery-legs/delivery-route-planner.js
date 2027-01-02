@@ -139,6 +139,13 @@ function invalidPinnedDropOffRoute() {
   return error;
 }
 
+function invalidPinnedRecipientCollectionRoute() {
+  const error = new Error("The selected recipient collection hub or its resolved route is no longer active and eligible.");
+  error.statusCode = 409;
+  error.code = "DELIVERY_ROUTE_SNAPSHOT_INVALID";
+  return error;
+}
+
 async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones, origin, destination, now }) {
   const legs = routeSnapshot?.legs;
   const mode = routeSnapshot?.routeMode;
@@ -243,7 +250,7 @@ async function resolveRecipientCollectionRoute({ tx, booking, zones, origin, des
     === zones.find(zone => zone.id === booking.destinationServiceZoneId)?.stateId;
   const senderMode = booking.senderHandoffMode ?? "ADDRESS_PICKUP";
   const recipientHubId = booking.recipientHubPointId;
-  if (booking.recipientHandoffMode !== "HUB_COLLECTION" || !recipientHubId) throw invalidPinnedDropOffRoute();
+  if (booking.recipientHandoffMode !== "HUB_COLLECTION" || !recipientHubId) throw invalidPinnedRecipientCollectionRoute();
   const packages = packageFacts(booking);
   const hubs = await tx.hubPoint.findMany({
     where: {
@@ -268,7 +275,7 @@ async function resolveRecipientCollectionRoute({ tx, booking, zones, origin, des
   const recipientHub = hubs.find(hub => hub.id === recipientHubId);
   if (!recipientHub || recipientHub.serviceZoneId !== booking.destinationServiceZoneId
     || recipientHub.operatorVerificationStatus !== "VERIFIED" || !eligibleHub(recipientHub, packages)) {
-    throw invalidPinnedDropOffRoute();
+    throw invalidPinnedRecipientCollectionRoute();
   }
   let originHub = null;
   if (senderMode === "HUB_DROP_OFF") {
@@ -282,11 +289,11 @@ async function resolveRecipientCollectionRoute({ tx, booking, zones, origin, des
   if (senderMode === "HUB_DROP_OFF" || !sameState) {
     if (!originHub || originHub.serviceZoneId !== booking.pickupServiceZoneId
       || originHub.operatorVerificationStatus !== "VERIFIED" || !eligibleHub(originHub, packages)) {
-      throw invalidPinnedDropOffRoute();
+      throw invalidPinnedRecipientCollectionRoute();
     }
   }
   const routeMode = sameState ? "HUB_COLLECTION_DIRECT" : "HUB_COLLECTION_HUB_ASSISTED";
-  if (routeModeOverride && routeModeOverride !== routeMode) throw invalidPinnedDropOffRoute();
+  if (routeModeOverride && routeModeOverride !== routeMode) throw invalidPinnedRecipientCollectionRoute();
   const legs = [];
   if (sameState) {
     legs.push({
