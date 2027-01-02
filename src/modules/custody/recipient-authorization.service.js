@@ -263,7 +263,7 @@ export function createRecipientAuthorizationService({
       requireConfiguredSecrets(hmacSecret, encryptionKey);
       return serializableTransaction(prismaClient, async tx => {
         const initial = await tx.recipientAuthorizationChallenge.findUnique({ where: { id: challengeId } });
-        if (!initial) throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
+        if (!initial || initial.action !== "RECIPIENT_HUB_COLLECTION") throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
         await repo.lockBooking(initial.parcelBookingId, tx);
         await repo.lockDeliveryLeg(initial.deliveryLegId, tx);
         if (!initial.intakeRecordId) {
@@ -271,6 +271,7 @@ export function createRecipientAuthorizationService({
         }
         await repo.lockIntake(initial.intakeRecordId, tx);
         await repo.lockHub(initial.hubPointId, tx);
+        await repo.lockChallenge(challengeId, initial.hubPointId, tx);
         const challenge = await tx.recipientAuthorizationChallenge.findUnique({ where: { id: challengeId } });
         if (!challenge) throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
         const { hub } = await requireHubOperator(tx, challenge.hubPointId, userId);
