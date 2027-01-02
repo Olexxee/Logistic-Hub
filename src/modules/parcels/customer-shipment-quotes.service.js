@@ -22,6 +22,7 @@ export function routeSnapshotFor(booking, route) {
   return {
     routeMode: route.routeMode,
     ...(route.senderHandoffMode ? { senderHandoffMode: route.senderHandoffMode, senderHubPointId: route.senderHubPointId } : {}),
+    ...(route.recipientHandoffMode ? { recipientHandoffMode: route.recipientHandoffMode, recipientHubPointId: route.recipientHubPointId } : {}),
     origin: route.origin,
     destination: route.destination,
     originHub: route.originHub,
@@ -36,7 +37,8 @@ export function routeSnapshotFor(booking, route) {
       origin: { latitude: Number(leg.originLatitude), longitude: Number(leg.originLongitude) },
       destination: { latitude: Number(leg.destinationLatitude), longitude: Number(leg.destinationLongitude) },
     })),
-    routePlanVersion: ["HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode) ? 2 : 1,
+    routePlanVersion: ["HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(route.routeMode) ? 3
+      : ["HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode) ? 2 : 1,
   };
 }
 
@@ -154,11 +156,13 @@ function customerDeliveryPlanView(plan) {
   };
 }
 
-async function validateSenderHandoffSelection(tx, booking, packages, now) {
-  if ((booking.senderHandoffMode ?? "ADDRESS_PICKUP") !== "HUB_DROP_OFF") return null;
-  if (!booking.senderHubPointId || !booking.pickupStateId || !booking.pickupLgaId
+async function validateParcelHandoffSelection(tx, booking, packages, now) {
+  const senderHandoffMode = booking.senderHandoffMode ?? "ADDRESS_PICKUP";
+  const recipientHandoffMode = booking.recipientHandoffMode ?? "DOORSTEP_DELIVERY";
+  if (senderHandoffMode !== "HUB_DROP_OFF" && recipientHandoffMode !== "HUB_COLLECTION") return null;
+  if (!booking.pickupStateId || !booking.pickupLgaId
     || !booking.destinationStateId || !booking.destinationLgaId) {
-    throw new ConflictError("Sender hub drop-off requires a selected hub and complete canonical State/LGA endpoints.", "SENDER_HUB_DROPOFF_GEOGRAPHY_REQUIRED");
+    throw new ConflictError("Hub handoff requires complete canonical State/LGA endpoints.", "PARCEL_HANDOFF_GEOGRAPHY_REQUIRED");
   }
   const [zones, lgas] = await Promise.all([
     tx.serviceZone.findMany({
@@ -181,19 +185,13 @@ async function validateSenderHandoffSelection(tx, booking, packages, now) {
   if (!pickupZone || !destinationZone || !pickupAdministrativeLocation || !destinationAdministrativeLocation
     || pickupAdministrativeLocation.stateId !== booking.pickupStateId
     || destinationAdministrativeLocation.stateId !== booking.destinationStateId) {
-    throw new ConflictError("The booking's canonical endpoint or service-zone records are no longer valid.", "SENDER_HUB_DROPOFF_GEOGRAPHY_INVALID");
+    throw new ConflictError("The booking's canonical endpoint or service-zone records are no longer valid.", "PARCEL_HANDOFF_GEOGRAPHY_INVALID");
   }
   return validateParcelHandoffHubEligibility({
-    tx,
-    senderHandoffMode: "HUB_DROP_OFF",
-    senderHubPointId: booking.senderHubPointId,
-    recipientHandoffMode: "DOORSTEP_DELIVERY",
-    pickupZone,
-    destinationZone,
-    pickupAdministrativeLocation,
-    destinationAdministrativeLocation,
-    packages,
-    now,
+    tx, senderHandoffMode, senderHubPointId: booking.senderHubPointId ?? null,
+    recipientHandoffMode, recipientHubPointId: booking.recipientHubPointId ?? null,
+    pickupZone, destinationZone, pickupAdministrativeLocation, destinationAdministrativeLocation,
+    packages, now,
   });
 }
 
@@ -279,13 +277,13 @@ export function createCustomerShipmentQuotesService({
           data: { status: "SUPERSEDED" },
         });
 
-        await validateSenderHandoffSelection(tx, booking, packages, now);
+        await validateParcelHandoffSelection(tx, booking, packages, now);
         const route = await resolveRoute({ tx, booking: { ...booking, ...resolvedZones, packages } });
         const routeSnapshot = routeSnapshotFor(booking, route);
         let assessment;
         let candidate;
         let candidates = [];
-        if (["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode)) {
+        if (["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(route.routeMode)) {
           const canonicalFields = [
             booking.pickupStateId, booking.pickupLgaId,
             booking.destinationStateId, booking.destinationLgaId,
@@ -302,7 +300,7 @@ export function createCustomerShipmentQuotesService({
             if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
             return { assessment: unavailableAssessment, quote: null };
           }
-          if (route.routeMode === "HUB_DROP_OFF_HUB_ASSISTED" && canonicalFieldCount !== 4) {
+          if (["HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_HUB_ASSISTED"].includes(route.routeMode) && canonicalFieldCount !== 4) {
             const unavailableAssessment = {
               status: "BOOKING_ENDPOINT_GEOGRAPHY_INCOMPLETE", routeMode: route.routeMode,
               packageCount: packages.length,
@@ -313,9 +311,10 @@ export function createCustomerShipmentQuotesService({
             if (!persisted) return conflict("BOOKING_NOT_QUOTABLE", "The booking changed while its quote was being assessed.");
             return { assessment: unavailableAssessment, quote: null };
           }
+          const localCollection = route.routeMode === "HUB_COLLECTION_DIRECT";
           const sameLgaLocalDropOff = route.routeMode === "HUB_DROP_OFF_DIRECT"
             && booking.pickupLgaId === booking.destinationLgaId;
-          const geographicRequest = sameLgaLocalDropOff ? null : canonicalFieldCount === 4 ? {
+          const geographicRequest = (localCollection || sameLgaLocalDropOff) ? null : canonicalFieldCount === 4 ? {
             pickupStateId: booking.pickupStateId,
             pickupLgaId: booking.pickupLgaId,
             destinationStateId: booking.destinationStateId,
@@ -694,12 +693,13 @@ export function createCustomerShipmentQuotesService({
           destinationZoneHint: booking.destinationServiceZoneId,
           now,
         });
-        await validateSenderHandoffSelection(tx, booking, packages, now);
+        await validateParcelHandoffSelection(tx, booking, packages, now);
         const acceptedRouteMode = quote.inputSnapshot?.routeSnapshot?.routeMode;
         const route = await resolveRoute({
           tx,
           booking: { ...booking, ...resolvedZones, packages },
-          ...(booking.senderHandoffMode === "HUB_DROP_OFF" ? { routeModeOverride: acceptedRouteMode, routeSnapshot: quote.inputSnapshot?.routeSnapshot } : {}),
+          ...(booking.senderHandoffMode === "HUB_DROP_OFF" || booking.recipientHandoffMode === "HUB_COLLECTION"
+            ? { routeModeOverride: acceptedRouteMode, routeSnapshot: quote.inputSnapshot?.routeSnapshot } : {}),
         });
         const routeSnapshot = routeSnapshotFor(booking, route);
         const source = quote.inputSnapshot?.source;
@@ -744,7 +744,7 @@ export function createCustomerShipmentQuotesService({
         let packageRateSnapshot;
         let operationalTariffAssessment = null;
         if (quote.inputSnapshot?.source === "PLATFORM_OPERATIONAL_TARIFF") {
-          if (!["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode)) {
+          if (!["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(route.routeMode)) {
             return conflict("QUOTE_ROUTE_CHANGED", "The resolved platform-operational route is no longer supported. Request a fresh quote.");
           }
           const storedGeographicRequest = quote.inputSnapshot?.routeSnapshot?.geographicRequest ?? null;
