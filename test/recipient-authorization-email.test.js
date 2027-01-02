@@ -33,7 +33,7 @@ test("accountless recipient email is queued in the encrypted outbox without crea
 
 test("accountless recipient email rejects malformed authorization inputs", async () => {
   const service = createRecipientAuthorizationEmailService({ prismaClient: {}, encryptionKey: key });
-  await assert.rejects(service.enqueueInTransaction({ outboxJob: { upsert: async () => ({}) } }, {
+  assert.throws(() => service.enqueueInTransaction({ outboxJob: { upsert: async () => ({}) } }, {
     challengeId: "challenge_1", recipientEmail: "person@example.com", code: "123", bookingReference: "REF",
     hubName: "Hub", expiresAt: new Date(),
   }), /six-digit authorization code/);
