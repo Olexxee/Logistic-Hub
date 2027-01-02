@@ -85,6 +85,12 @@ export function createOutboxWorker({
           return { id: job.id, status: "DEAD", errorCode: "CHALLENGE_DELIVERY_VERSION_SUPERSEDED" };
         }
         if (challenge?.status === "ACTIVE" && challenge.emailDeliveryStatus === "ACCEPTED") {
+          if (payload.recipientAuthorizationDeliveryAttemptId) {
+            await prismaClient.recipientAuthorizationDeliveryAttempt.updateMany({
+              where: { id: payload.recipientAuthorizationDeliveryAttemptId, deliveryStatus: "PENDING" },
+              data: { deliveryStatus: "ACCEPTED", providerMessageId: challenge.emailProviderMessageId ?? null, errorCode: null },
+            });
+          }
           await prismaClient.outboxJob.updateMany({
             where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
             data: { status: "SUCCEEDED", processedAt: clock(), lockedAt: null, lockedBy: null, lastErrorCode: null, encryptedPayload: "" },
