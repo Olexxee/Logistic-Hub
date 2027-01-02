@@ -136,3 +136,4 @@ SMS extension:
 - Challenge issuance is permitted only after the final-leg parcel intake is recorded as RECEIVED at the selected collection hub.
 - Provider acceptance activates the code for verification; it does not establish delivery, recipient identity, or collection authorization.
 - Successful code verification sets the challenge to VERIFIED. Physical custody release remains a separate atomic operation and must not be inferred from this state.
+- The authorization window ends at the challenge's original `expiresAt`, including after successful code verification. The later atomic custody-release operation must consume a VERIFIED challenge before that deadline; expired verified challenges cannot release a parcel and must be reissued.
