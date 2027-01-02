@@ -35,4 +35,4 @@ Recipient hub-collection authorization uses the same encrypted `email.send` outb
 - Provider metadata and challenge codes are not passed to the email provider adapter as extra fields or written to logs.
 - SMS remains an optional future transport and is not required for this email-first implementation.
 
-The challenge persistence and delivery primitives do not expose a public issue/verify endpoint, do not release custody, and do not remove `RECIPIENT_COLLECTION_RELEASE_NOT_READY`. The operator workflow, rate-limit policy, challenge lifecycle orchestration, verification and atomic custody release remain separate implementation gates.
+Authenticated hub-operations endpoints now support challenge issue and resend. They do not expose verification, do not release custody, and do not remove `RECIPIENT_COLLECTION_RELEASE_NOT_READY`. The approved send policy is five-minute expiry, five incorrect attempts, a 60-second resend cooldown and three send attempts per recipient per rolling hour. Verification, attempt locking and atomic custody release remain separate implementation gates.
