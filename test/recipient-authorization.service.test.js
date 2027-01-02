@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRecipientAuthorizationService } from "../src/modules/custody/recipient-authorization.service.js";
-import { hashRecipientAuthorizationCode } from "../src/modules/custody/recipient-authorization.crypto.js";
+import { hashRecipientAuthorizationCode, hashRecipientAuthorizationContact } from "../src/modules/custody/recipient-authorization.crypto.js";
 
 const secret = "recipient-authorization-test-secret-with-32-plus-characters";
 const now = new Date("2027-01-02T12:00:00.000Z");
@@ -105,6 +105,7 @@ test("recipient authorization code verification is separate from physical custod
   const challenge = {
     id: "challenge_1", parcelBookingId: "booking_1", deliveryLegId: "leg_1", hubPointId: "hub_1",
     action: "RECIPIENT_HUB_COLLECTION", status: "ACTIVE", emailDeliveryStatus: "ACCEPTED",
+    recipientContactHash: hashRecipientAuthorizationContact({ email: "recipient@example.com", secret }),
     codeHash: hashRecipientAuthorizationCode({ challengeId: "challenge_1", code: "012345", secret }),
     expiresAt: new Date(now.getTime() + 300_000), failedAttempts: 0, maxAttempts: 5,
     lastSentAt: now, createdAt: now, verifiedAt: null,
