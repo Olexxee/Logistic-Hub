@@ -359,7 +359,7 @@ export function createRecipientAuthorizationService({
           action,
           before,
           after,
-          metadata: { hubPointId: challenge.hubPointId, parcelBookingId: challenge.parcelBookingId, deliveryLegId: challenge.deliveryLegId },
+          metadata: { hubPointId: challenge.hubPointId, parcelBookingId: challenge.parcelBookingId, deliveryLegId: challenge.deliveryLegId, intakeRecordId: challenge.intakeRecordId },
         }, tx);
         const safeChallenge = value => ({
           id: value.id,
@@ -698,6 +698,7 @@ export function createRecipientAuthorizationService({
               deliveryLegId: leg.id,
               hubPointId: challenge.hubPointId,
               recipientAuthorizationChallengeId: challengeId,
+              intakeRecordId: intake.id,
               recipientIsSender: booking.recipientIsSender,
               packageIds: attributions.map(item => item.packageId),
             },
@@ -742,7 +743,7 @@ export function createRecipientAuthorizationService({
             packageIds: attributions.map(item => item.packageId),
             confirmedAt: now.toISOString(),
           },
-          metadata: { challengeId },
+          metadata: { challengeId, intakeRecordId: intake.id },
         }, tx);
         await repo.createAudit({
           actorUserId: userId,
@@ -751,7 +752,7 @@ export function createRecipientAuthorizationService({
           action: "RECIPIENT_AUTHORIZATION_CONSUMED",
           before: { status: "VERIFIED", consumedAt: null },
           after: { status: "CONSUMED", consumedAt: now.toISOString(), custodyHandoverId: handoverId },
-          metadata: { hubPointId: challenge.hubPointId, parcelBookingId: booking.id, deliveryLegId: leg.id },
+          metadata: { hubPointId: challenge.hubPointId, parcelBookingId: booking.id, deliveryLegId: leg.id, intakeRecordId: intake.id },
         }, tx);
         await repo.createAudit({
           actorUserId: userId,
