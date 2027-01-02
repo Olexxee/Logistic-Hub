@@ -88,34 +88,11 @@ export function createRecipientAuthorizationService({
     }
   }
 
-  async function requireHubOperator(tx, hubPointId, userId, { requireCollectionCapability = true } = {}) {
+  async function requireHubOperator(tx, hubPointId, userId) {
     const [hub, membership] = await Promise.all([
       tx.hubPoint.findUnique({
         where: { id: hubPointId },
-        select: {
-          id: true, name: true, status: true, partnerId: true,
-          partner: { select: { status: true, verificationStatus: true } },
-          publicServices: {
-            where: { serviceType: "PARCEL_DELIVERY" },
-            select: { isDiscoverable: true, supportsCollection: true, unavailableFrom: true, unavailableUntil: true },
-          },
-          serviceZone: {
-            select: {
-              isActive: true,
-              availability: {
-                where: {
-                  serviceType: "PARCEL_DELIVERY", isEnabled: true,
-                  AND: [
-                    { OR: [{ startsAt: null }, { startsAt: { lte: clock() } }] },
-                    { OR: [{ endsAt: null }, { endsAt: { gte: clock() } }] },
-                  ],
-                },
-                select: { id: true },
-              },
-              state: { select: { isActive: true, country: { select: { isActive: true } } } },
-            },
-          },
-        },
+        select: { id: true, name: true, status: true },
       }),
       tx.hubPointOperator.findUnique({
         where: { hubPointId_userId: { hubPointId, userId } },
@@ -123,21 +100,6 @@ export function createRecipientAuthorizationService({
       }),
     ]);
     if (!hub || hub.status !== "ACTIVE") throw fail(404, "COLLECTION_HUB_NOT_AVAILABLE", "The selected collection hub is not available.");
-    if (requireCollectionCapability) {
-      const collectionService = hub.publicServices.find(item => item.supportsCollection && item.isDiscoverable);
-      const now = clock();
-      const temporarilyUnavailable = collectionService && !(
-        !collectionService.unavailableFrom
-        || collectionService.unavailableFrom > now
-        || (collectionService.unavailableUntil && collectionService.unavailableUntil <= now)
-      );
-      const partnerEligible = !hub.partnerId || (hub.partner?.status === "ACTIVE" && hub.partner?.verificationStatus === "VERIFIED");
-      if (!collectionService || temporarilyUnavailable || !partnerEligible
-        || !hub.serviceZone?.isActive || !hub.serviceZone?.state?.isActive
-        || !hub.serviceZone?.state?.country?.isActive || !hub.serviceZone?.availability?.length) {
-        throw fail(409, "HUB_COLLECTION_NOT_ENABLED", "This hub or its Parcel Delivery service zone is not currently available for collection.");
-      }
-    }
     if (!membership?.isActive || !["MANAGER", "OPERATOR"].includes(membership.role)
       || membership.user?.status !== "ACTIVE" || !membership.user?.emailVerifiedAt) {
       throw fail(403, "HUB_OPERATOR_REQUIRED", "An active, verified operator membership at this hub is required.");
@@ -304,7 +266,7 @@ export function createRecipientAuthorizationService({
       requireSecret();
       const now = clock();
       return serializable(prismaClient, async tx => {
-        await requireHubOperator(tx, hubPointId, actorUserId, { requireCollectionCapability: false });
+        await requireHubOperator(tx, hubPointId, actorUserId);
         await tx.$queryRaw`SELECT "id" FROM "recipient_authorization_challenges" WHERE "id" = ${challengeId} FOR UPDATE`;
         const challenge = await tx.recipientAuthorizationChallenge.findFirst({
           where: { id: challengeId, hubPointId, action: ACTION },
