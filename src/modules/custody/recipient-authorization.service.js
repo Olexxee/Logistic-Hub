@@ -102,11 +102,11 @@ export function createRecipientAuthorizationService({
     if (booking.paymentStatus !== "SUCCEEDED") {
       throw fail(409, "BOOKING_NOT_PAID", "Recipient collection authorization requires a successfully paid booking.");
     }
-    if (booking.status !== "IN_TRANSIT") {
-      throw fail(409, "BOOKING_NOT_READY_FOR_RECIPIENT_COLLECTION", "The booking must be in transit with its final hub leg completed before recipient collection.");
-    }
     if (["CANCELLED", "CANCELLATION_PENDING", "COMPLETED"].includes(booking.status)) {
       throw fail(409, "BOOKING_NOT_COLLECTIBLE", "This booking is not eligible for recipient collection.");
+    }
+    if (booking.status !== "IN_TRANSIT") {
+      throw fail(409, "BOOKING_NOT_READY_FOR_RECIPIENT_COLLECTION", "The booking must be in transit with its final hub leg completed before recipient collection.");
     }
     if (intake.status !== "RECEIVED" || leg.status !== "COMPLETED") {
       throw fail(409, "RECIPIENT_COLLECTION_NOT_READY", "The final hub intake must be confirmed before collection authorization.");
