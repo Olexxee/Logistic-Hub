@@ -333,14 +333,6 @@ export function createRecipientAuthorizationService({
           return { blocker: "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD" };
         }
 
-        if (challenge.expiresAt <= now) {
-          await tx.recipientAuthorizationChallenge.updateMany({
-            where: { id: challengeId, hubPointId, status: { in: ["ACTIVE", "VERIFIED"] } },
-            data: { status: "EXPIRED" },
-          });
-          return { blocker: "RECIPIENT_AUTHORIZATION_EXPIRED" };
-        }
-
         if (alreadyVerified) {
           return {
             challenge: safeChallenge(challenge),
