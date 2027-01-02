@@ -30,10 +30,14 @@ function fail(statusCode, code, message, details) {
   return error;
 }
 
-function requireConfiguredSecrets(hmacSecret, encryptionKey) {
+function requireHmacSecret(hmacSecret) {
   if (typeof hmacSecret !== "string" || hmacSecret.length < 32) {
     throw fail(503, "RECIPIENT_AUTHORIZATION_NOT_CONFIGURED", "Recipient authorization is not configured.");
   }
+}
+
+function requireConfiguredSecrets(hmacSecret, encryptionKey) {
+  requireHmacSecret(hmacSecret);
   const key = Buffer.from(String(encryptionKey ?? ""), "base64");
   if (key.length !== 32) {
     throw fail(503, "RECIPIENT_AUTHORIZATION_DELIVERY_NOT_CONFIGURED", "Recipient authorization email delivery is not configured.");
@@ -323,7 +327,7 @@ export function createRecipientAuthorizationService({
     },
 
     async verifyRecipientAuthorization({ challengeId, userId, code }) {
-      requireConfiguredSecrets(hmacSecret, encryptionKey);
+      requireHmacSecret(hmacSecret);
       if (!/^\d{6}$/.test(code ?? "")) {
         throw fail(400, "RECIPIENT_AUTHORIZATION_CODE_INVALID_FORMAT", "A six-digit collection code is required.");
       }
@@ -494,7 +498,7 @@ export function createRecipientAuthorizationService({
       });
 
     async releaseRecipientCollection({ challengeId, userId, recipientPresent, conditionAtRelease, conditionAtReceipt, evidence }) {
-      requireConfiguredSecrets(hmacSecret, encryptionKey);
+      requireHmacSecret(hmacSecret);
       if (recipientPresent !== true) {
         throw fail(400, "RECIPIENT_PRESENCE_CONFIRMATION_REQUIRED", "The hub operator must confirm the recipient is physically present before release.");
       }
