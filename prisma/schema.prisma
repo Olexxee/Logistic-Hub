@@ -2930,8 +2930,8 @@ model HubIntakeRecord {
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
-  parcelBooking ParcelBooking @relation(fields: [parcelBookingId, hubPointId], references: [id, recipientHubPointId], onDelete: Restrict)
-  deliveryLeg   DeliveryLeg   @relation(fields: [deliveryLegId, parcelBookingId, hubPointId], references: [id, parcelBookingId, destinationHubPointId], onDelete: Restrict)
+  parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
+  deliveryLeg   DeliveryLeg   @relation(fields: [deliveryLegId], references: [id], onDelete: Restrict)
   hubPoint      HubPoint      @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
   receivedBy    User          @relation("HubIntakeReceiver", fields: [receivedByUserId], references: [id], onDelete: Restrict)
   driverAssignmentHubRecovery DriverAssignmentHubRecovery?
@@ -3136,8 +3136,8 @@ model RecipientAuthorizationChallenge {
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
-  parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
-  deliveryLeg   DeliveryLeg   @relation(fields: [deliveryLegId], references: [id], onDelete: Restrict)
+  parcelBooking ParcelBooking @relation(fields: [parcelBookingId, hubPointId], references: [id, recipientHubPointId], onDelete: Restrict)
+  deliveryLeg   DeliveryLeg   @relation(fields: [deliveryLegId, parcelBookingId, hubPointId], references: [id, parcelBookingId, destinationHubPointId], onDelete: Restrict)
   hubPoint      HubPoint      @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
   initiatedBy   User          @relation("RecipientAuthorizationChallengeInitiator", fields: [initiatedByUserId], references: [id], onDelete: Restrict)
 
