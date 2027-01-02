@@ -220,3 +220,16 @@ test("cross-State sender hub drop-off to recipient collection uses one interstat
   assert.equal(route.legs[0].originHubPointId, "hub-origin");
   assert.equal(route.legs[0].destinationHubPointId, "hub-destination");
 });
+
+test("recipient collection route fails closed when the selected destination hub is unavailable", async () => {
+  await assert.rejects(
+    resolveDeliveryRoute({
+      tx: txFor({ hubs: [] }),
+      booking: booking({
+        recipientHandoffMode: "HUB_COLLECTION",
+        recipientHubPointId: "hub-destination",
+      }),
+    }),
+    error => error.code === "DELIVERY_ROUTE_SNAPSHOT_INVALID",
+  );
+});
