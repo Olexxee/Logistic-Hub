@@ -7,6 +7,35 @@ import { validateParcelHandoffHubEligibility } from "./parcel-handoff-eligibilit
 
 function requestHash(input) { return createHash("sha256").update(JSON.stringify(input)).digest("hex"); }
 function publicReference() { return `LH-PCL-${randomBytes(6).toString("hex").toUpperCase()}`; }
+
+async function resolveRecipientIdentity({ tx, senderId, input, recipientHandoffMode }) {
+  if (input.recipientIsSender !== true) {
+    return {
+      recipientIsSender: false,
+      recipientEmail: input.recipientEmail?.trim().toLowerCase() ?? null,
+    };
+  }
+
+  const sender = await tx.user.findUnique({
+    where: { id: senderId },
+    select: { email: true, emailVerifiedAt: true, status: true },
+  });
+  const verifiedEmail = sender?.status === "ACTIVE"
+    && sender.emailVerifiedAt
+    && typeof sender.email === "string"
+    && sender.email.trim()
+    ? sender.email.trim().toLowerCase()
+    : null;
+
+  if (recipientHandoffMode === "HUB_COLLECTION" && !verifiedEmail) {
+    throw new ForbiddenError(
+      "Verify your account email before choosing recipient hub collection for a self-addressed shipment.",
+      "SELF_RECIPIENT_EMAIL_VERIFICATION_REQUIRED",
+    );
+  }
+
+  return { recipientIsSender: true, recipientEmail: verifiedEmail };
+}
 function serializeDeliveryLeg(leg) {
   const assignment = leg.assignments?.[0] ?? null;
   return {
@@ -50,6 +79,8 @@ function serializeBooking(booking) {
     senderHubPointId: booking.senderHubPointId ?? null,
     recipientHandoffMode: booking.recipientHandoffMode ?? "DOORSTEP_DELIVERY",
     recipientHubPointId: booking.recipientHubPointId ?? null,
+    recipientIsSender: booking.recipientIsSender ?? false,
+    recipientEmail: booking.recipientEmail ?? null,
     pickupStateId: booking.pickupStateId ?? null,
     pickupLgaId: booking.pickupLgaId ?? null,
     destinationStateId: booking.destinationStateId ?? null,
@@ -323,6 +354,9 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
             const senderHubPointId = input.senderHubPointId ?? null;
             const recipientHandoffMode = input.recipientHandoffMode ?? "DOORSTEP_DELIVERY";
             const recipientHubPointId = input.recipientHubPointId ?? null;
+            const recipientIdentity = await resolveRecipientIdentity({
+              tx, senderId, input, recipientHandoffMode,
+            });
             if (senderHandoffMode === "HUB_DROP_OFF" || recipientHandoffMode === "HUB_COLLECTION") {
               await validateParcelHandoffHubEligibility({
                 tx, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId,
@@ -349,6 +383,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               senderHubPointId,
               recipientHandoffMode,
               recipientHubPointId,
+              ...recipientIdentity,
               ...endpointIdentity,
               status: "DRAFT",
               paymentStatus: "INITIALIZED",
@@ -363,6 +398,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               destinationLongitude: input.destination.longitude,
               recipientName: input.recipientName,
               recipientPhone: input.recipientPhone,
+              ...recipientIdentity,
               parcelCategory: input.packages ? null : input.parcelCategory,
               parcelDescription: input.packages ? null : input.parcelDescription,
               parcelSize: input.packages ? null : input.parcelSize,
@@ -486,6 +522,9 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
             const senderHubPointId = input.senderHubPointId ?? null;
             const recipientHandoffMode = input.recipientHandoffMode ?? "DOORSTEP_DELIVERY";
             const recipientHubPointId = input.recipientHubPointId ?? null;
+            const recipientIdentity = await resolveRecipientIdentity({
+              tx, senderId, input, recipientHandoffMode,
+            });
             if (senderHandoffMode === "HUB_DROP_OFF" || recipientHandoffMode === "HUB_COLLECTION") {
               await validateParcelHandoffHubEligibility({
                 tx, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId,
@@ -504,6 +543,7 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               senderHubPointId,
               recipientHandoffMode,
               recipientHubPointId,
+              ...recipientIdentity,
               ...endpointIdentity,
               currency: pricingRule?.currency ?? "NGN",
               pickupAddress: input.pickupAddress,
