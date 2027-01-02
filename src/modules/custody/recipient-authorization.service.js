@@ -89,9 +89,14 @@ export function createRecipientAuthorizationService({
     return { user, hub, membership };
   }
 
-  async function assertCollectionReady(tx, intake, hubPointId) {
+  async function assertCollectionReady(tx, intake, hubPointId, expectedScope = {}) {
     if (!intake || intake.hubPointId !== hubPointId) {
       throw fail(404, "HUB_INTAKE_NOT_FOUND", "The parcel intake was not found at this hub.");
+    }
+    if ((expectedScope.intakeRecordId && intake.id !== expectedScope.intakeRecordId)
+      || (expectedScope.parcelBookingId && intake.parcelBookingId !== expectedScope.parcelBookingId)
+      || (expectedScope.deliveryLegId && intake.deliveryLegId !== expectedScope.deliveryLegId)) {
+      throw fail(409, "RECIPIENT_COLLECTION_INTAKE_SCOPE_MISMATCH", "The authorization challenge is not bound to this exact hub intake and delivery leg.");
     }
     const booking = intake.parcelBooking;
     const leg = intake.deliveryLeg;
@@ -195,7 +200,7 @@ export function createRecipientAuthorizationService({
         await repo.lockHub(hubPointId, tx);
         const intake = await repo.findIntakeContext(intakeRecordId, tx);
         const { hub } = await requireHubOperator(tx, hubPointId, userId);
-        const { booking, leg } = await assertCollectionReady(tx, intake, hubPointId);
+        const { booking, leg } = await assertCollectionReady(tx, intake, hubPointId, { intakeRecordId, parcelBookingId: initial.parcelBookingId, deliveryLegId: initial.deliveryLegId });
         const recipientEmail = booking.recipientEmail.trim().toLowerCase();
         const recipientContactHash = hashRecipientAuthorizationContact({ email: recipientEmail, secret: hmacSecret });
         const requestIpHash = hashRecipientAuthorizationRequestIp({ ip: requestIp, secret: hmacSecret });
@@ -223,6 +228,7 @@ export function createRecipientAuthorizationService({
           parcelBookingId: booking.id,
           deliveryLegId: leg.id,
           hubPointId,
+          intakeRecordId,
           initiatedByUserId: userId,
           action: "RECIPIENT_HUB_COLLECTION",
           sequence,
@@ -260,23 +266,16 @@ export function createRecipientAuthorizationService({
         if (!initial) throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
         await repo.lockBooking(initial.parcelBookingId, tx);
         await repo.lockDeliveryLeg(initial.deliveryLegId, tx);
-        const intake = await tx.hubIntakeRecord.findFirst({
-          where: {
-            parcelBookingId: initial.parcelBookingId,
-            deliveryLegId: initial.deliveryLegId,
-            hubPointId: initial.hubPointId,
-            status: "RECEIVED",
-          },
-          select: { id: true },
-        });
-        if (!intake) throw fail(409, "RECIPIENT_COLLECTION_INTAKE_NOT_FOUND", "The parcel is no longer held in a collectible hub intake.");
-        await repo.lockIntake(intake.id, tx);
+        if (!initial.intakeRecordId) {
+          throw fail(409, "RECIPIENT_AUTHORIZATION_INTAKE_SCOPE_MISSING", "This authorization challenge is not bound to a specific hub intake; issue a new challenge.");
+        }
+        await repo.lockIntake(initial.intakeRecordId, tx);
         await repo.lockHub(initial.hubPointId, tx);
         const challenge = await tx.recipientAuthorizationChallenge.findUnique({ where: { id: challengeId } });
         if (!challenge) throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
         const { hub } = await requireHubOperator(tx, challenge.hubPointId, userId);
-        const currentIntake = await repo.findIntakeContext(intake.id, tx);
-        const { booking, leg } = await assertCollectionReady(tx, currentIntake, challenge.hubPointId);
+        const currentIntake = await repo.findIntakeContext(challenge.intakeRecordId, tx);
+        const { booking, leg } = await assertCollectionReady(tx, currentIntake, challenge.hubPointId, { intakeRecordId: challenge.intakeRecordId, parcelBookingId: challenge.parcelBookingId, deliveryLegId: challenge.deliveryLegId });
         const recipientEmail = booking.recipientEmail.trim().toLowerCase();
         const recipientContactHash = hashRecipientAuthorizationContact({ email: recipientEmail, secret: hmacSecret });
         const requestIpHash = hashRecipientAuthorizationRequestIp({ ip: requestIp, secret: hmacSecret });
@@ -338,15 +337,7 @@ export function createRecipientAuthorizationService({
         }
         await repo.lockBooking(initial.parcelBookingId, tx);
         await repo.lockDeliveryLeg(initial.deliveryLegId, tx);
-        const intakeRef = await tx.hubIntakeRecord.findFirst({
-          where: {
-            parcelBookingId: initial.parcelBookingId,
-            deliveryLegId: initial.deliveryLegId,
-            hubPointId: initial.hubPointId,
-          },
-          orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
-          select: { id: true },
-        });
+        const intakeRef = initial.intakeRecordId ? { id: initial.intakeRecordId } : null;
         if (intakeRef) await repo.lockIntake(intakeRef.id, tx);
         await repo.lockHub(initial.hubPointId, tx);
         await repo.lockChallenge(challengeId, initial.hubPointId, tx);
@@ -394,7 +385,7 @@ export function createRecipientAuthorizationService({
         const intake = intakeRef ? await repo.findIntakeContext(intakeRef.id, tx) : null;
         let booking;
         try {
-          ({ booking } = await assertCollectionReady(tx, intake, challenge.hubPointId));
+          ({ booking } = await assertCollectionReady(tx, intake, challenge.hubPointId, { intakeRecordId: challenge.intakeRecordId, parcelBookingId: challenge.parcelBookingId, deliveryLegId: challenge.deliveryLegId }));
         } catch (error) {
           if (error.code === "HUB_OPERATIONAL_CASE_OPEN") {
             return { blocker: error.code };
@@ -510,16 +501,7 @@ export function createRecipientAuthorizationService({
         }
         await repo.lockBooking(initial.parcelBookingId, tx);
         await repo.lockDeliveryLeg(initial.deliveryLegId, tx);
-        const intakeRef = await tx.hubIntakeRecord.findFirst({
-          where: {
-            parcelBookingId: initial.parcelBookingId,
-            deliveryLegId: initial.deliveryLegId,
-            hubPointId: initial.hubPointId,
-            status: "RECEIVED",
-          },
-          orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
-          select: { id: true },
-        });
+        const intakeRef = initial.intakeRecordId ? { id: initial.intakeRecordId } : null;
         if (intakeRef) await repo.lockIntake(intakeRef.id, tx);
         await repo.lockHub(initial.hubPointId, tx);
         await repo.lockChallenge(challengeId, initial.hubPointId, tx);
@@ -574,7 +556,7 @@ export function createRecipientAuthorizationService({
         const intake = intakeRef ? await repo.findIntakeContext(intakeRef.id, tx) : null;
         let booking, leg;
         try {
-          ({ booking, leg } = await assertCollectionReady(tx, intake, challenge.hubPointId));
+          ({ booking, leg } = await assertCollectionReady(tx, intake, challenge.hubPointId, { intakeRecordId: challenge.intakeRecordId, parcelBookingId: challenge.parcelBookingId, deliveryLegId: challenge.deliveryLegId }));
         } catch (error) {
           if (error.code === "HUB_OPERATIONAL_CASE_OPEN") return { blocker: error.code };
           const revokedReasons = new Set([
