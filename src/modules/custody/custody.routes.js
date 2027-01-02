@@ -219,7 +219,21 @@ function validateParams(req, res, next) {
 export function createCustodyRouter({ prismaClient = prisma, authMiddleware = requireAuth, roleMiddleware = requireRole } = {}) {
   const router = Router();
   const service = createCustodyService({ prismaClient });
-  const controller = createCustodyController(service);\n  const recipientAuthorizationEmail = createRecipientAuthorizationEmailService({ prismaClient, encryptionKey: env.OUTBOX_ENCRYPTION_KEY });\n  const recipientAuthorizationService = createRecipientAuthorizationService({\n    prismaClient, emailService: recipientAuthorizationEmail, hmacSecret: env.RECIPIENT_AUTHORIZATION_HMAC_SECRET,\n    policy: {\n      ttlSeconds: env.RECIPIENT_AUTH_CODE_TTL_SECONDS,\n      maxAttempts: env.RECIPIENT_AUTH_MAX_ATTEMPTS,\n      resendCooldownSeconds: env.RECIPIENT_AUTH_RESEND_COOLDOWN_SECONDS,\n      maxSendsPerRecipientPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_RECIPIENT_PER_HOUR,\n      maxSendsPerBookingPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_BOOKING_PER_HOUR,\n      maxSendsPerHubPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_HUB_PER_HOUR,\n      maxSendsPerIpPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_IP_PER_HOUR,\n    },\n  });\n  const recipientAuthorizationController = createRecipientAuthorizationController(recipientAuthorizationService);
+  const controller = createCustodyController(service);
+  const recipientAuthorizationEmail = createRecipientAuthorizationEmailService({ prismaClient, encryptionKey: env.OUTBOX_ENCRYPTION_KEY });
+  const recipientAuthorizationService = createRecipientAuthorizationService({
+    prismaClient, emailService: recipientAuthorizationEmail, hmacSecret: env.RECIPIENT_AUTHORIZATION_HMAC_SECRET,
+    policy: {
+      ttlSeconds: env.RECIPIENT_AUTH_CODE_TTL_SECONDS,
+      maxAttempts: env.RECIPIENT_AUTH_MAX_ATTEMPTS,
+      resendCooldownSeconds: env.RECIPIENT_AUTH_RESEND_COOLDOWN_SECONDS,
+      maxSendsPerRecipientPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_RECIPIENT_PER_HOUR,
+      maxSendsPerBookingPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_BOOKING_PER_HOUR,
+      maxSendsPerHubPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_HUB_PER_HOUR,
+      maxSendsPerIpPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_IP_PER_HOUR,
+    },
+  });
+  const recipientAuthorizationController = createRecipientAuthorizationController(recipientAuthorizationService);
   const admin = roleMiddleware("ADMIN");
 
   router.get("/admin/custody-handovers", authMiddleware, admin, validateQuery(adminCustodyQuerySchema), asyncWrapper(controller.listAdminCustodyHandovers));
