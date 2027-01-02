@@ -313,6 +313,8 @@ export function createRecipientAuthorizationService({
           metadata: { deliveryAttemptId },
         }, tx);
         return { challengeId, status: "PENDING_DELIVERY", deliveryStatus: "PENDING", expiresAt, resendAfterSeconds: 60 };
+      });
+    },
 
     async verifyRecipientAuthorization({ challengeId, userId, code }) {
       requireConfiguredSecrets(hmacSecret, encryptionKey);
@@ -480,8 +482,6 @@ export function createRecipientAuthorizationService({
           custodyReleased: false,
           replay: false,
         };
-      });
-    },
       });
     },
   });
