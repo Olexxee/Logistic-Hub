@@ -27,7 +27,7 @@ This adds the Resend transport and configuration contract. Registration, verific
 
 Recipient hub-collection authorization uses the same encrypted `email.send` outbox and Resend transport, but it does not create a user notification or require a recipient account.
 
-- The challenge record stores only a keyed HMAC of the six-digit code and a keyed hash of the normalized recipient contact.
+- The challenge record stores only a keyed HMAC of the six-digit code and a keyed hash of the normalized recipient contact. `RECIPIENT_AUTHORIZATION_HMAC_SECRET` must be a stable random secret of at least 32 characters, shared by all API instances; rotating it invalidates outstanding codes and resets keyed rate-limit fingerprints.
 - The plaintext code is included only in the AES-256-GCM encrypted outbox payload while delivery is pending.
 - The worker checks that the challenge is still pending and unexpired before sending.
 - After Resend accepts the message, the challenge records `ACCEPTED` provider status and provider message ID. This is not proof of mailbox delivery or authorization.
