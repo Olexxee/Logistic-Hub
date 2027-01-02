@@ -186,7 +186,7 @@ The current `logistic-frontend` source contains a customer booking compatibility
 - It filters hubs by `acceptsDropOff` and all selected package categories.
 - It persists the selected sender handoff mode and hub through the booking create/update contract.
 
-This supersedes the older statement that the customer form has no customer-visible sender hub discovery. However, repository ownership documentation identifies `logistichub` as the target Customer product and `logistic-frontend` as the operational application. The migration/parity of this compatibility flow into the target Customer repository must be separately verified; do not treat the compatibility surface as proof that the target Customer product has the same journey.
+This supersedes the older statement that the customer form has no customer-visible sender hub discovery. The target Customer repository `logistichub` also contains a sender hub drop-off implementation: `src/features/customer/deliveries/sender-hub-dropoff-selector.tsx` uses `customer-hub-discovery.api.ts`, `parcel-draft-form.tsx` exposes the sender choice, and `use-parcel-draft-creation.ts` persists the selected hub. `e2e/parcel-hub-dropoff.spec.ts` covers hub filtering and draft persistence. Therefore sender drop-off is represented in both the compatibility surface and the target Customer application. The target Customer API inspected here exposes draft creation; draft-edit parity is not established by this evidence.
 
 ### 8.3 Recipient collection remains unimplemented
 
