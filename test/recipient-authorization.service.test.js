@@ -48,6 +48,7 @@ function fixture({ attempts = [], activeChallenge = null, handover = null } = {}
     $queryRaw: async () => [],
     user: { findUnique: async () => ({ id: "operator_1", status: "ACTIVE", emailVerifiedAt: now }) },
     hubPoint: { findUnique: async () => hub },
+    hubPublicService: { findUnique: async () => ({ supportsCollection: true }) },
     hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR" }) },
     hubIntakeRecord: {
       findUnique: async () => intake,
