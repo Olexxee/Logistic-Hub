@@ -1,6 +1,6 @@
 # Customer parcel handoff contract audit — CX-03D
 
-**Status:** Source audit merged. CX-03D-A schema foundation implemented in a separate PR; hub selection remains unavailable until eligibility and route/quote enforcement are implemented. No production migration has been applied.
+**Status:** Historical source audit (2026-12-24), reconciled against current `main` on 2027-01-02. See §15 for authoritative current-source findings. Earlier statements in §§1–14 describe the 2026-12-24 snapshot and must not be read as current implementation status.
 **Audited branch:** `main`
 **Audit date:** 2026-12-24
 **Scope:** Booking-bound sender handoff and recipient handoff choices, hub eligibility, quote integrity, route topology, dispatch actionability and custody.
@@ -454,3 +454,68 @@ the address-to-address default, both role actions, temporary unavailability,
 operator/partner verification, exact State/LGA service-zone membership,
 package-category acceptance, and missing hubs. No production data or database
 migration was changed in CX-03D-B.
+
+
+## 15. Current-source reconciliation — 2027-01-02
+
+**Authority:** This section supersedes conflicting implementation-status statements in §§1–14. The earlier audit remains as historical design evidence; it is not silently rewritten.
+
+### 15.1 Booking contract
+
+The current Prisma `ParcelBooking` model contains:
+- `senderHandoffMode` and `senderHubPointId`;
+- `recipientHandoffMode` and `recipientHubPointId`.
+
+The sender handoff fields are wired into the current booking create and draft-update services. The strict public booking schema accepts `senderHandoffMode` and `senderHubPointId`, validates the mode/reference pair, and the service persists and revalidates the selected sender hub.
+
+The current public booking schema does **not** accept `recipientHandoffMode` or `recipientHubPointId`. The booking create/update service does not persist customer-selected recipient collection intent. Recipient handoff remains unavailable through the public booking API.
+
+### 15.2 Hub eligibility helper
+
+`validateParcelHandoffHubEligibility()` supports both sender and recipient modes and checks role-specific public action, active hub, operator/partner verification, active Parcel Delivery service availability, exact endpoint service-zone/State/LGA membership and package-category acceptance.
+
+Current booking creation and draft update call this helper for sender hub drop-off. Current quote assessment has a sender-specific validation path. Recipient collection is not integrated into the create/update/quote/acceptance lifecycle.
+
+The helper does not reserve live capacity. `capacityConfig.maxParcels` is configuration, not a live reservation or inventory count.
+
+### 15.3 Route planner and quote lifecycle
+
+The route planner currently implements:
+- `LOCAL_DIRECT`;
+- automatic `HUB_ASSISTED`;
+- sender-selected `HUB_DROP_OFF_DIRECT`;
+- sender-selected `HUB_DROP_OFF_HUB_ASSISTED`;
+- `END_TO_END`.
+
+The sender-selected route modes are pinned and revalidated against the selected origin hub and any required destination hub. The route snapshot currently records sender handoff mode and sender hub ID only.
+
+Recipient collection has no corresponding route modes or route-snapshot fields. The current route planner does not construct a destination-hub collection topology. Quote assessment and acceptance therefore do not establish recipient hub eligibility, preserve a selected recipient hub or prove that the accepted route ends at that hub.
+
+### 15.4 Custody boundary
+
+The current custody service still requires a recipient custody party to be an active platform user with a verified phone matching the booking recipient phone. This is an authenticated-recipient flow and is not accountless authorization.
+
+Do not weaken this check. Accountless recipient release requires a separate booking-, leg-, hub-, action- and recipient-contact-scoped authorization mechanism, followed by a durable custody handover. An OTP challenge is authorization evidence, not the custody event itself.
+
+### 15.5 Public discovery boundary
+
+The public hub discovery response includes `acceptsDropOff` and `supportsCollection`. A public capability flag is not evidence that a booking can select the hub, that the route ends at the hub, that hub intake is ready, or that an accountless recipient can be authorized for release.
+
+Until recipient collection passes the complete booking → quote → route → intake → authorization → custody-release lifecycle, customer-facing surfaces must not present it as a bookable service.
+
+### 15.6 Phase 1 implementation boundary
+
+The first code phase must implement recipient collection end-to-end across:
+1. strict booking create/update contract and persistence;
+2. transaction-scoped recipient hub eligibility;
+3. route planning for all four sender/recipient combinations, including same-State and cross-State topologies;
+4. route snapshot persistence and exact revalidation at quote acceptance;
+5. tariff assessment for each resulting physical leg and hub-handling action;
+6. delivery-plan and dispatch compatibility for routes with no recipient final-mile leg;
+7. backend integration tests for route, pricing, stale hub, quote, and idempotency cases.
+
+The public API and customer UI must not expose recipient hub selection until all required backend stages are supported. The accountless OTP/release implementation is Phase 2 and must not be conflated with Phase 1 route selection.
+
+### 15.7 Database migration boundary
+
+The Prisma source already declares recipient handoff columns. This source audit does not verify that the current production database has the matching columns, constraints or migration ledger state. Before any production migration or deployment that depends on those fields, inspect the actual target database schema and `_prisma_migrations` ledger. Do not infer production parity from `schema.prisma` alone.
