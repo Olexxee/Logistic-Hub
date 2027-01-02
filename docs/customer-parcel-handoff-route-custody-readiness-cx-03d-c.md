@@ -1,9 +1,9 @@
 # CX-03D-C — Route topology and custody readiness decision
 
-**Status:** Source audit and implementation sequencing decision. Documentation only.
-**Audited branch:** `main` at `414028c86705e96f90278ef77dbbb98c6cb994b4`
-**Date:** 2026-12-24
-**Production impact:** None. No schema, migration, API, booking, dispatch, or production-data changes.
+**Status:** Historical source audit (2026-12-24), reconciled against current `main` on 2027-01-02. Sections 1–6 preserve the original design decision; §8 records the current implementation baseline.
+**Original audited branch:** `main` at `414028c86705e96f90278ef77dbbb98c6cb994b4`
+**Original date:** 2026-12-24
+**Production impact of this document:** None. This reconciliation changes documentation only.
 
 ## 1. Decision
 
@@ -141,7 +141,7 @@ The next code PR should be limited to **CX-03D-C1: standard sender hub intake co
 
 ## 7. CX-03D-C1 implementation — sender hub intake route binding
 
-**Implementation status:** Code and focused tests added; pending CI review.
+**Historical implementation status at the time this section was written:** Code and focused tests added; CI review was pending at that time. See §8 for the current `main` source reconciliation.
 **Scope:** Custody guard hardening only. The public booking API and route planner remain unchanged.
 
 The existing custody flow already supports a sender-initiated handover to a hub and, after hub confirmation, creates a measured hub intake record with capacity checks, package attribution, custody interval evidence and audit events. C1 therefore reuses this lifecycle rather than creating a second intake subsystem.
@@ -155,3 +155,58 @@ The implementation now requires a sender-to-hub handover to satisfy all three co
 The same invariant is checked again when the hub confirms receipt, before an intake record is created. The custody repository now loads the booking's handoff fields in its leg context. Tests cover missing handoff selection, attempting to deposit at a destination hub, and the valid selected-origin-hub path.
 
 This closes a custody authorization gap but does **not** yet make sender hub drop-off customer-bookable: the public draft API does not accept the handoff selection and quote/route planning does not yet create the required selected-hub-origin leg. Those remain C2 scope. No new endpoint, schema migration, production data mutation or frontend control is included in C1.
+
+
+## 8. Current-source reconciliation — 2027-01-02
+
+This section supersedes outdated implementation-status statements in §§1–7 where they conflict with the current `main` source. The earlier sections remain as the dated design and audit record.
+
+### 8.1 Sender hub drop-off is now wired beyond the original C1 guard
+
+Current source inspected:
+
+- `src/modules/parcels/parcel-bookings.schemas.js`
+- `src/modules/parcels/parcel-bookings.service.js`
+- `src/modules/parcels/parcel-handoff-eligibility.js`
+- `src/modules/delivery-legs/delivery-route-planner.js`
+- `src/modules/custody/custody.service.js`
+
+The current strict booking schema accepts `senderHandoffMode` and `senderHubPointId`, with the paired-field invariant enforced. Booking creation and draft update invoke transaction-scoped hub eligibility validation for `HUB_DROP_OFF`. The route planner has sender-specific `HUB_DROP_OFF_DIRECT` and `HUB_DROP_OFF_HUB_ASSISTED` route paths and pins the selected origin hub in its route snapshot.
+
+The custody guard requires the booking's persisted sender mode to be `HUB_DROP_OFF`, the receiving hub to match the persisted `senderHubPointId`, and the receiving hub to be the delivery leg's origin hub. This preserves the distinction between a physical hub intake and a driver pickup assignment.
+
+Therefore, the older statement in §7 that the public draft API does not accept sender handoff selection is no longer current. The original C1 custody guard and subsequent sender booking/route integration are present in current source.
+
+### 8.2 Sender customer UI exists in a compatibility surface
+
+The current `logistic-frontend` source contains a customer booking compatibility surface:
+
+- `src/features/parcel-bookings/pages/NewBookingPage.tsx` exposes address pickup and sender hub drop-off choices.
+- It calls `src/features/customer/api/hub-discovery.api.ts` to discover hubs by sender State/LGA.
+- It filters hubs by `acceptsDropOff` and all selected package categories.
+- It persists the selected sender handoff mode and hub through the booking create/update contract.
+
+This supersedes the older statement that the customer form has no customer-visible sender hub discovery. The target Customer repository `logistichub` also contains a sender hub drop-off implementation: `src/features/customer/deliveries/sender-hub-dropoff-selector.tsx` uses `customer-hub-discovery.api.ts`, `parcel-draft-form.tsx` exposes the sender choice, and `use-parcel-draft-creation.ts` persists the selected hub. `e2e/parcel-hub-dropoff.spec.ts` covers hub filtering and draft persistence. Therefore sender drop-off is represented in both the compatibility surface and the target Customer application. The target Customer API inspected here exposes draft creation; draft-edit parity is not established by this evidence.
+
+### 8.3 Recipient collection remains unimplemented
+
+The current public booking schema still does not expose `recipientHandoffMode` or `recipientHubPointId`. Current customer booking types do not expose recipient hub selection. The route planner has sender hub-drop-off paths, but no complete recipient hub-collection topology has been verified.
+
+The existing `validateParcelHandoffHubEligibility()` helper already accepts both sender and recipient handoff modes, and `test/parcel-handoff-eligibility.test.js` covers a combined sender-origin/recipient-destination hub lookup plus unavailable recipient-hub rejection. This is reusable eligibility logic, not an end-to-end recipient feature: `customer-shipment-quotes.service.js` currently calls the helper through `validateSenderHandoffSelection()` with recipient mode fixed to `DOORSTEP_DELIVERY`, and the quote route snapshot currently pins sender handoff fields only.
+
+The following remain separate requirements:
+
+1. Recipient handoff selection and selected destination-hub persistence.
+2. Same-State and cross-State route planning for destination hub collection.
+3. Quote snapshot, pricing and acceptance revalidation for the selected destination hub.
+4. Dispatch compatibility when no recipient final-mile driver leg is required.
+5. Hub intake/readiness and accountless recipient authorization.
+6. Atomic recipient release and custody recording.
+
+Do not expose recipient collection as a bookable customer option until the complete Phase 1 route/quote/execution contract is implemented. Accountless authorization and release remain Phase 2 and must not be conflated with Phase 1 route selection.
+
+### 8.4 Current next implementation boundary
+
+The next backend implementation should focus on the recipient side of the handoff contract, using the current sender path as the compatibility reference. Before adding public fields, map and test the exact quote snapshot, route planner, dispatch, hub intake and custody transition points. Avoid a broad route-planner rewrite or a schema migration unless the audited database contract proves one is necessary.
+
+This source reconciliation does not establish production database migration parity or authenticated production acceptance. Verify the actual target database schema and migration ledger before any production migration or deployment that depends on recipient fields.
