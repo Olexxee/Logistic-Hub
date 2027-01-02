@@ -67,12 +67,28 @@ function validateInput({ tx, route, packages, currency, now, geographicRequest }
   } else if (route.routeMode.startsWith("HUB_COLLECTION_")) {
     const senderUsesHub = route.senderHandoffMode === "HUB_DROP_OFF";
     if (route.routeMode === "HUB_COLLECTION_DIRECT") {
-      const [leg] = orderedLegs;
-      const expectedType = senderUsesHub ? "HUB_TRANSFER" : "LOCAL_PICKUP";
-      if (orderedLegs.length !== 1 || leg.type !== expectedType
-        || (senderUsesHub && (!leg.originHubPointId || leg.originHubPointId !== route.senderHubPointId))
-        || leg.destinationHubPointId !== route.recipientHubPointId) {
-        throw inputError("HUB_COLLECTION_DIRECT must be one local pickup or hub-transfer leg ending at the selected recipient hub.");
+      if (senderUsesHub) {
+        const [leg] = orderedLegs;
+        if (orderedLegs.length !== 1 || leg.type !== "HUB_TRANSFER"
+          || leg.originHubPointId !== route.senderHubPointId
+          || leg.destinationHubPointId !== route.recipientHubPointId) {
+          throw inputError("Same-State sender hub drop-off to recipient collection requires one HUB_TRANSFER between the exact selected hubs.");
+        }
+      } else if (orderedLegs.length === 1) {
+        const [leg] = orderedLegs;
+        if (leg.type !== "LOCAL_PICKUP" || leg.originHubPointId != null
+          || leg.destinationHubPointId !== route.recipientHubPointId) {
+          throw inputError("Same-LGA address pickup to recipient collection requires one LOCAL_PICKUP ending at the selected recipient hub.");
+        }
+      } else {
+        const [pickup, transfer] = orderedLegs;
+        if (orderedLegs.length !== 2 || pickup.type !== "LOCAL_PICKUP"
+          || pickup.originHubPointId != null || !pickup.destinationHubPointId
+          || transfer.type !== "HUB_TRANSFER"
+          || transfer.originHubPointId !== pickup.destinationHubPointId
+          || transfer.destinationHubPointId !== route.recipientHubPointId) {
+          throw inputError("Same-State cross-LGA address pickup to recipient collection requires LOCAL_PICKUP to an origin hub followed by HUB_TRANSFER to the selected recipient hub.");
+        }
       }
     } else {
       const expectedTypes = senderUsesHub ? ["INTERSTATE_TRANSPORT"] : ["LOCAL_PICKUP", "INTERSTATE_TRANSPORT"];
