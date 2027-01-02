@@ -383,7 +383,6 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               senderHubPointId,
               recipientHandoffMode,
               recipientHubPointId,
-              ...recipientIdentity,
               ...endpointIdentity,
               status: "DRAFT",
               paymentStatus: "INITIALIZED",
