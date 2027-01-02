@@ -68,23 +68,25 @@ export function createRecipientAuthorizationService({
   const email = createRecipientAuthorizationEmailService({ prismaClient, encryptionKey });
   const limits = { ...RECIPIENT_AUTHORIZATION_POLICY, ...rateLimits };
 
-  async function requireHubOperator(tx, hubPointId, userId) {
+  async function requireHubOperator(tx, hubPointId, userId, { requireCollectionEnabled = true } = {}) {
     const [user, hub, publicService, membership] = await Promise.all([
       repo.findUser(userId, tx),
       tx.hubPoint.findUnique({
         where: { id: hubPointId },
         select: { id: true, name: true, status: true },
       }),
-      tx.hubPublicService.findUnique({
-        where: { hubPointId_serviceType: { hubPointId, serviceType: "PARCEL_DELIVERY" } },
-        select: { supportsCollection: true },
-      }),
+      requireCollectionEnabled
+        ? tx.hubPublicService.findUnique({
+          where: { hubPointId_serviceType: { hubPointId, serviceType: "PARCEL_DELIVERY" } },
+          select: { supportsCollection: true },
+        })
+        : Promise.resolve(null),
       repo.findHubOperator(hubPointId, userId, tx),
     ]);
     if (!user || user.status !== "ACTIVE" || !user.emailVerifiedAt) {
       throw fail(403, "HUB_OPERATOR_REQUIRED", "An active, email-verified hub operator is required.");
     }
-    if (!hub || hub.status !== "ACTIVE" || !publicService?.supportsCollection) {
+    if (!hub || (requireCollectionEnabled && (hub.status !== "ACTIVE" || !publicService?.supportsCollection))) {
       throw fail(409, "HUB_COLLECTION_NOT_ENABLED", "This hub is not enabled for recipient collection.");
     }
     if (!membership?.isActive) {
@@ -515,7 +517,7 @@ export function createRecipientAuthorizationService({
         if (!challenge || challenge.action !== "RECIPIENT_HUB_COLLECTION") {
           throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
         }
-        await requireHubOperator(tx, challenge.hubPointId, userId);
+        await requireHubOperator(tx, challenge.hubPointId, userId, { requireCollectionEnabled: challenge.status !== "CONSUMED" });
         const safeHandover = handover => ({
           id: handover.id,
           status: handover.status,
