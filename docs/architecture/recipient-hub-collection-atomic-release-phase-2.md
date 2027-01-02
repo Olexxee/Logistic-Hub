@@ -19,7 +19,7 @@ Request:
 - conditionAtRelease and conditionAtReceipt — required condition records.
 - evidence — optional, bounded evidence references.
 
-The request does not accept an email address, code, recipient account ID, booking ID, hub ID or delivery-leg ID. Those are resolved from the locked challenge and its immutable booking scope.
+The request does not accept an email address, code, recipient account ID, booking ID, intake ID, hub ID or delivery-leg ID. Those are resolved from the locked challenge and its immutable booking scope. The challenge is bound to the exact intake record by a composite foreign key covering intake, booking, delivery leg and hub; verification and release never select a substitute intake by “latest” timestamp.
 
 Only an active, email-verified operator with an active membership at the selected collection hub may release.
 
@@ -28,7 +28,7 @@ Only an active, email-verified operator with an active membership at the selecte
 The service revalidates all of the following inside the release transaction:
 
 1. Challenge action is RECIPIENT_HUB_COLLECTION, status is VERIFIED, email delivery was accepted, it is unexpired and not consumed.
-2. Challenge booking, final delivery leg, destination hub and recipient-contact HMAC still match the current booking snapshot.
+2. Challenge booking, exact intake record, final delivery leg, destination hub and recipient-contact HMAC still match the current booking snapshot.
 3. The selected hub is active and supports collection; the operator is active, email-verified and a member of that hub.
 4. Booking payment succeeded; booking is IN_TRANSIT; recipient handoff is HUB_COLLECTION; selected recipient hub matches.
 5. The selected leg is the final leg, completed at that hub; the hub intake is still RECEIVED.
