@@ -1520,6 +1520,7 @@ model ParcelBooking {
   @@index([destinationStateId, destinationLgaId], map: "parcel_bookings_destination_state_lga_idx")
   @@index([senderHubPointId])
   @@index([recipientHubPointId])
+  @@unique([id, recipientHubPointId], map: "parcel_bookings_id_recipient_hub_key")
   @@index([status, paymentStatus, createdAt])
   @@map("parcel_bookings")
 }
@@ -1793,6 +1794,7 @@ model DeliveryLeg {
 
   @@unique([parcelBookingId, sequence])
   @@unique([id, parcelBookingId])
+  @@unique([id, parcelBookingId, destinationHubPointId], map: "delivery_legs_id_booking_destination_hub_key")
   @@index([status, plannedAt])
   @@index([originServiceZoneId, destinationServiceZoneId, status], map: "delivery_legs_route_status_idx")
   @@index([originHubPointId])
@@ -2928,8 +2930,8 @@ model HubIntakeRecord {
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
-  parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
-  deliveryLeg   DeliveryLeg   @relation(fields: [deliveryLegId], references: [id], onDelete: Restrict)
+  parcelBooking ParcelBooking @relation(fields: [parcelBookingId, hubPointId], references: [id, recipientHubPointId], onDelete: Restrict)
+  deliveryLeg   DeliveryLeg   @relation(fields: [deliveryLegId, parcelBookingId, hubPointId], references: [id, parcelBookingId, destinationHubPointId], onDelete: Restrict)
   hubPoint      HubPoint      @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
   receivedBy    User          @relation("HubIntakeReceiver", fields: [receivedByUserId], references: [id], onDelete: Restrict)
   driverAssignmentHubRecovery DriverAssignmentHubRecovery?
