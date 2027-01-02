@@ -220,8 +220,14 @@ export function createRecipientAuthorizationService({
           where: { parcelBookingId, deliveryLegId: finalLeg.id, hubPointId, action: ACTION },
           orderBy: [{ sequence: "desc" }],
         });
-        if (latest?.status === "VERIFIED") {
+        if (latest?.status === "VERIFIED" && latest.expiresAt > now) {
           return { blocker: "RECIPIENT_ALREADY_VERIFIED", challenge: safeChallenge(latest) };
+        }
+        if (latest?.status === "VERIFIED" && latest.expiresAt <= now) {
+          await tx.recipientAuthorizationChallenge.updateMany({
+            where: { id: latest.id, status: "VERIFIED" },
+            data: { status: "EXPIRED" },
+          });
         }
         if (latest && ACTIVE_CHALLENGE_STATES.includes(latest.status) && latest.lastSentAt) {
           const elapsed = now.getTime() - latest.lastSentAt.getTime();
@@ -351,6 +357,14 @@ export function createRecipientAuthorizationService({
           return { blocker: "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD" };
         }
 
+        if (challenge.expiresAt <= now) {
+          await tx.recipientAuthorizationChallenge.updateMany({
+            where: { id: challengeId, hubPointId, status: { in: ["ACTIVE", "VERIFIED"] } },
+            data: { status: "EXPIRED" },
+          });
+          return { blocker: "RECIPIENT_AUTHORIZATION_EXPIRED" };
+        }
+
         if (alreadyVerified) {
           return {
             challenge: safeChallenge(challenge),
@@ -358,14 +372,6 @@ export function createRecipientAuthorizationService({
             custodyReleased: false,
             replay: true,
           };
-        }
-
-        if (challenge.expiresAt <= now) {
-          await tx.recipientAuthorizationChallenge.updateMany({
-            where: { id: challengeId, status: "ACTIVE" },
-            data: { status: "EXPIRED" },
-          });
-          return { blocker: "RECIPIENT_AUTHORIZATION_EXPIRED" };
         }
         if (challenge.failedAttempts >= challenge.maxAttempts) {
           await tx.recipientAuthorizationChallenge.updateMany({
