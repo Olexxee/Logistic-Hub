@@ -164,6 +164,7 @@ test("issue queues an encrypted code only after final hub intake and custody rea
   });
   const payload = decryptJobPayload(state.outbox[0].create.encryptedPayload, encryptionKey);
   assert.equal(result.status, "PENDING_DELIVERY");
+  assert.equal(state.challenge.intakeRecordId, "intake_1");
   assert.equal(result.deliveryStatus, "PENDING");
   assert.equal(result.expiresAt.getTime(), now.getTime() + 300000);
   assert.equal(payload.text.includes("012345"), true);
@@ -493,5 +494,17 @@ test("recipient hub release rejects an intake different from the challenge's per
   assert.equal(result.blocker, "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD");
   assert.equal(state.challenge.status, "REVOKED");
   assert.equal(state.handover, null);
+  assert.equal(intake.status, "RECEIVED");
+});
+
+test("recipient code verification revokes a challenge whose exact intake scope no longer matches", async () => {
+  const challenge = activeChallenge();
+  challenge.intakeRecordId = "another_intake";
+  const { service, state, intake } = fixture({ activeChallenge: challenge });
+  const result = await service.verifyRecipientAuthorization({
+    challengeId: challenge.id, userId: "operator_1", code: "012345",
+  });
+  assert.equal(result.blocker, "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD");
+  assert.equal(state.challenge.status, "REVOKED");
   assert.equal(intake.status, "RECEIVED");
 });
