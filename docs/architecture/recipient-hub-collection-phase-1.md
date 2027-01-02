@@ -30,14 +30,15 @@ The selected destination hub is immutable for the quote. There is no automatic s
 
 | Sender handoff | Geography | Delivery legs | Route mode |
 |---|---|---|---|
-| Address pickup | Same State | `LOCAL_PICKUP` ending at selected recipient hub | `HUB_COLLECTION_DIRECT` |
+| Address pickup | Same State, same LGA | `LOCAL_PICKUP` ending at selected recipient hub | `HUB_COLLECTION_DIRECT` |
+| Address pickup | Same State, different LGAs | `LOCAL_PICKUP` to eligible origin hub, then `HUB_TRANSFER` to selected recipient hub | `HUB_COLLECTION_DIRECT` |
 | Address pickup | Cross-State | `LOCAL_PICKUP` to eligible origin hub, then `INTERSTATE_TRANSPORT` to selected recipient hub | `HUB_COLLECTION_HUB_ASSISTED` |
 | Sender hub drop-off | Same State | `HUB_TRANSFER` between selected sender and recipient hubs | `HUB_COLLECTION_DIRECT` |
 | Sender hub drop-off | Cross-State | `INTERSTATE_TRANSPORT` between selected sender and recipient hubs | `HUB_COLLECTION_HUB_ASSISTED` |
 
 A recipient-collection route ends at the selected recipient hub. It does not fabricate a `FINAL_MILE` leg.
 
-The same-State hub-to-hub route reuses the existing `HUB_TRANSFER` delivery-leg type. Its commercial locator is a directed `HUB_PAIR` tariff with `legType=HUB_TRANSFER`. Cross-State movement uses a directed `HUB_PAIR` tariff with `legType=INTERSTATE_TRANSPORT`. Address pickup uses the appropriate `LOCAL_ZONE` or canonical `LOCAL_LGA` `LOCAL_PICKUP` tariff. Each leg must have its own exact-scope availability and active tariff.
+Same-State hub-to-hub movement reuses the existing `HUB_TRANSFER` delivery-leg type. This is used for sender-hub to recipient-hub collection, and for address pickup across different LGAs after a local pickup to an origin hub. Its commercial locator is a directed `HUB_PAIR` tariff with `legType=HUB_TRANSFER`; the Admin tariff service rejects HUB_TRANSFER pairs spanning different States. Cross-State movement uses a directed `HUB_PAIR` tariff with `legType=INTERSTATE_TRANSPORT`. Address pickup uses the appropriate `LOCAL_ZONE` or canonical `LOCAL_LGA` `LOCAL_PICKUP` tariff. Each leg must have its own exact-scope availability and active tariff.
 
 ## Quote integrity
 
