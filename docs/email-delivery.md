@@ -22,3 +22,17 @@ Email delivery failures must not be silently interpreted as success. For non-cri
 ## Current status
 
 This adds the Resend transport and configuration contract. Registration, verification, password reset, booking lifecycle notifications, and payment notifications must call this service as their respective workflows are implemented. No email is sent until EMAIL_PROVIDER=resend is explicitly configured.
+
+## Accountless recipient authorization
+
+Recipient hub-collection authorization uses the same encrypted `email.send` outbox and Resend transport, but it does not create a user notification or require a recipient account.
+
+- The challenge record stores only a keyed HMAC of the six-digit code and a keyed hash of the normalized recipient contact.
+- The plaintext code is included only in the AES-256-GCM encrypted outbox payload while delivery is pending.
+- The worker checks that the challenge is still pending and unexpired before sending.
+- After Resend accepts the message, the challenge records `ACCEPTED` provider status and provider message ID. This is not proof of mailbox delivery or authorization.
+- The worker erases the encrypted outbox payload after provider acceptance or terminal failure so the code is not retained in the dead-letter/success record.
+- Provider metadata and challenge codes are not passed to the email provider adapter as extra fields or written to logs.
+- SMS remains an optional future transport and is not required for this email-first implementation.
+
+The challenge persistence and delivery primitives do not expose a public issue/verify endpoint, do not release custody, and do not remove `RECIPIENT_COLLECTION_RELEASE_NOT_READY`. The operator workflow, rate-limit policy, challenge lifecycle orchestration, verification and atomic custody release remain separate implementation gates.

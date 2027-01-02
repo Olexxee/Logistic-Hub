@@ -59,9 +59,9 @@ This phase does not authorize a hub operator to release a parcel to an accountle
 Before opening customer selection or removing the acceptance gate:
 
 1. Approve the accountless recipient threat model, recovery and retention policy.
-2. Implement booking-scoped recipient identity, including the explicit self-recipient case and an immutable recipient email snapshot. See [Recipient identity and email-first collection authorization — Phase 2 v1.1](recipient-identity-email-first-phase-2-v1.1.md).
-3. Implement booking/leg/hub/recipient-scoped OTP challenges with hashed/HMAC storage, expiry, attempt limits, resend controls and aggregate abuse throttling.
-4. Deliver the authorization code by email through the existing Resend adapter and encrypted outbox. SMS remains an optional future adapter, not a Phase 2 prerequisite.
+2. Implement booking-scoped recipient identity, including the explicit self-recipient case and an immutable recipient email snapshot. See [Recipient identity and email-first collection authorization — Phase 2 v1.1](recipient-identity-email-first-phase-2-v1.1.md). **Implemented in backend PR #505.**
+3. Persist booking/leg/selected-hub-scoped challenges with HMAC-only secrets, policy-snapshotted expiry/attempt limits and immutable sequence history. **Persistence and cryptographic/email delivery primitives are being implemented in the current Phase 2 foundation PR; challenge issuance, verification, resend orchestration and aggregate abuse throttling remain outstanding.**
+4. Deliver the authorization code by email through the existing Resend adapter and encrypted outbox. **The accountless encrypted-outbox adapter and provider-acceptance status tracking are part of the current foundation PR.** SMS remains an optional future adapter, not a Phase 2 prerequisite.
 5. Require an authorized operator scoped to the destination hub.
 6. Atomically consume authorization and record custody release; concurrent/replayed requests must not release twice.
 7. Keep the parcel in hub custody on email enqueue/delivery failure, timeout, expiry, contact mismatch or failed verification.
