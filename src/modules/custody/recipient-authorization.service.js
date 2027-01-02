@@ -93,10 +93,11 @@ export function createRecipientAuthorizationService({
       tx.hubPoint.findUnique({
         where: { id: hubPointId },
         select: {
-          id: true, name: true, status: true,
+          id: true, name: true, status: true, partnerId: true,
+          partner: { select: { status: true, verificationStatus: true } },
           publicServices: {
             where: { serviceType: "PARCEL_DELIVERY" },
-            select: { supportsCollection: true, unavailableFrom: true, unavailableUntil: true },
+            select: { isDiscoverable: true, supportsCollection: true, unavailableFrom: true, unavailableUntil: true },
           },
           serviceZone: {
             select: {
@@ -122,13 +123,15 @@ export function createRecipientAuthorizationService({
       }),
     ]);
     if (!hub || hub.status !== "ACTIVE") throw fail(404, "COLLECTION_HUB_NOT_AVAILABLE", "The selected collection hub is not available.");
-    const collectionService = hub.publicServices.find(item => item.supportsCollection);
+    const collectionService = hub.publicServices.find(item => item.supportsCollection && item.isDiscoverable);
     const now = clock();
-    const temporarilyUnavailable = collectionService?.unavailableFrom
-      && collectionService.unavailableUntil
-      && collectionService.unavailableFrom <= now
-      && collectionService.unavailableUntil >= now;
-    if (!collectionService || temporarilyUnavailable
+    const temporarilyUnavailable = collectionService && !(
+      !collectionService.unavailableFrom
+      || collectionService.unavailableFrom > now
+      || (collectionService.unavailableUntil && collectionService.unavailableUntil <= now)
+    );
+    const partnerEligible = !hub.partnerId || (hub.partner?.status === "ACTIVE" && hub.partner?.verificationStatus === "VERIFIED");
+    if (!collectionService || temporarilyUnavailable || !partnerEligible
       || !hub.serviceZone?.isActive || !hub.serviceZone?.state?.isActive
       || !hub.serviceZone?.state?.country?.isActive || !hub.serviceZone?.availability?.length) {
       throw fail(409, "HUB_COLLECTION_NOT_ENABLED", "This hub or its Parcel Delivery service zone is not currently available for collection.");
