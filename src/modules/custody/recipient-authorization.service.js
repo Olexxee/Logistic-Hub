@@ -200,10 +200,11 @@ export function createRecipientAuthorizationService({
           throw fail(409, "RECIPIENT_COLLECTION_LEG_NOT_READY", "The final delivery leg does not terminate at the selected collection hub.");
         }
         const intake = await tx.hubIntakeRecord.findFirst({
-          where: { parcelBookingId, deliveryLegId: finalLeg.id, hubPointId, status: "RECEIVED" },
+          where: { parcelBookingId, deliveryLegId: finalLeg.id, hubPointId },
+          orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
           select: { id: true, status: true },
         });
-        if (!intake) {
+        if (intake?.status !== "RECEIVED") {
           throw fail(409, "PARCEL_NOT_RECEIVED_AT_COLLECTION_HUB", "The parcel must be physically received and recorded at this hub before authorization can be issued.");
         }
 
@@ -332,9 +333,9 @@ export function createRecipientAuthorizationService({
             parcelBookingId: challenge.parcelBookingId,
             deliveryLegId: challenge.deliveryLegId,
             hubPointId,
-            status: "RECEIVED",
           },
-          select: { id: true },
+          orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
+          select: { id: true, status: true },
         });
         const custodyStillHeld = booking
           && booking.paymentStatus === "SUCCEEDED"
@@ -344,7 +345,7 @@ export function createRecipientAuthorizationService({
           && finalLeg?.id === challenge.deliveryLegId
           && finalLeg.destinationHubPointId === hubPointId
           && !["CANCELLED", "FAILED"].includes(finalLeg.status)
-          && Boolean(intake);
+          && intake?.status === "RECEIVED";
         if (!custodyStillHeld) {
           await tx.recipientAuthorizationChallenge.updateMany({
             where: { id: challengeId, hubPointId, status: { in: ["ACTIVE", "VERIFIED"] } },
