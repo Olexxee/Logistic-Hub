@@ -33,6 +33,8 @@ export const createParcelBookingSchema = z.object({
   senderHubPointId: z.string().trim().min(1).max(128).optional(),
   recipientHandoffMode: z.enum(["DOORSTEP_DELIVERY", "HUB_COLLECTION"]).optional(),
   recipientHubPointId: z.string().trim().min(1).max(128).optional(),
+  recipientIsSender: z.boolean().default(false),
+  recipientEmail: z.string().trim().email().max(320).optional(),
   pickupServiceZoneId: z.string().trim().min(1).max(128).optional(),
   destinationServiceZoneId: z.string().trim().min(1).max(128).optional(),
   pickupStateId: z.string().trim().min(1).max(128).optional(),
@@ -65,6 +67,12 @@ export const createParcelBookingSchema = z.object({
   const hubCollection = booking.recipientHandoffMode === "HUB_COLLECTION";
   if (hubCollection !== Boolean(booking.recipientHubPointId)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "HUB_COLLECTION requires exactly one recipientHubPointId; DOORSTEP_DELIVERY forbids it.", path: ["recipientHubPointId"] });
+  }
+  if (booking.recipientIsSender && booking.recipientEmail) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Do not supply recipientEmail when recipientIsSender is true; the verified sender email is resolved by the server.", path: ["recipientEmail"] });
+  }
+  if (hubCollection && !booking.recipientIsSender && !booking.recipientEmail) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "HUB_COLLECTION requires a recipient email address unless the sender is also the recipient.", path: ["recipientEmail"] });
   }
   for (const pair of [["pickupStateId", "pickupLgaId"], ["destinationStateId", "destinationLgaId"]]) {
     const stateField = pair[0];

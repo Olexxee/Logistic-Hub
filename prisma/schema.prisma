@@ -1440,6 +1440,8 @@ model ParcelBooking {
   senderHubPointId              String?
   recipientHandoffMode          ParcelRecipientHandoffMode @default(DOORSTEP_DELIVERY)
   recipientHubPointId           String?
+  recipientIsSender             Boolean       @default(false)
+  recipientEmail                String?       @db.VarChar(320)
   status                        BookingStatus @default(DRAFT)
   paymentStatus                 PaymentStatus @default(INITIALIZED)
   currency                      String        @default("NGN")
