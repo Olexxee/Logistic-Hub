@@ -73,7 +73,7 @@ Required behavior:
 - Successful code verification without the physical handover must not create a custody-release event.
 - A completed challenge replay returns the same completed result without creating a second handover.
 
-Candidate numeric controls (TTL, attempts, cooldown, resend quotas) remain subject to threat-model review and are not fixed by this document.
+Approved challenge policy (2027-01-02): five-minute expiry, five incorrect attempts before lock, a 60-second resend cooldown, and at most three send attempts per recipient in any rolling hour. Every queued send attempt counts toward the quota, including provider failures. These limits are enforced server-side and stored with challenge/delivery history.
 
 ## 5. Email delivery architecture
 
@@ -123,3 +123,14 @@ SMS extension:
 - Treating email delivery status as authorization.
 - Opening recipient hub collection UI before end-to-end release readiness.
 - Changing the existing authenticated recipient custody path without a separately reviewed migration.
+
+## 9. Implementation status — 2027-01-02
+
+- **Booking identity contract:** implemented and merged in backend PR #505. Self-recipient email is resolved from the authenticated sender's verified account; the client cannot override it.
+- **Challenge persistence and cryptography:** implemented and merged in backend PR #506. The challenge stores HMAC digests, scope, expiry, attempt counters and delivery state.
+- **Issue/resend policy:** implemented in the current backend implementation slice. Hub operators can queue a code only for a paid, final-leg parcel with a received collection-hub intake, accepted package attributions and complete open custody evidence. Resends rotate the code and delivery version; stale queued versions are discarded.
+- **Approved limits:** five-minute expiry, five failed attempts, 60-second cooldown, three send attempts per recipient per rolling hour.
+- **Email transport:** accountless-recipient delivery uses the encrypted outbox and existing Resend transport. Provider acceptance is recorded separately from authorization.
+- **Not yet implemented:** code verification, attempt locking, hub-operator verification UI, atomic package custody release to an accountless recipient, booking completion, contact recovery, authenticated provider webhooks, and end-to-end acceptance tests.
+- **Release gate:** `RECIPIENT_COLLECTION_RELEASE_NOT_READY` remains enforced. Do not expose recipient hub collection in customer UI or claim parcels can be collected until the missing release path is implemented and verified.
+- **Production:** no migration has been applied and no recipient authorization email has been sent. Production HMAC secret configuration and Resend deliverability verification remain deployment gates.

@@ -12,6 +12,8 @@ test("accountless recipient email is queued in the encrypted outbox without crea
   const expiresAt = new Date("2027-01-02T15:00:00.000Z");
   const result = await service.enqueueInTransaction(tx, {
     challengeId: "challenge_1",
+    deliveryAttemptId: "delivery_1",
+    deliveryVersion: 1,
     recipientEmail: "Recipient@Example.com",
     code: "012345",
     bookingReference: "LH-PCL-123",
@@ -21,9 +23,12 @@ test("accountless recipient email is queued in the encrypted outbox without crea
   const payload = decryptJobPayload(upsertInput.create.encryptedPayload, key);
   assert.deepEqual(result, { id: "job_1", status: "PENDING" });
   assert.equal(upsertInput.create.topic, "email.send");
-  assert.equal(upsertInput.create.idempotencyKey, "recipient-hub-collection-challenge_1");
+  assert.equal(upsertInput.create.idempotencyKey, "recipient-hub-collection-delivery_1");
   assert.equal(payload.to, "recipient@example.com");
   assert.equal(payload.recipientAuthorizationChallengeId, "challenge_1");
+  assert.equal(payload.recipientAuthorizationDeliveryAttemptId, "delivery_1");
+  assert.equal(payload.recipientAuthorizationDeliveryVersion, 1);
+  assert.equal(payload.recipientAuthorizationDeliveryVersion, 1);
   assert.equal(payload.sensitiveAuthorizationCode, true);
   assert.equal(payload.text.includes("012345"), true);
   assert.equal(payload.html.includes("<script>"), false);
@@ -34,7 +39,7 @@ test("accountless recipient email is queued in the encrypted outbox without crea
 test("accountless recipient email rejects malformed authorization inputs", async () => {
   const service = createRecipientAuthorizationEmailService({ prismaClient: {}, encryptionKey: key });
   assert.throws(() => service.enqueueInTransaction({ outboxJob: { upsert: async () => ({}) } }, {
-    challengeId: "challenge_1", recipientEmail: "person@example.com", code: "123", bookingReference: "REF",
+    challengeId: "challenge_1", deliveryAttemptId: "delivery_1", deliveryVersion: 1, recipientEmail: "person@example.com", code: "123", bookingReference: "REF",
     hubName: "Hub", expiresAt: new Date(),
   }), /six-digit authorization code/);
 });

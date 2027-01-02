@@ -11,9 +11,11 @@ export function createRecipientAuthorizationEmailService({ prismaClient, encrypt
 
   return Object.freeze({
     enqueueInTransaction(tx, {
-      challengeId, recipientEmail, code, bookingReference, hubName, expiresAt,
+      challengeId, deliveryAttemptId, deliveryVersion, recipientEmail, code, bookingReference, hubName, expiresAt,
     }) {
       if (typeof challengeId !== "string" || !challengeId.trim()) throw new TypeError("A challenge ID is required.");
+      if (typeof deliveryAttemptId !== "string" || !deliveryAttemptId.trim()) throw new TypeError("A delivery attempt ID is required.");
+      if (!Number.isInteger(deliveryVersion) || deliveryVersion < 1) throw new TypeError("A positive delivery version is required.");
       if (typeof recipientEmail !== "string" || !recipientEmail.trim()) throw new TypeError("A recipient email is required.");
       if (!/^\d{6}$/.test(code ?? "")) throw new TypeError("A six-digit authorization code is required.");
       if (!(expiresAt instanceof Date) || Number.isNaN(expiresAt.getTime())) throw new TypeError("A valid challenge expiry is required.");
@@ -37,8 +39,10 @@ export function createRecipientAuthorizationEmailService({ prismaClient, encrypt
         html,
         tags: [{ name: "category", value: "recipient_authorization" }],
         recipientAuthorizationChallengeId: challengeId,
+        recipientAuthorizationDeliveryAttemptId: deliveryAttemptId,
+        recipientAuthorizationDeliveryVersion: deliveryVersion,
         sensitiveAuthorizationCode: true,
-      }, `recipient-hub-collection-${challengeId}`);
+      }, `recipient-hub-collection-${deliveryAttemptId}`);
     },
   });
 }

@@ -1,0 +1,189 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { decryptJobPayload } from "../src/shared/jobs/outbox-crypto.js";
+import { createRecipientAuthorizationService, RECIPIENT_AUTHORIZATION_POLICY } from "../src/modules/custody/recipient-authorization.service.js";
+import { hashRecipientAuthorizationContact } from "../src/modules/custody/recipient-authorization.crypto.js";
+
+const hmacSecret = "recipient-authorization-test-secret-at-least-32";
+const encryptionKey = Buffer.alloc(32, 9).toString("base64");
+const now = new Date("2027-01-02T15:00:00.000Z");
+
+function fixture({ attempts = [], activeChallenge = null } = {}) {
+  const state = {
+    attempts: [...attempts],
+    challenge: activeChallenge,
+    outbox: [],
+    audits: [],
+    challenges: [],
+  };
+  const intake = {
+    id: "intake_1",
+    parcelBookingId: "booking_1",
+    deliveryLegId: "leg_1",
+    hubPointId: "hub_1",
+    status: "RECEIVED",
+    packageAttributions: [{ id: "attribution_1", packageId: "package_1", decision: "ACCEPTED" }],
+    disposition: null,
+    driverAssignmentHubRecovery: null,
+    parcelBooking: {
+      id: "booking_1", publicReference: "LH-PCL-001", status: "IN_TRANSIT",
+      paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION",
+      recipientHubPointId: "hub_1", recipientIsSender: false,
+      recipientEmail: "Recipient@Example.com",
+    },
+    deliveryLeg: {
+      id: "leg_1", parcelBookingId: "booking_1", sequence: 3,
+      status: "COMPLETED", destinationHubPointId: "hub_1",
+      originHubPointId: "hub_0", type: "INTERSTATE_TRANSPORT",
+    },
+  };
+  const hub = { id: "hub_1", name: "Ife Collection Hub", status: "ACTIVE", supportsCollection: true };
+  const tx = {
+    $queryRaw: async () => [],
+    user: { findUnique: async () => ({ id: "operator_1", status: "ACTIVE", emailVerifiedAt: now }) },
+    hubPoint: { findUnique: async () => hub },
+    hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR" }) },
+    hubIntakeRecord: {
+      findUnique: async () => intake,
+      findFirst: async () => ({ id: intake.id }),
+    },
+    deliveryLeg: { findFirst: async () => ({ id: "leg_1", sequence: 3 }) },
+    parcelBookingPackage: { count: async () => 1 },
+    hubCustodyPackageEvent: {
+      findMany: async () => [{ id: "open_event_1", intakeAttributionId: "attribution_1", packageId: "package_1" }],
+    },
+    operationalCase: { findFirst: async () => null },
+    recipientAuthorizationChallenge: {
+      findFirst: async ({ where }) => {
+        if (where.status?.in) return state.challenge && where.status.in.includes(state.challenge.status) ? state.challenge : null;
+        return state.challenges.at(-1) ?? state.challenge;
+      },
+      findUnique: async () => state.challenge,
+      create: async ({ data }) => {
+        state.challenge = { ...data, createdAt: now };
+        state.challenges.push(state.challenge);
+        return state.challenge;
+      },
+      update: async ({ data }) => {
+        const next = { ...data };
+        if (next.resendCount?.increment) next.resendCount = (state.challenge.resendCount ?? 0) + next.resendCount.increment;
+        state.challenge = { ...state.challenge, ...next };
+        return state.challenge;
+      },
+    },
+    recipientAuthorizationDeliveryAttempt: {
+      count: async ({ where }) => state.attempts.filter(item =>
+        item.recipientContactHash === where.recipientContactHash
+        && item.requestedAt >= where.requestedAt.gte).length,
+      findFirst: async () => [...state.attempts].sort((a, b) => b.requestedAt - a.requestedAt)[0] ?? null,
+      create: async ({ data }) => { state.attempts.push(data); return data; },
+      updateMany: async ({ where, data }) => {
+        let count = 0;
+        for (const item of state.attempts) {
+          if (item.challengeId === where.challengeId
+            && item.deliveryVersion < where.deliveryVersion.lt
+            && where.deliveryStatus.in.includes(item.deliveryStatus)) {
+            Object.assign(item, data);
+            count += 1;
+          }
+        }
+        return { count };
+      },
+    },
+    outboxJob: {
+      upsert: async input => {
+        state.outbox.push(input);
+        return { id: `outbox_${state.outbox.length}`, status: "PENDING" };
+      },
+    },
+    operationalAuditEvent: {
+      create: async ({ data }) => { state.audits.push(data); return data; },
+    },
+  };
+  const prismaClient = { $transaction: async callback => callback(tx) };
+  let currentTime = now;
+  let nextCode = 12345;
+  const service = createRecipientAuthorizationService({
+    prismaClient,
+    hmacSecret,
+    encryptionKey,
+    clock: () => currentTime,
+    codeGenerator: () => String(nextCode++).padStart(6, "0"),
+  });
+  return { service, state, intake, setTime(value) { currentTime = value; } };
+}
+
+test("recipient collection challenge policy is fixed at the approved limits", () => {
+  assert.deepEqual(RECIPIENT_AUTHORIZATION_POLICY, {
+    challengeLifetimeMs: 300000,
+    maxIncorrectAttempts: 5,
+    resendCooldownMs: 60000,
+    maxSendsPerRecipientPerHour: 3,
+  });
+});
+
+test("issue queues an encrypted code only after final hub intake and custody readiness checks", async () => {
+  const { service, state } = fixture();
+  const result = await service.issueRecipientAuthorization({
+    hubPointId: "hub_1", intakeRecordId: "intake_1", userId: "operator_1",
+  });
+  const payload = decryptJobPayload(state.outbox[0].create.encryptedPayload, encryptionKey);
+  assert.equal(result.status, "PENDING_DELIVERY");
+  assert.equal(result.deliveryStatus, "PENDING");
+  assert.equal(result.expiresAt.getTime(), now.getTime() + 300000);
+  assert.equal(payload.text.includes("012345"), true);
+  assert.equal(payload.to, "recipient@example.com");
+  assert.equal(payload.recipientAuthorizationDeliveryVersion, 1);
+  assert.equal(state.challenge.codeHash.includes("012345"), false);
+  assert.equal(state.challenge.recipientContactHash.includes("recipient"), false);
+  assert.equal(JSON.stringify(result).includes("recipient@example.com"), false);
+  assert.equal(state.attempts.length, 1);
+  assert.equal(state.outbox[0].create.idempotencyKey, `recipient-hub-collection-${state.attempts[0].id}`);
+  assert.equal(state.audits[0].action, "RECIPIENT_HUB_COLLECTION_CODE_QUEUED");
+});
+
+test("recipient send limit counts attempts across challenges in the rolling hour", async () => {
+  const contactHash = hashRecipientAuthorizationContact({ email: "recipient@example.com", secret: hmacSecret });
+  const attempts = [0, 1, 2].map(index => ({
+    id: `old_${index}`, recipientContactHash: contactHash,
+    requestedAt: new Date(now.getTime() - 120000 - index * 1000),
+  }));
+  const { service } = fixture({ attempts });
+  await assert.rejects(
+    service.issueRecipientAuthorization({ hubPointId: "hub_1", intakeRecordId: "intake_1", userId: "operator_1" }),
+    error => error.code === "RECIPIENT_AUTHORIZATION_SEND_RATE_LIMITED" && error.statusCode === 429,
+  );
+});
+
+test("recipient resend cooldown applies across bookings and challenges", async () => {
+  const contactHash = hashRecipientAuthorizationContact({ email: "recipient@example.com", secret: hmacSecret });
+  const attempts = [{
+    id: "recent", recipientContactHash: contactHash,
+    requestedAt: new Date(now.getTime() - 30000),
+  }];
+  const { service } = fixture({ attempts });
+  await assert.rejects(
+    service.issueRecipientAuthorization({ hubPointId: "hub_1", intakeRecordId: "intake_1", userId: "operator_1" }),
+    error => error.code === "RECIPIENT_AUTHORIZATION_RESEND_COOLDOWN"
+      && error.details.retryAfterSeconds === 30,
+  );
+});
+
+test("resend rotates the code, advances delivery version and supersedes older queued attempts", async () => {
+  const { service, state, setTime } = fixture();
+  const issued = await service.issueRecipientAuthorization({
+    hubPointId: "hub_1", intakeRecordId: "intake_1", userId: "operator_1",
+  });
+  const originalHash = state.challenge.codeHash;
+  setTime(new Date(now.getTime() + 61000));
+  const resent = await service.resendRecipientAuthorization({ challengeId: issued.challengeId, userId: "operator_1" });
+  assert.equal(resent.status, "PENDING_DELIVERY");
+  assert.equal(state.challenge.deliveryVersion, 2);
+  assert.equal(state.challenge.resendCount, 1);
+  assert.notEqual(state.challenge.codeHash, originalHash);
+  assert.equal(state.attempts.length, 2);
+  assert.equal(state.attempts[0].deliveryStatus, "SUPERSEDED");
+  assert.equal(state.attempts[1].deliveryVersion, 2);
+  assert.notEqual(state.outbox[0].create.idempotencyKey, state.outbox[1].create.idempotencyKey);
+  assert.equal(resent.expiresAt.getTime(), now.getTime() + 61000 + 300000);
+});

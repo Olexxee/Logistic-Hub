@@ -1,10 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
+import { env } from "../../config/env.js";
 import { asyncWrapper } from "../../shared/http/async-wrapper.js";
 import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import { createCustodyService } from "./custody.service.js";
 import { createCustodyController } from "./custody.controller.js";
+import { createRecipientAuthorizationService } from "./recipient-authorization.service.js";
+import { createRecipientAuthorizationController } from "./recipient-authorization.controller.js";
 
 const id = z.string().trim().min(1).max(128);
 const evidenceSchema = z.array(z.object({
@@ -215,6 +218,12 @@ export function createCustodyRouter({ prismaClient = prisma, authMiddleware = re
   const router = Router();
   const service = createCustodyService({ prismaClient });
   const controller = createCustodyController(service);
+  const recipientAuthorizationService = createRecipientAuthorizationService({
+    prismaClient,
+    hmacSecret: env.RECIPIENT_AUTHORIZATION_HMAC_SECRET,
+    encryptionKey: env.OUTBOX_ENCRYPTION_KEY,
+  });
+  const recipientAuthorizationController = createRecipientAuthorizationController(recipientAuthorizationService);
   const admin = roleMiddleware("ADMIN");
 
   router.get("/admin/custody-handovers", authMiddleware, admin, validateQuery(adminCustodyQuerySchema), asyncWrapper(controller.listAdminCustodyHandovers));
@@ -281,6 +290,8 @@ export function createCustodyRouter({ prismaClient = prisma, authMiddleware = re
   router.post("/hub-operations/handovers", authMiddleware, validate(createHubHandoverSchema), asyncWrapper(controller.createHubHandover));
   router.post("/hub-operations/handovers/:handoverId/decision", authMiddleware, validateParams, validate(handoverDecisionSchema), asyncWrapper(controller.decideHubHandover));
   router.post("/hub-operations/cases", authMiddleware, validate(hubExceptionSchema), asyncWrapper(controller.reportHubException));
+  router.post("/hub-operations/hubs/:hubPointId/intakes/:intakeRecordId/recipient-authorization", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.issueRecipientAuthorization));
+  router.post("/hub-operations/recipient-authorizations/:challengeId/resend", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.resendRecipientAuthorization));
 
   router.get("/custody/handovers/mine", authMiddleware, asyncWrapper(controller.listMyHandovers));
   router.post("/custody/handovers", authMiddleware, validate(createHandoverSchema), asyncWrapper(controller.createHandover));

@@ -69,9 +69,28 @@ export function createOutboxWorker({
       if (payload.recipientAuthorizationChallengeId) {
         const challenge = await prismaClient.recipientAuthorizationChallenge.findUnique({
           where: { id: payload.recipientAuthorizationChallengeId },
-          select: { id: true, status: true, emailDeliveryStatus: true, expiresAt: true },
+          select: { id: true, status: true, emailDeliveryStatus: true, expiresAt: true, deliveryVersion: true },
         });
+        if (challenge && challenge.deliveryVersion !== payload.recipientAuthorizationDeliveryVersion) {
+          if (payload.recipientAuthorizationDeliveryAttemptId) {
+            await prismaClient.recipientAuthorizationDeliveryAttempt.updateMany({
+              where: { id: payload.recipientAuthorizationDeliveryAttemptId, deliveryStatus: "PENDING" },
+              data: { deliveryStatus: "SUPERSEDED", errorCode: "CHALLENGE_DELIVERY_VERSION_SUPERSEDED" },
+            });
+          }
+          await prismaClient.outboxJob.updateMany({
+            where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
+            data: { status: "DEAD", processedAt: clock(), lockedAt: null, lockedBy: null, lastErrorCode: "CHALLENGE_DELIVERY_VERSION_SUPERSEDED", encryptedPayload: "" },
+          });
+          return { id: job.id, status: "DEAD", errorCode: "CHALLENGE_DELIVERY_VERSION_SUPERSEDED" };
+        }
         if (challenge?.status === "ACTIVE" && challenge.emailDeliveryStatus === "ACCEPTED") {
+          if (payload.recipientAuthorizationDeliveryAttemptId) {
+            await prismaClient.recipientAuthorizationDeliveryAttempt.updateMany({
+              where: { id: payload.recipientAuthorizationDeliveryAttemptId, deliveryStatus: "PENDING" },
+              data: { deliveryStatus: "ACCEPTED", providerMessageId: challenge.emailProviderMessageId ?? null, errorCode: null },
+            });
+          }
           await prismaClient.outboxJob.updateMany({
             where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
             data: { status: "SUCCEEDED", processedAt: clock(), lockedAt: null, lockedBy: null, lastErrorCode: null, encryptedPayload: "" },
@@ -82,8 +101,14 @@ export function createOutboxWorker({
           || challenge.emailDeliveryStatus !== "PENDING" || challenge.expiresAt <= clock()) {
           if (challenge?.status === "PENDING_DELIVERY" && challenge.expiresAt <= clock()) {
             await prismaClient.recipientAuthorizationChallenge.updateMany({
-              where: { id: challenge.id, status: "PENDING_DELIVERY" },
+              where: { id: challenge.id, status: "PENDING_DELIVERY", deliveryVersion: payload.recipientAuthorizationDeliveryVersion },
               data: { status: "EXPIRED", emailDeliveryStatus: "FAILED", emailErrorCode: "CHALLENGE_EXPIRED_BEFORE_SEND" },
+            });
+          }
+          if (payload.recipientAuthorizationDeliveryAttemptId) {
+            await prismaClient.recipientAuthorizationDeliveryAttempt.updateMany({
+              where: { id: payload.recipientAuthorizationDeliveryAttemptId, deliveryStatus: "PENDING" },
+              data: { deliveryStatus: "SUPERSEDED", errorCode: "RECIPIENT_CHALLENGE_NOT_SENDABLE" },
             });
           }
           await prismaClient.outboxJob.updateMany({
@@ -96,6 +121,8 @@ export function createOutboxWorker({
       const emailPayload = { ...payload };
       delete emailPayload.notificationId;
       delete emailPayload.recipientAuthorizationChallengeId;
+      delete emailPayload.recipientAuthorizationDeliveryAttemptId;
+      delete emailPayload.recipientAuthorizationDeliveryVersion;
       delete emailPayload.sensitiveAuthorizationCode;
       const result = await email.send({ ...emailPayload, idempotencyKey: job.idempotencyKey });
       if (payload.notificationId) {
@@ -110,6 +137,7 @@ export function createOutboxWorker({
             id: payload.recipientAuthorizationChallengeId,
             status: "PENDING_DELIVERY",
             emailDeliveryStatus: "PENDING",
+            deliveryVersion: payload.recipientAuthorizationDeliveryVersion,
             expiresAt: { gt: clock() },
           },
           data: {
@@ -120,6 +148,12 @@ export function createOutboxWorker({
             lastSentAt: clock(),
           },
         });
+        if (payload.recipientAuthorizationDeliveryAttemptId) {
+          await prismaClient.recipientAuthorizationDeliveryAttempt.updateMany({
+            where: { id: payload.recipientAuthorizationDeliveryAttemptId, deliveryStatus: "PENDING" },
+            data: { deliveryStatus: "ACCEPTED", providerMessageId: result?.id ?? null, errorCode: null },
+          });
+        }
       }
       await prismaClient.outboxJob.updateMany({
         where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
@@ -159,8 +193,15 @@ export function createOutboxWorker({
                 id: terminalPayload.recipientAuthorizationChallengeId,
                 status: "PENDING_DELIVERY",
                 emailDeliveryStatus: "PENDING",
+                deliveryVersion: terminalPayload.recipientAuthorizationDeliveryVersion,
               },
               data: { status: "DELIVERY_FAILED", emailDeliveryStatus: "FAILED", emailErrorCode: code },
+            });
+          }
+          if (terminalPayload.recipientAuthorizationDeliveryAttemptId) {
+            await prismaClient.recipientAuthorizationDeliveryAttempt.updateMany({
+              where: { id: terminalPayload.recipientAuthorizationDeliveryAttemptId, deliveryStatus: "PENDING" },
+              data: { deliveryStatus: "FAILED", errorCode: code },
             });
           }
         } catch {
