@@ -152,9 +152,14 @@ export async function getExistingDeliveryRoutePlan({ tx, bookingId }) {
     && Boolean(legs[0].originHubPointId)
     && Boolean(legs[0].destinationHubPointId)
     && legs[1].originHubPointId === legs[0].destinationHubPointId;
-  const recipientCollectionDirect = legs.length === 1
+  const recipientCollectionDirect = (legs.length === 1
     && ((legs[0].type === "HUB_TRANSFER" && Boolean(legs[0].originHubPointId) && Boolean(legs[0].destinationHubPointId))
-      || (legs[0].type === "LOCAL_PICKUP" && !legs[0].originHubPointId && Boolean(legs[0].destinationHubPointId)));
+      || (legs[0].type === "LOCAL_PICKUP" && !legs[0].originHubPointId && Boolean(legs[0].destinationHubPointId))))
+    || (legs.length === 2
+      && legs[0].type === "LOCAL_PICKUP" && !legs[0].originHubPointId
+      && legs[1].type === "HUB_TRANSFER"
+      && legs[0].destinationHubPointId === legs[1].originHubPointId
+      && Boolean(legs[1].destinationHubPointId));
   const recipientCollectionAssisted = (legs.length === 1
     && legs[0].type === "INTERSTATE_TRANSPORT"
     && Boolean(legs[0].originHubPointId) && Boolean(legs[0].destinationHubPointId))
@@ -173,7 +178,7 @@ export async function getExistingDeliveryRoutePlan({ tx, bookingId }) {
         : hubDropOffDirect ? "HUB_DROP_OFF_DIRECT"
           : hubDropOffAssisted ? "HUB_DROP_OFF_HUB_ASSISTED"
             : localDirect ? "LOCAL_DIRECT" : hubAssisted ? "HUB_ASSISTED" : "END_TO_END",
-    originHub: recipientCollectionDirect && legs[0].type === "LOCAL_PICKUP" ? null
+    originHub: recipientCollectionDirect && legs.length === 1 && legs[0].type === "LOCAL_PICKUP" ? null
       : legs.find((leg) => leg.type === "LOCAL_PICKUP")?.destinationHubPoint
         ?? legs.find((leg) => leg.sequence === 1)?.originHubPoint
         ?? legs.find((leg) => leg.originHubPoint)?.originHubPoint
