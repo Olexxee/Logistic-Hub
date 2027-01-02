@@ -88,7 +88,7 @@ export function createRecipientAuthorizationService({
     }
   }
 
-  async function requireHubOperator(tx, hubPointId, userId) {
+  async function requireHubOperator(tx, hubPointId, userId, { requireCollectionCapability = true } = {}) {
     const [hub, membership] = await Promise.all([
       tx.hubPoint.findUnique({
         where: { id: hubPointId },
@@ -123,18 +123,20 @@ export function createRecipientAuthorizationService({
       }),
     ]);
     if (!hub || hub.status !== "ACTIVE") throw fail(404, "COLLECTION_HUB_NOT_AVAILABLE", "The selected collection hub is not available.");
-    const collectionService = hub.publicServices.find(item => item.supportsCollection && item.isDiscoverable);
-    const now = clock();
-    const temporarilyUnavailable = collectionService && !(
-      !collectionService.unavailableFrom
-      || collectionService.unavailableFrom > now
-      || (collectionService.unavailableUntil && collectionService.unavailableUntil <= now)
-    );
-    const partnerEligible = !hub.partnerId || (hub.partner?.status === "ACTIVE" && hub.partner?.verificationStatus === "VERIFIED");
-    if (!collectionService || temporarilyUnavailable || !partnerEligible
-      || !hub.serviceZone?.isActive || !hub.serviceZone?.state?.isActive
-      || !hub.serviceZone?.state?.country?.isActive || !hub.serviceZone?.availability?.length) {
-      throw fail(409, "HUB_COLLECTION_NOT_ENABLED", "This hub or its Parcel Delivery service zone is not currently available for collection.");
+    if (requireCollectionCapability) {
+      const collectionService = hub.publicServices.find(item => item.supportsCollection && item.isDiscoverable);
+      const now = clock();
+      const temporarilyUnavailable = collectionService && !(
+        !collectionService.unavailableFrom
+        || collectionService.unavailableFrom > now
+        || (collectionService.unavailableUntil && collectionService.unavailableUntil <= now)
+      );
+      const partnerEligible = !hub.partnerId || (hub.partner?.status === "ACTIVE" && hub.partner?.verificationStatus === "VERIFIED");
+      if (!collectionService || temporarilyUnavailable || !partnerEligible
+        || !hub.serviceZone?.isActive || !hub.serviceZone?.state?.isActive
+        || !hub.serviceZone?.state?.country?.isActive || !hub.serviceZone?.availability?.length) {
+        throw fail(409, "HUB_COLLECTION_NOT_ENABLED", "This hub or its Parcel Delivery service zone is not currently available for collection.");
+      }
     }
     if (!membership?.isActive || !["MANAGER", "OPERATOR"].includes(membership.role)
       || membership.user?.status !== "ACTIVE" || !membership.user?.emailVerifiedAt) {
@@ -295,21 +297,14 @@ export function createRecipientAuthorizationService({
       requireSecret();
       const now = clock();
       return serializable(prismaClient, async tx => {
-        await requireHubOperator(tx, hubPointId, actorUserId);
+        await requireHubOperator(tx, hubPointId, actorUserId, { requireCollectionCapability: false });
         await tx.$queryRaw`SELECT "id" FROM "recipient_authorization_challenges" WHERE "id" = ${challengeId} FOR UPDATE`;
         const challenge = await tx.recipientAuthorizationChallenge.findFirst({
           where: { id: challengeId, hubPointId, action: ACTION },
         });
         if (!challenge) return { notFound: true };
-        if (challenge.status === "VERIFIED") {
-          return {
-            challenge: safeChallenge(challenge),
-            recipientAuthorizationVerified: true,
-            custodyReleased: false,
-            replay: true,
-          };
-        }
-        if (challenge.status !== "ACTIVE" || challenge.emailDeliveryStatus !== "ACCEPTED") {
+        const alreadyVerified = challenge.status === "VERIFIED";
+        if (!alreadyVerified && (challenge.status !== "ACTIVE" || challenge.emailDeliveryStatus !== "ACCEPTED")) {
           return { blocker: "RECIPIENT_AUTHORIZATION_NOT_ACTIVE" };
         }
 
@@ -346,7 +341,7 @@ export function createRecipientAuthorizationService({
           && Boolean(intake);
         if (!custodyStillHeld) {
           await tx.recipientAuthorizationChallenge.updateMany({
-            where: { id: challengeId, hubPointId, status: "ACTIVE" },
+            where: { id: challengeId, hubPointId, status: { in: ["ACTIVE", "VERIFIED"] } },
             data: { status: "REVOKED", revokedAt: now },
           });
           await audit(tx, {
@@ -354,6 +349,15 @@ export function createRecipientAuthorizationService({
             hubPointId, parcelBookingId: challenge.parcelBookingId, deliveryLegId: challenge.deliveryLegId,
           });
           return { blocker: "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD" };
+        }
+
+        if (alreadyVerified) {
+          return {
+            challenge: safeChallenge(challenge),
+            recipientAuthorizationVerified: true,
+            custodyReleased: false,
+            replay: true,
+          };
         }
 
         if (challenge.expiresAt <= now) {
