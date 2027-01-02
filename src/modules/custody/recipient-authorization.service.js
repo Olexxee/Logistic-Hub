@@ -193,6 +193,8 @@ export function createRecipientAuthorizationService({
         const active = await repo.findActiveChallenge(booking.id, leg.id, tx);
         if (active && active.expiresAt <= now) {
           await repo.updateChallenge(active.id, { status: "EXPIRED" }, tx);
+        } else if (active?.status === "VERIFIED") {
+          throw fail(409, "RECIPIENT_AUTHORIZATION_ALREADY_VERIFIED", "Recipient authorization is already verified; complete the physical custody release workflow.");
         } else if (active) {
           throw fail(409, "RECIPIENT_AUTHORIZATION_ALREADY_ACTIVE", "A collection authorization challenge already exists. Use the resend action when its cooldown permits.");
         }
