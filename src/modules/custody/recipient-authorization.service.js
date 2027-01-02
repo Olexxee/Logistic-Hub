@@ -57,6 +57,7 @@ export function createRecipientAuthorizationService({
   rateLimits = {},
   clock = () => new Date(),
   codeGenerator = generateRecipientAuthorizationCode,
+  custodyAssessment = assessCustodyClosingEvents,
 }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
   const repo = createRecipientAuthorizationRepository({ prismaClient });
@@ -667,7 +668,7 @@ export function createRecipientAuthorizationService({
           };
         });
         await tx.hubCustodyPackageEvent.createMany({ data: closingEvents });
-        await assessCustodyClosingEvents({
+        await custodyAssessment({
           tx,
           openingEventIds: openingEvents.map(item => item.id),
           assessedAt: now,
