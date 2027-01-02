@@ -193,6 +193,12 @@ export function createRecipientAuthorizationService({
             where: { id: latest.id, status: "VERIFIED" },
             data: recipientContactChanged ? { status: "REVOKED", revokedAt: now } : { status: "EXPIRED" },
           });
+          if (recipientContactChanged) {
+            await audit(tx, {
+              actorUserId, challengeId: latest.id, action: "RECIPIENT_AUTHORIZATION_CONTACT_CHANGED",
+              hubPointId, parcelBookingId, deliveryLegId: finalLeg.id,
+            });
+          }
         }
         const latestIssueAt = latest?.lastSentAt ?? latest?.createdAt;
         if (latestIssueAt) {
@@ -232,6 +238,12 @@ export function createRecipientAuthorizationService({
           },
           data: { status: "REVOKED", revokedAt: now },
         });
+        if (latest && ACTIVE_CHALLENGE_STATES.includes(latest.status)) {
+          await audit(tx, {
+            actorUserId, challengeId: latest.id, action: "RECIPIENT_AUTHORIZATION_SUPERSEDED",
+            hubPointId, parcelBookingId, deliveryLegId: finalLeg.id,
+          });
+        }
 
         const previousSequence = await tx.recipientAuthorizationChallenge.findFirst({
           where: { parcelBookingId, deliveryLegId: finalLeg.id, action: ACTION },
