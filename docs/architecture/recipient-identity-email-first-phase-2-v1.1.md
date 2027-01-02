@@ -132,7 +132,7 @@ SMS extension:
 - Resend cooldown: 60 seconds.
 - Maximum sends per normalized recipient contact: 3 in a rolling hour.
 - Additional configurable issuance ceilings: 5 per booking/hour, 60 per hub/hour, and 10 per keyed request-IP fingerprint/hour.
-- Policy values are snapshotted on each challenge. Request IP is stored only as a keyed HMAC fingerprint; raw IP is not persisted in the challenge.
+- Challenge expiry and maximum failed-attempt count are snapshotted on each challenge. Resend cooldown and hourly issuance ceilings are centrally configured. Request IP is stored only as a keyed HMAC fingerprint; raw IP is not persisted in the challenge.
 - Challenge issuance is permitted only after the final-leg parcel intake is recorded as RECEIVED at the selected collection hub.
 - Provider acceptance activates the code for verification; it does not establish delivery, recipient identity, or collection authorization.
 - Successful code verification sets the challenge to VERIFIED. Physical custody release remains a separate atomic operation and must not be inferred from this state.
