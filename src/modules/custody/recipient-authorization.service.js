@@ -5,6 +5,7 @@ import {
   hashRecipientAuthorizationContact,
   hashRecipientAuthorizationRequestIp,
   verifyRecipientAuthorizationCode,
+  verifyRecipientAuthorizationContactHash,
 } from "./recipient-authorization.crypto.js";
 
 const ACTION = "RECIPIENT_HUB_COLLECTION";
@@ -183,13 +184,14 @@ export function createRecipientAuthorizationService({
           where: { parcelBookingId, deliveryLegId: finalLeg.id, hubPointId, action: ACTION },
           orderBy: [{ sequence: "desc" }],
         });
-        if (latest?.status === "VERIFIED" && latest.expiresAt > now) {
+        const recipientContactChanged = latest && latest.recipientContactHash !== recipientContactHash;
+        if (latest?.status === "VERIFIED" && !recipientContactChanged && latest.expiresAt > now) {
           return { blocker: "RECIPIENT_ALREADY_VERIFIED", challenge: safeChallenge(latest) };
         }
-        if (latest?.status === "VERIFIED" && latest.expiresAt <= now) {
+        if (latest?.status === "VERIFIED" && (latest.expiresAt <= now || recipientContactChanged)) {
           await tx.recipientAuthorizationChallenge.updateMany({
             where: { id: latest.id, status: "VERIFIED" },
-            data: { status: "EXPIRED" },
+            data: recipientContactChanged ? { status: "REVOKED", revokedAt: now } : { status: "EXPIRED" },
           });
         }
         const latestIssueAt = latest?.lastSentAt ?? latest?.createdAt;
@@ -294,7 +296,7 @@ export function createRecipientAuthorizationService({
         const booking = await tx.parcelBooking.findUnique({
           where: { id: challenge.parcelBookingId },
           select: {
-            id: true, status: true, paymentStatus: true,
+            id: true, status: true, paymentStatus: true, recipientEmail: true,
             recipientHandoffMode: true, recipientHubPointId: true,
           },
         });
@@ -318,6 +320,7 @@ export function createRecipientAuthorizationService({
           && !["DRAFT", "CANCELLED", "FAILED", "COMPLETED"].includes(booking.status)
           && booking.recipientHandoffMode === "HUB_COLLECTION"
           && booking.recipientHubPointId === hubPointId
+          && verifyRecipientAuthorizationContactHash({ email: booking.recipientEmail, expectedHash: challenge.recipientContactHash, secret: hmacSecret })
           && finalLeg?.id === challenge.deliveryLegId
           && finalLeg.destinationHubPointId === hubPointId
           && !["CANCELLED", "FAILED"].includes(finalLeg.status)
