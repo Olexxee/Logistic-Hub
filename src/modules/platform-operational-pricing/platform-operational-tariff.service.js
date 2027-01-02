@@ -41,8 +41,18 @@ async function resolveLocator(tx, input) {
   const ids = input.scope === "HUB_PAIR"
     ? [input.originHubPointId, input.destinationHubPointId]
     : [input.hubPointId];
-  const hubs = await tx.hubPoint.findMany({ where: { id: { in: ids } }, select: { id: true } });
+  const hubs = await tx.hubPoint.findMany({
+    where: { id: { in: ids } },
+    select: input.scope === "HUB_PAIR" && input.legType === "HUB_TRANSFER"
+      ? { id: true, serviceZone: { select: { stateId: true } } }
+      : { id: true },
+  });
   if (hubs.length !== ids.length) throw new NotFoundError("One or more hub points were not found.", "HUB_POINT_NOT_FOUND");
+  if (input.scope === "HUB_PAIR" && input.legType === "HUB_TRANSFER"
+    && (!hubs[0].serviceZone?.stateId || !hubs[1].serviceZone?.stateId
+      || hubs[0].serviceZone.stateId !== hubs[1].serviceZone.stateId)) {
+    throw new ConflictError("HUB_TRANSFER tariffs are only valid between hubs in the same State.", "HUB_TRANSFER_STATE_MISMATCH");
+  }
   return input;
 }
 
