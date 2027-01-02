@@ -302,6 +302,7 @@ export function createCustodyRouter({ prismaClient = prisma, authMiddleware = re
   router.post("/hub-operations/handovers", authMiddleware, validate(createHubHandoverSchema), asyncWrapper(controller.createHubHandover));
   router.post("/hub-operations/handovers/:handoverId/decision", authMiddleware, validateParams, validate(handoverDecisionSchema), asyncWrapper(controller.decideHubHandover));
   router.post("/hub-operations/cases", authMiddleware, validate(hubExceptionSchema), asyncWrapper(controller.reportHubException));
+  router.get("/hub-operations/hubs/:hubPointId/intakes/:intakeRecordId/recipient-authorization", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.getRecipientAuthorizationStatus));
   router.post("/hub-operations/hubs/:hubPointId/intakes/:intakeRecordId/recipient-authorization", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.issueRecipientAuthorization));
   router.post("/hub-operations/recipient-authorizations/:challengeId/resend", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.resendRecipientAuthorization));
   router.post("/hub-operations/recipient-authorizations/:challengeId/verify", authMiddleware, validateParams, validate(recipientAuthorizationVerifySchema), asyncWrapper(recipientAuthorizationController.verifyRecipientAuthorization));
