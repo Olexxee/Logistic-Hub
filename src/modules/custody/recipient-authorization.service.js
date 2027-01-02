@@ -185,20 +185,20 @@ export function createRecipientAuthorizationService({
           orderBy: [{ sequence: "desc" }],
         });
         const recipientContactChanged = latest && latest.recipientContactHash !== recipientContactHash;
+        const latestVerifiedNeedsTransition = latest?.status === "VERIFIED"
+          && (latest.expiresAt <= now || recipientContactChanged);
         if (latest?.status === "VERIFIED" && !recipientContactChanged && latest.expiresAt > now) {
           return { blocker: "RECIPIENT_ALREADY_VERIFIED", challenge: safeChallenge(latest) };
         }
-        if (latest?.status === "VERIFIED" && (latest.expiresAt <= now || recipientContactChanged)) {
+        if (latestVerifiedNeedsTransition) {
           await tx.recipientAuthorizationChallenge.updateMany({
             where: { id: latest.id, status: "VERIFIED" },
             data: recipientContactChanged ? { status: "REVOKED", revokedAt: now } : { status: "EXPIRED" },
           });
-          if (recipientContactChanged) {
-            await audit(tx, {
-              actorUserId, challengeId: latest.id, action: "RECIPIENT_AUTHORIZATION_CONTACT_CHANGED",
+          await audit(tx, {
+              actorUserId, challengeId: latest.id, action: recipientContactChanged ? "RECIPIENT_AUTHORIZATION_CONTACT_CHANGED" : "RECIPIENT_AUTHORIZATION_EXPIRED",
               hubPointId, parcelBookingId, deliveryLegId: finalLeg.id,
-            });
-          }
+          });
         }
         const latestIssueAt = latest?.lastSentAt ?? latest?.createdAt;
         if (latestIssueAt) {
@@ -238,7 +238,7 @@ export function createRecipientAuthorizationService({
           },
           data: { status: "REVOKED", revokedAt: now },
         });
-        if (latest && ACTIVE_CHALLENGE_STATES.includes(latest.status)) {
+        if (latest && ACTIVE_CHALLENGE_STATES.includes(latest.status) && !latestVerifiedNeedsTransition) {
           await audit(tx, {
             actorUserId, challengeId: latest.id, action: "RECIPIENT_AUTHORIZATION_SUPERSEDED",
             hubPointId, parcelBookingId, deliveryLegId: finalLeg.id,
