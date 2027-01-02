@@ -15,8 +15,13 @@ export function createRecipientAuthorizationRepository({ prismaClient }) {
     lockHub(id, tx) {
       return tx.$queryRaw`SELECT "id" FROM "hub_points" WHERE "id" = ${id} FOR UPDATE`;
     },
-    lockRecipientContact(hash, tx) {
-      return tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${hash}, 0))`;
+    async lockRateLimitScopes(scopes, tx) {
+      for (const scope of [...new Set(scopes.filter(Boolean))].sort()) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope}, 0))`;
+      }
+    },
+    lockChallenge(id, hubPointId, tx) {
+      return tx.$queryRaw`SELECT "id" FROM "recipient_authorization_challenges" WHERE "id" = ${id} AND "hubPointId" = ${hubPointId} FOR UPDATE`;
     },
     findIntakeContext(id, tx) {
       return tx.hubIntakeRecord.findUnique({
@@ -105,6 +110,22 @@ export function createRecipientAuthorizationRepository({ prismaClient }) {
     countRecentDeliveryAttempts(recipientContactHash, since, tx) {
       return tx.recipientAuthorizationDeliveryAttempt.count({
         where: { recipientContactHash, requestedAt: { gte: since } },
+      });
+    },
+    countRecentBookingAttempts(parcelBookingId, since, tx) {
+      return tx.recipientAuthorizationDeliveryAttempt.count({
+        where: { requestedAt: { gte: since }, challenge: { is: { parcelBookingId } } },
+      });
+    },
+    countRecentHubAttempts(hubPointId, since, tx) {
+      return tx.recipientAuthorizationDeliveryAttempt.count({
+        where: { requestedAt: { gte: since }, challenge: { is: { hubPointId } } },
+      });
+    },
+    countRecentIpAttempts(requestIpHash, since, tx) {
+      if (!requestIpHash) return Promise.resolve(0);
+      return tx.recipientAuthorizationDeliveryAttempt.count({
+        where: { requestIpHash, requestedAt: { gte: since } },
       });
     },
     findLatestDeliveryAttempt(recipientContactHash, tx) {
