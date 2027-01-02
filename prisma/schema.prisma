@@ -3154,6 +3154,7 @@ model RecipientAuthorizationDeliveryAttempt {
   id                    String   @id
   challengeId           String
   recipientContactHash  String   @db.Char(64)
+  requestIpHash         String?  @db.Char(64)
   deliveryVersion       Int
   requestedAt           DateTime @default(now())
   deliveryStatus        String   @default("PENDING")
@@ -3166,6 +3167,7 @@ model RecipientAuthorizationDeliveryAttempt {
 
   @@unique([challengeId, deliveryVersion], map: "recipient_auth_delivery_challenge_version_key")
   @@index([recipientContactHash, requestedAt], map: "recipient_auth_delivery_contact_requested_idx")
+  @@index([requestIpHash, requestedAt], map: "recipient_auth_delivery_ip_requested_idx")
   @@index([challengeId, requestedAt], map: "recipient_auth_delivery_challenge_requested_idx")
   @@map("recipient_authorization_delivery_attempts")
 }

@@ -39,3 +39,15 @@ export function verifyRecipientAuthorizationCode({ challengeId, code, expectedHa
   const expected = Buffer.from(expectedHash, "hex");
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
+
+export function hashRecipientAuthorizationRequestIp({ ip, secret }) {
+  if (typeof ip !== "string" || !ip.trim()) return null;
+  return digest(`recipient-request-ip:${ip.trim()}`, secret);
+}
+
+export function verifyRecipientAuthorizationContactHash({ email, expectedHash, secret }) {
+  if (typeof email !== "string" || !/^[a-f0-9]{64}$/i.test(expectedHash ?? "")) return false;
+  const actual = Buffer.from(hashRecipientAuthorizationContact({ email, secret }), "hex");
+  const expected = Buffer.from(expectedHash, "hex");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}

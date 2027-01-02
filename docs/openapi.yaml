@@ -6020,6 +6020,35 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /hub-operations/recipient-authorizations/{challengeId}/verify:
+    post:
+      tags: [Delivery legs]
+      operationId: verifyRecipientHubCollectionAuthorization
+      summary: Verify an accountless recipient collection code at the selected hub
+      description: Requires an active, email-verified operator at the challenge's selected hub. Revalidates the paid booking, final delivery leg, received intake, package acceptance and open package custody evidence. A successful response marks the challenge VERIFIED only; it does not release physical custody or complete the booking. The fifth incorrect code locks the challenge.
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      parameters:
+        - { name: challengeId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^\\d{6}$', minLength: 6, maxLength: 6 }
+      responses:
+        '200': { description: Code verified. Custody remains at the hub pending the separate release operation. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { description: Incorrect code. The response includes remaining attempts; the fifth incorrect attempt locks the challenge. }
+        '503': { description: Recipient authorization cryptographic configuration is unavailable. }
   /hub-operations/cases:
     post:
       tags: [Delivery legs]

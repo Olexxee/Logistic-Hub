@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decryptJobPayload } from "../src/shared/jobs/outbox-crypto.js";
 import { createRecipientAuthorizationService, RECIPIENT_AUTHORIZATION_POLICY } from "../src/modules/custody/recipient-authorization.service.js";
-import { hashRecipientAuthorizationContact } from "../src/modules/custody/recipient-authorization.crypto.js";
+import { hashRecipientAuthorizationContact, hashRecipientAuthorizationCode } from "../src/modules/custody/recipient-authorization.crypto.js";
 
 const hmacSecret = "recipient-authorization-test-secret-at-least-32";
 const encryptionKey = Buffer.alloc(32, 9).toString("base64");
@@ -70,12 +70,23 @@ function fixture({ attempts = [], activeChallenge = null } = {}) {
         state.challenge = { ...state.challenge, ...next };
         return state.challenge;
       },
+      updateMany: async ({ where, data }) => {
+        if (!state.challenge || state.challenge.id !== where.id) return { count: 0 };
+        if (where.status && state.challenge.status !== where.status) return { count: 0 };
+        if (where.failedAttempts !== undefined && state.challenge.failedAttempts !== where.failedAttempts) return { count: 0 };
+        Object.assign(state.challenge, data);
+        return { count: 1 };
+      },
+
     },
     recipientAuthorizationDeliveryAttempt: {
       count: async ({ where }) => state.attempts.filter(item =>
         item.recipientContactHash === where.recipientContactHash
         && item.requestedAt >= where.requestedAt.gte).length,
       findFirst: async () => [...state.attempts].sort((a, b) => b.requestedAt - a.requestedAt)[0] ?? null,
+      countRecentBookingAttempts: async () => 0,
+      countRecentHubAttempts: async () => 0,
+      countRecentIpAttempts: async () => 0,
       create: async ({ data }) => { state.attempts.push(data); return data; },
       updateMany: async ({ where, data }) => {
         let count = 0;
@@ -119,13 +130,16 @@ test("recipient collection challenge policy is fixed at the approved limits", ()
     maxIncorrectAttempts: 5,
     resendCooldownMs: 60000,
     maxSendsPerRecipientPerHour: 3,
+    maxSendsPerBookingPerHour: 5,
+    maxSendsPerHubPerHour: 60,
+    maxSendsPerIpPerHour: 10,
   });
 });
 
 test("issue queues an encrypted code only after final hub intake and custody readiness checks", async () => {
   const { service, state } = fixture();
   const result = await service.issueRecipientAuthorization({
-    hubPointId: "hub_1", intakeRecordId: "intake_1", userId: "operator_1",
+    hubPointId: "hub_1", intakeRecordId: "intake_1", userId: "operator_1", requestIp: "198.51.100.7",
   });
   const payload = decryptJobPayload(state.outbox[0].create.encryptedPayload, encryptionKey);
   assert.equal(result.status, "PENDING_DELIVERY");
@@ -138,6 +152,8 @@ test("issue queues an encrypted code only after final hub intake and custody rea
   assert.equal(state.challenge.recipientContactHash.includes("recipient"), false);
   assert.equal(JSON.stringify(result).includes("recipient@example.com"), false);
   assert.equal(state.attempts.length, 1);
+  assert.equal(state.attempts[0].requestIpHash.length, 64);
+  assert.equal(state.attempts[0].requestIpHash.includes("198.51.100.7"), false);
   assert.equal(state.outbox[0].create.idempotencyKey, `recipient-hub-collection-${state.attempts[0].id}`);
   assert.equal(state.audits[0].action, "RECIPIENT_HUB_COLLECTION_CODE_QUEUED");
 });
@@ -186,4 +202,97 @@ test("resend rotates the code, advances delivery version and supersedes older qu
   assert.equal(state.attempts[1].deliveryVersion, 2);
   assert.notEqual(state.outbox[0].create.idempotencyKey, state.outbox[1].create.idempotencyKey);
   assert.equal(resent.expiresAt.getTime(), now.getTime() + 61000 + 300000);
+});
+
+function activeChallenge({ failedAttempts = 0, expiresAt = new Date(now.getTime() + 300000), email = "recipient@example.com" } = {}) {
+  return {
+    id: "challenge_verify_1",
+    parcelBookingId: "booking_1",
+    deliveryLegId: "leg_1",
+    hubPointId: "hub_1",
+    action: "RECIPIENT_HUB_COLLECTION",
+    sequence: 1,
+    recipientContactHash: hashRecipientAuthorizationContact({ email, secret: hmacSecret }),
+    codeHash: hashRecipientAuthorizationCode({ challengeId: "challenge_verify_1", code: "012345", secret: hmacSecret }),
+    status: "ACTIVE",
+    emailDeliveryStatus: "ACCEPTED",
+    expiresAt,
+    maxAttempts: 5,
+    failedAttempts,
+    deliveryVersion: 1,
+    verifiedAt: null,
+  };
+}
+
+test("correct code verifies recipient authorization but does not release custody", async () => {
+  const challenge = activeChallenge();
+  const { service, state } = fixture({ activeChallenge: challenge });
+  const result = await service.verifyRecipientAuthorization({
+    challengeId: challenge.id, userId: "operator_1", code: "012345",
+  });
+  assert.equal(result.recipientAuthorizationVerified, true);
+  assert.equal(result.custodyReleased, false);
+  assert.equal(result.replay, false);
+  assert.equal(result.challenge.status, "VERIFIED");
+  assert.equal(state.challenge.status, "VERIFIED");
+  assert.equal(state.audits.at(-1).action, "RECIPIENT_AUTHORIZATION_VERIFIED");
+});
+
+test("the fifth incorrect code locks the challenge and returns no remaining attempts", async () => {
+  const challenge = activeChallenge({ failedAttempts: 4 });
+  const { service, state } = fixture({ activeChallenge: challenge });
+  const result = await service.verifyRecipientAuthorization({
+    challengeId: challenge.id, userId: "operator_1", code: "999999",
+  });
+  assert.equal(result.blocker, "RECIPIENT_AUTHORIZATION_LOCKED");
+  assert.equal(result.remainingAttempts, 0);
+  assert.equal(state.challenge.failedAttempts, 5);
+  assert.equal(state.challenge.status, "LOCKED");
+  assert.equal(state.audits.at(-1).action, "RECIPIENT_AUTHORIZATION_LOCKED");
+});
+
+test("an incorrect code increments the bounded attempt counter", async () => {
+  const challenge = activeChallenge({ failedAttempts: 1 });
+  const { service, state } = fixture({ activeChallenge: challenge });
+  const result = await service.verifyRecipientAuthorization({
+    challengeId: challenge.id, userId: "operator_1", code: "999999",
+  });
+  assert.equal(result.blocker, "RECIPIENT_AUTHORIZATION_CODE_INVALID");
+  assert.equal(result.remainingAttempts, 3);
+  assert.equal(state.challenge.failedAttempts, 2);
+  assert.equal(state.challenge.status, "ACTIVE");
+});
+
+test("verification expires a code and leaves hub custody untouched", async () => {
+  const challenge = activeChallenge({ expiresAt: new Date(now.getTime() - 1) });
+  const { service, state } = fixture({ activeChallenge: challenge });
+  const result = await service.verifyRecipientAuthorization({
+    challengeId: challenge.id, userId: "operator_1", code: "012345",
+  });
+  assert.equal(result.blocker, "RECIPIENT_AUTHORIZATION_EXPIRED");
+  assert.equal(state.challenge.status, "EXPIRED");
+  assert.equal(state.audits.at(-1).action, "RECIPIENT_AUTHORIZATION_EXPIRED");
+});
+
+test("verification revokes a code if the parcel is no longer in received hub custody", async () => {
+  const challenge = activeChallenge();
+  const { service, state, intake } = fixture({ activeChallenge: challenge });
+  intake.status = "RELEASED";
+  const result = await service.verifyRecipientAuthorization({
+    challengeId: challenge.id, userId: "operator_1", code: "012345",
+  });
+  assert.equal(result.blocker, "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD");
+  assert.equal(state.challenge.status, "REVOKED");
+  assert.equal(state.audits.at(-1).action, "RECIPIENT_AUTHORIZATION_REVOKED_CUSTODY_CHANGED");
+});
+
+test("verification revokes a code when the recipient email snapshot no longer matches", async () => {
+  const challenge = activeChallenge();
+  const { service, state, intake } = fixture({ activeChallenge: challenge });
+  intake.parcelBooking.recipientEmail = "changed@example.com";
+  const result = await service.verifyRecipientAuthorization({
+    challengeId: challenge.id, userId: "operator_1", code: "012345",
+  });
+  assert.equal(result.blocker, "RECIPIENT_AUTHORIZATION_CONTACT_CHANGED");
+  assert.equal(state.challenge.status, "REVOKED");
 });

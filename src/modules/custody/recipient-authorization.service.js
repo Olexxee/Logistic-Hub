@@ -3,6 +3,9 @@ import {
   generateRecipientAuthorizationCode,
   hashRecipientAuthorizationCode,
   hashRecipientAuthorizationContact,
+  hashRecipientAuthorizationRequestIp,
+  verifyRecipientAuthorizationCode,
+  verifyRecipientAuthorizationContactHash,
 } from "./recipient-authorization.crypto.js";
 import { createRecipientAuthorizationEmailService } from "./recipient-authorization-email.service.js";
 import { createRecipientAuthorizationRepository } from "./recipient-authorization.repository.js";
@@ -12,6 +15,9 @@ export const RECIPIENT_AUTHORIZATION_POLICY = Object.freeze({
   maxIncorrectAttempts: 5,
   resendCooldownMs: 60_000,
   maxSendsPerRecipientPerHour: 3,
+  maxSendsPerBookingPerHour: 5,
+  maxSendsPerHubPerHour: 60,
+  maxSendsPerIpPerHour: 10,
 });
 
 function fail(statusCode, code, message, details) {
@@ -46,12 +52,14 @@ export function createRecipientAuthorizationService({
   prismaClient,
   hmacSecret,
   encryptionKey,
+  rateLimits = {},
   clock = () => new Date(),
   codeGenerator = generateRecipientAuthorizationCode,
 }) {
   if (!prismaClient) throw new Error("A Prisma client is required.");
   const repo = createRecipientAuthorizationRepository({ prismaClient });
   const email = createRecipientAuthorizationEmailService({ prismaClient, encryptionKey });
+  const limits = { ...RECIPIENT_AUTHORIZATION_POLICY, ...rateLimits };
 
   async function requireHubOperator(tx, hubPointId, userId) {
     const [user, hub, membership] = await Promise.all([
@@ -125,8 +133,13 @@ export function createRecipientAuthorizationService({
     return { booking, leg };
   }
 
-  async function reserveSendWindow(tx, recipientContactHash, now) {
-    await repo.lockRecipientContact(recipientContactHash, tx);
+  async function reserveSendWindow(tx, { recipientContactHash, parcelBookingId, hubPointId, requestIpHash }, now) {
+    await repo.lockRateLimitScopes([
+      `recipient:${recipientContactHash}`,
+      `booking:${parcelBookingId}`,
+      `hub:${hubPointId}`,
+      requestIpHash ? `ip:${requestIpHash}` : null,
+    ], tx);
     const latest = await repo.findLatestDeliveryAttempt(recipientContactHash, tx);
     if (latest) {
       const cooldownEndsAt = new Date(latest.requestedAt.getTime() + RECIPIENT_AUTHORIZATION_POLICY.resendCooldownMs);
@@ -135,13 +148,15 @@ export function createRecipientAuthorizationService({
         throw fail(429, "RECIPIENT_AUTHORIZATION_RESEND_COOLDOWN", "Wait before requesting another collection code.", { retryAfterSeconds });
       }
     }
-    const recentCount = await repo.countRecentDeliveryAttempts(
-      recipientContactHash,
-      new Date(now.getTime() - 60 * 60_000),
-      tx,
-    );
-    if (recentCount >= RECIPIENT_AUTHORIZATION_POLICY.maxSendsPerRecipientPerHour) {
-      throw fail(429, "RECIPIENT_AUTHORIZATION_SEND_RATE_LIMITED", "The recipient has reached the collection-code send limit for this hour.");
+    const since = new Date(now.getTime() - 60 * 60_000);
+    const checks = [
+      ["RECIPIENT_AUTHORIZATION_SEND_RATE_LIMITED", await repo.countRecentDeliveryAttempts(recipientContactHash, since, tx), limits.maxSendsPerRecipientPerHour],
+      ["RECIPIENT_AUTHORIZATION_BOOKING_RATE_LIMITED", await repo.countRecentBookingAttempts(parcelBookingId, since, tx), limits.maxSendsPerBookingPerHour],
+      ["RECIPIENT_AUTHORIZATION_HUB_RATE_LIMITED", await repo.countRecentHubAttempts(hubPointId, since, tx), limits.maxSendsPerHubPerHour],
+      ...(requestIpHash ? [["RECIPIENT_AUTHORIZATION_IP_RATE_LIMITED", await repo.countRecentIpAttempts(requestIpHash, since, tx), limits.maxSendsPerIpPerHour]] : []),
+    ];
+    for (const [code, count, limit] of checks) {
+      if (count >= limit) throw fail(429, code, "The collection-code send limit for this scope has been reached.");
     }
   }
 
@@ -159,7 +174,7 @@ export function createRecipientAuthorizationService({
   }
 
   return Object.freeze({
-    async issueRecipientAuthorization({ hubPointId, intakeRecordId, userId }) {
+    async issueRecipientAuthorization({ hubPointId, intakeRecordId, userId, requestIp }) {
       requireConfiguredSecrets(hmacSecret, encryptionKey);
       return serializableTransaction(prismaClient, async tx => {
         const initial = await repo.findIntakeContext(intakeRecordId, tx);
@@ -173,14 +188,17 @@ export function createRecipientAuthorizationService({
         const { booking, leg } = await assertCollectionReady(tx, intake, hubPointId);
         const recipientEmail = booking.recipientEmail.trim().toLowerCase();
         const recipientContactHash = hashRecipientAuthorizationContact({ email: recipientEmail, secret: hmacSecret });
+        const requestIpHash = hashRecipientAuthorizationRequestIp({ ip: requestIp, secret: hmacSecret });
         const now = clock();
         const active = await repo.findActiveChallenge(booking.id, leg.id, tx);
         if (active && active.expiresAt <= now) {
           await repo.updateChallenge(active.id, { status: "EXPIRED" }, tx);
+        } else if (active?.status === "VERIFIED") {
+          throw fail(409, "RECIPIENT_AUTHORIZATION_ALREADY_VERIFIED", "Recipient authorization is already verified; complete the physical custody release workflow.");
         } else if (active) {
           throw fail(409, "RECIPIENT_AUTHORIZATION_ALREADY_ACTIVE", "A collection authorization challenge already exists. Use the resend action when its cooldown permits.");
         }
-        await reserveSendWindow(tx, recipientContactHash, now);
+        await reserveSendWindow(tx, { recipientContactHash, parcelBookingId: booking.id, hubPointId, requestIpHash }, now);
         const latest = await repo.findLatestChallenge(booking.id, leg.id, tx);
         const challengeId = randomUUID();
         const deliveryAttemptId = randomUUID();
@@ -210,7 +228,7 @@ export function createRecipientAuthorizationService({
         }, tx);
         await repo.createDeliveryAttempt({
           id: deliveryAttemptId, challengeId, recipientContactHash,
-          deliveryVersion, requestedAt: now, deliveryStatus: "PENDING",
+          deliveryVersion, requestedAt: now, deliveryStatus: "PENDING", requestIpHash,
         }, tx);
         await repo.createAudit({
           actorUserId: userId,
@@ -225,7 +243,7 @@ export function createRecipientAuthorizationService({
       });
     },
 
-    async resendRecipientAuthorization({ challengeId, userId }) {
+    async resendRecipientAuthorization({ challengeId, userId, requestIp }) {
       requireConfiguredSecrets(hmacSecret, encryptionKey);
       return serializableTransaction(prismaClient, async tx => {
         const initial = await tx.recipientAuthorizationChallenge.findUnique({ where: { id: challengeId } });
@@ -251,6 +269,7 @@ export function createRecipientAuthorizationService({
         const { booking, leg } = await assertCollectionReady(tx, currentIntake, challenge.hubPointId);
         const recipientEmail = booking.recipientEmail.trim().toLowerCase();
         const recipientContactHash = hashRecipientAuthorizationContact({ email: recipientEmail, secret: hmacSecret });
+        const requestIpHash = hashRecipientAuthorizationRequestIp({ ip: requestIp, secret: hmacSecret });
         if (recipientContactHash !== challenge.recipientContactHash) {
           throw fail(409, "RECIPIENT_AUTHORIZATION_CONTACT_CHANGED", "The recipient contact changed; a new authorization challenge is required.");
         }
@@ -262,7 +281,7 @@ export function createRecipientAuthorizationService({
           || challenge.failedAttempts >= challenge.maxAttempts) {
           throw fail(409, "RECIPIENT_AUTHORIZATION_NOT_RESENDABLE", "This collection authorization challenge cannot be resent.");
         }
-        await reserveSendWindow(tx, recipientContactHash, now);
+        await reserveSendWindow(tx, { recipientContactHash, parcelBookingId: booking.id, hubPointId: challenge.hubPointId, requestIpHash }, now);
         const deliveryVersion = challenge.deliveryVersion + 1;
         const deliveryAttemptId = randomUUID();
         const { codeHash, expiresAt } = await enqueueCode(tx, {
@@ -282,7 +301,7 @@ export function createRecipientAuthorizationService({
         }, tx);
         await repo.createDeliveryAttempt({
           id: deliveryAttemptId, challengeId, recipientContactHash,
-          deliveryVersion, requestedAt: now, deliveryStatus: "PENDING",
+          deliveryVersion, requestedAt: now, deliveryStatus: "PENDING", requestIpHash,
         }, tx);
         await repo.createAudit({
           actorUserId: userId,
@@ -294,6 +313,178 @@ export function createRecipientAuthorizationService({
           metadata: { deliveryAttemptId },
         }, tx);
         return { challengeId, status: "PENDING_DELIVERY", deliveryStatus: "PENDING", expiresAt, resendAfterSeconds: 60 };
+      });
+    },
+
+    async verifyRecipientAuthorization({ challengeId, userId, code }) {
+      requireConfiguredSecrets(hmacSecret, encryptionKey);
+      if (!/^\d{6}$/.test(code ?? "")) {
+        throw fail(400, "RECIPIENT_AUTHORIZATION_CODE_INVALID_FORMAT", "A six-digit collection code is required.");
+      }
+      return serializableTransaction(prismaClient, async tx => {
+        const initial = await tx.recipientAuthorizationChallenge.findUnique({ where: { id: challengeId } });
+        if (!initial || initial.action !== "RECIPIENT_HUB_COLLECTION") {
+          throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
+        }
+        await repo.lockBooking(initial.parcelBookingId, tx);
+        await repo.lockDeliveryLeg(initial.deliveryLegId, tx);
+        const intakeRef = await tx.hubIntakeRecord.findFirst({
+          where: {
+            parcelBookingId: initial.parcelBookingId,
+            deliveryLegId: initial.deliveryLegId,
+            hubPointId: initial.hubPointId,
+          },
+          orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
+          select: { id: true },
+        });
+        if (intakeRef) await repo.lockIntake(intakeRef.id, tx);
+        await repo.lockHub(initial.hubPointId, tx);
+        await repo.lockChallenge(challengeId, initial.hubPointId, tx);
+        const challenge = await tx.recipientAuthorizationChallenge.findUnique({ where: { id: challengeId } });
+        if (!challenge || challenge.action !== "RECIPIENT_HUB_COLLECTION") {
+          throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
+        }
+        await requireHubOperator(tx, challenge.hubPointId, userId);
+        const now = clock();
+        const audit = (action, before, after) => repo.createAudit({
+          actorUserId: userId,
+          entityType: "RECIPIENT_AUTHORIZATION_CHALLENGE",
+          entityId: challengeId,
+          action,
+          before,
+          after,
+          metadata: { hubPointId: challenge.hubPointId, parcelBookingId: challenge.parcelBookingId, deliveryLegId: challenge.deliveryLegId },
+        }, tx);
+        const safeChallenge = value => ({
+          id: value.id,
+          status: value.status,
+          emailDeliveryStatus: value.emailDeliveryStatus,
+          expiresAt: value.expiresAt,
+          failedAttempts: value.failedAttempts,
+          maxAttempts: value.maxAttempts,
+          verifiedAt: value.verifiedAt,
+        });
+
+        if (challenge.status === "LOCKED") return { blocker: "RECIPIENT_AUTHORIZATION_LOCKED" };
+        if (challenge.status === "EXPIRED" || challenge.expiresAt <= now) {
+          if (["PENDING_DELIVERY", "ACTIVE", "VERIFIED"].includes(challenge.status)) {
+            await repo.updateChallenge(challengeId, { status: "EXPIRED" }, tx);
+            await audit("RECIPIENT_AUTHORIZATION_EXPIRED", { status: challenge.status }, { status: "EXPIRED" });
+          }
+          return { blocker: "RECIPIENT_AUTHORIZATION_EXPIRED" };
+        }
+        if (challenge.status === "DELIVERY_FAILED" || challenge.emailDeliveryStatus === "FAILED") {
+          return { blocker: "RECIPIENT_AUTHORIZATION_EMAIL_FAILED" };
+        }
+        if (!["ACTIVE", "VERIFIED"].includes(challenge.status)
+          || challenge.emailDeliveryStatus !== "ACCEPTED") {
+          return { blocker: "RECIPIENT_AUTHORIZATION_NOT_ACTIVE" };
+        }
+
+        const intake = intakeRef ? await repo.findIntakeContext(intakeRef.id, tx) : null;
+        let booking;
+        try {
+          ({ booking } = await assertCollectionReady(tx, intake, challenge.hubPointId));
+        } catch (error) {
+          if (error.code === "HUB_OPERATIONAL_CASE_OPEN") {
+            return { blocker: error.code };
+          }
+          const revokedReasons = new Set([
+            "HUB_INTAKE_NOT_FOUND",
+            "RECIPIENT_COLLECTION_ROUTE_MISMATCH",
+            "RECIPIENT_EMAIL_REQUIRED",
+            "BOOKING_NOT_PAID",
+            "BOOKING_NOT_COLLECTIBLE",
+            "RECIPIENT_COLLECTION_NOT_READY",
+            "RECIPIENT_COLLECTION_RECOVERY_REVIEW_REQUIRED",
+            "RECIPIENT_COLLECTION_DISPOSITION_REQUIRED",
+            "RECIPIENT_COLLECTION_NOT_FINAL_LEG",
+            "RECIPIENT_COLLECTION_PACKAGE_INTAKE_INCOMPLETE",
+            "RECIPIENT_COLLECTION_CUSTODY_EVIDENCE_INCOMPLETE",
+          ]);
+          if (!revokedReasons.has(error.code)) throw error;
+          await repo.updateChallenge(challengeId, { status: "REVOKED", revokedAt: now }, tx);
+          await audit("RECIPIENT_AUTHORIZATION_REVOKED_CUSTODY_CHANGED", { status: challenge.status }, { status: "REVOKED", reasonCode: error.code });
+          return { blocker: "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD" };
+        }
+
+        if (!verifyRecipientAuthorizationContactHash({
+          email: booking.recipientEmail,
+          expectedHash: challenge.recipientContactHash,
+          secret: hmacSecret,
+        })) {
+          await repo.updateChallenge(challengeId, { status: "REVOKED", revokedAt: now }, tx);
+          await audit("RECIPIENT_AUTHORIZATION_REVOKED_CONTACT_CHANGED", { status: challenge.status }, { status: "REVOKED" });
+          return { blocker: "RECIPIENT_AUTHORIZATION_CONTACT_CHANGED" };
+        }
+
+        if (challenge.status !== "VERIFIED" && challenge.failedAttempts >= challenge.maxAttempts) {
+          await repo.updateChallenge(challengeId, { status: "LOCKED" }, tx);
+          await audit("RECIPIENT_AUTHORIZATION_LOCKED", { failedAttempts: challenge.failedAttempts }, { status: "LOCKED" });
+          return { blocker: "RECIPIENT_AUTHORIZATION_LOCKED" };
+        }
+
+        const valid = verifyRecipientAuthorizationCode({
+          challengeId,
+          code,
+          expectedHash: challenge.codeHash,
+          secret: hmacSecret,
+        });
+        if (challenge.status === "VERIFIED" && valid) {
+          return {
+            challenge: safeChallenge(challenge),
+            recipientAuthorizationVerified: true,
+            custodyReleased: false,
+            replay: true,
+          };
+        }
+        if (challenge.status === "VERIFIED" && !valid) {
+          return { blocker: "RECIPIENT_AUTHORIZATION_CODE_INVALID" };
+        }
+        if (!valid) {
+          const failedAttempts = challenge.failedAttempts + 1;
+          const locked = failedAttempts >= challenge.maxAttempts;
+          const updated = await tx.recipientAuthorizationChallenge.updateMany({
+            where: {
+              id: challengeId,
+              hubPointId: challenge.hubPointId,
+              status: "ACTIVE",
+              failedAttempts: challenge.failedAttempts,
+              expiresAt: { gt: now },
+            },
+            data: { failedAttempts, ...(locked ? { status: "LOCKED" } : {}) },
+          });
+          if (updated.count !== 1) return { blocker: "RECIPIENT_AUTHORIZATION_STATE_CONFLICT" };
+          await audit(
+            locked ? "RECIPIENT_AUTHORIZATION_LOCKED" : "RECIPIENT_AUTHORIZATION_FAILED",
+            { failedAttempts: challenge.failedAttempts },
+            { failedAttempts, status: locked ? "LOCKED" : "ACTIVE" },
+          );
+          return {
+            blocker: locked ? "RECIPIENT_AUTHORIZATION_LOCKED" : "RECIPIENT_AUTHORIZATION_CODE_INVALID",
+            remainingAttempts: Math.max(0, challenge.maxAttempts - failedAttempts),
+          };
+        }
+
+        const updated = await tx.recipientAuthorizationChallenge.updateMany({
+          where: {
+            id: challengeId,
+            hubPointId: challenge.hubPointId,
+            status: "ACTIVE",
+            emailDeliveryStatus: "ACCEPTED",
+            failedAttempts: challenge.failedAttempts,
+            expiresAt: { gt: now },
+          },
+          data: { status: "VERIFIED", verifiedAt: now },
+        });
+        if (updated.count !== 1) return { blocker: "RECIPIENT_AUTHORIZATION_STATE_CONFLICT" };
+        await audit("RECIPIENT_AUTHORIZATION_VERIFIED", { status: "ACTIVE" }, { status: "VERIFIED", verifiedAt: now.toISOString() });
+        return {
+          challenge: safeChallenge({ ...challenge, status: "VERIFIED", verifiedAt: now }),
+          recipientAuthorizationVerified: true,
+          custodyReleased: false,
+          replay: false,
+        };
       });
     },
   });
