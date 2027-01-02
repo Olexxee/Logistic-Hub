@@ -8,7 +8,7 @@ import { validateParcelHandoffHubEligibility } from "./parcel-handoff-eligibilit
 function requestHash(input) { return createHash("sha256").update(JSON.stringify(input)).digest("hex"); }
 function publicReference() { return `LH-PCL-${randomBytes(6).toString("hex").toUpperCase()}`; }
 
-async function resolveRecipientIdentity({ tx, senderId, input, recipientHandoffMode }) {
+export async function resolveRecipientIdentity({ tx, senderId, input, recipientHandoffMode }) {
   if (input.recipientIsSender !== true) {
     return {
       recipientIsSender: false,
