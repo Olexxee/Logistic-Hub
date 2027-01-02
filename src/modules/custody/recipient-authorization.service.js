@@ -438,6 +438,9 @@ export function createRecipientAuthorizationService({
             replay: true,
           };
         }
+        if (challenge.status === "VERIFIED" && !valid) {
+          return { blocker: "RECIPIENT_AUTHORIZATION_CODE_INVALID" };
+        }
         if (!valid) {
           const failedAttempts = challenge.failedAttempts + 1;
           const locked = failedAttempts >= challenge.maxAttempts;
