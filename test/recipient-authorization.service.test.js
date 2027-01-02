@@ -139,7 +139,7 @@ test("incorrect codes increment the attempt counter and lock the challenge at th
   let update;
   const tx = {
     $queryRaw: async () => [],
-    hubPoint: { findUnique: async () => ({ id: "hub_1", name: "Ife Collection Hub", status: "ACTIVE", publicServices: [{ supportsCollection: true }] }) },
+    hubPoint: { findUnique: async () => ({ id: "hub_1", name: "Ife Collection Hub", status: "ACTIVE", partnerId: null, partner: null, serviceZone: { isActive: true, availability: [{ id: "availability_1" }], state: { isActive: true, country: { isActive: true } } }, publicServices: [{ isDiscoverable: true, supportsCollection: true, unavailableFrom: null, unavailableUntil: null }] }) },
     hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR", user: { status: "ACTIVE", emailVerifiedAt: now } }) },
     recipientAuthorizationChallenge: {
       findFirst: async () => challenge,
