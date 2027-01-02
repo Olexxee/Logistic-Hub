@@ -69,18 +69,22 @@ export function createRecipientAuthorizationService({
   const limits = { ...RECIPIENT_AUTHORIZATION_POLICY, ...rateLimits };
 
   async function requireHubOperator(tx, hubPointId, userId) {
-    const [user, hub, membership] = await Promise.all([
+    const [user, hub, publicService, membership] = await Promise.all([
       repo.findUser(userId, tx),
       tx.hubPoint.findUnique({
         where: { id: hubPointId },
-        select: { id: true, name: true, status: true, supportsCollection: true },
+        select: { id: true, name: true, status: true },
+      }),
+      tx.hubPublicService.findUnique({
+        where: { hubPointId_serviceType: { hubPointId, serviceType: "PARCEL_DELIVERY" } },
+        select: { supportsCollection: true },
       }),
       repo.findHubOperator(hubPointId, userId, tx),
     ]);
     if (!user || user.status !== "ACTIVE" || !user.emailVerifiedAt) {
       throw fail(403, "HUB_OPERATOR_REQUIRED", "An active, email-verified hub operator is required.");
     }
-    if (!hub || hub.status !== "ACTIVE" || !hub.supportsCollection) {
+    if (!hub || hub.status !== "ACTIVE" || !publicService?.supportsCollection) {
       throw fail(409, "HUB_COLLECTION_NOT_ENABLED", "This hub is not enabled for recipient collection.");
     }
     if (!membership?.isActive) {
