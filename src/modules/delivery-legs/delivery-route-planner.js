@@ -249,6 +249,8 @@ async function resolveRecipientCollectionRoute({ tx, booking, zones, origin, des
   const sameState = zones.find(zone => zone.id === booking.pickupServiceZoneId)?.stateId
     === zones.find(zone => zone.id === booking.destinationServiceZoneId)?.stateId;
   const senderMode = booking.senderHandoffMode ?? "ADDRESS_PICKUP";
+  const sameLga = Boolean(booking.pickupLgaId && booking.destinationLgaId
+    && booking.pickupLgaId === booking.destinationLgaId);
   const recipientHubId = booking.recipientHubPointId;
   if (booking.recipientHandoffMode !== "HUB_COLLECTION" || !recipientHubId) throw invalidPinnedRecipientCollectionRoute();
   const packages = packageFacts(booking);
@@ -280,13 +282,13 @@ async function resolveRecipientCollectionRoute({ tx, booking, zones, origin, des
   let originHub = null;
   if (senderMode === "HUB_DROP_OFF") {
     originHub = hubs.find(hub => hub.id === booking.senderHubPointId) ?? null;
-  } else if (!sameState) {
+  } else if (!sameState || !sameLga) {
     const pinnedOriginHubId = routeSnapshot?.originHub?.id ?? null;
     originHub = pinnedOriginHubId
       ? hubs.find(hub => hub.id === pinnedOriginHubId) ?? null
       : nearestHub(hubs, booking.pickupServiceZoneId, packages, Number(booking.pickupLatitude), Number(booking.pickupLongitude));
   }
-  if (senderMode === "HUB_DROP_OFF" || !sameState) {
+  if (senderMode === "HUB_DROP_OFF" || !sameState || !sameLga) {
     if (!originHub || originHub.serviceZoneId !== booking.pickupServiceZoneId
       || originHub.operatorVerificationStatus !== "VERIFIED" || !eligibleHub(originHub, packages)) {
       throw invalidPinnedRecipientCollectionRoute();
@@ -298,15 +300,39 @@ async function resolveRecipientCollectionRoute({ tx, booking, zones, origin, des
   const routeMode = sameState ? "HUB_COLLECTION_DIRECT" : "HUB_COLLECTION_HUB_ASSISTED";
   if (routeModeOverride && routeModeOverride !== routeMode) throw invalidPinnedRecipientCollectionRoute();
   const legs = [];
-  if (sameState) {
+  if (sameState && senderMode === "HUB_DROP_OFF") {
     legs.push({
-      sequence: 1, type: senderMode === "HUB_DROP_OFF" ? "HUB_TRANSFER" : "LOCAL_PICKUP", status: "PLANNED",
+      sequence: 1, type: "HUB_TRANSFER", status: "PLANNED",
       originServiceZoneId: booking.pickupServiceZoneId, destinationServiceZoneId: booking.destinationServiceZoneId,
-      originHubPointId: originHub?.id ?? null, destinationHubPointId: recipientHub.id,
-      originLatitude: originHub ? originHub.latitude : booking.pickupLatitude,
-      originLongitude: originHub ? originHub.longitude : booking.pickupLongitude,
+      originHubPointId: originHub.id, destinationHubPointId: recipientHub.id,
+      originLatitude: originHub.latitude, originLongitude: originHub.longitude,
       destinationLatitude: recipientHub.latitude, destinationLongitude: recipientHub.longitude,
     });
+  } else if (sameState && sameLga) {
+    legs.push({
+      sequence: 1, type: "LOCAL_PICKUP", status: "PLANNED",
+      originServiceZoneId: booking.pickupServiceZoneId, destinationServiceZoneId: booking.destinationServiceZoneId,
+      originHubPointId: null, destinationHubPointId: recipientHub.id,
+      originLatitude: booking.pickupLatitude, originLongitude: booking.pickupLongitude,
+      destinationLatitude: recipientHub.latitude, destinationLongitude: recipientHub.longitude,
+    });
+  } else if (sameState) {
+    legs.push(
+      {
+        sequence: 1, type: "LOCAL_PICKUP", status: "PLANNED",
+        originServiceZoneId: booking.pickupServiceZoneId, destinationServiceZoneId: booking.pickupServiceZoneId,
+        originHubPointId: null, destinationHubPointId: originHub.id,
+        originLatitude: booking.pickupLatitude, originLongitude: booking.pickupLongitude,
+        destinationLatitude: originHub.latitude, destinationLongitude: originHub.longitude,
+      },
+      {
+        sequence: 2, type: "HUB_TRANSFER", status: "PLANNED",
+        originServiceZoneId: booking.pickupServiceZoneId, destinationServiceZoneId: booking.destinationServiceZoneId,
+        originHubPointId: originHub.id, destinationHubPointId: recipientHub.id,
+        originLatitude: originHub.latitude, originLongitude: originHub.longitude,
+        destinationLatitude: recipientHub.latitude, destinationLongitude: recipientHub.longitude,
+      },
+    );
   } else if (senderMode === "HUB_DROP_OFF") {
     legs.push({
       sequence: 1, type: "INTERSTATE_TRANSPORT", status: "PLANNED",
