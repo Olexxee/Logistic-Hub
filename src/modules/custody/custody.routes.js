@@ -283,7 +283,9 @@ export function createCustodyRouter({ prismaClient = prisma, authMiddleware = re
     return next();
   }, asyncWrapper(controller.listHubDispatchable));
   router.post("/driver/hub-handovers", authMiddleware, validate(driverHubHandoverSchema), asyncWrapper(controller.createDriverHubHandover));
-  router.post("/hub-operations/hubs/:hubPointId/recipient-collection/:bookingId/authorization", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.issue));\n  router.post("/hub-operations/hubs/:hubPointId/recipient-collection/authorization/:challengeId/verify", authMiddleware, validateParams, validate(recipientAuthorizationVerifySchema), asyncWrapper(recipientAuthorizationController.verify));\n  router.post("/hub-operations/handovers", authMiddleware, validate(createHubHandoverSchema), asyncWrapper(controller.createHubHandover));
+  router.post("/hub-operations/hubs/:hubPointId/recipient-collection/:bookingId/authorization", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.issue));
+  router.post("/hub-operations/hubs/:hubPointId/recipient-collection/authorization/:challengeId/verify", authMiddleware, validateParams, validate(recipientAuthorizationVerifySchema), asyncWrapper(recipientAuthorizationController.verify));
+  router.post("/hub-operations/handovers", authMiddleware, validate(createHubHandoverSchema), asyncWrapper(controller.createHubHandover));
   router.post("/hub-operations/handovers/:handoverId/decision", authMiddleware, validateParams, validate(handoverDecisionSchema), asyncWrapper(controller.decideHubHandover));
   router.post("/hub-operations/cases", authMiddleware, validate(hubExceptionSchema), asyncWrapper(controller.reportHubException));
 
