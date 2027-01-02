@@ -679,3 +679,34 @@ test("rejects acceptance when the canonical corridor policy version changes afte
   assert.equal(calls.bookingUpdate.at(-1).data.pricingSnapshot.quoteId, undefined);
   assert.equal(calls.quoteUpdate.some(item => item.where?.id === offered.quote.id && item.data?.status === "ACCEPTED"), false);
 });
+
+test("recipient collection quote acceptance stays blocked until accountless release authorization exists", async () => {
+  const bookingRecord = booking({
+    recipientHandoffMode: "HUB_COLLECTION",
+    recipientHubPointId: "hub-destination",
+  });
+  const quote = {
+    id: "recipient-collection-quote",
+    parcelBookingId: bookingRecord.id,
+    status: "OFFERED",
+    currency: "NGN",
+    expiresAt: new Date(now.getTime() + 60_000),
+    inputSnapshot: { source: "PLATFORM_OPERATIONAL_TARIFF" },
+  };
+  const { service, calls } = createHarness({ bookingRecord, initialQuote: quote });
+  const result = await service.acceptQuote({
+    bookingId: bookingRecord.id,
+    quoteId: quote.id,
+    userId: "sender-1",
+  });
+  assert.deepEqual(result, {
+    conflict: {
+      code: "RECIPIENT_COLLECTION_RELEASE_NOT_READY",
+      message: "Recipient hub collection cannot be accepted until the accountless recipient authorization and release workflow is implemented. No payment or dispatch action has been taken.",
+    },
+  });
+  assert.equal(calls.bookingUpdate.length, 0);
+  assert.equal(calls.legCreate.length, 0);
+  assert.equal(calls.quoteUpdate.length, 0);
+  assert.equal(quote.status, "OFFERED");
+});
