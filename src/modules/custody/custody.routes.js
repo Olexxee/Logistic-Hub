@@ -10,6 +10,7 @@ import { createRecipientAuthorizationService } from "./recipient-authorization.s
 import { createRecipientAuthorizationController } from "./recipient-authorization.controller.js";
 
 const id = z.string().trim().min(1).max(128);
+const recipientAuthorizationVerifySchema = z.object({ code: z.string().regex(/^\\d{6}$/) }).strict();
 const evidenceSchema = z.array(z.object({
   uri: z.string().url().max(2048),
   type: z.enum(["IMAGE", "VIDEO", "DOCUMENT"]).default("IMAGE"),
@@ -222,6 +223,11 @@ export function createCustodyRouter({ prismaClient = prisma, authMiddleware = re
     prismaClient,
     hmacSecret: env.RECIPIENT_AUTHORIZATION_HMAC_SECRET,
     encryptionKey: env.OUTBOX_ENCRYPTION_KEY,
+    rateLimits: {
+      maxSendsPerBookingPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_BOOKING_PER_HOUR,
+      maxSendsPerHubPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_HUB_PER_HOUR,
+      maxSendsPerIpPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_IP_PER_HOUR,
+    },
   });
   const recipientAuthorizationController = createRecipientAuthorizationController(recipientAuthorizationService);
   const admin = roleMiddleware("ADMIN");
@@ -292,6 +298,7 @@ export function createCustodyRouter({ prismaClient = prisma, authMiddleware = re
   router.post("/hub-operations/cases", authMiddleware, validate(hubExceptionSchema), asyncWrapper(controller.reportHubException));
   router.post("/hub-operations/hubs/:hubPointId/intakes/:intakeRecordId/recipient-authorization", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.issueRecipientAuthorization));
   router.post("/hub-operations/recipient-authorizations/:challengeId/resend", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.resendRecipientAuthorization));
+  router.post("/hub-operations/recipient-authorizations/:challengeId/verify", authMiddleware, validateParams, validate(recipientAuthorizationVerifySchema), asyncWrapper(recipientAuthorizationController.verifyRecipientAuthorization));
 
   router.get("/custody/handovers/mine", authMiddleware, asyncWrapper(controller.listMyHandovers));
   router.post("/custody/handovers", authMiddleware, validate(createHandoverSchema), asyncWrapper(controller.createHandover));
