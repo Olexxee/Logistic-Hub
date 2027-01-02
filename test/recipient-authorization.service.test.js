@@ -115,7 +115,7 @@ test("recipient authorization code verification is separate from physical custod
     $queryRaw: async () => [],
     hubPoint: { findUnique: async () => ({ id: "hub_1", name: "Ife Collection Hub", status: "ACTIVE", partnerId: "partner_paused", partner: { status: "SUSPENDED", verificationStatus: "REJECTED" }, serviceZone: { isActive: false, availability: [], state: { isActive: false, country: { isActive: false } } }, publicServices: [] }) },
     hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR", user: { status: "ACTIVE", emailVerifiedAt: now } }) },
-    parcelBooking: { findUnique: async () => ({ id: "booking_1", status: "CONFIRMED", paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub_1" }) },
+    parcelBooking: { findUnique: async () => ({ id: "booking_1", status: "CONFIRMED", paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub_1", recipientEmail: "recipient@example.com" }) },
     deliveryLeg: { findMany: async () => [{ id: "leg_1", sequence: 1, status: "COMPLETED", destinationHubPointId: "hub_1" }] },
     hubIntakeRecord: { findFirst: async () => ({ id: "intake_1", status: "RECEIVED" }) },
     recipientAuthorizationChallenge: {
@@ -145,7 +145,7 @@ test("incorrect codes increment the attempt counter and lock the challenge at th
     $queryRaw: async () => [],
     hubPoint: { findUnique: async () => ({ id: "hub_1", name: "Ife Collection Hub", status: "ACTIVE", partnerId: null, partner: null, serviceZone: { isActive: true, availability: [{ id: "availability_1" }], state: { isActive: true, country: { isActive: true } } }, publicServices: [{ isDiscoverable: true, supportsCollection: true, unavailableFrom: null, unavailableUntil: null }] }) },
     hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR", user: { status: "ACTIVE", emailVerifiedAt: now } }) },
-    parcelBooking: { findUnique: async () => ({ id: "booking_1", status: "CONFIRMED", paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub_1" }) },
+    parcelBooking: { findUnique: async () => ({ id: "booking_1", status: "CONFIRMED", paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub_1", recipientEmail: "recipient@example.com" }) },
     deliveryLeg: { findMany: async () => [{ id: "leg_1", sequence: 1, status: "COMPLETED", destinationHubPointId: "hub_1" }] },
     hubIntakeRecord: { findFirst: async () => ({ id: "intake_1", status: "RECEIVED" }) },
     recipientAuthorizationChallenge: {
@@ -192,7 +192,7 @@ test("verification revokes a challenge when the parcel is no longer in RECEIVED 
       publicServices: [{ isDiscoverable: true, supportsCollection: true, unavailableFrom: null, unavailableUntil: null }],
     }) },
     hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR", user: { status: "ACTIVE", emailVerifiedAt: now } }) },
-    parcelBooking: { findUnique: async () => ({ id: "booking_1", status: "CONFIRMED", paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub_1" }) },
+    parcelBooking: { findUnique: async () => ({ id: "booking_1", status: "CONFIRMED", paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub_1", recipientEmail: "recipient@example.com" }) },
     deliveryLeg: { findMany: async () => [{ id: "leg_1", sequence: 1, status: "COMPLETED", destinationHubPointId: "hub_1" }] },
     hubIntakeRecord: { findFirst: async () => null },
     recipientAuthorizationChallenge: {
