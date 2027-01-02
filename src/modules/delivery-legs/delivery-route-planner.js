@@ -292,6 +292,9 @@ async function resolveRecipientCollectionRoute({ tx, booking, zones, origin, des
       throw invalidPinnedRecipientCollectionRoute();
     }
   }
+  if (senderMode === "HUB_DROP_OFF" && originHub.id === recipientHub.id) {
+    throw invalidPinnedRecipientCollectionRoute();
+  }
   const routeMode = sameState ? "HUB_COLLECTION_DIRECT" : "HUB_COLLECTION_HUB_ASSISTED";
   if (routeModeOverride && routeModeOverride !== routeMode) throw invalidPinnedRecipientCollectionRoute();
   const legs = [];
