@@ -5871,6 +5871,66 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /hub-operations/hubs/{hubPointId}/recipient-collection/{bookingId}/authorization:
+    post:
+      tags: [Delivery legs]
+      operationId: issueRecipientHubCollectionAuthorization
+      summary: Issue an accountless recipient collection code for a parcel physically received at this hub
+      description: Requires an active, verified hub operator, a paid booking configured for this exact collection hub, and a RECEIVED hub intake for the final delivery leg. The code is queued through the encrypted email outbox. Provider acceptance is not authorization.
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      parameters:
+        - { name: hubPointId, in: path, required: true, schema: { type: string } }
+        - { name: bookingId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201': { $ref: '#/components/responses/Success' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503':
+          description: Recipient authorization cryptographic configuration is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /hub-operations/hubs/{hubPointId}/recipient-collection/authorization/{challengeId}/verify:
+    post:
+      tags: [Delivery legs]
+      operationId: verifyRecipientHubCollectionAuthorization
+      summary: Verify the accountless recipient collection code at the selected hub
+      description: Requires an active, verified operator membership at the selected hub. Successful verification changes the challenge to VERIFIED only; it does not release custody or complete the booking.
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      parameters:
+        - { name: hubPointId, in: path, required: true, schema: { type: string } }
+        - { name: challengeId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^\d{6}$', minLength: 6, maxLength: 6 }
+      responses:
+        '200': { $ref: '#/components/responses/Success' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '503':
+          description: Recipient authorization cryptographic configuration is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /hub-operations/handovers:
     get:
       tags: [Delivery legs]
