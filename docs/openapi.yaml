@@ -12285,7 +12285,7 @@ components:
           type: string
     ParcelBookingCreated:
       type: object
-      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, pickupStateId, pickupLgaId, destinationStateId, destinationLgaId, createdAt]
+      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, pickupStateId, pickupLgaId, destinationStateId, destinationLgaId, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId, createdAt]
       properties:
         id:
           type: string
