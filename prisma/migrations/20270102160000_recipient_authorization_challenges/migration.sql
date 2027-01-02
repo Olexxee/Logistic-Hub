@@ -36,7 +36,7 @@ CREATE TABLE "recipient_authorization_challenges" (
   CONSTRAINT "recipient_auth_challenges_attempts_valid_check" CHECK ("maxAttempts" > 0 AND "failedAttempts" >= 0 AND "failedAttempts" <= "maxAttempts"),
   CONSTRAINT "recipient_auth_challenges_resends_nonnegative_check" CHECK ("resendCount" >= 0),
   CONSTRAINT "recipient_auth_challenges_expiry_check" CHECK ("expiresAt" > "createdAt"),
-  CONSTRAINT "recipient_auth_challenges_status_check" CHECK ("status" IN ('PENDING_DELIVERY', 'ACTIVE', 'VERIFIED', 'CONSUMED', 'EXPIRED', 'REVOKED', 'LOCKED')),
+  CONSTRAINT "recipient_auth_challenges_status_check" CHECK ("status" IN ('PENDING_DELIVERY', 'ACTIVE', 'VERIFIED', 'CONSUMED', 'EXPIRED', 'REVOKED', 'LOCKED', 'DELIVERY_FAILED')),
   CONSTRAINT "recipient_auth_challenges_email_status_check" CHECK ("emailDeliveryStatus" IN ('PENDING', 'ACCEPTED', 'FAILED')),
   CONSTRAINT "recipient_auth_challenges_action_check" CHECK ("action" = 'RECIPIENT_HUB_COLLECTION'),
   CONSTRAINT "recipient_auth_challenges_booking_hub_fkey"
