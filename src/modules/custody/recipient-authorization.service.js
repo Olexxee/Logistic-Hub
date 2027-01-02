@@ -9,6 +9,8 @@ import {
 } from "./recipient-authorization.crypto.js";
 import { createRecipientAuthorizationEmailService } from "./recipient-authorization-email.service.js";
 import { createRecipientAuthorizationRepository } from "./recipient-authorization.repository.js";
+import { assessCustodyClosingEvents } from "../partner-pricing/partner-earning-assessments.service.js";
+import { projectIntegrationShipmentEvent } from "../integrations/integration-shipment-events.projector.js";
 
 export const RECIPIENT_AUTHORIZATION_POLICY = Object.freeze({
   challengeLifetimeMs: 5 * 60_000,
@@ -98,6 +100,9 @@ export function createRecipientAuthorizationService({
     }
     if (booking.paymentStatus !== "SUCCEEDED") {
       throw fail(409, "BOOKING_NOT_PAID", "Recipient collection authorization requires a successfully paid booking.");
+    }
+    if (booking.status !== "IN_TRANSIT") {
+      throw fail(409, "BOOKING_NOT_READY_FOR_RECIPIENT_COLLECTION", "The booking must be in transit with its final hub leg completed before recipient collection.");
     }
     if (["CANCELLED", "CANCELLATION_PENDING", "COMPLETED"].includes(booking.status)) {
       throw fail(409, "BOOKING_NOT_COLLECTIBLE", "This booking is not eligible for recipient collection.");
@@ -486,6 +491,277 @@ export function createRecipientAuthorizationService({
           replay: false,
         };
       });
+
+    async releaseRecipientCollection({ challengeId, userId, recipientPresent, conditionAtRelease, conditionAtReceipt, evidence }) {
+      requireConfiguredSecrets(hmacSecret, encryptionKey);
+      if (recipientPresent !== true) {
+        throw fail(400, "RECIPIENT_PRESENCE_CONFIRMATION_REQUIRED", "The hub operator must confirm the recipient is physically present before release.");
+      }
+      return serializableTransaction(prismaClient, async tx => {
+        const initial = await tx.recipientAuthorizationChallenge.findUnique({ where: { id: challengeId } });
+        if (!initial || initial.action !== "RECIPIENT_HUB_COLLECTION") {
+          throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
+        }
+        await repo.lockBooking(initial.parcelBookingId, tx);
+        await repo.lockDeliveryLeg(initial.deliveryLegId, tx);
+        const intakeRef = await tx.hubIntakeRecord.findFirst({
+          where: {
+            parcelBookingId: initial.parcelBookingId,
+            deliveryLegId: initial.deliveryLegId,
+            hubPointId: initial.hubPointId,
+            status: "RECEIVED",
+          },
+          orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
+          select: { id: true },
+        });
+        if (intakeRef) await repo.lockIntake(intakeRef.id, tx);
+        await repo.lockHub(initial.hubPointId, tx);
+        await repo.lockChallenge(challengeId, initial.hubPointId, tx);
+        const challenge = await tx.recipientAuthorizationChallenge.findUnique({ where: { id: challengeId } });
+        if (!challenge || challenge.action !== "RECIPIENT_HUB_COLLECTION") {
+          throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
+        }
+        await requireHubOperator(tx, challenge.hubPointId, userId);
+        const safeHandover = handover => ({
+          id: handover.id,
+          status: handover.status,
+          confirmedAt: handover.confirmedAt,
+          conditionAtRelease: handover.conditionAtRelease,
+          conditionAtReceipt: handover.conditionAtReceipt,
+        });
+        if (challenge.status === "CONSUMED" && challenge.custodyHandoverId) {
+          const existing = await tx.custodyHandover.findUnique({ where: { id: challenge.custodyHandoverId } });
+          if (!existing || existing.parcelBookingId !== challenge.parcelBookingId
+            || existing.deliveryLegId !== challenge.deliveryLegId
+            || existing.hubPointId !== challenge.hubPointId
+            || existing.fromPartyType !== "HUB" || existing.toPartyType !== "RECIPIENT"
+            || existing.status !== "CONFIRMED") {
+            throw fail(500, "RECIPIENT_AUTHORIZATION_RELEASE_INTEGRITY_ERROR", "The recorded recipient release handover could not be reconciled.");
+          }
+          return {
+            handover: safeHandover(existing),
+            bookingStatus: "COMPLETED",
+            custodyReleased: true,
+            replay: true,
+          };
+        }
+        if (challenge.status !== "VERIFIED" || !challenge.verifiedAt
+          || challenge.emailDeliveryStatus !== "ACCEPTED") {
+          return { blocker: "RECIPIENT_AUTHORIZATION_NOT_VERIFIED" };
+        }
+        const now = clock();
+        if (challenge.expiresAt <= now) {
+          await repo.updateChallenge(challengeId, { status: "EXPIRED" }, tx);
+          await repo.createAudit({
+            actorUserId: userId, entityType: "RECIPIENT_AUTHORIZATION_CHALLENGE", entityId: challengeId,
+            action: "RECIPIENT_AUTHORIZATION_EXPIRED_BEFORE_RELEASE",
+            before: { status: challenge.status }, after: { status: "EXPIRED" },
+            metadata: { hubPointId: challenge.hubPointId, parcelBookingId: challenge.parcelBookingId },
+          }, tx);
+          return { blocker: "RECIPIENT_AUTHORIZATION_EXPIRED" };
+        }
+        const intake = intakeRef ? await repo.findIntakeContext(intakeRef.id, tx) : null;
+        let booking, leg;
+        try {
+          ({ booking, leg } = await assertCollectionReady(tx, intake, challenge.hubPointId));
+        } catch (error) {
+          if (error.code === "HUB_OPERATIONAL_CASE_OPEN") return { blocker: error.code };
+          const revokedReasons = new Set([
+            "HUB_INTAKE_NOT_FOUND",
+            "RECIPIENT_COLLECTION_ROUTE_MISMATCH",
+            "RECIPIENT_EMAIL_REQUIRED",
+            "BOOKING_NOT_PAID",
+            "BOOKING_NOT_READY_FOR_RECIPIENT_COLLECTION",
+            "BOOKING_NOT_COLLECTIBLE",
+            "RECIPIENT_COLLECTION_NOT_READY",
+            "RECIPIENT_COLLECTION_RECOVERY_REVIEW_REQUIRED",
+            "RECIPIENT_COLLECTION_DISPOSITION_REQUIRED",
+            "RECIPIENT_COLLECTION_NOT_FINAL_LEG",
+            "RECIPIENT_COLLECTION_PACKAGE_INTAKE_INCOMPLETE",
+            "RECIPIENT_COLLECTION_CUSTODY_EVIDENCE_INCOMPLETE",
+          ]);
+          if (!revokedReasons.has(error.code)) throw error;
+          await repo.updateChallenge(challengeId, { status: "REVOKED", revokedAt: now }, tx);
+          await repo.createAudit({
+            actorUserId: userId, entityType: "RECIPIENT_AUTHORIZATION_CHALLENGE", entityId: challengeId,
+            action: "RECIPIENT_AUTHORIZATION_REVOKED_BEFORE_RELEASE",
+            before: { status: challenge.status }, after: { status: "REVOKED", reasonCode: error.code },
+            metadata: { hubPointId: challenge.hubPointId, parcelBookingId: challenge.parcelBookingId },
+          }, tx);
+          return { blocker: "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD" };
+        }
+        if (!verifyRecipientAuthorizationContactHash({
+          email: booking.recipientEmail,
+          expectedHash: challenge.recipientContactHash,
+          secret: hmacSecret,
+        })) {
+          await repo.updateChallenge(challengeId, { status: "REVOKED", revokedAt: now }, tx);
+          await repo.createAudit({
+            actorUserId: userId, entityType: "RECIPIENT_AUTHORIZATION_CHALLENGE", entityId: challengeId,
+            action: "RECIPIENT_AUTHORIZATION_REVOKED_CONTACT_CHANGED",
+            before: { status: challenge.status }, after: { status: "REVOKED" },
+            metadata: { hubPointId: challenge.hubPointId, parcelBookingId: challenge.parcelBookingId },
+          }, tx);
+          return { blocker: "RECIPIENT_AUTHORIZATION_CONTACT_CHANGED" };
+        }
+        if (booking.recipientIsSender && !booking.senderId) {
+          return { blocker: "RECIPIENT_SELF_IDENTITY_UNAVAILABLE" };
+        }
+        const attributions = intake.packageAttributions ?? [];
+        const openingEvents = await repo.findOpenPackageEvents(attributions.map(item => item.id), tx);
+        if (openingEvents.length !== attributions.length
+          || new Set(openingEvents.map(item => item.intakeAttributionId)).size !== attributions.length) {
+          return { blocker: "RECIPIENT_COLLECTION_CUSTODY_EVIDENCE_INCOMPLETE" };
+        }
+        const openingByAttribution = new Map(openingEvents.map(item => [item.intakeAttributionId, item]));
+        const recipientPartyId = booking.recipientIsSender
+          ? booking.senderId
+          : `ACCOUNTLESS_RECIPIENT:${challenge.recipientContactHash}`;
+        const handoverId = randomUUID();
+        const handover = await tx.custodyHandover.create({
+          data: {
+            id: handoverId,
+            parcelBookingId: booking.id,
+            deliveryLegId: leg.id,
+            hubPointId: challenge.hubPointId,
+            fromPartyType: "HUB",
+            fromPartyId: challenge.hubPointId,
+            toPartyType: "RECIPIENT",
+            toPartyId: recipientPartyId,
+            initiatedByUserId: userId,
+            confirmedByUserId: userId,
+            status: "CONFIRMED",
+            conditionAtRelease,
+            conditionAtReceipt,
+            evidence: {
+              recipientAuthorization: {
+                challengeId,
+                verifiedAt: challenge.verifiedAt.toISOString(),
+                deliveryVersion: challenge.deliveryVersion,
+                recipientIsSender: booking.recipientIsSender,
+              },
+              operatorEvidence: evidence ?? [],
+            },
+            initiatedAt: now,
+            confirmedAt: now,
+          },
+        });
+        const closingEvents = attributions.map(item => {
+          const opening = openingByAttribution.get(item.id);
+          return {
+            eventType: "CLOSED",
+            intakeAttributionId: item.id,
+            openingEventId: opening.id,
+            handoverId,
+            parcelBookingId: booking.id,
+            deliveryLegId: leg.id,
+            hubPointId: challenge.hubPointId,
+            partnerId: item.partnerId ?? null,
+            packageId: item.packageId,
+            actorUserId: userId,
+            eventAt: now,
+            fromPartyType: "HUB",
+            fromPartyId: challenge.hubPointId,
+            toPartyType: "RECIPIENT",
+            toPartyId: recipientPartyId,
+          };
+        });
+        await tx.hubCustodyPackageEvent.createMany({ data: closingEvents });
+        await assessCustodyClosingEvents({
+          tx,
+          openingEventIds: openingEvents.map(item => item.id),
+          assessedAt: now,
+        });
+        await tx.hubIntakeRecord.update({
+          where: { id: intake.id },
+          data: { status: "RELEASED", releasedAt: now },
+        });
+        await tx.parcelBooking.update({
+          where: { id: booking.id },
+          data: { status: "COMPLETED" },
+        });
+        const bookingEvent = await tx.bookingEvent.create({
+          data: {
+            parcelBookingId: booking.id,
+            actorUserId: userId,
+            eventType: "RECIPIENT_HUB_COLLECTION_CONFIRMED",
+            fromStatus: booking.status,
+            toStatus: "COMPLETED",
+            metadata: {
+              handoverId,
+              deliveryLegId: leg.id,
+              hubPointId: challenge.hubPointId,
+              recipientAuthorizationChallengeId: challengeId,
+              recipientIsSender: booking.recipientIsSender,
+              packageIds: attributions.map(item => item.packageId),
+            },
+          },
+        });
+        if (booking.integrationClientId) {
+          await projectIntegrationShipmentEvent({
+            tx,
+            parcelBookingId: booking.id,
+            sourceEvent: bookingEvent,
+          });
+        }
+        const consumed = await tx.recipientAuthorizationChallenge.updateMany({
+          where: {
+            id: challengeId,
+            hubPointId: challenge.hubPointId,
+            status: "VERIFIED",
+            consumedAt: null,
+            custodyHandoverId: null,
+          },
+          data: {
+            status: "CONSUMED",
+            consumedAt: now,
+            custodyHandoverId: handoverId,
+          },
+        });
+        if (consumed.count !== 1) {
+          throw fail(409, "RECIPIENT_AUTHORIZATION_RELEASE_CONFLICT", "The recipient authorization was consumed by another release operation.");
+        }
+        await repo.createAudit({
+          actorUserId: userId,
+          entityType: "CUSTODY_HANDOVER",
+          entityId: handoverId,
+          action: "RECIPIENT_HUB_COLLECTION_HANDOVER_CONFIRMED",
+          before: null,
+          after: {
+            status: "CONFIRMED",
+            fromPartyType: "HUB",
+            fromPartyId: challenge.hubPointId,
+            toPartyType: "RECIPIENT",
+            recipientIsSender: booking.recipientIsSender,
+            packageIds: attributions.map(item => item.packageId),
+            confirmedAt: now.toISOString(),
+          },
+          metadata: { challengeId },
+        }, tx);
+        await repo.createAudit({
+          actorUserId: userId,
+          entityType: "RECIPIENT_AUTHORIZATION_CHALLENGE",
+          entityId: challengeId,
+          action: "RECIPIENT_AUTHORIZATION_CONSUMED",
+          before: { status: "VERIFIED", consumedAt: null },
+          after: { status: "CONSUMED", consumedAt: now.toISOString(), custodyHandoverId: handoverId },
+          metadata: { hubPointId: challenge.hubPointId, parcelBookingId: booking.id, deliveryLegId: leg.id },
+        }, tx);
+        await repo.createAudit({
+          actorUserId: userId,
+          entityType: "HUB_INTAKE_RECORD",
+          entityId: intake.id,
+          action: "HUB_CUSTODY_PACKAGE_INTERVALS_CLOSED",
+          after: { handoverId, eventAt: now.toISOString(), packageIds: attributions.map(item => item.packageId) },
+        }, tx);
+        return {
+          handover: safeHandover(handover),
+          bookingStatus: "COMPLETED",
+          custodyReleased: true,
+          replay: false,
+        };
+      });
+    },
     },
   });
 }
