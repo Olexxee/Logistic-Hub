@@ -14,6 +14,8 @@ test("accountless recipient email is queued in the encrypted outbox without crea
     challengeId: "challenge_1",
     deliveryAttemptId: "delivery_1",
     deliveryVersion: 1,
+    deliveryAttemptId: "delivery_1",
+    deliveryVersion: 1,
     recipientEmail: "Recipient@Example.com",
     code: "012345",
     bookingReference: "LH-PCL-123",
