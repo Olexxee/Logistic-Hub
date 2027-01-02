@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decryptJobPayload } from "../src/shared/jobs/outbox-crypto.js";
 import { createRecipientAuthorizationService, RECIPIENT_AUTHORIZATION_POLICY } from "../src/modules/custody/recipient-authorization.service.js";
+import { hashRecipientAuthorizationContact } from "../src/modules/custody/recipient-authorization.crypto.js";
 
 const hmacSecret = "recipient-authorization-test-secret-at-least-32";
 const encryptionKey = Buffer.alloc(32, 9).toString("base64");
@@ -101,12 +102,13 @@ function fixture({ attempts = [], activeChallenge = null } = {}) {
   };
   const prismaClient = { $transaction: async callback => callback(tx) };
   let currentTime = now;
+  let nextCode = 12345;
   const service = createRecipientAuthorizationService({
     prismaClient,
     hmacSecret,
     encryptionKey,
     clock: () => currentTime,
-    codeGenerator: () => "012345",
+    codeGenerator: () => String(nextCode++).padStart(6, "0"),
   });
   return { service, state, intake, setTime(value) { currentTime = value; } };
 }
@@ -141,8 +143,9 @@ test("issue queues an encrypted code only after final hub intake and custody rea
 });
 
 test("recipient send limit counts attempts across challenges in the rolling hour", async () => {
+  const contactHash = hashRecipientAuthorizationContact({ email: "recipient@example.com", secret: hmacSecret });
   const attempts = [0, 1, 2].map(index => ({
-    id: `old_${index}`, recipientContactHash: "same-recipient",
+    id: `old_${index}`, recipientContactHash: contactHash,
     requestedAt: new Date(now.getTime() - 120000 - index * 1000),
   }));
   const { service } = fixture({ attempts });
@@ -153,8 +156,9 @@ test("recipient send limit counts attempts across challenges in the rolling hour
 });
 
 test("recipient resend cooldown applies across bookings and challenges", async () => {
+  const contactHash = hashRecipientAuthorizationContact({ email: "recipient@example.com", secret: hmacSecret });
   const attempts = [{
-    id: "recent", recipientContactHash: "same-recipient",
+    id: "recent", recipientContactHash: contactHash,
     requestedAt: new Date(now.getTime() - 30000),
   }];
   const { service } = fixture({ attempts });
