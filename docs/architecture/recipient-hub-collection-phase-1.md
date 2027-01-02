@@ -2,7 +2,7 @@
 
 **Architecture baseline:** National Logistics Network Blueprint v1.0  
 **Implementation phase:** Phase 1 — booking, route and quote foundation  
-**Status:** Backend implementation in review; not a customer-launch approval  
+**Status:** Merged and deployed backend foundation; not a customer-launch approval  
 **Date:** 2027-01-02
 
 ## Scope
@@ -59,13 +59,13 @@ This phase does not authorize a hub operator to release a parcel to an accountle
 Before opening customer selection or removing the acceptance gate:
 
 1. Approve the accountless recipient threat model, recovery and retention policy.
-2. Implement booking/leg/hub/recipient-scoped OTP challenges with hashed/HMAC storage, expiry, attempt limits, resend controls and aggregate abuse throttling.
-3. Deliver OTP through an approved transactional SMS provider without exposing it to sender APIs, tracking, logs or analytics.
-4. Require an authorized operator scoped to the destination hub.
-5. Atomically consume authorization and record custody release; concurrent/replayed requests must not release twice.
-6. Keep the parcel in hub custody on provider failure, timeout, expiry, phone mismatch or failed verification.
-7. Implement reason-coded phone-change recovery, revocation and exceptional dual-control recovery.
-8. Add operator and customer UI, delivery receipts, security tests, audit coverage and authenticated acceptance tests.
+2. Implement booking-scoped recipient identity, including the explicit self-recipient case and an immutable recipient email snapshot. See [Recipient identity and email-first collection authorization — Phase 2 v1.1](recipient-identity-email-first-phase-2-v1.1.md).
+3. Implement booking/leg/hub/recipient-scoped OTP challenges with hashed/HMAC storage, expiry, attempt limits, resend controls and aggregate abuse throttling.
+4. Deliver the authorization code by email through the existing Resend adapter and encrypted outbox. SMS remains an optional future adapter, not a Phase 2 prerequisite.
+5. Require an authorized operator scoped to the destination hub.
+6. Atomically consume authorization and record custody release; concurrent/replayed requests must not release twice.
+7. Keep the parcel in hub custody on email enqueue/delivery failure, timeout, expiry, contact mismatch or failed verification.
+8. Implement controlled recipient-contact recovery, challenge revocation, operator/customer UI, delivery evidence, security tests, audit coverage and authenticated acceptance tests.
 
 ## Validation required before merge/deployment
 
