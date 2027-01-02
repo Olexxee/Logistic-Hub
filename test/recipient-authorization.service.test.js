@@ -89,7 +89,7 @@ test("issuance snapshots the approved policy, queues the code in the same transa
 test("issuance enforces recipient resend cooldown without queueing another message", async () => {
   const { tx, queued } = baseTx();
   tx.recipientAuthorizationChallenge.findFirst = async () => ({
-    id: "challenge_old", sequence: 1, status: "ACTIVE",
+    id: "challenge_old", sequence: 1, status: "LOCKED",
     lastSentAt: new Date(now.getTime() - 20_000),
   });
   const service = serviceFor(tx, { queued });
