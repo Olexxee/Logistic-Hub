@@ -12285,7 +12285,7 @@ components:
           type: string
     ParcelBookingCreated:
       type: object
-      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, pickupStateId, pickupLgaId, destinationStateId, destinationLgaId, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId, createdAt]
+      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, pickupStateId, pickupLgaId, destinationStateId, destinationLgaId, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId, recipientIsSender, recipientEmail, createdAt]
       properties:
         id:
           type: string
@@ -12393,7 +12393,7 @@ components:
         until the accountless recipient authorization and release workflow is implemented.
     ParcelBookingResource:
       type: object
-      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId, packages, createdAt, updatedAt]
+      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId, recipientIsSender, recipientEmail, packages, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -12430,6 +12430,12 @@ components:
           enum: [DOORSTEP_DELIVERY, HUB_COLLECTION]
         recipientHubPointId:
           type: [string, "null"]
+        recipientIsSender:
+          type: boolean
+        recipientEmail:
+          type: [string, "null"]
+          format: email
+          maxLength: 320
         pickupAddress:
           type: string
         pickupInstructions:
