@@ -231,6 +231,7 @@ function activeChallenge({ failedAttempts = 0, expiresAt = new Date(now.getTime(
     parcelBookingId: "booking_1",
     deliveryLegId: "leg_1",
     hubPointId: "hub_1",
+    intakeRecordId: "intake_1",
     action: "RECIPIENT_HUB_COLLECTION",
     sequence: 1,
     recipientContactHash: hashRecipientAuthorizationContact({ email, secret: hmacSecret }),
