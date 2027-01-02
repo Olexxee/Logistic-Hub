@@ -192,6 +192,8 @@ This supersedes the older statement that the customer form has no customer-visib
 
 The current public booking schema still does not expose `recipientHandoffMode` or `recipientHubPointId`. Current customer booking types do not expose recipient hub selection. The route planner has sender hub-drop-off paths, but no complete recipient hub-collection topology has been verified.
 
+The existing `validateParcelHandoffHubEligibility()` helper already accepts both sender and recipient handoff modes, and `test/parcel-handoff-eligibility.test.js` covers a combined sender-origin/recipient-destination hub lookup plus unavailable recipient-hub rejection. This is reusable eligibility logic, not an end-to-end recipient feature: `customer-shipment-quotes.service.js` currently calls the helper through `validateSenderHandoffSelection()` with recipient mode fixed to `DOORSTEP_DELIVERY`, and the quote route snapshot currently pins sender handoff fields only.
+
 The following remain separate requirements:
 
 1. Recipient handoff selection and selected destination-hub persistence.
