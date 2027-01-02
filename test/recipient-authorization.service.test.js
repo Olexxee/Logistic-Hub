@@ -130,6 +130,9 @@ test("recipient collection challenge policy is fixed at the approved limits", ()
     maxIncorrectAttempts: 5,
     resendCooldownMs: 60000,
     maxSendsPerRecipientPerHour: 3,
+    maxSendsPerBookingPerHour: 5,
+    maxSendsPerHubPerHour: 60,
+    maxSendsPerIpPerHour: 10,
   });
 });
 
