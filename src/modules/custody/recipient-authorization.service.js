@@ -226,7 +226,7 @@ export function createRecipientAuthorizationService({
         }, tx);
         await repo.createDeliveryAttempt({
           id: deliveryAttemptId, challengeId, recipientContactHash,
-          deliveryVersion, requestedAt: now, deliveryStatus: "PENDING", requestIpHash, requestIpHash,
+          deliveryVersion, requestedAt: now, deliveryStatus: "PENDING", requestIpHash,
         }, tx);
         await repo.createAudit({
           actorUserId: userId,
@@ -299,7 +299,7 @@ export function createRecipientAuthorizationService({
         }, tx);
         await repo.createDeliveryAttempt({
           id: deliveryAttemptId, challengeId, recipientContactHash,
-          deliveryVersion, requestedAt: now, deliveryStatus: "PENDING",
+          deliveryVersion, requestedAt: now, deliveryStatus: "PENDING", requestIpHash,
         }, tx);
         await repo.createAudit({
           actorUserId: userId,
