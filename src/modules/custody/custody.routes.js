@@ -5,8 +5,12 @@ import { asyncWrapper } from "../../shared/http/async-wrapper.js";
 import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import { createCustodyService } from "./custody.service.js";
 import { createCustodyController } from "./custody.controller.js";
+import { env } from "../../config/env.js";
+import { createRecipientAuthorizationEmailService } from "./recipient-authorization-email.service.js";
+import { createRecipientAuthorizationService } from "./recipient-authorization.service.js";
+import { createRecipientAuthorizationController } from "./recipient-authorization.controller.js";
 
-const id = z.string().trim().min(1).max(128);
+const id = z.string().trim().min(1).max(128);\nconst recipientAuthorizationVerifySchema = z.object({ code: z.string().regex(/^\\d{6}$/) }).strict();
 const evidenceSchema = z.array(z.object({
   uri: z.string().url().max(2048),
   type: z.enum(["IMAGE", "VIDEO", "DOCUMENT"]).default("IMAGE"),
@@ -214,7 +218,7 @@ function validateParams(req, res, next) {
 export function createCustodyRouter({ prismaClient = prisma, authMiddleware = requireAuth, roleMiddleware = requireRole } = {}) {
   const router = Router();
   const service = createCustodyService({ prismaClient });
-  const controller = createCustodyController(service);
+  const controller = createCustodyController(service);\n  const recipientAuthorizationEmail = createRecipientAuthorizationEmailService({ prismaClient, encryptionKey: env.OUTBOX_ENCRYPTION_KEY });\n  const recipientAuthorizationService = createRecipientAuthorizationService({\n    prismaClient, emailService: recipientAuthorizationEmail, hmacSecret: env.RECIPIENT_AUTHORIZATION_HMAC_SECRET,\n    policy: {\n      ttlSeconds: env.RECIPIENT_AUTH_CODE_TTL_SECONDS,\n      maxAttempts: env.RECIPIENT_AUTH_MAX_ATTEMPTS,\n      resendCooldownSeconds: env.RECIPIENT_AUTH_RESEND_COOLDOWN_SECONDS,\n      maxSendsPerRecipientPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_RECIPIENT_PER_HOUR,\n      maxSendsPerBookingPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_BOOKING_PER_HOUR,\n      maxSendsPerHubPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_HUB_PER_HOUR,\n      maxSendsPerIpPerHour: env.RECIPIENT_AUTH_MAX_SENDS_PER_IP_PER_HOUR,\n    },\n  });\n  const recipientAuthorizationController = createRecipientAuthorizationController(recipientAuthorizationService);
   const admin = roleMiddleware("ADMIN");
 
   router.get("/admin/custody-handovers", authMiddleware, admin, validateQuery(adminCustodyQuerySchema), asyncWrapper(controller.listAdminCustodyHandovers));
@@ -278,7 +282,7 @@ export function createCustodyRouter({ prismaClient = prisma, authMiddleware = re
     return next();
   }, asyncWrapper(controller.listHubDispatchable));
   router.post("/driver/hub-handovers", authMiddleware, validate(driverHubHandoverSchema), asyncWrapper(controller.createDriverHubHandover));
-  router.post("/hub-operations/handovers", authMiddleware, validate(createHubHandoverSchema), asyncWrapper(controller.createHubHandover));
+  router.post("/hub-operations/hubs/:hubPointId/recipient-collection/:bookingId/authorization", authMiddleware, validateParams, asyncWrapper(recipientAuthorizationController.issue));\n  router.post("/hub-operations/hubs/:hubPointId/recipient-collection/authorization/:challengeId/verify", authMiddleware, validateParams, validate(recipientAuthorizationVerifySchema), asyncWrapper(recipientAuthorizationController.verify));\n  router.post("/hub-operations/handovers", authMiddleware, validate(createHubHandoverSchema), asyncWrapper(controller.createHubHandover));
   router.post("/hub-operations/handovers/:handoverId/decision", authMiddleware, validateParams, validate(handoverDecisionSchema), asyncWrapper(controller.decideHubHandover));
   router.post("/hub-operations/cases", authMiddleware, validate(hubExceptionSchema), asyncWrapper(controller.reportHubException));
 
