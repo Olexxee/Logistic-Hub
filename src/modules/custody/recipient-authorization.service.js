@@ -96,7 +96,23 @@ export function createRecipientAuthorizationService({
           id: true, name: true, status: true,
           publicServices: {
             where: { serviceType: "PARCEL_DELIVERY" },
-            select: { supportsCollection: true },
+            select: { supportsCollection: true, unavailableFrom: true, unavailableUntil: true },
+          },
+          serviceZone: {
+            select: {
+              isActive: true,
+              availability: {
+                where: {
+                  serviceType: "PARCEL_DELIVERY", isEnabled: true,
+                  AND: [
+                    { OR: [{ startsAt: null }, { startsAt: { lte: clock() } }] },
+                    { OR: [{ endsAt: null }, { endsAt: { gte: clock() } }] },
+                  ],
+                },
+                select: { id: true },
+              },
+              state: { select: { isActive: true, country: { select: { isActive: true } } } },
+            },
           },
         },
       }),
@@ -106,8 +122,16 @@ export function createRecipientAuthorizationService({
       }),
     ]);
     if (!hub || hub.status !== "ACTIVE") throw fail(404, "COLLECTION_HUB_NOT_AVAILABLE", "The selected collection hub is not available.");
-    if (!hub.publicServices.some(item => item.supportsCollection)) {
-      throw fail(409, "HUB_COLLECTION_NOT_ENABLED", "This hub is not enabled for Parcel Delivery collection.");
+    const collectionService = hub.publicServices.find(item => item.supportsCollection);
+    const now = clock();
+    const temporarilyUnavailable = collectionService?.unavailableFrom
+      && collectionService.unavailableUntil
+      && collectionService.unavailableFrom <= now
+      && collectionService.unavailableUntil >= now;
+    if (!collectionService || temporarilyUnavailable
+      || !hub.serviceZone?.isActive || !hub.serviceZone?.state?.isActive
+      || !hub.serviceZone?.state?.country?.isActive || !hub.serviceZone?.availability?.length) {
+      throw fail(409, "HUB_COLLECTION_NOT_ENABLED", "This hub or its Parcel Delivery service zone is not currently available for collection.");
     }
     if (!membership?.isActive || !["MANAGER", "OPERATOR"].includes(membership.role)
       || membership.user?.status !== "ACTIVE" || !membership.user?.emailVerifiedAt) {
