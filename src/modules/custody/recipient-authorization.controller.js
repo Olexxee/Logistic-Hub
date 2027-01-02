@@ -23,6 +23,14 @@ export function createRecipientAuthorizationController(service) {
       });
       return res.status(200).json({ success: true, data: result });
     },
+    getRecipientAuthorizationStatus: async (req, res) => {
+      const result = await service.getRecipientAuthorizationStatus({
+        hubPointId: req.params.hubPointId,
+        intakeRecordId: req.params.intakeRecordId,
+        userId: req.user.id,
+      });
+      return res.status(200).json({ success: true, data: result });
+    },
     issueRecipientAuthorization: async (req, res) => {
       const result = await service.issueRecipientAuthorization({
         hubPointId: req.params.hubPointId,
