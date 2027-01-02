@@ -5985,6 +5985,41 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: Handover not found. }
         '409': { $ref: '#/components/responses/Conflict' }
+  /hub-operations/hubs/{hubPointId}/intakes/{intakeRecordId}/recipient-authorization:
+    post:
+      tags: [Delivery legs]
+      operationId: issueRecipientHubCollectionAuthorization
+      summary: Queue a collection code for a parcel held at its selected recipient hub
+      description: Requires an active, email-verified operator at the active collection-enabled hub, a paid booking with HUB_COLLECTION selected, the final completed delivery leg, a received intake, accepted package attribution and complete open custody evidence. The code is delivered through the encrypted transactional email outbox. A 202 response means queued, not delivered or authorized.
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      parameters:
+        - { name: hubPointId, in: path, required: true, schema: { type: string } }
+        - { name: intakeRecordId, in: path, required: true, schema: { type: string } }
+      responses:
+        '202': { description: Collection code queued. The response does not contain the recipient email or code. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /hub-operations/recipient-authorizations/{challengeId}/resend:
+    post:
+      tags: [Delivery legs]
+      operationId: resendRecipientHubCollectionAuthorization
+      summary: Rotate and resend a recipient hub collection code
+      description: Replaces the previous code immediately, advances the delivery version, and queues a new encrypted email. The same 60-second cooldown and three-send rolling-hour recipient limit apply. Provider acceptance is not proof of delivery or authorization.
+      security: [{ bearerAuth: [] }]
+      x-implementation-status: implemented
+      parameters:
+        - { name: challengeId, in: path, required: true, schema: { type: string } }
+      responses:
+        '202': { description: Replacement collection code queued. The response does not contain the recipient email or code. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /hub-operations/cases:
     post:
       tags: [Delivery legs]
