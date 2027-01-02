@@ -4808,7 +4808,7 @@ paths:
       tags: [Parcel bookings]
       operationId: acceptShipmentQuote
       summary: Accept one unexpired shipment quote for a draft booking
-      description: Acceptance revalidates route and commercial terms for platform route, partner rate-card, platform operational tariff and Admin-issued operational-trip quotes. Admin operational-trip acceptance revalidates the route, package facts, hub eligibility and partner agreements before creating the execution plan. The response contains the accepted quote, customer-safe booking summary and delivery plan; internal pricing snapshots and driver payout are not returned. Repeating acceptance replays the result without duplicate delivery legs.
+      description: Acceptance revalidates route and commercial terms for platform route, partner rate-card, platform operational tariff and Admin-issued operational-trip quotes. Admin operational-trip acceptance revalidates the route, package facts, hub eligibility and partner agreements before creating the execution plan. Recipient HUB_COLLECTION quotes remain unaccepted until accountless recipient authorization and release are implemented; the server returns RECIPIENT_COLLECTION_RELEASE_NOT_READY without payment or dispatch side effects. The response contains the accepted quote, customer-safe booking summary and delivery plan; internal pricing snapshots and driver payout are not returned. Repeating acceptance replays the result without duplicate delivery legs.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -4836,7 +4836,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Quote expired, already decided, or no longer available; platform tariff or corridor terms may also have changed since issue.
+          description: Quote expired, already decided, or no longer available; platform tariff or corridor terms may also have changed since issue. Includes RECIPIENT_COLLECTION_RELEASE_NOT_READY for HUB_COLLECTION until accountless release authorization is available.
           content:
             application/json:
               schema:
