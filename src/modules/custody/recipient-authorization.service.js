@@ -673,6 +673,12 @@ export function createRecipientAuthorizationService({
           openingEventIds: openingEvents.map(item => item.id),
           assessedAt: now,
         });
+        if (intake.disposition) {
+          await tx.hubIntakeDisposition.update({
+            where: { id: intake.disposition.id },
+            data: { status: "RELEASED", releasedAt: now, releasedByUserId: userId },
+          });
+        }
         await tx.hubIntakeRecord.update({
           where: { id: intake.id },
           data: { status: "RELEASED", releasedAt: now },
