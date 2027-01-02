@@ -5,6 +5,7 @@ This is the navigation entry point for backend engineering, product contracts, o
 ## Start here
 
 - [National logistics network architecture and implementation plan — v1.0](architecture/national-logistics-network-blueprint-v1.0.md) — approved operating direction, current-source baseline, national Nigeria geography model, domain boundaries, security controls, implementation phases and release gates. This is the target architecture; operational capabilities remain separately gated.
+- [Recipient hub collection — Phase 1 implementation](architecture/recipient-hub-collection-phase-1.md) — booking and route foundation, exact four handoff topologies, operational tariff locators, quote acceptance gate and Phase 2 release prerequisites.
 - [Customer parcel handoff contract audit — current-source reconciliation](customer-parcel-handoff-contract-audit-cx-03d.md) — historical CX-03D findings plus the 2027-01-02 source reconciliation; use §15 for current sender/recipient contract status.
 
 - [Parcel connection-fee administration — Phase 2H](canonical-pricing-administration-phase-2h.md) — admin management of the existing contracted-route PricingRule authority; no production pricing values are seeded.
