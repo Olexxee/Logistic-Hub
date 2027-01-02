@@ -20,6 +20,7 @@ function fixture({ attempts = [], activeChallenge = null, handover = null, colle
     openEvents: [{ id: "open_event_1", intakeAttributionId: "attribution_1", packageId: "package_1" }],
     blockingCase: null,
     bookingEvents: [],
+    dispositionUpdates: [],
   };
   const intake = {
     id: "intake_1",
@@ -50,6 +51,9 @@ function fixture({ attempts = [], activeChallenge = null, handover = null, colle
     hubPoint: { findUnique: async () => hub },
     hubPublicService: { findUnique: async () => ({ supportsCollection: collectionEnabled }) },
     hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR" }) },
+    hubIntakeDisposition: {
+      update: async input => { state.dispositionUpdates.push(input); return input.data; },
+    },
     hubIntakeRecord: {
       findUnique: async () => intake,
       findFirst: async () => ({ id: intake.id }),
@@ -518,4 +522,19 @@ test("recipient authorization requires the Parcel Delivery public service to sup
     }),
     error => error.code === "HUB_COLLECTION_NOT_ENABLED" && error.statusCode === 409,
   );
+});
+
+test("recipient hub release closes an approved intake disposition", async () => {
+  const challenge = verifiedChallenge();
+  const { service, state, intake } = fixture({ activeChallenge: challenge });
+  intake.disposition = { id: "disposition_1", status: "ROUTE_APPROVED" };
+  const result = await service.releaseRecipientCollection({
+    challengeId: challenge.id, userId: "operator_1", recipientPresent: true,
+    conditionAtRelease: "sealed", conditionAtReceipt: "accepted",
+  });
+  assert.equal(result.custodyReleased, true);
+  assert.equal(state.dispositionUpdates.length, 1);
+  assert.equal(state.dispositionUpdates[0].where.id, "disposition_1");
+  assert.equal(state.dispositionUpdates[0].data.status, "RELEASED");
+  assert.equal(state.dispositionUpdates[0].data.releasedByUserId, "operator_1");
 });
