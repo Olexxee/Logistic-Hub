@@ -563,6 +563,7 @@ export function createRecipientAuthorizationService({
           if (error.code === "HUB_OPERATIONAL_CASE_OPEN") return { blocker: error.code };
           const revokedReasons = new Set([
             "HUB_INTAKE_NOT_FOUND",
+            "RECIPIENT_COLLECTION_INTAKE_SCOPE_MISMATCH",
             "RECIPIENT_COLLECTION_ROUTE_MISMATCH",
             "RECIPIENT_EMAIL_REQUIRED",
             "BOOKING_NOT_PAID",
