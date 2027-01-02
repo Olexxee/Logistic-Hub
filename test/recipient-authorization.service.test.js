@@ -144,6 +144,9 @@ test("incorrect codes increment the attempt counter and lock the challenge at th
     $queryRaw: async () => [],
     hubPoint: { findUnique: async () => ({ id: "hub_1", name: "Ife Collection Hub", status: "ACTIVE", partnerId: null, partner: null, serviceZone: { isActive: true, availability: [{ id: "availability_1" }], state: { isActive: true, country: { isActive: true } } }, publicServices: [{ isDiscoverable: true, supportsCollection: true, unavailableFrom: null, unavailableUntil: null }] }) },
     hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR", user: { status: "ACTIVE", emailVerifiedAt: now } }) },
+    parcelBooking: { findUnique: async () => ({ id: "booking_1", status: "CONFIRMED", paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub_1" }) },
+    deliveryLeg: { findMany: async () => [{ id: "leg_1", sequence: 1, status: "COMPLETED", destinationHubPointId: "hub_1" }] },
+    hubIntakeRecord: { findFirst: async () => ({ id: "intake_1" }) },
     recipientAuthorizationChallenge: {
       findFirst: async () => challenge,
       updateMany: async input => { update = input; return { count: 1 }; },
