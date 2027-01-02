@@ -12322,6 +12322,13 @@ components:
           enum: [DOORSTEP_DELIVERY, HUB_COLLECTION]
         recipientHubPointId:
           type: [string, "null"]
+        recipientIsSender:
+          type: boolean
+          default: false
+        recipientEmail:
+          type: [string, "null"]
+          format: email
+          maxLength: 320
         createdAt:
           type: string
           format: date-time
@@ -12336,6 +12343,8 @@ components:
         senderHubPointId: { type: string, minLength: 1, maxLength: 128, description: Required only when senderHandoffMode is HUB_DROP_OFF. }
         recipientHandoffMode: { type: string, enum: [DOORSTEP_DELIVERY, HUB_COLLECTION], default: DOORSTEP_DELIVERY }
         recipientHubPointId: { type: string, minLength: 1, maxLength: 128, description: Required only when recipientHandoffMode is HUB_COLLECTION. }
+        recipientIsSender: { type: boolean, default: false, description: When true, the server snapshots the authenticated sender's verified email; do not supply recipientEmail. }
+        recipientEmail: { type: string, format: email, maxLength: 320, description: Required for HUB_COLLECTION when recipientIsSender is false; optional for doorstep delivery. }
         pickupStateId: { type: string, minLength: 1, maxLength: 128 }
         pickupLgaId: { type: string, minLength: 1, maxLength: 128 }
         destinationStateId: { type: string, minLength: 1, maxLength: 128 }
@@ -12377,8 +12386,10 @@ components:
       description: |
         Supply either a packages array or legacy single-package fields (parcelCategory and parcelSize),
         not both. State and LGA IDs must be supplied as pairs. HUB_DROP_OFF requires senderHubPointId;
-        ADDRESS_PICKUP forbids senderHubPointId. HUB_COLLECTION requires recipientHubPointId;
-        DOORSTEP_DELIVERY forbids recipientHubPointId. Recipient collection quote acceptance is gated
+        ADDRESS_PICKUP forbids senderHubPointId. HUB_COLLECTION requires recipientHubPointId and,
+        unless recipientIsSender is true, recipientEmail. When recipientIsSender is true, the server
+        resolves recipientEmail from the authenticated sender's verified account email; clients must
+        not supply recipientEmail. DOORSTEP_DELIVERY forbids recipientHubPointId. Recipient collection quote acceptance is gated
         until the accountless recipient authorization and release workflow is implemented.
     ParcelBookingResource:
       type: object
