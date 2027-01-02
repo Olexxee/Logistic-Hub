@@ -175,7 +175,11 @@ test("same-State quote acceptance pins the selected hub as the only leg origin",
 test("same-State address pickup to recipient collection creates one LOCAL_PICKUP leg ending at the selected hub", async () => {
   const route = await resolveDeliveryRoute({
     tx: txFor({ sameState: true }),
-    booking: booking({ senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: null, recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub-destination" }),
+    booking: booking({
+      senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: null,
+      recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub-destination",
+      pickupLgaId: "lga-1", destinationLgaId: "lga-1",
+    }),
   });
   assert.equal(route.routeMode, "HUB_COLLECTION_DIRECT");
   assert.equal(route.originHub, null);
@@ -232,4 +236,22 @@ test("recipient collection route fails closed when the selected destination hub 
     }),
     error => error.code === "DELIVERY_ROUTE_SNAPSHOT_INVALID",
   );
+});
+
+test("same-State cross-LGA address pickup uses a local pickup hub and a same-State HUB_TRANSFER", async () => {
+  const route = await resolveDeliveryRoute({
+    tx: txFor({ sameState: true }),
+    booking: booking({
+      senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: null,
+      recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub-destination",
+      pickupLgaId: "lga-origin", destinationLgaId: "lga-destination",
+    }),
+  });
+  assert.equal(route.routeMode, "HUB_COLLECTION_DIRECT");
+  assert.equal(route.originHub.id, "hub-origin");
+  assert.equal(route.destinationHub.id, "hub-destination");
+  assert.deepEqual(route.legs.map(leg => leg.type), ["LOCAL_PICKUP", "HUB_TRANSFER"]);
+  assert.equal(route.legs[0].destinationHubPointId, "hub-origin");
+  assert.equal(route.legs[1].originHubPointId, "hub-origin");
+  assert.equal(route.legs[1].destinationHubPointId, "hub-destination");
 });
