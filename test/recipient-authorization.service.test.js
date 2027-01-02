@@ -156,3 +156,51 @@ test("incorrect codes increment the attempt counter and lock the challenge at th
   assert.equal(update.data.failedAttempts, 5);
   assert.equal(update.data.status, "LOCKED");
 });
+
+test("issuance enforces recipient hourly send limit and reports the actual retry time", async () => {
+  const { tx, queued } = baseTx();
+  const oldest = new Date(now.getTime() - 30 * 60 * 1000);
+  tx.recipientAuthorizationChallenge.count = async ({ where }) => where.recipientContactHash ? 3 : 0;
+  tx.recipientAuthorizationChallenge.findFirst = async ({ select } = {}) => select?.createdAt ? { createdAt: oldest } : null;
+  const service = serviceFor(tx, { queued });
+  const result = await service.issue({
+    hubPointId: "hub_1", parcelBookingId: "booking_1", actorUserId: "operator_1", requestIp: "127.0.0.1",
+  });
+  assert.equal(result.blocker, "RECIPIENT_AUTH_RECIPIENT_RATE_LIMIT");
+  assert.equal(result.retryAfterSeconds, 1800);
+  assert.equal(queued.length, 0);
+});
+
+test("verification revokes a challenge when the parcel is no longer in RECEIVED custody at the hub", async () => {
+  const challenge = {
+    id: "challenge_custody", parcelBookingId: "booking_1", deliveryLegId: "leg_1", hubPointId: "hub_1",
+    action: "RECIPIENT_HUB_COLLECTION", status: "ACTIVE", emailDeliveryStatus: "ACCEPTED",
+    codeHash: hashRecipientAuthorizationCode({ challengeId: "challenge_custody", code: "012345", secret }),
+    expiresAt: new Date(now.getTime() + 300_000), failedAttempts: 0, maxAttempts: 5,
+    lastSentAt: now, createdAt: now,
+  };
+  const updates = [];
+  const tx = {
+    $queryRaw: async () => [],
+    hubPoint: { findUnique: async () => ({
+      id: "hub_1", name: "Ife Collection Hub", status: "ACTIVE", partnerId: null, partner: null,
+      serviceZone: { isActive: true, availability: [{ id: "availability_1" }], state: { isActive: true, country: { isActive: true } } },
+      publicServices: [{ isDiscoverable: true, supportsCollection: true, unavailableFrom: null, unavailableUntil: null }],
+    }) },
+    hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR", user: { status: "ACTIVE", emailVerifiedAt: now } }) },
+    parcelBooking: { findUnique: async () => ({ id: "booking_1", status: "CONFIRMED", paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub_1" }) },
+    deliveryLeg: { findMany: async () => [{ id: "leg_1", sequence: 1, status: "COMPLETED", destinationHubPointId: "hub_1" }] },
+    hubIntakeRecord: { findFirst: async () => null },
+    recipientAuthorizationChallenge: {
+      findFirst: async () => challenge,
+      updateMany: async input => { updates.push(input); return { count: 1 }; },
+    },
+    operationalAuditEvent: { create: async () => {} },
+  };
+  const service = serviceFor(tx);
+  const result = await service.verify({
+    hubPointId: "hub_1", challengeId: "challenge_custody", actorUserId: "operator_1", code: "012345",
+  });
+  assert.equal(result.blocker, "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD");
+  assert.equal(updates[0].data.status, "REVOKED");
+});
