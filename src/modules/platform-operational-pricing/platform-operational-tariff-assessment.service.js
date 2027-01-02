@@ -18,7 +18,7 @@ function validateInput({ tx, route, packages, currency, now, geographicRequest }
     || !tx?.platformOperationalTariffAvailability?.findFirst) {
     throw inputError("A transaction client with operational tariff and availability queries is required.");
   }
-  const supportedModes = new Set(["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"]);
+  const supportedModes = new Set(["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"]);
   if (!route || !supportedModes.has(route.routeMode) || !Array.isArray(route.legs) || route.legs.length === 0) {
     throw inputError("A supported, resolved platform-operational route with operational legs is required.");
   }
@@ -38,10 +38,15 @@ function validateInput({ tx, route, packages, currency, now, geographicRequest }
     }
   }
   const orderedLegs = [...route.legs].sort((a, b) => a.sequence - b.sequence);
-  if (route.routeMode !== "HUB_ASSISTED"
+  if (route.routeMode.startsWith("HUB_DROP_OFF_")
     && (route.senderHandoffMode !== "HUB_DROP_OFF" || !route.senderHubPointId
       || orderedLegs[0]?.originHubPointId !== route.senderHubPointId)) {
     throw inputError("Sender hub-drop-off tariff assessment must begin at the exact selected sender hub.");
+  }
+  if (route.routeMode.startsWith("HUB_COLLECTION_")
+    && (route.recipientHandoffMode !== "HUB_COLLECTION" || !route.recipientHubPointId
+      || orderedLegs.at(-1)?.destinationHubPointId !== route.recipientHubPointId)) {
+    throw inputError("Recipient collection tariff assessment must end at the exact selected collection hub.");
   }
   if (orderedLegs.some((leg, index) => leg.sequence !== index + 1)) {
     throw inputError("Operational route leg sequences must be contiguous and start at one.");
@@ -58,6 +63,26 @@ function validateInput({ tx, route, packages, currency, now, geographicRequest }
       || interstateLegs.at(-1).destinationHubPointId !== orderedLegs.at(-1).originHubPointId
       || interstateLegs.some((leg, index) => index > 0 && interstateLegs[index - 1].destinationHubPointId !== leg.originHubPointId)) {
       throw inputError("HUB_ASSISTED legs must connect through the same resolved hub sequence.");
+    }
+  } else if (route.routeMode.startsWith("HUB_COLLECTION_")) {
+    const senderUsesHub = route.senderHandoffMode === "HUB_DROP_OFF";
+    if (route.routeMode === "HUB_COLLECTION_DIRECT") {
+      const [leg] = orderedLegs;
+      const expectedType = senderUsesHub ? "HUB_TRANSFER" : "LOCAL_PICKUP";
+      if (orderedLegs.length !== 1 || leg.type !== expectedType
+        || (senderUsesHub && (!leg.originHubPointId || leg.originHubPointId !== route.senderHubPointId))
+        || leg.destinationHubPointId !== route.recipientHubPointId) {
+        throw inputError("HUB_COLLECTION_DIRECT must be one local pickup or hub-transfer leg ending at the selected recipient hub.");
+      }
+    } else {
+      const expectedTypes = senderUsesHub ? ["INTERSTATE_TRANSPORT"] : ["LOCAL_PICKUP", "INTERSTATE_TRANSPORT"];
+      if (orderedLegs.length !== expectedTypes.length
+        || orderedLegs.some((leg, index) => leg.type !== expectedTypes[index])
+        || orderedLegs.at(-1).destinationHubPointId !== route.recipientHubPointId
+        || (!senderUsesHub && orderedLegs[0].destinationHubPointId !== orderedLegs[1].originHubPointId)
+        || (senderUsesHub && orderedLegs[0].originHubPointId !== route.senderHubPointId)) {
+        throw inputError("HUB_COLLECTION_HUB_ASSISTED must connect pickup/hub transfer to the selected recipient collection hub without a final-mile leg.");
+      }
     }
   } else if (route.routeMode === "HUB_DROP_OFF_DIRECT") {
     const [leg] = orderedLegs;
@@ -84,9 +109,9 @@ function validateInput({ tx, route, packages, currency, now, geographicRequest }
     if (leg.type === "LOCAL_PICKUP" || leg.type === "FINAL_MILE") {
       const zoneId = leg.type === "LOCAL_PICKUP" ? leg.originServiceZoneId : leg.destinationServiceZoneId;
       if (!zoneId) throw inputError(`${leg.type} requires its resolved service-zone identifier.`);
-    } else if (leg.type === "INTERSTATE_TRANSPORT") {
+    } else if (leg.type === "INTERSTATE_TRANSPORT" || leg.type === "HUB_TRANSFER") {
       if (!leg.originHubPointId || !leg.destinationHubPointId || leg.originHubPointId === leg.destinationHubPointId) {
-        throw inputError("INTERSTATE_TRANSPORT requires distinct resolved origin and destination hubs.");
+        throw inputError(`${leg.type} requires distinct resolved origin and destination hubs.`);
       }
     }
   }
@@ -121,7 +146,7 @@ function locatorFor(leg, canonicalLgaEndpoints = null) {
   }
   return {
     scope: "HUB_PAIR",
-    legType: "INTERSTATE_TRANSPORT",
+    legType: leg.type,
     serviceZoneId: null,
     geographicEndpointId: null,
     originHubPointId: leg.originHubPointId,
@@ -170,7 +195,9 @@ function result(status, reason, route, now, extra = {}) {
     routeSnapshot: {
       routeMode: route.routeMode,
       ...(route.senderHandoffMode ? { senderHandoffMode: route.senderHandoffMode, senderHubPointId: route.senderHubPointId } : {}),
-      routePlanVersion: ["HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode) ? 2 : 1,
+      ...(route.recipientHandoffMode ? { recipientHandoffMode: route.recipientHandoffMode, recipientHubPointId: route.recipientHubPointId } : {}),
+      routePlanVersion: ["HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(route.routeMode) ? 3
+        : ["HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(route.routeMode) ? 2 : 1,
       ...(route.geographicRequest ? { geographicRequest: route.geographicRequest } : {}),
       ...(route.geographicResolution ? { geographicResolution: route.geographicResolution } : {}),
       origin: route.origin ?? null,
