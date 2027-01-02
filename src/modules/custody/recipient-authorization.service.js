@@ -173,12 +173,13 @@ export function createRecipientAuthorizationService({
         const { booking, leg } = await assertCollectionReady(tx, intake, hubPointId);
         const recipientEmail = booking.recipientEmail.trim().toLowerCase();
         const recipientContactHash = hashRecipientAuthorizationContact({ email: recipientEmail, secret: hmacSecret });
-        await repo.lockRecipientContact(recipientContactHash, tx);
+        const now = clock();
         const active = await repo.findActiveChallenge(booking.id, leg.id, tx);
-        if (active) {
+        if (active && active.expiresAt <= now) {
+          await repo.updateChallenge(active.id, { status: "EXPIRED" }, tx);
+        } else if (active) {
           throw fail(409, "RECIPIENT_AUTHORIZATION_ALREADY_ACTIVE", "A collection authorization challenge already exists. Use the resend action when its cooldown permits.");
         }
-        const now = clock();
         await reserveSendWindow(tx, recipientContactHash, now);
         const latest = await repo.findLatestChallenge(booking.id, leg.id, tx);
         const challengeId = randomUUID();
@@ -231,7 +232,6 @@ export function createRecipientAuthorizationService({
         if (!initial) throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
         await repo.lockBooking(initial.parcelBookingId, tx);
         await repo.lockDeliveryLeg(initial.deliveryLegId, tx);
-        await repo.lockHub(initial.hubPointId, tx);
         const intake = await tx.hubIntakeRecord.findFirst({
           where: {
             parcelBookingId: initial.parcelBookingId,
@@ -243,6 +243,7 @@ export function createRecipientAuthorizationService({
         });
         if (!intake) throw fail(409, "RECIPIENT_COLLECTION_INTAKE_NOT_FOUND", "The parcel is no longer held in a collectible hub intake.");
         await repo.lockIntake(intake.id, tx);
+        await repo.lockHub(initial.hubPointId, tx);
         const challenge = await tx.recipientAuthorizationChallenge.findUnique({ where: { id: challengeId } });
         if (!challenge) throw fail(404, "RECIPIENT_AUTHORIZATION_NOT_FOUND", "The collection authorization challenge was not found.");
         const { hub } = await requireHubOperator(tx, challenge.hubPointId, userId);
@@ -255,7 +256,6 @@ export function createRecipientAuthorizationService({
         }
         const now = clock();
         if (challenge.expiresAt <= now || challenge.status === "EXPIRED") {
-          if (challenge.status !== "EXPIRED") await repo.updateChallenge(challenge.id, { status: "EXPIRED" }, tx);
           throw fail(409, "RECIPIENT_AUTHORIZATION_EXPIRED", "This collection code has expired. Request a new code.");
         }
         if (!["ACTIVE", "PENDING_DELIVERY"].includes(challenge.status)
