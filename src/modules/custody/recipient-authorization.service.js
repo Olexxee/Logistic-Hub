@@ -535,6 +535,9 @@ export function createRecipientAuthorizationService({
           conditionAtRelease: handover.conditionAtRelease,
           conditionAtReceipt: handover.conditionAtReceipt,
         });
+        if (challenge.status === "CONSUMED" && !challenge.custodyHandoverId) {
+          throw fail(500, "RECIPIENT_AUTHORIZATION_RELEASE_INTEGRITY_ERROR", "The consumed recipient authorization has no linked custody handover.");
+        }
         if (challenge.status === "CONSUMED" && challenge.custodyHandoverId) {
           const existing = await tx.custodyHandover.findUnique({ where: { id: challenge.custodyHandoverId } });
           if (!existing || existing.parcelBookingId !== challenge.parcelBookingId
