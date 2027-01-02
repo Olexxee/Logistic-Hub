@@ -195,6 +195,42 @@ export function createRecipientAuthorizationService({
   }
 
   return Object.freeze({
+    async getRecipientAuthorizationStatus({ hubPointId, intakeRecordId, userId }) {
+      requireHmacSecret(hmacSecret);
+      return prismaClient.$transaction(async tx => {
+        const intake = await repo.findIntakeContext(intakeRecordId, tx);
+        if (!intake || intake.hubPointId !== hubPointId) {
+          throw fail(404, "HUB_INTAKE_NOT_FOUND", "The parcel intake was not found at this hub.");
+        }
+        await requireHubOperator(tx, hubPointId, userId);
+        const challenge = await repo.findLatestChallengeForIntake({
+          hubPointId,
+          intakeRecordId,
+          parcelBookingId: intake.parcelBookingId,
+          deliveryLegId: intake.deliveryLegId,
+        }, tx);
+        if (!challenge) return { challenge: null, resendAfterSeconds: 0 };
+        const latestAttempt = await repo.findLatestChallengeDeliveryAttempt(challenge.id, tx);
+        const cooldownEndsAt = latestAttempt
+          ? new Date(latestAttempt.requestedAt.getTime() + limits.resendCooldownMs)
+          : now;
+        return {
+          challenge: {
+            id: challenge.id,
+            status: challenge.status,
+            deliveryStatus: challenge.emailDeliveryStatus,
+            expiresAt: challenge.expiresAt,
+            failedAttempts: challenge.failedAttempts,
+            maxAttempts: challenge.maxAttempts,
+            verifiedAt: challenge.verifiedAt,
+            consumedAt: challenge.consumedAt,
+            deliveryVersion: challenge.deliveryVersion,
+          },
+          resendAfterSeconds: Math.max(0, Math.ceil((cooldownEndsAt.getTime() - clock().getTime()) / 1000)),
+        };
+      });
+    },
+
     async issueRecipientAuthorization({ hubPointId, intakeRecordId, userId, requestIp }) {
       requireConfiguredSecrets(hmacSecret, encryptionKey);
       return serializableTransaction(prismaClient, async tx => {
