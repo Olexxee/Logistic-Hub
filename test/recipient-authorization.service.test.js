@@ -367,7 +367,7 @@ test("recipient hub release replay returns the existing handover without closing
     fromPartyType: "HUB", toPartyType: "RECIPIENT", status: "CONFIRMED", confirmedAt: now,
     conditionAtRelease: "sealed", conditionAtReceipt: "accepted",
   };
-  const { service, state, intake } = fixture({ activeChallenge: challenge, handover });
+  const { service, state, intake } = fixture({ activeChallenge: challenge, handover, collectionEnabled: false });
   const result = await service.releaseRecipientCollection({
     challengeId: challenge.id, userId: "operator_1", recipientPresent: true,
     conditionAtRelease: "sealed", conditionAtReceipt: "accepted",
