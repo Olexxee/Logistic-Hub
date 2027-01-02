@@ -30,6 +30,8 @@ test("accountless recipient email is queued in the encrypted outbox without crea
   assert.equal(payload.recipientAuthorizationChallengeId, "challenge_1");
   assert.equal(payload.recipientAuthorizationDeliveryAttemptId, "delivery_1");
   assert.equal(payload.recipientAuthorizationDeliveryVersion, 1);
+  assert.equal(payload.recipientAuthorizationDeliveryAttemptId, "delivery_1");
+  assert.equal(payload.recipientAuthorizationDeliveryVersion, 1);
   assert.equal(payload.sensitiveAuthorizationCode, true);
   assert.equal(payload.text.includes("012345"), true);
   assert.equal(payload.html.includes("<script>"), false);
