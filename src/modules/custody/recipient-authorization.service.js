@@ -240,7 +240,7 @@ export function createRecipientAuthorizationService({
         });
         if (latest && ACTIVE_CHALLENGE_STATES.includes(latest.status) && !latestVerifiedNeedsTransition) {
           await audit(tx, {
-            actorUserId, challengeId: latest.id, action: "RECIPIENT_AUTHORIZATION_SUPERSEDED",
+            actorUserId, challengeId: latest.id, action: recipientContactChanged ? "RECIPIENT_AUTHORIZATION_CONTACT_CHANGED" : "RECIPIENT_AUTHORIZATION_SUPERSEDED",
             hubPointId, parcelBookingId, deliveryLegId: finalLeg.id,
           });
         }
