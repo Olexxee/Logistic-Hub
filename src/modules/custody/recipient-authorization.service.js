@@ -418,15 +418,7 @@ export function createRecipientAuthorizationService({
           return { blocker: "RECIPIENT_AUTHORIZATION_CONTACT_CHANGED" };
         }
 
-        if (challenge.status === "VERIFIED") {
-          return {
-            challenge: safeChallenge(challenge),
-            recipientAuthorizationVerified: true,
-            custodyReleased: false,
-            replay: true,
-          };
-        }
-        if (challenge.failedAttempts >= challenge.maxAttempts) {
+        if (challenge.status !== "VERIFIED" && challenge.failedAttempts >= challenge.maxAttempts) {
           await repo.updateChallenge(challengeId, { status: "LOCKED" }, tx);
           await audit("RECIPIENT_AUTHORIZATION_LOCKED", { failedAttempts: challenge.failedAttempts }, { status: "LOCKED" });
           return { blocker: "RECIPIENT_AUTHORIZATION_LOCKED" };
@@ -438,6 +430,14 @@ export function createRecipientAuthorizationService({
           expectedHash: challenge.codeHash,
           secret: hmacSecret,
         });
+        if (challenge.status === "VERIFIED" && valid) {
+          return {
+            challenge: safeChallenge(challenge),
+            recipientAuthorizationVerified: true,
+            custodyReleased: false,
+            replay: true,
+          };
+        }
         if (!valid) {
           const failedAttempts = challenge.failedAttempts + 1;
           const locked = failedAttempts >= challenge.maxAttempts;
