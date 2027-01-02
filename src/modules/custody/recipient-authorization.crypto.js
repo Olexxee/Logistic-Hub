@@ -26,6 +26,11 @@ export function hashRecipientAuthorizationCode({ challengeId, code, secret }) {
   return digest(`recipient-hub-collection:${challengeId}:${code}`, secret);
 }
 
+export function hashRecipientAuthorizationRequestIp({ ip, secret }) {
+  if (typeof ip !== "string" || !ip.trim()) return null;
+  return digest(`recipient-request-ip:${ip.trim()}`, secret);
+}
+
 export function hashRecipientAuthorizationContact({ email, secret }) {
   if (typeof email !== "string" || !email.trim()) {
     throw new TypeError("A recipient email address is required.");
