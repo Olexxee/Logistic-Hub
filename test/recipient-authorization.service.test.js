@@ -17,6 +17,8 @@ function fixture({ attempts = [], activeChallenge = null, handover = null } = {}
     challenges: [],
     handover,
     closingEvents: [],
+    openEvents: [{ id: "open_event_1", intakeAttributionId: "attribution_1", packageId: "package_1" }],
+    blockingCase: null,
     bookingEvents: [],
   };
   const intake = {
@@ -52,9 +54,9 @@ function fixture({ attempts = [], activeChallenge = null, handover = null } = {}
       update: async ({ data }) => { Object.assign(intake, data); return intake; },
     },
     deliveryLeg: { findFirst: async () => ({ id: "leg_1", sequence: 3 }) },
-    parcelBookingPackage: { count: async () => 1 },
+    parcelBookingPackage: { count: async () => intake.packageAttributions.length },
     hubCustodyPackageEvent: {
-      findMany: async () => [{ id: "open_event_1", intakeAttributionId: "attribution_1", packageId: "package_1" }],
+      findMany: async () => state.openEvents,
       createMany: async ({ data }) => { state.closingEvents.push(...data); return { count: data.length }; },
     },
     custodyHandover: {
@@ -67,7 +69,7 @@ function fixture({ attempts = [], activeChallenge = null, handover = null } = {}
     bookingEvent: {
       create: async ({ data }) => { state.bookingEvents.push(data); return data; },
     },
-    operationalCase: { findFirst: async () => null },
+    operationalCase: { findFirst: async () => state.blockingCase },
     recipientAuthorizationChallenge: {
       findFirst: async ({ where }) => {
         if (where.status?.in) return state.challenge && where.status.in.includes(state.challenge.status) ? state.challenge : null;
@@ -434,4 +436,47 @@ test("recipient hub release rejects a booking that is not operationally in trans
   assert.equal(result.blocker, "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD");
   assert.equal(state.challenge.status, "REVOKED");
   assert.equal(state.handover, null);
+});
+
+test("self-recipient hub release records the sender account as recipient party", async () => {
+  const challenge = verifiedChallenge();
+  const { service, state, intake } = fixture({ activeChallenge: challenge });
+  intake.parcelBooking.recipientIsSender = true;
+  const result = await service.releaseRecipientCollection({
+    challengeId: challenge.id, userId: "operator_1", recipientPresent: true,
+    conditionAtRelease: "sealed", conditionAtReceipt: "accepted",
+  });
+  assert.equal(result.custodyReleased, true);
+  assert.equal(state.handover.toPartyId, "sender_1");
+  assert.equal(state.handover.evidence.recipientAuthorization.recipientIsSender, true);
+});
+
+test("recipient hub release closes every accepted package custody interval", async () => {
+  const challenge = verifiedChallenge();
+  const { service, state, intake } = fixture({ activeChallenge: challenge });
+  intake.packageAttributions.push({ id: "attribution_2", packageId: "package_2", decision: "ACCEPTED" });
+  state.openEvents.push({ id: "open_event_2", intakeAttributionId: "attribution_2", packageId: "package_2" });
+  const result = await service.releaseRecipientCollection({
+    challengeId: challenge.id, userId: "operator_1", recipientPresent: true,
+    conditionAtRelease: "sealed", conditionAtReceipt: "accepted",
+  });
+  assert.equal(result.custodyReleased, true);
+  assert.equal(state.closingEvents.length, 2);
+  assert.deepEqual(state.closingEvents.map(item => item.openingEventId).sort(), ["open_event_1", "open_event_2"]);
+  assert.deepEqual(state.closingEvents.map(item => item.packageId).sort(), ["package_1", "package_2"]);
+});
+
+test("recipient hub release remains blocked by an unresolved operational case", async () => {
+  const challenge = verifiedChallenge();
+  const { service, state, intake } = fixture({ activeChallenge: challenge });
+  state.blockingCase = { id: "case_1", type: "DAMAGED_PARCEL", status: "OPEN" };
+  const result = await service.releaseRecipientCollection({
+    challengeId: challenge.id, userId: "operator_1", recipientPresent: true,
+    conditionAtRelease: "sealed", conditionAtReceipt: "accepted",
+  });
+  assert.equal(result.blocker, "HUB_OPERATIONAL_CASE_OPEN");
+  assert.equal(state.challenge.status, "VERIFIED");
+  assert.equal(state.handover, null);
+  assert.equal(state.closingEvents.length, 0);
+  assert.equal(intake.status, "RECEIVED");
 });
