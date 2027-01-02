@@ -63,18 +63,19 @@ test("worker retries provider failures and does not expose email payloads in log
 test("worker accepts a recipient authorization email, records provider acceptance and erases the encrypted code payload", async () => {
   const payload = {
     to: "recipient@example.com", subject: "Collection code", text: "Your code is 012345",
-    recipientAuthorizationChallengeId: "challenge_1", sensitiveAuthorizationCode: true,
+    recipientAuthorizationChallengeId: "challenge_1", recipientAuthorizationDeliveryAttemptId: "attempt_1", recipientAuthorizationDeliveryVersion: 1, sensitiveAuthorizationCode: true,
   };
-  const calls = { sent: [], jobUpdates: [], challengeUpdates: [] };
+  const calls = { sent: [], jobUpdates: [], challengeUpdates: [], attemptUpdates: [] };
   const prismaClient = {
     $queryRaw: async () => [{
       id: "job_auth_1", topic: "email.send", encryptedPayload: encryptJobPayload(payload, key),
       idempotencyKey: "recipient-hub-collection-challenge_1", attempts: 1,
     }],
+    recipientAuthorizationDeliveryAttempt: { updateMany: async input => { calls.attemptUpdates.push(input); return { count: 1 }; } },
     recipientAuthorizationChallenge: {
       findUnique: async () => ({
         id: "challenge_1", status: "PENDING_DELIVERY", emailDeliveryStatus: "PENDING",
-        expiresAt: new Date("2027-01-02T16:00:00.000Z"),
+        expiresAt: new Date("2027-01-02T16:00:00.000Z"), deliveryVersion: 1,
       }),
       updateMany: async input => { calls.challengeUpdates.push(input); return { count: 1 }; },
     },
@@ -91,6 +92,9 @@ test("worker accepts a recipient authorization email, records provider acceptanc
   assert.equal(result[0].status, "SUCCEEDED");
   assert.equal(calls.sent.length, 1);
   assert.equal(calls.sent[0].recipientAuthorizationChallengeId, undefined);
+  assert.equal(calls.sent[0].recipientAuthorizationDeliveryAttemptId, undefined);
+  assert.equal(calls.sent[0].recipientAuthorizationDeliveryVersion, undefined);
+  assert.equal(calls.attemptUpdates[0].data.deliveryStatus, "ACCEPTED");
   assert.equal(calls.sent[0].sensitiveAuthorizationCode, undefined);
   assert.equal(calls.challengeUpdates[0].data.status, "ACTIVE");
   assert.equal(calls.challengeUpdates[0].data.emailDeliveryStatus, "ACCEPTED");
