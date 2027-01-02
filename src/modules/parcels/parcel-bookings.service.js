@@ -48,6 +48,8 @@ function serializeBooking(booking) {
     destinationServiceZoneId: booking.destinationServiceZoneId,
     senderHandoffMode: booking.senderHandoffMode ?? "ADDRESS_PICKUP",
     senderHubPointId: booking.senderHubPointId ?? null,
+    recipientHandoffMode: booking.recipientHandoffMode ?? "DOORSTEP_DELIVERY",
+    recipientHubPointId: booking.recipientHubPointId ?? null,
     pickupStateId: booking.pickupStateId ?? null,
     pickupLgaId: booking.pickupLgaId ?? null,
     destinationStateId: booking.destinationStateId ?? null,
@@ -110,17 +112,17 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
         ? booking.pricingSnapshot : {};
       const routeSnapshot = snapshot.routeSnapshot && typeof snapshot.routeSnapshot === "object"
         ? snapshot.routeSnapshot : {};
-      const routeMode = ["LOCAL_DIRECT", "END_TO_END", "HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(routeSnapshot.routeMode)
+      const routeMode = ["LOCAL_DIRECT", "END_TO_END", "HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(routeSnapshot.routeMode)
         ? routeSnapshot.routeMode : null;
       const reportedReadiness = snapshot.executionReadiness?.status ?? snapshot.executionReadiness;
-      const executionReadiness = ["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(routeMode)
+      const executionReadiness = ["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(routeMode)
         ? (["NOT_ASSESSED", "ELIGIBLE", "BLOCKED", "UNKNOWN"].includes(reportedReadiness)
           ? reportedReadiness : "UNKNOWN")
         : routeMode ? "NOT_REPORTED" : "UNKNOWN";
-      const operationalPlanStatus = ["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(routeMode)
+      const operationalPlanStatus = ["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(routeMode)
         && snapshot.source === "PLATFORM_OPERATIONAL_TARIFF"
         ? "PRICED_AWAITING_EXECUTION_REVIEW"
-        : ["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED"].includes(routeMode) ? "UNKNOWN" : "NOT_APPLICABLE";
+        : ["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(routeMode) ? "UNKNOWN" : "NOT_APPLICABLE";
       const customerHub = hub => hub && typeof hub === "object" && hub.id && hub.name
         ? { id: hub.id, name: hub.name } : null;
 
@@ -319,17 +321,13 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
             });
             const senderHandoffMode = input.senderHandoffMode ?? "ADDRESS_PICKUP";
             const senderHubPointId = input.senderHubPointId ?? null;
-            if (senderHandoffMode === "HUB_DROP_OFF") {
+            const recipientHandoffMode = input.recipientHandoffMode ?? "DOORSTEP_DELIVERY";
+            const recipientHubPointId = input.recipientHubPointId ?? null;
+            if (senderHandoffMode === "HUB_DROP_OFF" || recipientHandoffMode === "HUB_COLLECTION") {
               await validateParcelHandoffHubEligibility({
-                tx,
-                senderHandoffMode,
-                senderHubPointId,
-                pickupZone,
-                destinationZone,
-                pickupAdministrativeLocation,
-                destinationAdministrativeLocation,
-                packages,
-                now: transactionNow,
+                tx, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId,
+                pickupZone, destinationZone, pickupAdministrativeLocation, destinationAdministrativeLocation,
+                packages, now: transactionNow,
               });
             }
             const pickupServiceZoneId = pickupZone.id;
@@ -349,6 +347,8 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               destinationServiceZoneId,
               senderHandoffMode,
               senderHubPointId,
+              recipientHandoffMode,
+              recipientHubPointId,
               ...endpointIdentity,
               status: "DRAFT",
               paymentStatus: "INITIALIZED",
@@ -484,10 +484,13 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
             });
             const senderHandoffMode = input.senderHandoffMode ?? "ADDRESS_PICKUP";
             const senderHubPointId = input.senderHubPointId ?? null;
-            if (senderHandoffMode === "HUB_DROP_OFF") {
+            const recipientHandoffMode = input.recipientHandoffMode ?? "DOORSTEP_DELIVERY";
+            const recipientHubPointId = input.recipientHubPointId ?? null;
+            if (senderHandoffMode === "HUB_DROP_OFF" || recipientHandoffMode === "HUB_COLLECTION") {
               await validateParcelHandoffHubEligibility({
-                tx, senderHandoffMode, senderHubPointId, pickupZone, destinationZone,
-                pickupAdministrativeLocation, destinationAdministrativeLocation, packages, now,
+                tx, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId,
+                pickupZone, destinationZone, pickupAdministrativeLocation, destinationAdministrativeLocation,
+                packages, now,
               });
             }
             const pricingRules = await transactionDb.findApplicablePricingRules(pickupZone.id, now);
@@ -499,6 +502,8 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               updatedAt: new Date(Math.max(now.getTime(), current.updatedAt.getTime() + 1)),
               senderHandoffMode,
               senderHubPointId,
+              recipientHandoffMode,
+              recipientHubPointId,
               ...endpointIdentity,
               currency: pricingRule?.currency ?? "NGN",
               pickupAddress: input.pickupAddress,
@@ -540,6 +545,10 @@ export function createParcelBookingsService({ prismaClient, repository, clock = 
               payloadHash,
               senderHandoffMode,
               senderHubPointId,
+              recipientHandoffMode,
+              recipientHubPointId,
+              previousRecipientHandoffMode: current.recipientHandoffMode ?? "DOORSTEP_DELIVERY",
+              previousRecipientHubPointId: current.recipientHubPointId ?? null,
               previousPickupServiceZoneId: current.pickupServiceZoneId,
               previousSenderHandoffMode: current.senderHandoffMode ?? "ADDRESS_PICKUP",
               pickupServiceZoneId: pickupZone.id,

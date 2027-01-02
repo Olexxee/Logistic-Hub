@@ -34,6 +34,19 @@ test("HUB_PAIR tariff is directed and requires interstate transport", () => {
   assert.equal(tariffSchema.safeParse({ ...valid, legType: "FINAL_MILE" }).success, false);
 });
 
+test("HUB_PAIR accepts an explicit same-State HUB_TRANSFER leg type", () => {
+  const valid = {
+    ...base, scope: "HUB_PAIR", serviceZoneId: undefined, legType: "HUB_TRANSFER",
+    originHubPointId: "hub-a", destinationHubPointId: "hub-b",
+  };
+  assert.equal(tariffSchema.safeParse(valid).success, true);
+  assert.equal(availabilitySchema.safeParse({
+    scope: "HUB_PAIR", legType: "HUB_TRANSFER",
+    originHubPointId: "hub-a", destinationHubPointId: "hub-b",
+    isEnabled: true, reason: "Enable local hub transfer",
+  }).success, true);
+});
+
 test("HUB_HANDLING requires an explicit allow-listed additional operation", () => {
   const valid = {
     ...base, scope: "HUB_HANDLING", serviceZoneId: undefined, legType: undefined,

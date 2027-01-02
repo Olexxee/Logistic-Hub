@@ -4808,7 +4808,7 @@ paths:
       tags: [Parcel bookings]
       operationId: acceptShipmentQuote
       summary: Accept one unexpired shipment quote for a draft booking
-      description: Acceptance revalidates route and commercial terms for platform route, partner rate-card, platform operational tariff and Admin-issued operational-trip quotes. Admin operational-trip acceptance revalidates the route, package facts, hub eligibility and partner agreements before creating the execution plan. The response contains the accepted quote, customer-safe booking summary and delivery plan; internal pricing snapshots and driver payout are not returned. Repeating acceptance replays the result without duplicate delivery legs.
+      description: Acceptance revalidates route and commercial terms for platform route, partner rate-card, platform operational tariff and Admin-issued operational-trip quotes. Admin operational-trip acceptance revalidates the route, package facts, hub eligibility and partner agreements before creating the execution plan. Recipient HUB_COLLECTION quotes remain unaccepted until accountless recipient authorization and release are implemented; the server returns RECIPIENT_COLLECTION_RELEASE_NOT_READY without payment or dispatch side effects. The response contains the accepted quote, customer-safe booking summary and delivery plan; internal pricing snapshots and driver payout are not returned. Repeating acceptance replays the result without duplicate delivery legs.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -4836,7 +4836,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Quote expired, already decided, or no longer available; platform tariff or corridor terms may also have changed since issue.
+          description: Quote expired, already decided, or no longer available; platform tariff or corridor terms may also have changed since issue. Includes RECIPIENT_COLLECTION_RELEASE_NOT_READY for HUB_COLLECTION until accountless release authorization is available.
           content:
             application/json:
               schema:
@@ -9914,7 +9914,7 @@ paths:
         - { in: query, name: serviceZoneId, schema: { type: string } }
         - { in: query, name: stateId, schema: { type: string } }
         - { in: query, name: lgaId, schema: { type: string } }
-        - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] } }
+        - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT, HUB_TRANSFER] } }
         - { in: query, name: originHubPointId, schema: { type: string } }
         - { in: query, name: destinationHubPointId, schema: { type: string } }
         - { in: query, name: hubPointId, schema: { type: string } }
@@ -9945,7 +9945,7 @@ paths:
                 serviceZoneId: { type: string, description: Required only for LOCAL_ZONE. }
                 stateId: { type: string, description: Required with lgaId only for LOCAL_LGA; creates or reuses the immutable LGA endpoint. }
                 lgaId: { type: string, description: Required with stateId only for LOCAL_LGA. }
-                legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] }
+                legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT, HUB_TRANSFER] }
                 originHubPointId: { type: string }
                 destinationHubPointId: { type: string }
                 hubPointId: { type: string }
@@ -10033,7 +10033,7 @@ paths:
         - { in: query, name: serviceZoneId, schema: { type: string } }
         - { in: query, name: stateId, schema: { type: string } }
         - { in: query, name: lgaId, schema: { type: string } }
-        - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] } }
+        - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT, HUB_TRANSFER] } }
         - { in: query, name: originHubPointId, schema: { type: string } }
         - { in: query, name: destinationHubPointId, schema: { type: string } }
         - { in: query, name: hubPointId, schema: { type: string } }
@@ -10064,7 +10064,7 @@ paths:
                 serviceZoneId: { type: string, description: Required only for LOCAL_ZONE. }
                 stateId: { type: string, description: Required with lgaId only for LOCAL_LGA. }
                 lgaId: { type: string, description: Required with stateId only for LOCAL_LGA. }
-                legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] }
+                legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT, HUB_TRANSFER] }
                 originHubPointId: { type: string }
                 destinationHubPointId: { type: string }
                 hubPointId: { type: string }
@@ -12285,7 +12285,7 @@ components:
           type: string
     ParcelBookingCreated:
       type: object
-      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, pickupStateId, pickupLgaId, destinationStateId, destinationLgaId, createdAt]
+      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, pickupStateId, pickupLgaId, destinationStateId, destinationLgaId, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId, createdAt]
       properties:
         id:
           type: string
@@ -12312,6 +12312,16 @@ components:
           type: string
         destinationLgaId:
           type: string
+        senderHandoffMode:
+          type: string
+          enum: [ADDRESS_PICKUP, HUB_DROP_OFF]
+        senderHubPointId:
+          type: [string, "null"]
+        recipientHandoffMode:
+          type: string
+          enum: [DOORSTEP_DELIVERY, HUB_COLLECTION]
+        recipientHubPointId:
+          type: [string, "null"]
         createdAt:
           type: string
           format: date-time
@@ -12324,6 +12334,8 @@ components:
         destinationServiceZoneId: { type: string, minLength: 1, maxLength: 128, description: Optional legacy hint; the server resolves serviceability from the submitted coordinates. }
         senderHandoffMode: { type: string, enum: [ADDRESS_PICKUP, HUB_DROP_OFF], default: ADDRESS_PICKUP }
         senderHubPointId: { type: string, minLength: 1, maxLength: 128, description: Required only when senderHandoffMode is HUB_DROP_OFF. }
+        recipientHandoffMode: { type: string, enum: [DOORSTEP_DELIVERY, HUB_COLLECTION], default: DOORSTEP_DELIVERY }
+        recipientHubPointId: { type: string, minLength: 1, maxLength: 128, description: Required only when recipientHandoffMode is HUB_COLLECTION. }
         pickupStateId: { type: string, minLength: 1, maxLength: 128 }
         pickupLgaId: { type: string, minLength: 1, maxLength: 128 }
         destinationStateId: { type: string, minLength: 1, maxLength: 128 }
@@ -12365,10 +12377,12 @@ components:
       description: |
         Supply either a packages array or legacy single-package fields (parcelCategory and parcelSize),
         not both. State and LGA IDs must be supplied as pairs. HUB_DROP_OFF requires senderHubPointId;
-        ADDRESS_PICKUP forbids senderHubPointId.
+        ADDRESS_PICKUP forbids senderHubPointId. HUB_COLLECTION requires recipientHubPointId;
+        DOORSTEP_DELIVERY forbids recipientHubPointId. Recipient collection quote acceptance is gated
+        until the accountless recipient authorization and release workflow is implemented.
     ParcelBookingResource:
       type: object
-      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, senderHandoffMode, senderHubPointId, packages, createdAt, updatedAt]
+      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId, packages, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -12399,6 +12413,11 @@ components:
           type: string
           enum: [ADDRESS_PICKUP, HUB_DROP_OFF]
         senderHubPointId:
+          type: [string, "null"]
+        recipientHandoffMode:
+          type: string
+          enum: [DOORSTEP_DELIVERY, HUB_COLLECTION]
+        recipientHubPointId:
           type: [string, "null"]
         pickupAddress:
           type: string

@@ -178,3 +178,55 @@ test("LOCAL_LGA availability cannot be enabled without an effective LGA service 
     error => error.code === "OPERATIONAL_TARIFF_LOCATION_UNAVAILABLE",
   );
 });
+
+test("creates HUB_TRANSFER tariffs only for hubs in the same State", async () => {
+  const hubRows = ["hub-a", "hub-b"].map(id => ({
+    id, status: "ACTIVE",
+    serviceZone: {
+      stateId: "state-1", isActive: true,
+      state: { isActive: true, country: { isActive: true } },
+      availability: [{ isEnabled: true, startsAt: null, endsAt: null }],
+    },
+  }));
+  const { tx, auditEvents } = transactionClient({
+    hubPoint: { findMany: async () => hubRows },
+  });
+  const service = createPlatformOperationalTariffService({
+    prismaClient: { $transaction: callback => callback(tx) },
+    clock: () => fixedNow,
+  });
+  const created = await service.create({
+    scope: "HUB_PAIR", serviceType: "PARCEL_DELIVERY", legType: "HUB_TRANSFER",
+    originHubPointId: "hub-a", destinationHubPointId: "hub-b",
+    parcelCategory: "other", minWeightGrams: 1, maxWeightGrams: 1000,
+    currency: "NGN", customerChargeMinor: "150000", platformChargeMinor: "0",
+    effectiveFrom: fixedNow, reason: "Approved same-State hub transfer tariff",
+  }, "admin-1");
+  assert.equal(created.legType, "HUB_TRANSFER");
+  assert.equal(created.scope, "HUB_PAIR");
+  assert.equal(auditEvents[0].action, "PLATFORM_OPERATIONAL_TARIFF_CREATED");
+});
+
+test("rejects HUB_TRANSFER tariffs between hubs in different States", async () => {
+  const hubRows = [
+    { id: "hub-a", serviceZone: { stateId: "state-a" } },
+    { id: "hub-b", serviceZone: { stateId: "state-b" } },
+  ];
+  const { tx } = transactionClient({
+    hubPoint: { findMany: async () => hubRows },
+  });
+  const service = createPlatformOperationalTariffService({
+    prismaClient: { $transaction: callback => callback(tx) },
+    clock: () => fixedNow,
+  });
+  await assert.rejects(
+    service.create({
+      scope: "HUB_PAIR", serviceType: "PARCEL_DELIVERY", legType: "HUB_TRANSFER",
+      originHubPointId: "hub-a", destinationHubPointId: "hub-b",
+      parcelCategory: "other", minWeightGrams: 1, maxWeightGrams: 1000,
+      currency: "NGN", customerChargeMinor: "150000", platformChargeMinor: "0",
+      effectiveFrom: fixedNow, reason: "Reject cross-State local transfer",
+    }, "admin-1"),
+    error => error.code === "HUB_TRANSFER_STATE_MISMATCH",
+  );
+});

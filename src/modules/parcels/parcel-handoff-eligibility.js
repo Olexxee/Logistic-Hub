@@ -97,8 +97,9 @@ function assertHubEligible({ hub, role, endpointZone, endpointLocation, categori
  * assessParcelBookingLocations inside that same transaction.
  *
  * This helper deliberately does not reserve capacity or create delivery legs.
- * It is not wired to the public booking API until route planning, quote snapshots,
- * quote acceptance and custody execution can honor the selected handoff modes.
+ * Booking create/update and quote assessment use it for transaction-scoped hub
+ * eligibility. Route planning and quote acceptance independently pin and revalidate
+ * the selected route; recipient release authorization remains a separate workflow.
  */
 export async function validateParcelHandoffHubEligibility({
   tx,
