@@ -2937,8 +2937,10 @@ model HubIntakeRecord {
   driverAssignmentHubRecovery DriverAssignmentHubRecovery?
   disposition HubIntakeDisposition?
   packageAttributions HubIntakePackageAttribution[]
+  recipientAuthorizationChallenges RecipientAuthorizationChallenge[] @relation("RecipientAuthorizationIntake")
 
   @@unique([id, parcelBookingId, hubPointId])
+  @@unique([id, parcelBookingId, deliveryLegId, hubPointId], map: "hub_intake_records_recipient_auth_scope_key")
   @@index([hubPointId, status, receivedAt])
   @@index([parcelBookingId, hubPointId, status])
   @@index([deliveryLegId, hubPointId])
@@ -3116,6 +3118,7 @@ model RecipientAuthorizationChallenge {
   parcelBookingId          String
   deliveryLegId            String
   hubPointId               String
+  intakeRecordId           String?
   initiatedByUserId        String
   action                   String   @default("RECIPIENT_HUB_COLLECTION")
   sequence                 Int
@@ -3143,6 +3146,7 @@ model RecipientAuthorizationChallenge {
   hubPoint      HubPoint      @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
   initiatedBy   User          @relation("RecipientAuthorizationChallengeInitiator", fields: [initiatedByUserId], references: [id], onDelete: Restrict)
   deliveryAttempts RecipientAuthorizationDeliveryAttempt[]
+  intakeRecord HubIntakeRecord? @relation("RecipientAuthorizationIntake", fields: [intakeRecordId, parcelBookingId, deliveryLegId, hubPointId], references: [id, parcelBookingId, deliveryLegId, hubPointId], onDelete: Restrict)
   custodyHandover CustodyHandover? @relation("RecipientAuthorizationCustodyHandover", fields: [custodyHandoverId], references: [id], onDelete: Restrict)
 
   @@unique([parcelBookingId, deliveryLegId, action, sequence], map: "recipient_auth_challenges_scope_sequence_key")
