@@ -69,7 +69,7 @@ test("worker accepts a recipient authorization email, records provider acceptanc
   const prismaClient = {
     $queryRaw: async () => [{
       id: "job_auth_1", topic: "email.send", encryptedPayload: encryptJobPayload(payload, key),
-      idempotencyKey: "recipient-hub-collection-challenge_1", attempts: 1,
+      idempotencyKey: "recipient-hub-collection-attempt_1", attempts: 1,
     }],
     recipientAuthorizationDeliveryAttempt: { updateMany: async input => { calls.attemptUpdates.push(input); return { count: 1 }; } },
     recipientAuthorizationChallenge: {
@@ -116,7 +116,7 @@ test("worker does not send a recipient authorization code for a revoked challeng
     recipientAuthorizationChallenge: {
       findUnique: async () => ({
         id: "challenge_revoked", status: "REVOKED", emailDeliveryStatus: "PENDING",
-        expiresAt: new Date("2027-01-02T16:00:00.000Z"),
+        expiresAt: new Date("2027-01-02T16:00:00.000Z"), deliveryVersion: 1,
       }),
     },
     outboxJob: { updateMany: async input => { calls.jobUpdates.push(input); return { count: 1 }; } },
@@ -136,14 +136,15 @@ test("worker does not send a recipient authorization code for a revoked challeng
 test("worker marks recipient authorization delivery failed after terminal provider failure and erases the code", async () => {
   const payload = {
     to: "recipient@example.com", subject: "Collection code", text: "Your code is 012345",
-    recipientAuthorizationChallengeId: "challenge_failed", sensitiveAuthorizationCode: true,
+    recipientAuthorizationChallengeId: "challenge_failed", recipientAuthorizationDeliveryAttemptId: "attempt_failed", recipientAuthorizationDeliveryVersion: 1, sensitiveAuthorizationCode: true,
   };
-  const calls = { challengeUpdates: [], jobUpdates: [] };
+  const calls = { challengeUpdates: [], jobUpdates: [], attemptUpdates: [] };
   const prismaClient = {
     $queryRaw: async () => [{
       id: "job_auth_3", topic: "email.send", encryptedPayload: encryptJobPayload(payload, key),
       idempotencyKey: "recipient-hub-collection-failed", attempts: 1,
     }],
+    recipientAuthorizationDeliveryAttempt: { updateMany: async input => { calls.attemptUpdates.push(input); return { count: 1 }; } },
     recipientAuthorizationChallenge: {
       findUnique: async () => ({
         id: "challenge_failed", status: "PENDING_DELIVERY", emailDeliveryStatus: "PENDING",
@@ -163,5 +164,6 @@ test("worker marks recipient authorization delivery failed after terminal provid
   assert.equal(result[0].status, "DEAD");
   assert.equal(calls.challengeUpdates[0].data.status, "DELIVERY_FAILED");
   assert.equal(calls.challengeUpdates[0].data.emailDeliveryStatus, "FAILED");
+  assert.equal(calls.attemptUpdates[0].data.deliveryStatus, "FAILED");
   assert.equal(calls.jobUpdates[0].data.encryptedPayload, "");
 });
