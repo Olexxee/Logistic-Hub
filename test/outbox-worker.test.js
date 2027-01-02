@@ -148,7 +148,7 @@ test("worker marks recipient authorization delivery failed after terminal provid
     recipientAuthorizationChallenge: {
       findUnique: async () => ({
         id: "challenge_failed", status: "PENDING_DELIVERY", emailDeliveryStatus: "PENDING",
-        expiresAt: new Date("2027-01-02T16:00:00.000Z"),
+        expiresAt: new Date("2027-01-02T16:00:00.000Z"), deliveryVersion: 1,
       }),
       updateMany: async input => { calls.challengeUpdates.push(input); return { count: 1 }; },
     },
