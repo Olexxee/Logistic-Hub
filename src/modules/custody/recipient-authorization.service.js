@@ -551,20 +551,22 @@ export function createRecipientAuthorizationService({
             replay: true,
           };
         }
+        const now = clock();
+        if (challenge.status === "EXPIRED" || (challenge.status === "VERIFIED" && challenge.expiresAt <= now)) {
+          if (challenge.status === "VERIFIED") {
+            await repo.updateChallenge(challengeId, { status: "EXPIRED" }, tx);
+            await repo.createAudit({
+              actorUserId: userId, entityType: "RECIPIENT_AUTHORIZATION_CHALLENGE", entityId: challengeId,
+              action: "RECIPIENT_AUTHORIZATION_EXPIRED_BEFORE_RELEASE",
+              before: { status: challenge.status }, after: { status: "EXPIRED" },
+              metadata: { hubPointId: challenge.hubPointId, parcelBookingId: challenge.parcelBookingId },
+            }, tx);
+          }
+          return { blocker: "RECIPIENT_AUTHORIZATION_EXPIRED" };
+        }
         if (challenge.status !== "VERIFIED" || !challenge.verifiedAt
           || challenge.emailDeliveryStatus !== "ACCEPTED") {
           return { blocker: "RECIPIENT_AUTHORIZATION_NOT_VERIFIED" };
-        }
-        const now = clock();
-        if (challenge.expiresAt <= now) {
-          await repo.updateChallenge(challengeId, { status: "EXPIRED" }, tx);
-          await repo.createAudit({
-            actorUserId: userId, entityType: "RECIPIENT_AUTHORIZATION_CHALLENGE", entityId: challengeId,
-            action: "RECIPIENT_AUTHORIZATION_EXPIRED_BEFORE_RELEASE",
-            before: { status: challenge.status }, after: { status: "EXPIRED" },
-            metadata: { hubPointId: challenge.hubPointId, parcelBookingId: challenge.parcelBookingId },
-          }, tx);
-          return { blocker: "RECIPIENT_AUTHORIZATION_EXPIRED" };
         }
         const intake = intakeRef ? await repo.findIntakeContext(intakeRef.id, tx) : null;
         let booking, leg;
