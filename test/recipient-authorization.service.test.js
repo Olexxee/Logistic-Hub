@@ -208,3 +208,34 @@ test("verification revokes a challenge when the parcel is no longer in RECEIVED 
   assert.equal(result.blocker, "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD");
   assert.equal(updates[0].data.status, "REVOKED");
 });
+
+test("verification revokes a challenge when the booking recipient email snapshot changes", async () => {
+  const challenge = {
+    id: "challenge_contact", parcelBookingId: "booking_1", deliveryLegId: "leg_1", hubPointId: "hub_1",
+    action: "RECIPIENT_HUB_COLLECTION", status: "ACTIVE", emailDeliveryStatus: "ACCEPTED",
+    recipientContactHash: "0".repeat(64),
+    codeHash: hashRecipientAuthorizationCode({ challengeId: "challenge_contact", code: "012345", secret }),
+    expiresAt: new Date(now.getTime() + 300_000), failedAttempts: 0, maxAttempts: 5,
+    lastSentAt: now, createdAt: now,
+  };
+  const updates = [];
+  const tx = {
+    $queryRaw: async () => [],
+    hubPoint: { findUnique: async () => ({ id: "hub_1", name: "Ife Collection Hub", status: "ACTIVE" }) },
+    hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR", user: { status: "ACTIVE", emailVerifiedAt: now } }) },
+    parcelBooking: { findUnique: async () => ({ id: "booking_1", status: "CONFIRMED", paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub_1", recipientEmail: "new-recipient@example.com" }) },
+    deliveryLeg: { findMany: async () => [{ id: "leg_1", sequence: 1, status: "COMPLETED", destinationHubPointId: "hub_1" }] },
+    hubIntakeRecord: { findFirst: async () => ({ id: "intake_1", status: "RECEIVED" }) },
+    recipientAuthorizationChallenge: {
+      findFirst: async () => challenge,
+      updateMany: async input => { updates.push(input); return { count: 1 }; },
+    },
+    operationalAuditEvent: { create: async () => {} },
+  };
+  const service = serviceFor(tx);
+  const result = await service.verify({
+    hubPointId: "hub_1", challengeId: "challenge_contact", actorUserId: "operator_1", code: "012345",
+  });
+  assert.equal(result.blocker, "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD");
+  assert.equal(updates[0].data.status, "REVOKED");
+});
