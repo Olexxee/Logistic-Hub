@@ -8,7 +8,7 @@ const hmacSecret = "recipient-authorization-test-secret-at-least-32";
 const encryptionKey = Buffer.alloc(32, 9).toString("base64");
 const now = new Date("2027-01-02T15:00:00.000Z");
 
-function fixture({ attempts = [], activeChallenge = null, handover = null } = {}) {
+function fixture({ attempts = [], activeChallenge = null, handover = null, collectionEnabled = true } = {}) {
   const state = {
     attempts: [...attempts],
     challenge: activeChallenge,
@@ -48,7 +48,7 @@ function fixture({ attempts = [], activeChallenge = null, handover = null } = {}
     $queryRaw: async () => [],
     user: { findUnique: async () => ({ id: "operator_1", status: "ACTIVE", emailVerifiedAt: now }) },
     hubPoint: { findUnique: async () => hub },
-    hubPublicService: { findUnique: async () => ({ supportsCollection: true }) },
+    hubPublicService: { findUnique: async () => ({ supportsCollection: collectionEnabled }) },
     hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR" }) },
     hubIntakeRecord: {
       findUnique: async () => intake,
@@ -508,4 +508,14 @@ test("recipient code verification revokes a challenge whose exact intake scope n
   assert.equal(result.blocker, "RECIPIENT_COLLECTION_CUSTODY_NOT_HELD");
   assert.equal(state.challenge.status, "REVOKED");
   assert.equal(intake.status, "RECEIVED");
+});
+
+test("recipient authorization requires the Parcel Delivery public service to support collection", async () => {
+  const { service } = fixture({ collectionEnabled: false });
+  await assert.rejects(
+    service.issueRecipientAuthorization({
+      hubPointId: "hub_1", intakeRecordId: "intake_1", userId: "operator_1",
+    }),
+    error => error.code === "HUB_COLLECTION_NOT_ENABLED" && error.statusCode === 409,
+  );
 });
