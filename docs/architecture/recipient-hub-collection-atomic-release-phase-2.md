@@ -1,6 +1,6 @@
 # Recipient Hub Collection — Atomic Physical Release (Phase 2)
 
-**Status:** implementation slice in review  
+**Status:** merged and deployed in backend commit d46f7e7 (Render Live, 2027-01-02)  
 **Architecture baseline:** National Logistics Network Blueprint v1.0 and Recipient Identity / Email-First Authorization v1.1  
 **Scope:** backend custody release only; no customer-facing collection UI or acceptance-gate removal.
 
@@ -67,7 +67,14 @@ This slice does not add customer collection UI, hub operator UI, email provider 
 
 RECIPIENT_COLLECTION_RELEASE_NOT_READY remains enforced until the operator workflow and full end-to-end acceptance tests prove: issue → email delivery → verify → physically hand over → package custody close → booking completion. Do not expose the customer collection option before that gate is deliberately removed in a separately reviewed release.
 
-## 7. Validation requirements
+## 7. Production rollout status
+
+- Production migrations `20270102200000_recipient_authorization_custody_handover` and `20270102210000_recipient_authorization_intake_scope` were applied before deployment. Both checksums, nullable columns, validated foreign keys, unique constraint and indexes were verified against the production migration ledger.
+- Render is Live on backend commit `d46f7e7`; startup and PostgreSQL connection checks succeeded.
+- The recipient authorization HMAC secret is configured in Render. No recipient authorization email has been sent; actual Resend delivery/domain deliverability is not yet verified.
+- No operator UI or customer collection UI is deployed. The quote-acceptance release gate remains enforced.
+
+## 8. Validation requirements
 
 - Unit tests: successful release, replay, unverified/expired challenge, changed contact, changed custody, invalid booking state, missing physical-presence attestation and no duplicate side effects.
 - PostgreSQL integration: FK/unique handover link, serializable concurrency, all-package closing events, rollback on partial failure and idempotent replay.
