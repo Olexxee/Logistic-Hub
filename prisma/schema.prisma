@@ -636,6 +636,7 @@ model User {
   uploadedMediaAssets MediaAsset[] @relation("MediaAssetUploader")
   savedCustomerAddresses SavedCustomerAddress[]
   resolvedProviderWebhookEvents ProviderWebhookEvent[] @relation("ProviderWebhookEventResolver")
+  initiatedRecipientAuthorizationChallenges RecipientAuthorizationChallenge[] @relation("RecipientAuthorizationChallengeInitiator")
 
   @@index([role, status])
   @@map("users")
@@ -1321,6 +1322,7 @@ model HubPoint {
   additionalOperations HubAdditionalOperation[]
   hubDriverAssignmentRequests HubDriverAssignmentRequest[]
   hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
+  recipientAuthorizationChallenges RecipientAuthorizationChallenge[]
 
   @@index([serviceZoneId, status])
   @@index([partnerId, status])
@@ -1508,6 +1510,7 @@ model ParcelBooking {
   integrationPackingEvidence      IntegrationPackingEvidence[]
   hubDriverAssignmentRequests HubDriverAssignmentRequest[]
   hubDriverAssignmentEvidence HubDriverAssignmentEvidence[]
+  recipientAuthorizationChallenges RecipientAuthorizationChallenge[]
 
   @@index([senderId, createdAt])
   @@index([integrationClientId, createdAt])
@@ -1786,6 +1789,7 @@ model DeliveryLeg {
   operationalCases   OperationalCase[]
   hubIntakeRecords HubIntakeRecord[]
   additionalOperations HubAdditionalOperation[]
+  recipientAuthorizationChallenges RecipientAuthorizationChallenge[]
 
   @@unique([parcelBookingId, sequence])
   @@unique([id, parcelBookingId])
@@ -3103,6 +3107,43 @@ model PartnerDeliveryAssignment {
   @@index([partnerId, status, assignedAt])
   @@index([agreementId, status])
   @@map("partner_delivery_assignments")
+}
+
+model RecipientAuthorizationChallenge {
+  id                       String   @id @default(cuid())
+  parcelBookingId          String
+  deliveryLegId            String
+  hubPointId               String
+  initiatedByUserId        String
+  action                   String   @default("RECIPIENT_HUB_COLLECTION")
+  sequence                 Int
+  recipientContactHash     String   @db.Char(64)
+  codeHash                 String   @db.Char(64)
+  status                   String   @default("PENDING_DELIVERY")
+  emailDeliveryStatus      String   @default("PENDING")
+  emailProviderMessageId   String?
+  emailErrorCode           String?
+  expiresAt                DateTime
+  maxAttempts              Int
+  failedAttempts           Int      @default(0)
+  resendCount              Int      @default(0)
+  lastSentAt               DateTime?
+  verifiedAt               DateTime?
+  consumedAt               DateTime?
+  revokedAt                DateTime?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  parcelBooking ParcelBooking @relation(fields: [parcelBookingId], references: [id], onDelete: Restrict)
+  deliveryLeg   DeliveryLeg   @relation(fields: [deliveryLegId], references: [id], onDelete: Restrict)
+  hubPoint      HubPoint      @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
+  initiatedBy   User          @relation("RecipientAuthorizationChallengeInitiator", fields: [initiatedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([parcelBookingId, deliveryLegId, action, sequence], map: "recipient_auth_challenges_scope_sequence_key")
+  @@index([parcelBookingId, deliveryLegId, hubPointId, status], map: "recipient_auth_challenges_booking_scope_status_idx")
+  @@index([hubPointId, status, expiresAt], map: "recipient_auth_challenges_hub_status_expiry_idx")
+  @@index([status, expiresAt], map: "recipient_auth_challenges_status_expiry_idx")
+  @@map("recipient_authorization_challenges")
 }
 
 model CustodyHandover {
