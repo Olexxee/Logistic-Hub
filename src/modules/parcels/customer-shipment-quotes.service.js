@@ -774,8 +774,8 @@ export function createCustomerShipmentQuotesService({
           }
           packageRateSnapshot = quote.inputSnapshot.operationalLegs;
         } else if (quote.inputSnapshot?.source === "ADMIN_PARTNER_RATE_QUOTE") {
-          if (route.routeMode === "HUB_ASSISTED") {
-            return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
+          if (["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(route.routeMode)) {
+            return conflict("OPERATIONAL_ROUTE_PRICING_REQUIRED", "This hub handoff route requires a quote issued from platform operational tariffs.");
           }
           const rate = await tx.partnerRate.findUnique({
             where: { id: quote.partnerRateId },
@@ -849,8 +849,8 @@ export function createCustomerShipmentQuotesService({
             estimatedTransitMinutes: rate.estimatedTransitMinutes,
           }];
         } else if (quote.inputSnapshot?.source === "ADMIN_MANUAL_PARTNER_QUOTE") {
-          if (route.routeMode === "HUB_ASSISTED") {
-            return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
+          if (["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(route.routeMode)) {
+            return conflict("OPERATIONAL_ROUTE_PRICING_REQUIRED", "This hub handoff route requires a quote issued from platform operational tariffs.");
           }
           const manualAgreement = await tx.partnerAgreement.findUnique({
             where: { id: quote.partnerAgreementId },
@@ -882,8 +882,8 @@ export function createCustomerShipmentQuotesService({
             partnerId: manualAgreement.partnerId,
             manualQuoteReason: snapshot.manualQuoteReason,
           };
-        } else if (route.routeMode === "HUB_ASSISTED") {
-          return conflict("HUB_ASSISTED_PRICING_REQUIRED", "This hub-assisted route requires a quote issued from platform operational tariffs.");
+        } else if (["HUB_ASSISTED", "HUB_DROP_OFF_DIRECT", "HUB_DROP_OFF_HUB_ASSISTED", "HUB_COLLECTION_DIRECT", "HUB_COLLECTION_HUB_ASSISTED"].includes(route.routeMode)) {
+          return conflict("OPERATIONAL_ROUTE_PRICING_REQUIRED", "This hub handoff route requires a quote issued from platform operational tariffs.");
         } else if (source === "PLATFORM_ROUTE_RATE" || canonicalPlatformQuote) {
           if (route.routeMode !== "LOCAL_DIRECT") {
             return conflict("QUOTE_ROUTE_CHANGED", "The resolved delivery route is no longer a local direct route. Request a fresh quote.");
