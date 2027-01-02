@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decryptJobPayload } from "../src/shared/jobs/outbox-crypto.js";
 import { createRecipientAuthorizationService, RECIPIENT_AUTHORIZATION_POLICY } from "../src/modules/custody/recipient-authorization.service.js";
-import { hashRecipientAuthorizationContact } from "../src/modules/custody/recipient-authorization.crypto.js";
+import { hashRecipientAuthorizationContact, hashRecipientAuthorizationCode } from "../src/modules/custody/recipient-authorization.crypto.js";
 
 const hmacSecret = "recipient-authorization-test-secret-at-least-32";
 const encryptionKey = Buffer.alloc(32, 9).toString("base64");
@@ -70,12 +70,23 @@ function fixture({ attempts = [], activeChallenge = null } = {}) {
         state.challenge = { ...state.challenge, ...next };
         return state.challenge;
       },
+      updateMany: async ({ where, data }) => {
+        if (!state.challenge || state.challenge.id !== where.id) return { count: 0 };
+        if (where.status && state.challenge.status !== where.status) return { count: 0 };
+        if (where.failedAttempts !== undefined && state.challenge.failedAttempts !== where.failedAttempts) return { count: 0 };
+        Object.assign(state.challenge, data);
+        return { count: 1 };
+      },
+
     },
     recipientAuthorizationDeliveryAttempt: {
       count: async ({ where }) => state.attempts.filter(item =>
         item.recipientContactHash === where.recipientContactHash
         && item.requestedAt >= where.requestedAt.gte).length,
       findFirst: async () => [...state.attempts].sort((a, b) => b.requestedAt - a.requestedAt)[0] ?? null,
+      countRecentBookingAttempts: async () => 0,
+      countRecentHubAttempts: async () => 0,
+      countRecentIpAttempts: async () => 0,
       create: async ({ data }) => { state.attempts.push(data); return data; },
       updateMany: async ({ where, data }) => {
         let count = 0;
