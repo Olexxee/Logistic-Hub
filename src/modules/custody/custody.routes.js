@@ -10,7 +10,7 @@ import { createRecipientAuthorizationService } from "./recipient-authorization.s
 import { createRecipientAuthorizationController } from "./recipient-authorization.controller.js";
 
 const id = z.string().trim().min(1).max(128);
-const recipientAuthorizationVerifySchema = z.object({ code: z.string().regex(/^\\d{6}$/) }).strict();
+const recipientAuthorizationVerifySchema = z.object({ code: z.string().regex(/^\d{6}$/) }).strict();
 const evidenceSchema = z.array(z.object({
   uri: z.string().url().max(2048),
   type: z.enum(["IMAGE", "VIDEO", "DOCUMENT"]).default("IMAGE"),
