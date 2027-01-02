@@ -302,7 +302,12 @@ export function createRecipientAuthorizationService({
         });
         if (!challenge) return { notFound: true };
         if (challenge.status === "VERIFIED") {
-          return { blocker: "RECIPIENT_ALREADY_VERIFIED", challenge: safeChallenge(challenge), replay: true };
+          return {
+            challenge: safeChallenge(challenge),
+            recipientAuthorizationVerified: true,
+            custodyReleased: false,
+            replay: true,
+          };
         }
         if (challenge.status !== "ACTIVE" || challenge.emailDeliveryStatus !== "ACCEPTED") {
           return { blocker: "RECIPIENT_AUTHORIZATION_NOT_ACTIVE" };
