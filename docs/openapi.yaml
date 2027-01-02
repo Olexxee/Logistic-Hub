@@ -6002,23 +6002,6 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
-    get:
-      tags: [Delivery legs]
-      operationId: getRecipientHubCollectionAuthorizationStatus
-      summary: Read the latest recipient collection authorization for an exact hub intake
-      description: Requires an active, email-verified operator at the selected collection-enabled hub. Returns only safe challenge lifecycle metadata for the exact intake; recipient contact, code and cryptographic hashes are never returned.
-      security: [{ bearerAuth: [] }]
-      x-implementation-status: implemented
-      parameters:
-        - { name: hubPointId, in: path, required: true, schema: { type: string } }
-        - { name: intakeRecordId, in: path, required: true, schema: { type: string } }
-      responses:
-        '200': { description: Safe current authorization status, or challenge null when none exists. }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-    post:
-    post:
       tags: [Delivery legs]
       operationId: issueRecipientHubCollectionAuthorization
       summary: Queue a collection code for a parcel held at its selected recipient hub
