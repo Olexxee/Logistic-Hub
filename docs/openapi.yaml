@@ -9914,7 +9914,7 @@ paths:
         - { in: query, name: serviceZoneId, schema: { type: string } }
         - { in: query, name: stateId, schema: { type: string } }
         - { in: query, name: lgaId, schema: { type: string } }
-        - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] } }
+        - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT, HUB_TRANSFER] } }
         - { in: query, name: originHubPointId, schema: { type: string } }
         - { in: query, name: destinationHubPointId, schema: { type: string } }
         - { in: query, name: hubPointId, schema: { type: string } }
@@ -9945,7 +9945,7 @@ paths:
                 serviceZoneId: { type: string, description: Required only for LOCAL_ZONE. }
                 stateId: { type: string, description: Required with lgaId only for LOCAL_LGA; creates or reuses the immutable LGA endpoint. }
                 lgaId: { type: string, description: Required with stateId only for LOCAL_LGA. }
-                legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] }
+                legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT, HUB_TRANSFER] }
                 originHubPointId: { type: string }
                 destinationHubPointId: { type: string }
                 hubPointId: { type: string }
@@ -10033,7 +10033,7 @@ paths:
         - { in: query, name: serviceZoneId, schema: { type: string } }
         - { in: query, name: stateId, schema: { type: string } }
         - { in: query, name: lgaId, schema: { type: string } }
-        - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] } }
+        - { in: query, name: legType, schema: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT, HUB_TRANSFER] } }
         - { in: query, name: originHubPointId, schema: { type: string } }
         - { in: query, name: destinationHubPointId, schema: { type: string } }
         - { in: query, name: hubPointId, schema: { type: string } }
@@ -10064,7 +10064,7 @@ paths:
                 serviceZoneId: { type: string, description: Required only for LOCAL_ZONE. }
                 stateId: { type: string, description: Required with lgaId only for LOCAL_LGA. }
                 lgaId: { type: string, description: Required with stateId only for LOCAL_LGA. }
-                legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT] }
+                legType: { type: string, enum: [LOCAL_PICKUP, FINAL_MILE, INTERSTATE_TRANSPORT, HUB_TRANSFER] }
                 originHubPointId: { type: string }
                 destinationHubPointId: { type: string }
                 hubPointId: { type: string }
