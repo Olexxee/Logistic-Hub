@@ -3133,6 +3133,7 @@ model RecipientAuthorizationChallenge {
   lastSentAt               DateTime?
   verifiedAt               DateTime?
   consumedAt               DateTime?
+  custodyHandoverId        String?  @unique
   revokedAt                DateTime?
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
@@ -3142,6 +3143,7 @@ model RecipientAuthorizationChallenge {
   hubPoint      HubPoint      @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
   initiatedBy   User          @relation("RecipientAuthorizationChallengeInitiator", fields: [initiatedByUserId], references: [id], onDelete: Restrict)
   deliveryAttempts RecipientAuthorizationDeliveryAttempt[]
+  custodyHandover CustodyHandover? @relation("RecipientAuthorizationCustodyHandover", fields: [custodyHandoverId], references: [id], onDelete: Restrict)
 
   @@unique([parcelBookingId, deliveryLegId, action, sequence], map: "recipient_auth_challenges_scope_sequence_key")
   @@index([parcelBookingId, deliveryLegId, hubPointId, status], map: "recipient_auth_challenges_booking_scope_status_idx")
@@ -3203,6 +3205,7 @@ model CustodyHandover {
   confirmedBy   User?         @relation("CustodyHandoverConfirmer", fields: [confirmedByUserId], references: [id], onDelete: Restrict)
   operationalCases OperationalCase[]
   custodyPackageEvents HubCustodyPackageEvent[]
+  recipientAuthorizationChallenge RecipientAuthorizationChallenge? @relation("RecipientAuthorizationCustodyHandover")
 
   @@index([parcelBookingId, initiatedAt])
   @@index([deliveryLegId, status, initiatedAt])
