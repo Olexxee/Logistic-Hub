@@ -38,6 +38,13 @@ export function hashRecipientAuthorizationContact({ email, secret }) {
   return digest(`recipient-contact:${email.trim().toLowerCase()}`, secret);
 }
 
+export function verifyRecipientAuthorizationContactHash({ email, expectedHash, secret }) {
+  if (typeof email !== "string" || !/^[a-f0-9]{64}$/i.test(expectedHash ?? "")) return false;
+  const actual = Buffer.from(hashRecipientAuthorizationContact({ email, secret }), "hex");
+  const expected = Buffer.from(expectedHash, "hex");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 export function verifyRecipientAuthorizationCode({ challengeId, code, expectedHash, secret }) {
   if (!CODE_PATTERN.test(code ?? "") || !/^[a-f0-9]{64}$/i.test(expectedHash ?? "")) return false;
   const actual = Buffer.from(hashRecipientAuthorizationCode({ challengeId, code, secret }), "hex");
