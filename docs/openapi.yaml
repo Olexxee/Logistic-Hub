@@ -12312,6 +12312,16 @@ components:
           type: string
         destinationLgaId:
           type: string
+        senderHandoffMode:
+          type: string
+          enum: [ADDRESS_PICKUP, HUB_DROP_OFF]
+        senderHubPointId:
+          type: [string, "null"]
+        recipientHandoffMode:
+          type: string
+          enum: [DOORSTEP_DELIVERY, HUB_COLLECTION]
+        recipientHubPointId:
+          type: [string, "null"]
         createdAt:
           type: string
           format: date-time
