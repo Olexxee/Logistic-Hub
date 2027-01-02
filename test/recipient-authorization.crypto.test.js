@@ -4,6 +4,7 @@ import {
   generateRecipientAuthorizationCode,
   hashRecipientAuthorizationCode,
   hashRecipientAuthorizationContact,
+  verifyRecipientAuthorizationContactHash,
   verifyRecipientAuthorizationCode,
 } from "../src/modules/custody/recipient-authorization.crypto.js";
 
@@ -33,4 +34,10 @@ test("authorization HMAC operations fail closed without a sufficiently strong se
   assert.throws(() => hashRecipientAuthorizationCode({ challengeId: "challenge_1", code: "123456", secret: "short" }), {
     code: "RECIPIENT_AUTHORIZATION_SECRET_NOT_CONFIGURED",
   });
+});
+
+test("recipient contact HMAC verification is constant-time and rejects a changed email snapshot", () => {
+  const expectedHash = hashRecipientAuthorizationContact({ email: "person@example.com", secret });
+  assert.equal(verifyRecipientAuthorizationContactHash({ email: " Person@Example.com ", expectedHash, secret }), true);
+  assert.equal(verifyRecipientAuthorizationContactHash({ email: "other@example.com", expectedHash, secret }), false);
 });
