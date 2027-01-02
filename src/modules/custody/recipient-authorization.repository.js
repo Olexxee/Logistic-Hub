@@ -29,7 +29,8 @@ export function createRecipientAuthorizationRepository({ prismaClient }) {
         include: {
           parcelBooking: {
             select: {
-              id: true, publicReference: true, status: true, paymentStatus: true,
+              id: true, publicReference: true, senderId: true, integrationClientId: true,
+              status: true, paymentStatus: true,
               recipientHandoffMode: true, recipientHubPointId: true,
               recipientIsSender: true, recipientEmail: true,
             },
