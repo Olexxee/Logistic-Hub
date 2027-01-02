@@ -3146,10 +3146,11 @@ model RecipientAuthorizationChallenge {
   hubPoint      HubPoint      @relation(fields: [hubPointId], references: [id], onDelete: Restrict)
   initiatedBy   User          @relation("RecipientAuthorizationChallengeInitiator", fields: [initiatedByUserId], references: [id], onDelete: Restrict)
   deliveryAttempts RecipientAuthorizationDeliveryAttempt[]
-  intakeRecord HubIntakeRecord? @relation("RecipientAuthorizationIntake", fields: [intakeRecordId, parcelBookingId, deliveryLegId, hubPointId], references: [id, parcelBookingId, deliveryLegId, hubPointId], onDelete: Restrict)
+  intakeRecord HubIntakeRecord? @relation("RecipientAuthorizationIntake", fields: [intakeRecordId, parcelBookingId, deliveryLegId, hubPointId], references: [id, parcelBookingId, deliveryLegId, hubPointId], onDelete: Restrict, map: "recipient_auth_challenges_intake_scope_fkey")
   custodyHandover CustodyHandover? @relation("RecipientAuthorizationCustodyHandover", fields: [custodyHandoverId], references: [id], onDelete: Restrict)
 
   @@unique([parcelBookingId, deliveryLegId, action, sequence], map: "recipient_auth_challenges_scope_sequence_key")
+  @@index([intakeRecordId, status], map: "recipient_auth_challenges_intake_status_idx")
   @@index([parcelBookingId, deliveryLegId, hubPointId, status], map: "recipient_auth_challenges_booking_scope_status_idx")
   @@index([hubPointId, status, expiresAt], map: "recipient_auth_challenges_hub_status_expiry_idx")
   @@index([status, expiresAt], map: "recipient_auth_challenges_status_expiry_idx")
