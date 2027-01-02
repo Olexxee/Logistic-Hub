@@ -95,8 +95,14 @@ export function createOutboxWorker({
           || challenge.emailDeliveryStatus !== "PENDING" || challenge.expiresAt <= clock()) {
           if (challenge?.status === "PENDING_DELIVERY" && challenge.expiresAt <= clock()) {
             await prismaClient.recipientAuthorizationChallenge.updateMany({
-              where: { id: challenge.id, status: "PENDING_DELIVERY" },
+              where: { id: challenge.id, status: "PENDING_DELIVERY", deliveryVersion: payload.recipientAuthorizationDeliveryVersion },
               data: { status: "EXPIRED", emailDeliveryStatus: "FAILED", emailErrorCode: "CHALLENGE_EXPIRED_BEFORE_SEND" },
+            });
+          }
+          if (payload.recipientAuthorizationDeliveryAttemptId) {
+            await prismaClient.recipientAuthorizationDeliveryAttempt.updateMany({
+              where: { id: payload.recipientAuthorizationDeliveryAttemptId, deliveryStatus: "PENDING" },
+              data: { deliveryStatus: "SUPERSEDED", errorCode: "RECIPIENT_CHALLENGE_NOT_SENDABLE" },
             });
           }
           await prismaClient.outboxJob.updateMany({
@@ -181,6 +187,7 @@ export function createOutboxWorker({
                 id: terminalPayload.recipientAuthorizationChallengeId,
                 status: "PENDING_DELIVERY",
                 emailDeliveryStatus: "PENDING",
+                deliveryVersion: terminalPayload.recipientAuthorizationDeliveryVersion,
               },
               data: { status: "DELIVERY_FAILED", emailDeliveryStatus: "FAILED", emailErrorCode: code },
             });
