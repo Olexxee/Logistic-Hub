@@ -54,7 +54,7 @@ function serviceFor(tx, options = {}) {
   });
 }
 
-test("issuance requires an active hub collection capability, paid booking and physical hub intake", async () => {
+test("issuance requires an active hub, paid booking and physical hub intake", async () => {
   const { tx, queued } = baseTx();
   tx.hubIntakeRecord.findFirst = async () => null;
   const service = serviceFor(tx, { queued });
@@ -67,6 +67,7 @@ test("issuance requires an active hub collection capability, paid booking and ph
 
 test("issuance snapshots the approved policy, queues the code in the same transaction and never returns it", async () => {
   const { tx, created, audits, queued } = baseTx();
+  tx.hubPoint.findUnique = async () => ({ id: "hub_1", name: "Ife Collection Hub", status: "ACTIVE" });
   const service = serviceFor(tx, { queued });
   const result = await service.issue({
     hubPointId: "hub_1", parcelBookingId: "booking_1", actorUserId: "operator_1", requestIp: "127.0.0.1",
