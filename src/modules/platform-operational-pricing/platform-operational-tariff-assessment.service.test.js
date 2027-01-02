@@ -445,3 +445,40 @@ test("prices same-State address pickup directly to the selected recipient hub", 
   assert.equal(result.routeSnapshot.recipientHubPointId, "hub-destination");
   assert.equal(result.routeSnapshot.routePlanVersion, 3);
 });
+
+test("prices same-State cross-LGA address pickup through a local hub and HUB_TRANSFER", async () => {
+  const tx = client();
+  const transfer = tariff("HUB_PAIR", "HUB_TRANSFER", {
+    originHubPointId: "hub-a", destinationHubPointId: "hub-b",
+  }, "same-state-transfer", 1200);
+  const originalFindMany = tx.platformOperationalTariff.findMany;
+  tx.platformOperationalTariff.findMany = async ({ where }) => {
+    if (where.scope === "HUB_PAIR" && where.legType === "HUB_TRANSFER") return [transfer];
+    return originalFindMany({ where });
+  };
+  const route = {
+    routeMode: "HUB_COLLECTION_DIRECT",
+    senderHandoffMode: "ADDRESS_PICKUP", senderHubPointId: null,
+    recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub-b",
+    originHub: { id: "hub-a", name: "Origin Hub" },
+    destinationHub: { id: "hub-b", name: "Destination Hub" },
+    legs: [
+      {
+        sequence: 1, type: "LOCAL_PICKUP",
+        originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-a",
+        originHubPointId: null, destinationHubPointId: "hub-a",
+      },
+      {
+        sequence: 2, type: "HUB_TRANSFER",
+        originServiceZoneId: "zone-a", destinationServiceZoneId: "zone-b",
+        originHubPointId: "hub-a", destinationHubPointId: "hub-b",
+      },
+    ],
+  };
+  const result = await assessPlatformOperationalTariffs({ tx, route, packages, currency: "NGN", now });
+  assert.equal(result.status, "QUOTED");
+  assert.deepEqual(result.legs.map(leg => leg.type), ["LOCAL_PICKUP", "HUB_TRANSFER"]);
+  assert.equal(result.legs[0].packages[0].tariff.id, "pickup");
+  assert.equal(result.legs[1].packages[0].tariff.id, "same-state-transfer");
+  assert.equal(result.totals.customerChargeMinor, "2200");
+});
