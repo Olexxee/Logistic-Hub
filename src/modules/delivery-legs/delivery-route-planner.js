@@ -238,6 +238,101 @@ async function resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones,
   };
 }
 
+async function resolveRecipientCollectionRoute({ tx, booking, zones, origin, destination, now, routeModeOverride, routeSnapshot }) {
+  const sameState = zones.find(zone => zone.id === booking.pickupServiceZoneId)?.stateId
+    === zones.find(zone => zone.id === booking.destinationServiceZoneId)?.stateId;
+  const senderMode = booking.senderHandoffMode ?? "ADDRESS_PICKUP";
+  const recipientHubId = booking.recipientHubPointId;
+  if (booking.recipientHandoffMode !== "HUB_COLLECTION" || !recipientHubId) throw invalidPinnedDropOffRoute();
+  const packages = packageFacts(booking);
+  const hubs = await tx.hubPoint.findMany({
+    where: {
+      serviceZoneId: { in: [booking.pickupServiceZoneId, booking.destinationServiceZoneId] },
+      status: "ACTIVE", operatorVerificationStatus: "VERIFIED",
+      serviceZone: {
+        isActive: true, state: { isActive: true, country: { isActive: true } },
+        availability: { some: {
+          serviceType: "PARCEL_DELIVERY", isEnabled: true,
+          AND: [
+            { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+            { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+          ],
+        } },
+      },
+    },
+    select: {
+      id: true, name: true, serviceZoneId: true, latitude: true, longitude: true,
+      operatorVerificationStatus: true, acceptedParcelTypes: true, capacityConfig: true,
+    },
+  });
+  const recipientHub = hubs.find(hub => hub.id === recipientHubId);
+  if (!recipientHub || recipientHub.serviceZoneId !== booking.destinationServiceZoneId
+    || recipientHub.operatorVerificationStatus !== "VERIFIED" || !eligibleHub(recipientHub, packages)) {
+    throw invalidPinnedDropOffRoute();
+  }
+  let originHub = null;
+  if (senderMode === "HUB_DROP_OFF") {
+    originHub = hubs.find(hub => hub.id === booking.senderHubPointId) ?? null;
+  } else if (!sameState) {
+    const pinnedOriginHubId = routeSnapshot?.originHub?.id ?? null;
+    originHub = pinnedOriginHubId
+      ? hubs.find(hub => hub.id === pinnedOriginHubId) ?? null
+      : nearestHub(hubs, booking.pickupServiceZoneId, packages, Number(booking.pickupLatitude), Number(booking.pickupLongitude));
+  }
+  if (senderMode === "HUB_DROP_OFF" || !sameState) {
+    if (!originHub || originHub.serviceZoneId !== booking.pickupServiceZoneId
+      || originHub.operatorVerificationStatus !== "VERIFIED" || !eligibleHub(originHub, packages)) {
+      throw invalidPinnedDropOffRoute();
+    }
+  }
+  const routeMode = sameState ? "HUB_COLLECTION_DIRECT" : "HUB_COLLECTION_HUB_ASSISTED";
+  if (routeModeOverride && routeModeOverride !== routeMode) throw invalidPinnedDropOffRoute();
+  const legs = [];
+  if (sameState) {
+    legs.push({
+      sequence: 1, type: senderMode === "HUB_DROP_OFF" ? "HUB_TRANSFER" : "LOCAL_PICKUP", status: "PLANNED",
+      originServiceZoneId: booking.pickupServiceZoneId, destinationServiceZoneId: booking.destinationServiceZoneId,
+      originHubPointId: originHub?.id ?? null, destinationHubPointId: recipientHub.id,
+      originLatitude: originHub ? originHub.latitude : booking.pickupLatitude,
+      originLongitude: originHub ? originHub.longitude : booking.pickupLongitude,
+      destinationLatitude: recipientHub.latitude, destinationLongitude: recipientHub.longitude,
+    });
+  } else if (senderMode === "HUB_DROP_OFF") {
+    legs.push({
+      sequence: 1, type: "INTERSTATE_TRANSPORT", status: "PLANNED",
+      originServiceZoneId: booking.pickupServiceZoneId, destinationServiceZoneId: booking.destinationServiceZoneId,
+      originHubPointId: originHub.id, destinationHubPointId: recipientHub.id,
+      originLatitude: originHub.latitude, originLongitude: originHub.longitude,
+      destinationLatitude: recipientHub.latitude, destinationLongitude: recipientHub.longitude,
+    });
+  } else {
+    legs.push(
+      {
+        sequence: 1, type: "LOCAL_PICKUP", status: "PLANNED",
+        originServiceZoneId: booking.pickupServiceZoneId, destinationServiceZoneId: booking.pickupServiceZoneId,
+        originHubPointId: null, destinationHubPointId: originHub.id,
+        originLatitude: booking.pickupLatitude, originLongitude: booking.pickupLongitude,
+        destinationLatitude: originHub.latitude, destinationLongitude: originHub.longitude,
+      },
+      {
+        sequence: 2, type: "INTERSTATE_TRANSPORT", status: "PLANNED",
+        originServiceZoneId: booking.pickupServiceZoneId, destinationServiceZoneId: booking.destinationServiceZoneId,
+        originHubPointId: originHub.id, destinationHubPointId: recipientHub.id,
+        originLatitude: originHub.latitude, originLongitude: originHub.longitude,
+        destinationLatitude: recipientHub.latitude, destinationLongitude: recipientHub.longitude,
+      },
+    );
+  }
+  return {
+    routeMode, senderHandoffMode: senderMode,
+    senderHubPointId: senderMode === "HUB_DROP_OFF" ? booking.senderHubPointId : null,
+    recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: recipientHub.id,
+    originHub: originHub ? { id: originHub.id, name: originHub.name } : null,
+    destinationHub: { id: recipientHub.id, name: recipientHub.name },
+    zones, origin, destination, legs,
+  };
+}
+
 export async function resolveDeliveryRoute({ tx, booking, routeModeOverride, routeSnapshot, now = new Date() }) {
   if (!tx || !booking) throw new Error("A transaction and booking are required.");
 
@@ -276,6 +371,9 @@ export async function resolveDeliveryRoute({ tx, booking, routeModeOverride, rou
   }
   if (routeModeOverride === "HUB_DROP_OFF_DIRECT" || routeModeOverride === "HUB_DROP_OFF_HUB_ASSISTED") {
     return resolvePinnedHubDropOffRoute({ tx, booking, routeSnapshot, zones, origin, destination, now });
+  }
+  if (booking.recipientHandoffMode === "HUB_COLLECTION") {
+    return resolveRecipientCollectionRoute({ tx, booking, zones, origin, destination, now, routeModeOverride, routeSnapshot });
   }
 
   if (booking.senderHandoffMode === "HUB_DROP_OFF") {
