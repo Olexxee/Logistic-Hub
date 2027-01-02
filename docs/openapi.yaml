@@ -12324,6 +12324,8 @@ components:
         destinationServiceZoneId: { type: string, minLength: 1, maxLength: 128, description: Optional legacy hint; the server resolves serviceability from the submitted coordinates. }
         senderHandoffMode: { type: string, enum: [ADDRESS_PICKUP, HUB_DROP_OFF], default: ADDRESS_PICKUP }
         senderHubPointId: { type: string, minLength: 1, maxLength: 128, description: Required only when senderHandoffMode is HUB_DROP_OFF. }
+        recipientHandoffMode: { type: string, enum: [DOORSTEP_DELIVERY, HUB_COLLECTION], default: DOORSTEP_DELIVERY }
+        recipientHubPointId: { type: string, minLength: 1, maxLength: 128, description: Required only when recipientHandoffMode is HUB_COLLECTION. }
         pickupStateId: { type: string, minLength: 1, maxLength: 128 }
         pickupLgaId: { type: string, minLength: 1, maxLength: 128 }
         destinationStateId: { type: string, minLength: 1, maxLength: 128 }
@@ -12365,10 +12367,12 @@ components:
       description: |
         Supply either a packages array or legacy single-package fields (parcelCategory and parcelSize),
         not both. State and LGA IDs must be supplied as pairs. HUB_DROP_OFF requires senderHubPointId;
-        ADDRESS_PICKUP forbids senderHubPointId.
+        ADDRESS_PICKUP forbids senderHubPointId. HUB_COLLECTION requires recipientHubPointId;
+        DOORSTEP_DELIVERY forbids recipientHubPointId. Recipient collection quote acceptance is gated
+        until the accountless recipient authorization and release workflow is implemented.
     ParcelBookingResource:
       type: object
-      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, senderHandoffMode, senderHubPointId, packages, createdAt, updatedAt]
+      required: [id, publicReference, status, paymentStatus, currency, pickupServiceZoneId, destinationServiceZoneId, senderHandoffMode, senderHubPointId, recipientHandoffMode, recipientHubPointId, packages, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -12399,6 +12403,11 @@ components:
           type: string
           enum: [ADDRESS_PICKUP, HUB_DROP_OFF]
         senderHubPointId:
+          type: [string, "null"]
+        recipientHandoffMode:
+          type: string
+          enum: [DOORSTEP_DELIVERY, HUB_COLLECTION]
+        recipientHubPointId:
           type: [string, "null"]
         pickupAddress:
           type: string
