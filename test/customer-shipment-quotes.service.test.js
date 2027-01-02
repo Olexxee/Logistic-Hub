@@ -692,6 +692,7 @@ test("recipient collection quote acceptance stays blocked until accountless rele
     currency: "NGN",
     expiresAt: new Date(now.getTime() + 60_000),
     inputSnapshot: { source: "PLATFORM_OPERATIONAL_TARIFF" },
+    parcelBooking: bookingRecord,
   };
   const { service, calls } = createHarness({ bookingRecord, initialQuote: quote });
   const result = await service.acceptQuote({
