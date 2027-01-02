@@ -116,7 +116,7 @@ test("recipient authorization code verification is separate from physical custod
     hubPointOperator: { findUnique: async () => ({ id: "membership_1", isActive: true, role: "OPERATOR", user: { status: "ACTIVE", emailVerifiedAt: now } }) },
     parcelBooking: { findUnique: async () => ({ id: "booking_1", status: "CONFIRMED", paymentStatus: "SUCCEEDED", recipientHandoffMode: "HUB_COLLECTION", recipientHubPointId: "hub_1" }) },
     deliveryLeg: { findMany: async () => [{ id: "leg_1", sequence: 1, status: "COMPLETED", destinationHubPointId: "hub_1" }] },
-    hubIntakeRecord: { findFirst: async () => ({ id: "intake_1" }) },
+    hubIntakeRecord: { findFirst: async () => ({ id: "intake_1", status: "RECEIVED" }) },
     recipientAuthorizationChallenge: {
       findFirst: async () => challenge,
       updateMany: async input => { updates.push(input); return { count: 1 }; },
