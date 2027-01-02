@@ -3120,6 +3120,7 @@ model RecipientAuthorizationChallenge {
   action                   String   @default("RECIPIENT_HUB_COLLECTION")
   sequence                 Int
   recipientContactHash     String   @db.Char(64)
+  requestIpHash            String?  @db.Char(64)
   codeHash                 String   @db.Char(64)
   status                   String   @default("PENDING_DELIVERY")
   emailDeliveryStatus      String   @default("PENDING")
@@ -3144,6 +3145,7 @@ model RecipientAuthorizationChallenge {
   @@unique([parcelBookingId, deliveryLegId, action, sequence], map: "recipient_auth_challenges_scope_sequence_key")
   @@index([parcelBookingId, deliveryLegId, hubPointId, status], map: "recipient_auth_challenges_booking_scope_status_idx")
   @@index([hubPointId, status, expiresAt], map: "recipient_auth_challenges_hub_status_expiry_idx")
+  @@index([requestIpHash, createdAt], map: "recipient_auth_challenges_ip_created_idx")
   @@index([status, expiresAt], map: "recipient_auth_challenges_status_expiry_idx")
   @@map("recipient_authorization_challenges")
 }
