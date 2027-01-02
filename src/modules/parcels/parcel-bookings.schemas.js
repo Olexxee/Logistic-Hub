@@ -31,6 +31,8 @@ const packageSchema = z.object({
 export const createParcelBookingSchema = z.object({
   senderHandoffMode: z.enum(["ADDRESS_PICKUP", "HUB_DROP_OFF"]).optional(),
   senderHubPointId: z.string().trim().min(1).max(128).optional(),
+  recipientHandoffMode: z.enum(["DOORSTEP_DELIVERY", "HUB_COLLECTION"]).optional(),
+  recipientHubPointId: z.string().trim().min(1).max(128).optional(),
   pickupServiceZoneId: z.string().trim().min(1).max(128).optional(),
   destinationServiceZoneId: z.string().trim().min(1).max(128).optional(),
   pickupStateId: z.string().trim().min(1).max(128).optional(),
@@ -59,6 +61,10 @@ export const createParcelBookingSchema = z.object({
   const hubDropOff = booking.senderHandoffMode === "HUB_DROP_OFF";
   if (hubDropOff !== Boolean(booking.senderHubPointId)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "HUB_DROP_OFF requires exactly one senderHubPointId; ADDRESS_PICKUP forbids it.", path: ["senderHubPointId"] });
+  }
+  const hubCollection = booking.recipientHandoffMode === "HUB_COLLECTION";
+  if (hubCollection !== Boolean(booking.recipientHubPointId)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "HUB_COLLECTION requires exactly one recipientHubPointId; DOORSTEP_DELIVERY forbids it.", path: ["recipientHubPointId"] });
   }
   for (const pair of [["pickupStateId", "pickupLgaId"], ["destinationStateId", "destinationLgaId"]]) {
     const stateField = pair[0];
