@@ -684,6 +684,12 @@ export function createCustomerShipmentQuotesService({
           if (quote.status === "OFFERED") await tx.shipmentQuote.updateMany({ where: { id: quote.id, status: "OFFERED" }, data: { status: "EXPIRED" } });
           return conflict("QUOTE_NOT_ACTIVE", "This quote is no longer active. Request a fresh quote.");
         }
+        if ((booking.recipientHandoffMode ?? "DOORSTEP_DELIVERY") === "HUB_COLLECTION") {
+          return conflict(
+            "RECIPIENT_COLLECTION_RELEASE_NOT_READY",
+            "Recipient hub collection cannot be accepted until the accountless recipient authorization and release workflow is implemented. No payment or dispatch action has been taken.",
+          );
+        }
         const packages = packageFacts(booking);
         const resolvedZones = await resolveZones(tx, {
           booking,
