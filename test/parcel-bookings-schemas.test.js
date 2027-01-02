@@ -149,3 +149,48 @@ test("sender handoff schema requires an exact hub selection only for hub drop-of
     ...validBooking, senderHandoffMode: "UNKNOWN", senderHubPointId: "hub-origin",
   }).success, false);
 });
+
+test("recipient identity supports self-recipient without client email override", () => {
+  const parsed = createParcelBookingSchema.safeParse({
+    ...validBooking,
+    recipientIsSender: true,
+  });
+  assert.equal(parsed.success, true);
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...validBooking,
+    recipientIsSender: true,
+    recipientEmail: "attacker@example.com",
+  }).success, false);
+});
+
+test("recipient hub collection requires an email for a different recipient", () => {
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...validBooking,
+    recipientHandoffMode: "HUB_COLLECTION",
+    recipientHubPointId: "hub-destination",
+  }).success, false);
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...validBooking,
+    recipientHandoffMode: "HUB_COLLECTION",
+    recipientHubPointId: "hub-destination",
+    recipientEmail: "recipient@example.com",
+  }).success, true);
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...validBooking,
+    recipientHandoffMode: "HUB_COLLECTION",
+    recipientHubPointId: "hub-destination",
+    recipientIsSender: true,
+  }).success, true);
+});
+
+test("recipient email is optional for doorstep delivery and must be a valid bounded address", () => {
+  assert.equal(createParcelBookingSchema.safeParse(validBooking).success, true);
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...validBooking,
+    recipientEmail: "not-an-email",
+  }).success, false);
+  assert.equal(createParcelBookingSchema.safeParse({
+    ...validBooking,
+    recipientEmail: `${"a".repeat(310)}@example.com`,
+  }).success, false);
+});
