@@ -538,3 +538,32 @@ test("recipient hub release closes an approved intake disposition", async () => 
   assert.equal(state.dispositionUpdates[0].data.status, "RELEASED");
   assert.equal(state.dispositionUpdates[0].data.releasedByUserId, "operator_1");
 });
+
+
+test("recipient authorization status returns a safe challenge projection", async () => {
+  const challenge = {
+    id: "challenge_1", intakeRecordId: "intake_1", status: "ACTIVE",
+    emailDeliveryStatus: "ACCEPTED", expiresAt: new Date(now.getTime() + 240000),
+    failedAttempts: 1, maxAttempts: 5, verifiedAt: null, consumedAt: null,
+    deliveryVersion: 2, recipientContactHash: "hash-a", codeHash: "hash-b",
+  };
+  const { service, state } = fixture({ activeChallenge: challenge });
+  state.attempts.push({ id: "attempt_1", challengeId: "challenge_1", requestedAt: new Date(now.getTime() - 30000) });
+  const result = await service.getRecipientAuthorizationStatus({
+    hubPointId: "hub_1", intakeRecordId: "intake_1", userId: "operator_1",
+  });
+  assert.equal(result.challenge.id, "challenge_1");
+  assert.equal(result.challenge.status, "ACTIVE");
+  assert.equal(result.challenge.deliveryStatus, "ACCEPTED");
+  assert.equal(result.resendAfterSeconds, 30);
+  assert.equal(JSON.stringify(result).includes("hash-a"), false);
+  assert.equal(JSON.stringify(result).includes("hash-b"), false);
+});
+
+test("recipient authorization status returns an empty state when no challenge exists", async () => {
+  const { service } = fixture();
+  const result = await service.getRecipientAuthorizationStatus({
+    hubPointId: "hub_1", intakeRecordId: "intake_1", userId: "operator_1",
+  });
+  assert.deepEqual(result, { challenge: null, resendAfterSeconds: 0 });
+});
