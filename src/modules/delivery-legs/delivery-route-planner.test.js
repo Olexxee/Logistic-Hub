@@ -41,7 +41,10 @@ function txFor({ sameState = false, hubs = [destinationHub] } = {}) {
       findFirst: async () => originHub,
       findMany: async ({ where } = {}) => [originHub, ...hubs]
         .filter(hub => !where?.id?.in || where.id.in.includes(hub.id))
-        .filter(hub => !where?.serviceZoneId || hub.serviceZoneId === where.serviceZoneId),
+        .filter(hub => !where?.serviceZoneId
+          || (typeof where.serviceZoneId === "string"
+            ? hub.serviceZoneId === where.serviceZoneId
+            : where.serviceZoneId.in?.includes(hub.serviceZoneId))),
     },
   };
 }
