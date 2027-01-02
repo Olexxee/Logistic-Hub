@@ -318,7 +318,7 @@ export function createRecipientAuthorizationService({
 
     async verifyRecipientAuthorization({ challengeId, userId, code }) {
       requireConfiguredSecrets(hmacSecret, encryptionKey);
-      if (!/^\\d{6}$/.test(code ?? "")) {
+      if (!/^\d{6}$/.test(code ?? "")) {
         throw fail(400, "RECIPIENT_AUTHORIZATION_CODE_INVALID_FORMAT", "A six-digit collection code is required.");
       }
       return serializableTransaction(prismaClient, async tx => {
